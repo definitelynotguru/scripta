@@ -1,0 +1,13 @@
+[package]
+name = "masscode-app"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+masscode-core = { path = "../masscode-core" }
+rune = { git = "https://github.com/anomalyco/rune", rev = "effca9a59271a841da54942a379b76ccaeb616ae" }
+
+[lints]
+workspace = true

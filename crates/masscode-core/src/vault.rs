@@ -1,0 +1,797 @@
+use std::collections::HashMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use serde::{Deserialize, Serialize};
+use unicode_normalization::UnicodeNormalization;
+use walkdir::WalkDir;
+
+use crate::error::{CoreError, Result};
+use crate::markdown::{
+    parse_folder_metadata, parse_snippet_markdown, serialize_folder_metadata,
+    serialize_snippet_markdown,
+};
+use crate::model::{
+    Folder, Fragment, FragmentPatch, Id, NewFragment, Snippet, SnippetPatch, SnippetQuery, Tag,
+};
+
+const CODE_SPACE: &str = "code";
+const META_DIR: &str = ".masscode";
+const INBOX_DIR: &str = "inbox";
+const TRASH_DIR: &str = "trash";
+const STATE_FILE: &str = "state.json";
+const FOLDER_META_FILE: &str = ".meta.yaml";
+const STATE_VERSION: u64 = 3;
+
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct Counters {
+    content_id: Id,
+    folder_id: Id,
+    snippet_id: Id,
+    tag_id: Id,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct SnippetIndexItem {
+    file_path: String,
+    id: Id,
+}
+
+impl Default for SnippetIndexItem {
+    fn default() -> Self {
+        Self { file_path: String::new(), id: 0 }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct StateFile {
+    counters: Counters,
+    folder_ui: HashMap<String, HashMap<String, u8>>,
+    folder_id_by_path: HashMap<String, Id>,
+    snippets: Vec<SnippetIndexItem>,
+    tags: Vec<Tag>,
+    version: u64,
+}
+
+impl Default for StateFile {
+    fn default() -> Self {
+        Self {
+            counters: Counters::default(),
+            folder_ui: HashMap::new(),
+            folder_id_by_path: HashMap::new(),
+            snippets: Vec::new(),
+            tags: Vec::new(),
+            version: STATE_VERSION,
+        }
+    }
+}
+
+/// A massCode Markdown Vault. The type owns the whole storage interface:
+/// callers work with domain records and never need to know where frontmatter,
+/// folder metadata, inbox, trash, or the state index live.
+#[derive(Debug)]
+pub struct Vault {
+    root: PathBuf,
+    code_root: PathBuf,
+    counters: Counters,
+    folders: Vec<Folder>,
+    snippets: Vec<Snippet>,
+    tags: Vec<Tag>,
+}
+
+impl Vault {
+    /// Open or initialize a vault rooted at `root`. massCode spaces live under
+    /// that root, so snippets are stored in `<root>/code`.
+    pub fn open(root: impl AsRef<Path>) -> Result<Self> {
+        let root = root.as_ref().to_path_buf();
+        let code_root = root.join(CODE_SPACE);
+        let meta = code_root.join(META_DIR);
+        fs::create_dir_all(meta.join(INBOX_DIR)).map_err(|error| CoreError::io(meta.join(INBOX_DIR), error))?;
+        fs::create_dir_all(meta.join(TRASH_DIR)).map_err(|error| CoreError::io(meta.join(TRASH_DIR), error))?;
+
+        let mut vault = Self {
+            root,
+            code_root,
+            counters: Counters::default(),
+            folders: Vec::new(),
+            snippets: Vec::new(),
+            tags: Vec::new(),
+        };
+        vault.reload()?;
+        Ok(vault)
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    pub fn code_root(&self) -> &Path {
+        &self.code_root
+    }
+
+    pub fn folders(&self) -> &[Folder] {
+        &self.folders
+    }
+
+    pub fn tags(&self) -> &[Tag] {
+        &self.tags
+    }
+
+    pub fn snippets(&self) -> &[Snippet] {
+        &self.snippets
+    }
+
+    pub fn snippet(&self, id: Id) -> Option<&Snippet> {
+        self.snippets.iter().find(|snippet| snippet.id == id)
+    }
+
+    /// Rescan the vault, picking up external edits while preserving stable ids
+    /// from frontmatter and `.meta.yaml`.
+    pub fn reload(&mut self) -> Result<()> {
+        let mut state = self.load_state()?;
+        self.counters = state.counters;
+        self.tags = state.tags.clone();
+        self.folders = self.scan_folders(&state)?;
+        self.snippets = self.scan_snippets()?;
+        self.reconcile_counters();
+
+        state.counters = self.counters;
+        state.tags = self.tags.clone();
+        state.snippets = self
+            .snippets
+            .iter()
+            .map(|snippet| SnippetIndexItem {
+                file_path: snippet.path.to_string_lossy().replace('\\', "/"),
+                id: snippet.id,
+            })
+            .collect();
+        state.version = STATE_VERSION;
+        state.folder_id_by_path = self
+            .folders
+            .iter()
+            .map(|folder| (folder.path.to_string_lossy().replace('\\', "/"), folder.id))
+            .collect();
+        self.write_state(&state)
+    }
+
+    pub fn create_folder(&mut self, name: &str, parent_id: Option<Id>) -> Result<Id> {
+        let name = validate_entry_name(name, "folder")?;
+        if let Some(parent_id) = parent_id {
+            if !self.folders.iter().any(|folder| folder.id == parent_id) {
+                return Err(CoreError::FolderNotFound(parent_id));
+            }
+        }
+        assert_unique_folder_name(&self.folders, parent_id, &name, None)?;
+
+        let id = self.next_folder_id();
+        let now = now_ms();
+        let parent_path = parent_id
+            .and_then(|id| self.folders.iter().find(|folder| folder.id == id))
+            .map(|folder| folder.path.clone())
+            .unwrap_or_default();
+        let path = parent_path.join(&name);
+        let order_index = self
+            .folders
+            .iter()
+            .filter(|folder| folder.parent_id == parent_id)
+            .count() as u64;
+        let folder = Folder {
+            id,
+            name,
+            created_at: now,
+            updated_at: now,
+            icon: None,
+            parent_id,
+            is_open: 1,
+            default_language: "plain_text".into(),
+            order_index,
+            path,
+        };
+
+        let absolute = self.code_root.join(&folder.path);
+        fs::create_dir_all(&absolute).map_err(|error| CoreError::io(&absolute, error))?;
+        write_atomic(
+            absolute.join(FOLDER_META_FILE),
+            serialize_folder_metadata(&folder)?,
+        )?;
+        self.folders.push(folder);
+        self.persist()?;
+        Ok(id)
+    }
+
+    pub fn create_tag(&mut self, name: &str) -> Result<Id> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(CoreError::InvalidName("tag name is empty".into()));
+        }
+        if self.tags.iter().any(|tag| tag.name.eq_ignore_ascii_case(name)) {
+            return Err(CoreError::NameConflict("tag with this name already exists".into()));
+        }
+        let id = self.next_tag_id();
+        let now = now_ms();
+        self.tags.push(Tag { id, name: name.into(), created_at: now, updated_at: now });
+        self.persist()?;
+        Ok(id)
+    }
+
+    /// Create a snippet in a folder or inbox. `primary_tag` is a convenience
+    /// for the common capture flow; additional tags use `add_tag_to_snippet`.
+    pub fn create_snippet(
+        &mut self,
+        name: &str,
+        folder_id: Option<Id>,
+        primary_tag: Option<Id>,
+    ) -> Result<Id> {
+        let name = validate_entry_name(name, "snippet")?;
+        if let Some(folder_id) = folder_id {
+            if !self.folders.iter().any(|folder| folder.id == folder_id) {
+                return Err(CoreError::FolderNotFound(folder_id));
+            }
+        }
+        if let Some(tag_id) = primary_tag {
+            if !self.tags.iter().any(|tag| tag.id == tag_id) {
+                return Err(CoreError::TagNotFound(tag_id));
+            }
+        }
+        assert_unique_snippet_name(&self.snippets, folder_id, &name, None)?;
+
+        let id = self.next_snippet_id();
+        let now = now_ms();
+        let file_name = snippet_file_name(&name);
+        let directory = self.snippet_directory(folder_id);
+        let path = directory.join(file_name);
+        let snippet = Snippet {
+            id,
+            name,
+            description: None,
+            folder_id,
+            tags: primary_tag.into_iter().collect(),
+            fragments: Vec::new(),
+            is_favorites: 0,
+            is_deleted: 0,
+            created_at: now,
+            updated_at: now,
+            path,
+        };
+        self.write_snippet_file(&snippet)?;
+        self.snippets.push(snippet);
+        self.persist()?;
+        Ok(id)
+    }
+
+    pub fn create_fragment(&mut self, snippet_id: Id, input: NewFragment) -> Result<Id> {
+        let fragment_id = self.next_content_id();
+        let now = now_ms();
+        let index = self
+            .snippets
+            .iter()
+            .position(|snippet| snippet.id == snippet_id)
+            .ok_or(CoreError::SnippetNotFound(snippet_id))?;
+        {
+            let snippet = &mut self.snippets[index];
+            snippet.fragments.push(Fragment {
+                id: fragment_id,
+                label: input.label,
+                language: input.language,
+                value: input.value,
+            });
+            snippet.updated_at = now;
+        }
+        let snippet = self.snippets[index].clone();
+        self.write_snippet_file(&snippet)?;
+        self.persist()?;
+        Ok(fragment_id)
+    }
+
+    pub fn update_snippet(&mut self, id: Id, patch: SnippetPatch) -> Result<()> {
+        if patch == SnippetPatch::default() {
+            return Err(CoreError::InvalidInput("need at least one field to update"));
+        }
+        let index = self
+            .snippets
+            .iter()
+            .position(|snippet| snippet.id == id)
+            .ok_or(CoreError::SnippetNotFound(id))?;
+        let current = self.snippets[index].clone();
+        let next_name = patch.name.as_deref().unwrap_or(&current.name);
+        let next_name = validate_entry_name(next_name, "snippet")?;
+        let next_folder = patch.folder_id.unwrap_or(current.folder_id);
+        if let Some(folder_id) = next_folder {
+            if !self.folders.iter().any(|folder| folder.id == folder_id) {
+                return Err(CoreError::FolderNotFound(folder_id));
+            }
+        }
+        assert_unique_snippet_name(&self.snippets, next_folder, &next_name, Some(id))?;
+
+        let mut next = current.clone();
+        next.name = next_name;
+        next.folder_id = next_folder;
+        if let Some(description) = patch.description {
+            next.description = description;
+        }
+        if let Some(is_deleted) = patch.is_deleted {
+            next.is_deleted = is_deleted;
+        }
+        if let Some(is_favorites) = patch.is_favorites {
+            next.is_favorites = is_favorites;
+        }
+        next.updated_at = now_ms();
+
+        let rename_or_move = next.name != current.name || next.folder_id != current.folder_id;
+        if rename_or_move && next.is_deleted == 0 {
+            let new_path = self.snippet_directory(next.folder_id).join(snippet_file_name(&next.name));
+            let old_absolute = self.code_root.join(&current.path);
+            let new_absolute = self.code_root.join(&new_path);
+            if let Some(parent) = new_absolute.parent() {
+                fs::create_dir_all(parent).map_err(|error| CoreError::io(parent, error))?;
+            }
+            if new_absolute != old_absolute {
+                if new_absolute.exists() {
+                    return Err(CoreError::NameConflict("snippet file already exists in target folder".into()));
+                }
+                fs::rename(&old_absolute, &new_absolute)
+                    .map_err(|error| CoreError::io(&old_absolute, error))?;
+            }
+            next.path = new_path;
+        }
+
+        self.snippets[index] = next.clone();
+        self.write_snippet_file(&next)?;
+        self.persist()?;
+        Ok(())
+    }
+
+    pub fn update_fragment(
+        &mut self,
+        snippet_id: Id,
+        fragment_id: Id,
+        patch: FragmentPatch,
+    ) -> Result<()> {
+        if patch == FragmentPatch::default() {
+            return Err(CoreError::InvalidInput("need at least one field to update"));
+        }
+        let snippet_index = self
+            .snippets
+            .iter()
+            .position(|snippet| snippet.id == snippet_id)
+            .ok_or(CoreError::SnippetNotFound(snippet_id))?;
+        {
+            let snippet = &mut self.snippets[snippet_index];
+            let fragment = snippet
+                .fragments
+                .iter_mut()
+                .find(|fragment| fragment.id == fragment_id)
+                .ok_or(CoreError::FragmentNotFound(fragment_id))?;
+            if let Some(label) = patch.label {
+                fragment.label = label;
+            }
+            if let Some(language) = patch.language {
+                fragment.language = language;
+            }
+            if let Some(value) = patch.value {
+                fragment.value = value;
+            }
+            snippet.updated_at = now_ms();
+        }
+        let snippet = self.snippets[snippet_index].clone();
+        self.write_snippet_file(&snippet)?;
+        self.persist()?;
+        Ok(())
+    }
+
+    pub fn add_tag_to_snippet(&mut self, snippet_id: Id, tag_id: Id) -> Result<()> {
+        if !self.tags.iter().any(|tag| tag.id == tag_id) {
+            return Err(CoreError::TagNotFound(tag_id));
+        }
+        let index = self
+            .snippets
+            .iter()
+            .position(|snippet| snippet.id == snippet_id)
+            .ok_or(CoreError::SnippetNotFound(snippet_id))?;
+        {
+            let snippet = &mut self.snippets[index];
+            if !snippet.tags.contains(&tag_id) {
+                snippet.tags.push(tag_id);
+                snippet.updated_at = now_ms();
+            }
+        }
+        let snippet = self.snippets[index].clone();
+        self.write_snippet_file(&snippet)?;
+        self.persist()
+    }
+
+    pub fn trash_snippet(&mut self, id: Id) -> Result<()> {
+        self.move_snippet_to_storage_state(id, true)
+    }
+
+    pub fn restore_snippet(&mut self, id: Id) -> Result<()> {
+        self.move_snippet_to_storage_state(id, false)
+    }
+
+    pub fn search(&self, query: &SnippetQuery) -> Vec<Snippet> {
+        let terms = query
+            .search
+            .as_deref()
+            .map(normalized)
+            .map(|search| search.split_whitespace().map(str::to_string).collect::<Vec<_>>())
+            .unwrap_or_default();
+
+        let mut result = self
+            .snippets
+            .iter()
+            .filter(|snippet| {
+                query.folder_id.is_none_or(|folder_id| snippet.folder_id == Some(folder_id))
+                    && query.tag_id.is_none_or(|tag_id| snippet.tags.contains(&tag_id))
+                    && query.is_favorites.is_none_or(|flag| snippet.is_favorites == flag)
+                    && query.is_deleted.is_none_or(|flag| snippet.is_deleted == flag)
+                    && query.is_inbox.is_none_or(|inbox| snippet.folder_id.is_none() == inbox)
+                    && terms.iter().all(|term| snippet_haystack(snippet).contains(term))
+            })
+            .cloned()
+            .collect::<Vec<_>>();
+        result.sort_by(|left, right| right.updated_at.cmp(&left.updated_at).then(left.name.cmp(&right.name)));
+        result
+    }
+
+    fn move_snippet_to_storage_state(&mut self, id: Id, trash: bool) -> Result<()> {
+        let index = self
+            .snippets
+            .iter()
+            .position(|snippet| snippet.id == id)
+            .ok_or(CoreError::SnippetNotFound(id))?;
+        let mut snippet = self.snippets[index].clone();
+        let file_name = snippet
+            .path
+            .file_name()
+            .ok_or(CoreError::InvalidInput("snippet path has no file name"))?
+            .to_os_string();
+        let directory = if trash {
+            PathBuf::from(META_DIR).join(TRASH_DIR)
+        } else {
+            self.snippet_directory(snippet.folder_id)
+        };
+        let target = unique_destination(&self.code_root, &directory.join(&file_name));
+        let source_absolute = self.code_root.join(&snippet.path);
+        let target_absolute = self.code_root.join(&target);
+        if let Some(parent) = target_absolute.parent() {
+            fs::create_dir_all(parent).map_err(|error| CoreError::io(parent, error))?;
+        }
+        if source_absolute != target_absolute {
+            fs::rename(&source_absolute, &target_absolute)
+                .map_err(|error| CoreError::io(&source_absolute, error))?;
+        }
+        snippet.path = target;
+        snippet.is_deleted = u8::from(trash);
+        snippet.updated_at = now_ms();
+        self.write_snippet_file(&snippet)?;
+        self.snippets[index] = snippet;
+        self.persist()
+    }
+
+    fn snippet_directory(&self, folder_id: Option<Id>) -> PathBuf {
+        folder_id
+            .and_then(|id| self.folders.iter().find(|folder| folder.id == id))
+            .map(|folder| folder.path.clone())
+            .unwrap_or_else(|| PathBuf::from(META_DIR).join(INBOX_DIR))
+    }
+
+    fn scan_folders(&self, state: &StateFile) -> Result<Vec<Folder>> {
+        let mut folders = Vec::new();
+        let mut ids_by_path = HashMap::<PathBuf, Id>::new();
+        let mut counters = self.counters;
+        let now = now_ms();
+
+        let walker = WalkDir::new(&self.code_root)
+            .min_depth(1)
+            .sort_by_file_name()
+            .into_iter()
+            .filter_entry(|entry| entry.file_name() != META_DIR);
+        for entry in walker {
+            let entry = entry.map_err(|error| CoreError::Parse(format!("could not scan folders: {error}")))?;
+            if !entry.file_type().is_dir() {
+                continue;
+            }
+            let relative = entry.path().strip_prefix(&self.code_root)
+                .map_err(|error| CoreError::Parse(format!("bad folder path: {error}")))?
+                .to_path_buf();
+            let meta_path = entry.path().join(FOLDER_META_FILE);
+            let metadata = if meta_path.exists() {
+                parse_folder_metadata(&fs::read_to_string(&meta_path)
+                    .map_err(|error| CoreError::io(&meta_path, error))?)?
+            } else {
+                Default::default()
+            };
+            let id = metadata.id.or(metadata.masscode_id).unwrap_or_else(|| {
+                counters.folder_id += 1;
+                counters.folder_id
+            });
+            counters.folder_id = counters.folder_id.max(id);
+            let parent_path = relative.parent().map(Path::to_path_buf).unwrap_or_default();
+            let parent_id = if parent_path.as_os_str().is_empty() {
+                None
+            } else {
+                ids_by_path.get(&parent_path).copied()
+            };
+            let fallback_name = entry.file_name().to_string_lossy().to_string();
+            let path_key = relative.to_string_lossy().replace('\\', "/");
+            let is_open = state
+                .folder_ui
+                .get(&path_key)
+                .and_then(|values| values.get("isOpen"))
+                .copied()
+                .unwrap_or(1);
+            let folder = Folder {
+                id,
+                name: metadata.name.filter(|name| !name.is_empty()).unwrap_or(fallback_name),
+                created_at: metadata.created_at.unwrap_or(now),
+                updated_at: metadata.updated_at.unwrap_or(now),
+                icon: metadata.icon,
+                parent_id,
+                is_open,
+                default_language: metadata.default_language.unwrap_or_else(|| "plain_text".into()),
+                order_index: metadata.order_index.unwrap_or(folders.len() as u64),
+                path: relative.clone(),
+            };
+            if !meta_path.exists() || metadata.id.is_none() {
+                write_atomic(&meta_path, serialize_folder_metadata(&folder)?)?;
+            }
+            ids_by_path.insert(relative, id);
+            folders.push(folder);
+        }
+
+        Ok(folders)
+    }
+
+    fn scan_snippets(&mut self) -> Result<Vec<Snippet>> {
+        let folder_ids_by_path = self
+            .folders
+            .iter()
+            .map(|folder| (folder.path.clone(), folder.id))
+            .collect::<HashMap<_, _>>();
+        let mut snippets = Vec::new();
+        let mut max_snippet_id = self.counters.snippet_id;
+        let mut max_content_id = self.counters.content_id;
+
+        let walker = WalkDir::new(&self.code_root)
+            .min_depth(1)
+            .sort_by_file_name()
+            .into_iter();
+        for entry in walker {
+            let entry = entry.map_err(|error| CoreError::Parse(format!("could not scan snippets: {error}")))?;
+            if !entry.file_type().is_file() || entry.path().extension().and_then(|ext| ext.to_str()) != Some("md") {
+                continue;
+            }
+            let relative = entry.path().strip_prefix(&self.code_root)
+                .map_err(|error| CoreError::Parse(format!("bad snippet path: {error}")))?
+                .to_path_buf();
+            let source = fs::read_to_string(entry.path())
+                .map_err(|error| CoreError::io(entry.path(), error))?;
+            let mut snippet = parse_snippet_markdown(&source, &relative, 0)?;
+            let mut rewrite = false;
+            if snippet.id == 0 {
+                max_snippet_id += 1;
+                snippet.id = max_snippet_id;
+                rewrite = true;
+            }
+            max_snippet_id = max_snippet_id.max(snippet.id);
+            for fragment in &snippet.fragments {
+                max_content_id = max_content_id.max(fragment.id);
+            }
+
+            let parent = relative.parent().map(Path::to_path_buf).unwrap_or_default();
+            let parent_key = parent.to_string_lossy().replace('\\', "/");
+            let inbox = parent_key.is_empty()
+                || parent_key == format!("{META_DIR}/{INBOX_DIR}")
+                || parent_key == INBOX_DIR;
+            let trash = parent_key == format!("{META_DIR}/{TRASH_DIR}") || parent_key == TRASH_DIR;
+            if inbox {
+                snippet.folder_id = None;
+            } else if !trash {
+                snippet.folder_id = folder_ids_by_path.get(&parent).copied();
+            }
+            if trash {
+                snippet.is_deleted = 1;
+            }
+            if rewrite {
+                self.write_snippet_file(&snippet)?;
+            }
+            snippets.push(snippet);
+        }
+
+        self.counters.snippet_id = max_snippet_id;
+        self.counters.content_id = max_content_id;
+        Ok(snippets)
+    }
+
+    fn reconcile_counters(&mut self) {
+        self.counters.folder_id = self.counters.folder_id.max(
+            self.folders.iter().map(|folder| folder.id).max().unwrap_or(0),
+        );
+        self.counters.snippet_id = self.counters.snippet_id.max(
+            self.snippets.iter().map(|snippet| snippet.id).max().unwrap_or(0),
+        );
+        self.counters.content_id = self.counters.content_id.max(
+            self.snippets
+                .iter()
+                .flat_map(|snippet| snippet.fragments.iter().map(|fragment| fragment.id))
+                .max()
+                .unwrap_or(0),
+        );
+        self.counters.tag_id = self.counters.tag_id.max(
+            self.tags.iter().map(|tag| tag.id).max().unwrap_or(0),
+        );
+    }
+
+    fn load_state(&self) -> Result<StateFile> {
+        let path = self.state_path();
+        if !path.exists() {
+            return Ok(StateFile::default());
+        }
+        let source = fs::read_to_string(&path).map_err(|error| CoreError::io(&path, error))?;
+        serde_json::from_str(&source)
+            .map_err(|error| CoreError::Parse(format!("invalid vault state: {error}")))
+    }
+
+    fn persist(&self) -> Result<()> {
+        let state = StateFile {
+            counters: self.counters,
+            tags: self.tags.clone(),
+            snippets: self
+                .snippets
+                .iter()
+                .map(|snippet| SnippetIndexItem {
+                    file_path: snippet.path.to_string_lossy().replace('\\', "/"),
+                    id: snippet.id,
+                })
+                .collect(),
+            folder_id_by_path: self
+                .folders
+                .iter()
+                .map(|folder| (folder.path.to_string_lossy().replace('\\', "/"), folder.id))
+                .collect(),
+            ..StateFile::default()
+        };
+        self.write_state(&state)
+    }
+
+    fn write_state(&self, state: &StateFile) -> Result<()> {
+        let json = serde_json::to_string_pretty(state)
+            .map_err(|error| CoreError::Serialize(format!("could not serialize state: {error}")))?;
+        write_atomic(self.state_path(), format!("{json}\n"))
+    }
+
+    fn write_snippet_file(&self, snippet: &Snippet) -> Result<()> {
+        let path = self.code_root.join(&snippet.path);
+        write_atomic(path, serialize_snippet_markdown(snippet))
+    }
+
+    fn state_path(&self) -> PathBuf {
+        self.code_root.join(META_DIR).join(STATE_FILE)
+    }
+
+    fn next_folder_id(&mut self) -> Id {
+        self.counters.folder_id += 1;
+        self.counters.folder_id
+    }
+
+    fn next_snippet_id(&mut self) -> Id {
+        self.counters.snippet_id += 1;
+        self.counters.snippet_id
+    }
+
+    fn next_content_id(&mut self) -> Id {
+        self.counters.content_id += 1;
+        self.counters.content_id
+    }
+
+    fn next_tag_id(&mut self) -> Id {
+        self.counters.tag_id += 1;
+        self.counters.tag_id
+    }
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+fn validate_entry_name(name: &str, kind: &str) -> Result<String> {
+    let name = name.trim();
+    if name.is_empty() || name == "." || name == ".." {
+        return Err(CoreError::InvalidName(format!("{kind} name is empty or invalid")));
+    }
+    if name.starts_with('.') || name.ends_with('.') || name.ends_with(' ') {
+        return Err(CoreError::InvalidName(format!("{kind} name has an invalid dot or space")));
+    }
+    if name.chars().any(|ch| "<>:\"/\\|?*#[]^".contains(ch) || ch <= '\u{1f}') {
+        return Err(CoreError::InvalidName(format!("{kind} name contains invalid characters")));
+    }
+    let lower = name.to_ascii_lowercase();
+    let stem = lower.split('.').next().unwrap_or(&lower);
+    if matches!(stem, "con" | "prn" | "aux" | "nul" | "com1" | "com2" | "com3" | "com4" | "com5" | "com6" | "com7" | "com8" | "com9" | "lpt1" | "lpt2" | "lpt3" | "lpt4" | "lpt5" | "lpt6" | "lpt7" | "lpt8" | "lpt9") {
+        return Err(CoreError::InvalidName(format!("{kind} name is reserved on Windows")));
+    }
+    Ok(name.to_string())
+}
+
+fn assert_unique_folder_name(folders: &[Folder], parent_id: Option<Id>, name: &str, exclude: Option<Id>) -> Result<()> {
+    if folders.iter().any(|folder| {
+        Some(folder.id) != exclude && folder.parent_id == parent_id && folder.name.eq_ignore_ascii_case(name)
+    }) {
+        return Err(CoreError::NameConflict("folder with this name already exists on this level".into()));
+    }
+    Ok(())
+}
+
+fn assert_unique_snippet_name(snippets: &[Snippet], folder_id: Option<Id>, name: &str, exclude: Option<Id>) -> Result<()> {
+    if snippets.iter().any(|snippet| {
+        Some(snippet.id) != exclude
+            && snippet.is_deleted == 0
+            && snippet.folder_id == folder_id
+            && snippet.name.eq_ignore_ascii_case(name)
+    }) {
+        return Err(CoreError::NameConflict("snippet with this name already exists in this folder".into()));
+    }
+    Ok(())
+}
+
+fn snippet_file_name(name: &str) -> String {
+    if name.to_ascii_lowercase().ends_with(".md") {
+        name.to_string()
+    } else {
+        format!("{name}.md")
+    }
+}
+
+fn write_atomic(path: impl AsRef<Path>, contents: String) -> Result<()> {
+    let path = path.as_ref();
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|error| CoreError::io(parent, error))?;
+    }
+    let temporary = path.with_extension(format!(
+        "tmp-{}-{}",
+        std::process::id(),
+        now_ms()
+    ));
+    fs::write(&temporary, contents).map_err(|error| CoreError::io(&temporary, error))?;
+    fs::rename(&temporary, path).map_err(|error| CoreError::io(path, error))?;
+    Ok(())
+}
+
+fn unique_destination(code_root: &Path, desired: &Path) -> PathBuf {
+    let mut candidate = desired.to_path_buf();
+    let stem = desired.file_stem().and_then(|stem| stem.to_str()).unwrap_or("snippet").to_string();
+    let extension = desired.extension().and_then(|extension| extension.to_str()).unwrap_or("md").to_string();
+    let parent = desired.parent().map(Path::to_path_buf).unwrap_or_default();
+    for index in 2.. {
+        if !code_root.join(&candidate).exists() {
+            return candidate;
+        }
+        candidate = parent.join(format!("{stem} ({index}).{extension}"));
+    }
+    candidate
+}
+
+fn normalized(value: &str) -> String {
+    value
+        .nfd()
+        .filter(|ch| !('\u{0300}'..='\u{036f}').contains(ch))
+        .collect::<String>()
+        .to_lowercase()
+}
+
+fn snippet_haystack(snippet: &Snippet) -> String {
+    normalized(&format!(
+        "{} {} {} {}",
+        snippet.name,
+        snippet.description.as_deref().unwrap_or_default(),
+        snippet.fragments.iter().map(|fragment| fragment.label.as_str()).collect::<Vec<_>>().join(" "),
+        snippet.fragments.iter().map(|fragment| fragment.value.as_str()).collect::<Vec<_>>().join(" "),
+    ))
+}
