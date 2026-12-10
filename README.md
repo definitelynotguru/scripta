@@ -47,7 +47,7 @@ cargo test -p masscode-core
 cargo check -p masscode-app
 ```
 
-Current verification: seven behavior tests pass; the headless Rune scene renders one frame and exports the accessibility tree. See [docs/verification.md](docs/verification.md).
+Current verification: seven behavior tests pass; headless rendering exports the accessibility tree; scripted input automation verifies search → selection → editing → save shortcut → rename → favorite through to Markdown on disk. See [docs/verification.md](docs/verification.md).
 
 ## Design documents
 
@@ -56,7 +56,7 @@ Current verification: seven behavior tests pass; the headless Rune scene renders
 
 ## Scope
 
-This is a serious rewrite foundation, not yet feature parity with massCode v6. Missing pieces are explicit in [docs/architecture.md](docs/architecture.md#known-gaps): no rich fragment metadata editor, no folder/tag creation UI, no syntax highlighting, no import/export, no preferences, no notes/math/tools spaces, and no packaged installers yet.
+This is a serious rewrite foundation, not yet feature parity with massCode v6. Missing pieces are explicit in [docs/architecture.md](docs/architecture.md#known-gaps): no description editing UI, no folder/tag creation UI, no syntax highlighting, no import/export, no preferences, no notes/math/tools spaces, and no packaged installers yet.
 
 ## License
 

@@ -49,9 +49,9 @@ MASSCODE_VAULT=/tmp/masscode-rune-demo cargo run -p masscode-app -- \
 Observed output:
 
 ```text
-rune: 1 frames at 60 fps, gpu init 213.1 ms, first frame 618.36 ms, frame cpu mean 618.365 ms p50 618.365 p95 618.365 max 618.365, 299 instances
-rune: frame cpu p99 618.365 ms, over budget 0 of 0 frames after the first (16.67 ms a frame at 60 fps)
-rune: animating frames 0 (cpu p50 0.000 p95 0.000 ms), at-rest frames 0 (the window draws none; forced cpu p50 0.000 p95 0.000 ms), layout nodes 68, glyphs 270
+rune: 1 frames at 60 fps, gpu init 214.3 ms, first frame 649.09 ms, frame cpu mean 649.090 ms p50 649.090 p95 649.090 max 649.090, 338 instances
+rune: frame cpu p99 649.090 ms, over budget 0 of 0 frames after the first (16.67 ms a frame at 60 fps)
+rune: animating frames 0 (cpu p50 0.000 p95 0.000 ms), at-rest frames 0 (the window draws none; forced cpu p50 0.000 p95 0.000 ms), layout nodes 68, glyphs 304
 ```
 
 Artifacts:
@@ -60,6 +60,40 @@ Artifacts:
 - [Accessibility/element tree](assets/masscode-tree.json)
 
 Interpretation: the scene renders headlessly and exports structure. The first-frame number includes startup, GPU initialization, shaping, and scene seeding; it is not evidence of steady-state frame performance. Rune's own steady-state counters report zero animated/at-rest frames because this proof intentionally captures only one frame.
+
+## Scripted end-to-end UI proof
+
+Command:
+
+```bash
+rm -rf /tmp/masscode-rune-e2e
+MASSCODE_VAULT=/tmp/masscode-rune-e2e cargo run -p masscode-app --   --scene demo   --script fixtures/scripts/edit-flow.json   --at mark:done+0.2   --tree docs/assets/masscode-e2e-tree.json   --snap docs/assets/masscode-e2e.png
+```
+
+The script taps the search field, types `HTTP`, selects the matching virtualized snippet row, edits the fragment, saves with the primary `Cmd/Ctrl+S` chord, renames the snippet through the title input, and taps Favorite.
+
+Observed output:
+
+```text
+rune: 175 frames at 60 fps, gpu init 219.3 ms, first frame 178.42 ms, frame cpu mean 80.187 ms p50 11.783 p95 806.491 max 1152.835, 377 instances
+rune: frame cpu p99 862.215 ms, over budget 44 of 174 frames after the first (16.67 ms a frame at 60 fps)
+rune: animating frames 81 (cpu p50 12.829 p95 835.699 ms), at-rest frames 93 (the window draws none; forced cpu p50 11.599 p95 436.900 ms), layout nodes 68, glyphs 357
+```
+
+Filesystem assertions after the run:
+
+- `code/Rust/HTTP client scripted.md` exists;
+- the file contains the typed `// scripted edit` fragment content;
+- frontmatter and `.masscode/state.json` record `isFavorites: 1`;
+- the exported tree contains search text `HTTP`, title `HTTP client scripted`, and the edited editor text.
+
+Artifacts:
+
+- [End-to-end PNG](assets/masscode-e2e.png)
+- [End-to-end element tree](assets/masscode-e2e-tree.json)
+- [Input script](../fixtures/scripts/edit-flow.json)
+
+Interpretation: workflow state survives the full path from real input events through Rune state mutation to massCode-compatible Markdown on disk. The input-heavy scripted run is not yet a performance pass: several frames exceed the 16.67 ms budget during typing and persistence. That is now measured evidence and a performance work item, not a hidden regression.
 
 ## Compatibility evidence
 
@@ -76,10 +110,9 @@ This proves the application is not using a private database snapshot as its sour
 
 ## Not yet verified
 
-- interactive typing latency over long sessions;
+- interactive typing latency sustained by a human over long sessions;
 - large-vault cold scan and query benchmarks;
 - real massCode-produced vault corpus across versions/platforms;
 - Windows and macOS rendering/packaging;
 - installer smoke tests;
 - accessibility tree completeness beyond static export;
-- end-to-end UI input automation.

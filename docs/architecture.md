@@ -110,7 +110,7 @@ These are real gaps, not hidden work:
 ## Next migration sequence
 
 1. Add debounced autosave with stale-generation protection and background persistence.
-2. Add fragment metadata editing and syntax highlighting.
+2. Add syntax highlighting and measure/fix scripted input frame spikes.
 3. Add folder/tag management and nested-folder navigation.
 4. Build a massCode fixture corpus from real exported vaults and run it as a compatibility suite.
 5. Add large-vault benchmarks: cold scan, incremental reload, query latency, typing frame time, and memory footprint.

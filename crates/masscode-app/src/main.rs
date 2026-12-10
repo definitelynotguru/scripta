@@ -131,7 +131,17 @@ impl State {
         }
     }
 
+    fn save_dirty_before_metadata(&mut self) -> bool {
+        if self.dirty {
+            self.save_current();
+        }
+        !self.dirty
+    }
+
     fn rename_current(&mut self) {
+        if !self.save_dirty_before_metadata() {
+            return;
+        }
         let Some(snippet) = self.selected().cloned() else {
             return;
         };
@@ -300,6 +310,9 @@ impl State {
     }
 
     fn apply_fragment_meta(&mut self) {
+        if !self.save_dirty_before_metadata() {
+            return;
+        }
         let Some(snippet_id) = self.selected_snippet else {
             return;
         };
@@ -327,6 +340,9 @@ impl State {
     }
 
     fn toggle_favorite(&mut self) {
+        if !self.save_dirty_before_metadata() {
+            return;
+        }
         let Some(snippet) = self.selected().cloned() else {
             return;
         };
@@ -353,6 +369,9 @@ impl State {
     }
 
     fn toggle_trash(&mut self) {
+        if !self.save_dirty_before_metadata() {
+            return;
+        }
         let Some(snippet) = self.selected().cloned() else {
             return;
         };
