@@ -1,0 +1,25 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy,rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --all-targets
+      - run: cargo test -p masscode-core
+      - name: Headless Rune scene
+        run: |
+          rm -rf /tmp/masscode-rune-demo
+          MASSCODE_VAULT=/tmp/masscode-rune-demo cargo run -p masscode-app -- \
+            --scene demo \
+            --snap target/masscode-demo.png \
+            --tree target/masscode-tree.json

@@ -9,7 +9,7 @@ use walkdir::WalkDir;
 
 use crate::error::{CoreError, Result};
 use crate::markdown::{
-    parse_folder_metadata, parse_snippet_markdown, serialize_folder_metadata,
+    FolderMetadataFile, parse_folder_metadata, parse_snippet_markdown, serialize_folder_metadata,
     serialize_snippet_markdown,
 };
 use crate::model::{
@@ -26,6 +26,7 @@ const STATE_VERSION: u64 = 3;
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[allow(clippy::struct_field_names)]
 struct Counters {
     content_id: Id,
     folder_id: Id,
@@ -33,17 +34,28 @@ struct Counters {
     tag_id: Id,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct SnippetIndexMetadata {
+    contents: Vec<Fragment>,
+    created_at: u64,
+    description: Option<String>,
+    is_deleted: u8,
+    is_favorites: u8,
+    mtime_ms: u64,
+    name: String,
+    size: u64,
+    tags: Vec<Id>,
+    updated_at: u64,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 struct SnippetIndexItem {
     file_path: String,
     id: Id,
-}
-
-impl Default for SnippetIndexItem {
-    fn default() -> Self {
-        Self { file_path: String::new(), id: 0 }
-    }
+    #[serde(skip_serializing_if = "Option::is_none")]
+    meta: Option<SnippetIndexMetadata>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -52,6 +64,7 @@ struct StateFile {
     counters: Counters,
     folder_ui: HashMap<String, HashMap<String, u8>>,
     folder_id_by_path: HashMap<String, Id>,
+    folders: Vec<Folder>,
     snippets: Vec<SnippetIndexItem>,
     tags: Vec<Tag>,
     version: u64,
@@ -63,6 +76,7 @@ impl Default for StateFile {
             counters: Counters::default(),
             folder_ui: HashMap::new(),
             folder_id_by_path: HashMap::new(),
+            folders: Vec::new(),
             snippets: Vec::new(),
             tags: Vec::new(),
             version: STATE_VERSION,
@@ -86,12 +100,17 @@ pub struct Vault {
 impl Vault {
     /// Open or initialize a vault rooted at `root`. massCode spaces live under
     /// that root, so snippets are stored in `<root>/code`.
+    ///
+    /// # Errors
+    /// Returns an error if vault directories cannot be created or scanned.
     pub fn open(root: impl AsRef<Path>) -> Result<Self> {
         let root = root.as_ref().to_path_buf();
         let code_root = root.join(CODE_SPACE);
         let meta = code_root.join(META_DIR);
-        fs::create_dir_all(meta.join(INBOX_DIR)).map_err(|error| CoreError::io(meta.join(INBOX_DIR), error))?;
-        fs::create_dir_all(meta.join(TRASH_DIR)).map_err(|error| CoreError::io(meta.join(TRASH_DIR), error))?;
+        fs::create_dir_all(meta.join(INBOX_DIR))
+            .map_err(|error| CoreError::io(meta.join(INBOX_DIR), error))?;
+        fs::create_dir_all(meta.join(TRASH_DIR))
+            .map_err(|error| CoreError::io(meta.join(TRASH_DIR), error))?;
 
         let mut vault = Self {
             root,
@@ -105,49 +124,56 @@ impl Vault {
         Ok(vault)
     }
 
+    #[must_use]
     pub fn root(&self) -> &Path {
         &self.root
     }
 
+    #[must_use]
     pub fn code_root(&self) -> &Path {
         &self.code_root
     }
 
+    #[must_use]
     pub fn folders(&self) -> &[Folder] {
         &self.folders
     }
 
+    #[must_use]
     pub fn tags(&self) -> &[Tag] {
         &self.tags
     }
 
+    #[must_use]
     pub fn snippets(&self) -> &[Snippet] {
         &self.snippets
     }
 
+    #[must_use]
     pub fn snippet(&self, id: Id) -> Option<&Snippet> {
         self.snippets.iter().find(|snippet| snippet.id == id)
     }
 
     /// Rescan the vault, picking up external edits while preserving stable ids
     /// from frontmatter and `.meta.yaml`.
+    ///
+    /// # Errors
+    /// Returns an error if vault files cannot be read, parsed, or written back.
     pub fn reload(&mut self) -> Result<()> {
         let mut state = self.load_state()?;
         self.counters = state.counters;
-        self.tags = state.tags.clone();
+        self.tags.clone_from(&state.tags);
         self.folders = self.scan_folders(&state)?;
         self.snippets = self.scan_snippets()?;
         self.reconcile_counters();
 
         state.counters = self.counters;
-        state.tags = self.tags.clone();
+        state.tags.clone_from(&self.tags);
+        state.folders.clone_from(&self.folders);
         state.snippets = self
             .snippets
             .iter()
-            .map(|snippet| SnippetIndexItem {
-                file_path: snippet.path.to_string_lossy().replace('\\', "/"),
-                id: snippet.id,
-            })
+            .map(|snippet| self.index_item(snippet))
             .collect();
         state.version = STATE_VERSION;
         state.folder_id_by_path = self
@@ -158,21 +184,23 @@ impl Vault {
         self.write_state(&state)
     }
 
+    /// # Errors
+    /// Returns an error for invalid/conflicting names, missing parents, or filesystem failures.
     pub fn create_folder(&mut self, name: &str, parent_id: Option<Id>) -> Result<Id> {
         let name = validate_entry_name(name, "folder")?;
-        if let Some(parent_id) = parent_id {
-            if !self.folders.iter().any(|folder| folder.id == parent_id) {
-                return Err(CoreError::FolderNotFound(parent_id));
-            }
+        if let Some(parent_id) = parent_id
+            && !self.folders.iter().any(|folder| folder.id == parent_id)
+        {
+            return Err(CoreError::FolderNotFound(parent_id));
         }
+        assert_folder_name_allowed(parent_id, &name)?;
         assert_unique_folder_name(&self.folders, parent_id, &name, None)?;
 
         let id = self.next_folder_id();
         let now = now_ms();
         let parent_path = parent_id
             .and_then(|id| self.folders.iter().find(|folder| folder.id == id))
-            .map(|folder| folder.path.clone())
-            .unwrap_or_default();
+            .map_or_default(|folder| folder.path.clone());
         let path = parent_path.join(&name);
         let order_index = self
             .folders
@@ -203,23 +231,38 @@ impl Vault {
         Ok(id)
     }
 
+    /// # Errors
+    /// Returns an error for invalid/conflicting names or state persistence failures.
     pub fn create_tag(&mut self, name: &str) -> Result<Id> {
         let name = name.trim();
         if name.is_empty() {
             return Err(CoreError::InvalidName("tag name is empty".into()));
         }
-        if self.tags.iter().any(|tag| tag.name.eq_ignore_ascii_case(name)) {
-            return Err(CoreError::NameConflict("tag with this name already exists".into()));
+        if self
+            .tags
+            .iter()
+            .any(|tag| tag.name.eq_ignore_ascii_case(name))
+        {
+            return Err(CoreError::NameConflict(
+                "tag with this name already exists".into(),
+            ));
         }
         let id = self.next_tag_id();
         let now = now_ms();
-        self.tags.push(Tag { id, name: name.into(), created_at: now, updated_at: now });
+        self.tags.push(Tag {
+            id,
+            name: name.into(),
+            created_at: now,
+            updated_at: now,
+        });
         self.persist()?;
         Ok(id)
     }
 
     /// Create a snippet in a folder or inbox. `primary_tag` is a convenience
     /// for the common capture flow; additional tags use `add_tag_to_snippet`.
+    /// # Errors
+    /// Returns an error for invalid/conflicting names, missing folders/tags, or write failures.
     pub fn create_snippet(
         &mut self,
         name: &str,
@@ -227,15 +270,15 @@ impl Vault {
         primary_tag: Option<Id>,
     ) -> Result<Id> {
         let name = validate_entry_name(name, "snippet")?;
-        if let Some(folder_id) = folder_id {
-            if !self.folders.iter().any(|folder| folder.id == folder_id) {
-                return Err(CoreError::FolderNotFound(folder_id));
-            }
+        if let Some(folder_id) = folder_id
+            && !self.folders.iter().any(|folder| folder.id == folder_id)
+        {
+            return Err(CoreError::FolderNotFound(folder_id));
         }
-        if let Some(tag_id) = primary_tag {
-            if !self.tags.iter().any(|tag| tag.id == tag_id) {
-                return Err(CoreError::TagNotFound(tag_id));
-            }
+        if let Some(tag_id) = primary_tag
+            && !self.tags.iter().any(|tag| tag.id == tag_id)
+        {
+            return Err(CoreError::TagNotFound(tag_id));
         }
         assert_unique_snippet_name(&self.snippets, folder_id, &name, None)?;
 
@@ -263,6 +306,8 @@ impl Vault {
         Ok(id)
     }
 
+    /// # Errors
+    /// Returns an error when the snippet is missing or the Markdown file cannot be written.
     pub fn create_fragment(&mut self, snippet_id: Id, input: NewFragment) -> Result<Id> {
         let fragment_id = self.next_content_id();
         let now = now_ms();
@@ -287,6 +332,8 @@ impl Vault {
         Ok(fragment_id)
     }
 
+    /// # Errors
+    /// Returns an error when the snippet/folder is missing, the patch is invalid, or file moves fail.
     pub fn update_snippet(&mut self, id: Id, patch: SnippetPatch) -> Result<()> {
         if patch == SnippetPatch::default() {
             return Err(CoreError::InvalidInput("need at least one field to update"));
@@ -300,10 +347,10 @@ impl Vault {
         let next_name = patch.name.as_deref().unwrap_or(&current.name);
         let next_name = validate_entry_name(next_name, "snippet")?;
         let next_folder = patch.folder_id.unwrap_or(current.folder_id);
-        if let Some(folder_id) = next_folder {
-            if !self.folders.iter().any(|folder| folder.id == folder_id) {
-                return Err(CoreError::FolderNotFound(folder_id));
-            }
+        if let Some(folder_id) = next_folder
+            && !self.folders.iter().any(|folder| folder.id == folder_id)
+        {
+            return Err(CoreError::FolderNotFound(folder_id));
         }
         assert_unique_snippet_name(&self.snippets, next_folder, &next_name, Some(id))?;
 
@@ -323,7 +370,9 @@ impl Vault {
 
         let rename_or_move = next.name != current.name || next.folder_id != current.folder_id;
         if rename_or_move && next.is_deleted == 0 {
-            let new_path = self.snippet_directory(next.folder_id).join(snippet_file_name(&next.name));
+            let new_path = self
+                .snippet_directory(next.folder_id)
+                .join(snippet_file_name(&next.name));
             let old_absolute = self.code_root.join(&current.path);
             let new_absolute = self.code_root.join(&new_path);
             if let Some(parent) = new_absolute.parent() {
@@ -331,7 +380,9 @@ impl Vault {
             }
             if new_absolute != old_absolute {
                 if new_absolute.exists() {
-                    return Err(CoreError::NameConflict("snippet file already exists in target folder".into()));
+                    return Err(CoreError::NameConflict(
+                        "snippet file already exists in target folder".into(),
+                    ));
                 }
                 fs::rename(&old_absolute, &new_absolute)
                     .map_err(|error| CoreError::io(&old_absolute, error))?;
@@ -345,6 +396,8 @@ impl Vault {
         Ok(())
     }
 
+    /// # Errors
+    /// Returns an error when the snippet/fragment is missing or the Markdown file cannot be written.
     pub fn update_fragment(
         &mut self,
         snippet_id: Id,
@@ -383,6 +436,8 @@ impl Vault {
         Ok(())
     }
 
+    /// # Errors
+    /// Returns an error when the snippet/tag is missing or state cannot be persisted.
     pub fn add_tag_to_snippet(&mut self, snippet_id: Id, tag_id: Id) -> Result<()> {
         if !self.tags.iter().any(|tag| tag.id == tag_id) {
             return Err(CoreError::TagNotFound(tag_id));
@@ -404,10 +459,14 @@ impl Vault {
         self.persist()
     }
 
+    /// # Errors
+    /// Returns an error when the snippet is missing or its file cannot be moved.
     pub fn trash_snippet(&mut self, id: Id) -> Result<()> {
         self.move_snippet_to_storage_state(id, true)
     }
 
+    /// # Errors
+    /// Returns an error when the snippet is missing or its file cannot be moved.
     pub fn restore_snippet(&mut self, id: Id) -> Result<()> {
         self.move_snippet_to_storage_state(id, false)
     }
@@ -417,23 +476,44 @@ impl Vault {
             .search
             .as_deref()
             .map(normalized)
-            .map(|search| search.split_whitespace().map(str::to_string).collect::<Vec<_>>())
-            .unwrap_or_default();
+            .map_or_default(|search| {
+                search
+                    .split_whitespace()
+                    .map(str::to_string)
+                    .collect::<Vec<_>>()
+            });
 
         let mut result = self
             .snippets
             .iter()
             .filter(|snippet| {
-                query.folder_id.is_none_or(|folder_id| snippet.folder_id == Some(folder_id))
-                    && query.tag_id.is_none_or(|tag_id| snippet.tags.contains(&tag_id))
-                    && query.is_favorites.is_none_or(|flag| snippet.is_favorites == flag)
-                    && query.is_deleted.is_none_or(|flag| snippet.is_deleted == flag)
-                    && query.is_inbox.is_none_or(|inbox| snippet.folder_id.is_none() == inbox)
-                    && terms.iter().all(|term| snippet_haystack(snippet).contains(term))
+                query
+                    .folder_id
+                    .is_none_or(|folder_id| snippet.folder_id == Some(folder_id))
+                    && query
+                        .tag_id
+                        .is_none_or(|tag_id| snippet.tags.contains(&tag_id))
+                    && query
+                        .is_favorites
+                        .is_none_or(|flag| snippet.is_favorites == flag)
+                    && query
+                        .is_deleted
+                        .is_none_or(|flag| snippet.is_deleted == flag)
+                    && query
+                        .is_inbox
+                        .is_none_or(|inbox| snippet.folder_id.is_none() == inbox)
+                    && terms
+                        .iter()
+                        .all(|term| snippet_haystack(snippet).contains(term))
             })
             .cloned()
             .collect::<Vec<_>>();
-        result.sort_by(|left, right| right.updated_at.cmp(&left.updated_at).then(left.name.cmp(&right.name)));
+        result.sort_by(|left, right| {
+            right
+                .updated_at
+                .cmp(&left.updated_at)
+                .then(left.name.cmp(&right.name))
+        });
         result
     }
 
@@ -475,8 +555,10 @@ impl Vault {
     fn snippet_directory(&self, folder_id: Option<Id>) -> PathBuf {
         folder_id
             .and_then(|id| self.folders.iter().find(|folder| folder.id == id))
-            .map(|folder| folder.path.clone())
-            .unwrap_or_else(|| PathBuf::from(META_DIR).join(INBOX_DIR))
+            .map_or_else(
+                || PathBuf::from(META_DIR).join(INBOX_DIR),
+                |folder| folder.path.clone(),
+            )
     }
 
     fn scan_folders(&self, state: &StateFile) -> Result<Vec<Folder>> {
@@ -491,26 +573,31 @@ impl Vault {
             .into_iter()
             .filter_entry(|entry| entry.file_name() != META_DIR);
         for entry in walker {
-            let entry = entry.map_err(|error| CoreError::Parse(format!("could not scan folders: {error}")))?;
+            let entry = entry
+                .map_err(|error| CoreError::Parse(format!("could not scan folders: {error}")))?;
             if !entry.file_type().is_dir() {
                 continue;
             }
-            let relative = entry.path().strip_prefix(&self.code_root)
+            let relative = entry
+                .path()
+                .strip_prefix(&self.code_root)
                 .map_err(|error| CoreError::Parse(format!("bad folder path: {error}")))?
                 .to_path_buf();
             let meta_path = entry.path().join(FOLDER_META_FILE);
             let metadata = if meta_path.exists() {
-                parse_folder_metadata(&fs::read_to_string(&meta_path)
-                    .map_err(|error| CoreError::io(&meta_path, error))?)?
+                parse_folder_metadata(
+                    &fs::read_to_string(&meta_path)
+                        .map_err(|error| CoreError::io(&meta_path, error))?,
+                )?
             } else {
-                Default::default()
+                FolderMetadataFile::default()
             };
             let id = metadata.id.or(metadata.masscode_id).unwrap_or_else(|| {
                 counters.folder_id += 1;
                 counters.folder_id
             });
             counters.folder_id = counters.folder_id.max(id);
-            let parent_path = relative.parent().map(Path::to_path_buf).unwrap_or_default();
+            let parent_path = relative.parent().map_or_default(Path::to_path_buf);
             let parent_id = if parent_path.as_os_str().is_empty() {
                 None
             } else {
@@ -526,13 +613,18 @@ impl Vault {
                 .unwrap_or(1);
             let folder = Folder {
                 id,
-                name: metadata.name.filter(|name| !name.is_empty()).unwrap_or(fallback_name),
+                name: metadata
+                    .name
+                    .filter(|name| !name.is_empty())
+                    .unwrap_or(fallback_name),
                 created_at: metadata.created_at.unwrap_or(now),
                 updated_at: metadata.updated_at.unwrap_or(now),
                 icon: metadata.icon,
                 parent_id,
                 is_open,
-                default_language: metadata.default_language.unwrap_or_else(|| "plain_text".into()),
+                default_language: metadata
+                    .default_language
+                    .unwrap_or_else(|| "plain_text".into()),
                 order_index: metadata.order_index.unwrap_or(folders.len() as u64),
                 path: relative.clone(),
             };
@@ -561,11 +653,16 @@ impl Vault {
             .sort_by_file_name()
             .into_iter();
         for entry in walker {
-            let entry = entry.map_err(|error| CoreError::Parse(format!("could not scan snippets: {error}")))?;
-            if !entry.file_type().is_file() || entry.path().extension().and_then(|ext| ext.to_str()) != Some("md") {
+            let entry = entry
+                .map_err(|error| CoreError::Parse(format!("could not scan snippets: {error}")))?;
+            if !entry.file_type().is_file()
+                || entry.path().extension().and_then(|ext| ext.to_str()) != Some("md")
+            {
                 continue;
             }
-            let relative = entry.path().strip_prefix(&self.code_root)
+            let relative = entry
+                .path()
+                .strip_prefix(&self.code_root)
                 .map_err(|error| CoreError::Parse(format!("bad snippet path: {error}")))?
                 .to_path_buf();
             let source = fs::read_to_string(entry.path())
@@ -582,7 +679,7 @@ impl Vault {
                 max_content_id = max_content_id.max(fragment.id);
             }
 
-            let parent = relative.parent().map(Path::to_path_buf).unwrap_or_default();
+            let parent = relative.parent().map_or_default(Path::to_path_buf);
             let parent_key = parent.to_string_lossy().replace('\\', "/");
             let inbox = parent_key.is_empty()
                 || parent_key == format!("{META_DIR}/{INBOX_DIR}")
@@ -609,10 +706,18 @@ impl Vault {
 
     fn reconcile_counters(&mut self) {
         self.counters.folder_id = self.counters.folder_id.max(
-            self.folders.iter().map(|folder| folder.id).max().unwrap_or(0),
+            self.folders
+                .iter()
+                .map(|folder| folder.id)
+                .max()
+                .unwrap_or(0),
         );
         self.counters.snippet_id = self.counters.snippet_id.max(
-            self.snippets.iter().map(|snippet| snippet.id).max().unwrap_or(0),
+            self.snippets
+                .iter()
+                .map(|snippet| snippet.id)
+                .max()
+                .unwrap_or(0),
         );
         self.counters.content_id = self.counters.content_id.max(
             self.snippets
@@ -621,9 +726,40 @@ impl Vault {
                 .max()
                 .unwrap_or(0),
         );
-        self.counters.tag_id = self.counters.tag_id.max(
-            self.tags.iter().map(|tag| tag.id).max().unwrap_or(0),
-        );
+        self.counters.tag_id = self
+            .counters
+            .tag_id
+            .max(self.tags.iter().map(|tag| tag.id).max().unwrap_or(0));
+    }
+
+    fn index_item(&self, snippet: &Snippet) -> SnippetIndexItem {
+        let file_path = snippet.path.to_string_lossy().replace('\\', "/");
+        let absolute = self.code_root.join(&snippet.path);
+        let metadata = fs::metadata(&absolute).ok();
+        let mtime_ms = metadata
+            .as_ref()
+            .and_then(|metadata| metadata.modified().ok())
+            .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+            .map_or(0, |duration| {
+                u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+            });
+        let size = metadata.as_ref().map_or(0, std::fs::Metadata::len);
+        SnippetIndexItem {
+            file_path,
+            id: snippet.id,
+            meta: Some(SnippetIndexMetadata {
+                contents: snippet.fragments.clone(),
+                created_at: snippet.created_at,
+                description: snippet.description.clone(),
+                is_deleted: snippet.is_deleted,
+                is_favorites: snippet.is_favorites,
+                mtime_ms,
+                name: snippet.name.clone(),
+                size,
+                tags: snippet.tags.clone(),
+                updated_at: snippet.updated_at,
+            }),
+        }
     }
 
     fn load_state(&self) -> Result<StateFile> {
@@ -640,13 +776,11 @@ impl Vault {
         let state = StateFile {
             counters: self.counters,
             tags: self.tags.clone(),
+            folders: self.folders.clone(),
             snippets: self
                 .snippets
                 .iter()
-                .map(|snippet| SnippetIndexItem {
-                    file_path: snippet.path.to_string_lossy().replace('\\', "/"),
-                    id: snippet.id,
-                })
+                .map(|snippet| self.index_item(snippet))
                 .collect(),
             folder_id_by_path: self
                 .folders
@@ -697,46 +831,116 @@ impl Vault {
 fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_millis() as u64)
-        .unwrap_or(0)
+        .map_or(0, |duration| {
+            u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+        })
 }
 
 fn validate_entry_name(name: &str, kind: &str) -> Result<String> {
     let name = name.trim();
     if name.is_empty() || name == "." || name == ".." {
-        return Err(CoreError::InvalidName(format!("{kind} name is empty or invalid")));
+        return Err(CoreError::InvalidName(format!(
+            "{kind} name is empty or invalid"
+        )));
     }
     if name.starts_with('.') || name.ends_with('.') || name.ends_with(' ') {
-        return Err(CoreError::InvalidName(format!("{kind} name has an invalid dot or space")));
+        return Err(CoreError::InvalidName(format!(
+            "{kind} name has an invalid dot or space"
+        )));
     }
-    if name.chars().any(|ch| "<>:\"/\\|?*#[]^".contains(ch) || ch <= '\u{1f}') {
-        return Err(CoreError::InvalidName(format!("{kind} name contains invalid characters")));
+    if name
+        .chars()
+        .any(|ch| "<>:\"/\\|?*#[]^".contains(ch) || ch <= '\u{1f}')
+    {
+        return Err(CoreError::InvalidName(format!(
+            "{kind} name contains invalid characters"
+        )));
     }
     let lower = name.to_ascii_lowercase();
     let stem = lower.split('.').next().unwrap_or(&lower);
-    if matches!(stem, "con" | "prn" | "aux" | "nul" | "com1" | "com2" | "com3" | "com4" | "com5" | "com6" | "com7" | "com8" | "com9" | "lpt1" | "lpt2" | "lpt3" | "lpt4" | "lpt5" | "lpt6" | "lpt7" | "lpt8" | "lpt9") {
-        return Err(CoreError::InvalidName(format!("{kind} name is reserved on Windows")));
+    if matches!(
+        stem,
+        "con"
+            | "prn"
+            | "aux"
+            | "nul"
+            | "com1"
+            | "com2"
+            | "com3"
+            | "com4"
+            | "com5"
+            | "com6"
+            | "com7"
+            | "com8"
+            | "com9"
+            | "lpt1"
+            | "lpt2"
+            | "lpt3"
+            | "lpt4"
+            | "lpt5"
+            | "lpt6"
+            | "lpt7"
+            | "lpt8"
+            | "lpt9"
+    ) {
+        return Err(CoreError::InvalidName(format!(
+            "{kind} name is reserved on Windows"
+        )));
     }
     Ok(name.to_string())
 }
 
-fn assert_unique_folder_name(folders: &[Folder], parent_id: Option<Id>, name: &str, exclude: Option<Id>) -> Result<()> {
-    if folders.iter().any(|folder| {
-        Some(folder.id) != exclude && folder.parent_id == parent_id && folder.name.eq_ignore_ascii_case(name)
-    }) {
-        return Err(CoreError::NameConflict("folder with this name already exists on this level".into()));
+fn assert_folder_name_allowed(parent_id: Option<Id>, name: &str) -> Result<()> {
+    let normalized = name.to_lowercase();
+    if normalized == META_DIR {
+        return Err(CoreError::InvalidName("folder name is reserved".into()));
+    }
+    if parent_id.is_none()
+        && matches!(
+            normalized.as_str(),
+            "inbox" | "trash" | "code" | "math" | "notes" | "http" | "drawings"
+        )
+    {
+        return Err(CoreError::InvalidName(
+            "folder name is reserved for technical folder".into(),
+        ));
     }
     Ok(())
 }
 
-fn assert_unique_snippet_name(snippets: &[Snippet], folder_id: Option<Id>, name: &str, exclude: Option<Id>) -> Result<()> {
+fn assert_unique_folder_name(
+    folders: &[Folder],
+    parent_id: Option<Id>,
+    name: &str,
+    exclude: Option<Id>,
+) -> Result<()> {
+    if folders.iter().any(|folder| {
+        Some(folder.id) != exclude
+            && folder.parent_id == parent_id
+            && folder.name.to_lowercase() == name.to_lowercase()
+    }) {
+        return Err(CoreError::NameConflict(
+            "folder with this name already exists on this level".into(),
+        ));
+    }
+    Ok(())
+}
+
+fn assert_unique_snippet_name(
+    snippets: &[Snippet],
+    folder_id: Option<Id>,
+    name: &str,
+    exclude: Option<Id>,
+) -> Result<()> {
     if snippets.iter().any(|snippet| {
         Some(snippet.id) != exclude
             && snippet.is_deleted == 0
             && snippet.folder_id == folder_id
-            && snippet.name.eq_ignore_ascii_case(name)
+            && snippet.name.to_lowercase() == name.to_lowercase()
     }) {
-        return Err(CoreError::NameConflict("snippet with this name already exists in this folder".into()));
+        return Err(CoreError::NameConflict(
+            "snippet with this name already exists in this folder".into(),
+        ));
     }
     Ok(())
 }
@@ -754,11 +958,7 @@ fn write_atomic(path: impl AsRef<Path>, contents: String) -> Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|error| CoreError::io(parent, error))?;
     }
-    let temporary = path.with_extension(format!(
-        "tmp-{}-{}",
-        std::process::id(),
-        now_ms()
-    ));
+    let temporary = path.with_extension(format!("tmp-{}-{}", std::process::id(), now_ms()));
     fs::write(&temporary, contents).map_err(|error| CoreError::io(&temporary, error))?;
     fs::rename(&temporary, path).map_err(|error| CoreError::io(path, error))?;
     Ok(())
@@ -766,9 +966,17 @@ fn write_atomic(path: impl AsRef<Path>, contents: String) -> Result<()> {
 
 fn unique_destination(code_root: &Path, desired: &Path) -> PathBuf {
     let mut candidate = desired.to_path_buf();
-    let stem = desired.file_stem().and_then(|stem| stem.to_str()).unwrap_or("snippet").to_string();
-    let extension = desired.extension().and_then(|extension| extension.to_str()).unwrap_or("md").to_string();
-    let parent = desired.parent().map(Path::to_path_buf).unwrap_or_default();
+    let stem = desired
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or("snippet")
+        .to_string();
+    let extension = desired
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .unwrap_or("md")
+        .to_string();
+    let parent = desired.parent().map_or_default(Path::to_path_buf);
     for index in 2.. {
         if !code_root.join(&candidate).exists() {
             return candidate;
@@ -791,7 +999,17 @@ fn snippet_haystack(snippet: &Snippet) -> String {
         "{} {} {} {}",
         snippet.name,
         snippet.description.as_deref().unwrap_or_default(),
-        snippet.fragments.iter().map(|fragment| fragment.label.as_str()).collect::<Vec<_>>().join(" "),
-        snippet.fragments.iter().map(|fragment| fragment.value.as_str()).collect::<Vec<_>>().join(" "),
+        snippet
+            .fragments
+            .iter()
+            .map(|fragment| fragment.label.as_str())
+            .collect::<Vec<_>>()
+            .join(" "),
+        snippet
+            .fragments
+            .iter()
+            .map(|fragment| fragment.value.as_str())
+            .collect::<Vec<_>>()
+            .join(" "),
     ))
 }

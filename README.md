@@ -1,0 +1,63 @@
+# massCode Rune
+
+A native Rust + [Rune](https://github.com/anomalyco/rune) rewrite foundation for [massCode](https://github.com/massCodeIO/massCode): local-first Markdown Vault storage, a GPU-rendered desktop shell, and fixture-backed compatibility tests.
+
+| Desktop vertical slice |
+| --- |
+| ![massCode Rune desktop](docs/assets/masscode-demo.png) |
+| Rust folder selected, fragment editor open, and the backing file still plain `Rust/HTTP client.md`. |
+
+## What works
+
+- massCode Markdown Vault layout: `<vault>/code`, real folders, `.meta.yaml`, `.masscode/state.json`, inbox, and trash.
+- Frontmatter + fragment parsing and serialization, including code fences containing backticks.
+- Stable ids across reloads, atomic file writes, exact-name Markdown files, external edit reloads.
+- Folder/tag/inbox/trash filtering, favorite flags, Unicode-insensitive content search.
+- Rune desktop UI with virtualized snippet rows, direct mutable state, keyboard shortcuts, scenes, PNG snapshots, and accessibility-tree export.
+- Fixture vault in `fixtures/demo-vault` for repeatable local runs.
+
+## Run
+
+```bash
+cargo run -p masscode-app
+```
+
+Use the bundled fixture vault:
+
+```bash
+MASSCODE_VAULT=$PWD/fixtures/demo-vault cargo run -p masscode-app
+```
+
+Headless proof without a display server:
+
+```bash
+rm -rf /tmp/masscode-rune-demo
+MASSCODE_VAULT=/tmp/masscode-rune-demo cargo run -p masscode-app -- \
+  --scene demo \
+  --snap docs/assets/masscode-demo.png \
+  --tree docs/assets/masscode-tree.json
+```
+
+Shortcuts: `Ctrl/Cmd+S` saves the active fragment; `Ctrl/Cmd+N` creates a snippet.
+
+## Test
+
+```bash
+cargo test -p masscode-core
+cargo check -p masscode-app
+```
+
+Current verification: seven behavior tests pass; the headless Rune scene renders one frame and exports the accessibility tree. See [docs/verification.md](docs/verification.md).
+
+## Design documents
+
+- [Rust rewrite playbook](docs/rust-rewrite-playbook.md): lessons extracted from Zed, Discord, Firefox/Stylo, and a production C++→Rust rewrite.
+- [Architecture](docs/architecture.md): module boundaries, storage invariants, UI mapping, and migration roadmap.
+
+## Scope
+
+This is a serious rewrite foundation, not yet feature parity with massCode v6. Missing pieces are explicit in [docs/architecture.md](docs/architecture.md#known-gaps): no rich fragment metadata editor, no folder/tag creation UI, no syntax highlighting, no import/export, no preferences, no notes/math/tools spaces, and no packaged installers yet.
+
+## License
+
+AGPL-3.0-only, matching massCode's license posture.

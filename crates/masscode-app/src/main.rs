@@ -5,13 +5,11 @@
 
 use std::path::PathBuf;
 
-use masscode_core::{
-    FragmentPatch, Id, NewFragment, Snippet, SnippetPatch, SnippetQuery, Vault,
-};
+use masscode_core::{FragmentPatch, Id, NewFragment, Snippet, SnippetPatch, SnippetQuery, Vault};
 use rune::tok::{self, radius, space, type_};
 use rune::{
-    AppSpec, Color, Cx, El, GrowthSpec, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, row,
-    spacer, text, text_input,
+    AppSpec, Color, Cx, El, GrowthSpec, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, row, spacer,
+    text, text_input,
 };
 
 const APP_ID: &str = "dev.masscode.rune";
@@ -21,6 +19,9 @@ struct State {
     visible: Vec<Snippet>,
     query: TextEdit,
     editor: TextEdit,
+    name_edit: TextEdit,
+    fragment_label_edit: TextEdit,
+    fragment_language_edit: TextEdit,
     selected_folder: Option<Id>,
     selected_tag: Option<Id>,
     selected_snippet: Option<Id>,
@@ -45,13 +46,19 @@ impl State {
             })
             .unwrap_or_else(|| PathBuf::from("masscode-vault"));
         let vault = Vault::open(&root).unwrap_or_else(|error| {
-            panic!("could not open Markdown Vault at {}: {error}", root.display())
+            panic!(
+                "could not open Markdown Vault at {}: {error}",
+                root.display()
+            )
         });
         let mut state = Self {
             vault,
             visible: Vec::new(),
             query: TextEdit::new(""),
             editor: TextEdit::new(""),
+            name_edit: TextEdit::new(""),
+            fragment_label_edit: TextEdit::new(""),
+            fragment_language_edit: TextEdit::new(""),
             selected_folder: None,
             selected_tag: None,
             selected_snippet: None,
@@ -68,7 +75,11 @@ impl State {
         let search = self.query.text.trim().to_string();
         let result = self.vault.search(&SnippetQuery {
             search: (!search.is_empty()).then_some(search),
-            folder_id: if self.show_trash { None } else { self.selected_folder },
+            folder_id: if self.show_trash {
+                None
+            } else {
+                self.selected_folder
+            },
             tag_id: self.selected_tag,
             is_deleted: Some(u8::from(self.show_trash)),
             is_inbox: (self.selected_folder.is_none() && !self.show_trash).then_some(true),
@@ -105,9 +116,13 @@ impl State {
         if let Some(snippet) = selected {
             let fragment = snippet.fragments.first();
             self.selected_fragment = fragment.map(|fragment| fragment.id);
-            self.editor.replace_text(
-                fragment.map(|fragment| fragment.value.as_str()).unwrap_or_default(),
-            );
+            self.editor
+                .replace_text(fragment.map_or_default(|fragment| fragment.value.as_str()));
+            self.name_edit.replace_text(snippet.name.clone());
+            self.fragment_label_edit
+                .replace_text(fragment.map_or_default(|fragment| fragment.label.as_str()));
+            self.fragment_language_edit
+                .replace_text(fragment.map_or_default(|fragment| fragment.language.as_str()));
             self.dirty = false;
         } else {
             self.selected_fragment = None;
@@ -116,17 +131,50 @@ impl State {
         }
     }
 
+    fn rename_current(&mut self) {
+        let Some(snippet) = self.selected().cloned() else {
+            return;
+        };
+        let name = self.name_edit.text.trim().to_string();
+        if name.is_empty() || name == snippet.name {
+            self.name_edit.replace_text(snippet.name);
+            return;
+        }
+        match self.vault.update_snippet(
+            snippet.id,
+            SnippetPatch {
+                name: Some(name.clone()),
+                ..SnippetPatch::default()
+            },
+        ) {
+            Ok(()) => {
+                self.status = format!("Renamed to {name}");
+                self.refresh_visible();
+                self.selected_snippet = Some(snippet.id);
+            }
+            Err(error) => {
+                self.status = format!("Rename failed: {error}");
+                self.name_edit.replace_text(snippet.name);
+            }
+        }
+    }
+
     fn save_current(&mut self) {
         if !self.dirty {
             return;
         }
-        let Some(snippet_id) = self.selected_snippet else { return };
+        let Some(snippet_id) = self.selected_snippet else {
+            return;
+        };
         let value = self.editor.text.clone();
         let result = if let Some(fragment_id) = self.selected_fragment {
             self.vault.update_fragment(
                 snippet_id,
                 fragment_id,
-                FragmentPatch { value: Some(value), ..FragmentPatch::default() },
+                FragmentPatch {
+                    value: Some(value),
+                    ..FragmentPatch::default()
+                },
             )
         } else {
             self.vault
@@ -144,10 +192,10 @@ impl State {
             Ok(()) => {
                 self.dirty = false;
                 self.status = "Saved".into();
-                if self.selected_fragment.is_none() {
-                    if let Some(snippet) = self.vault.snippet(snippet_id) {
-                        self.selected_fragment = snippet.fragments.first().map(|fragment| fragment.id);
-                    }
+                if self.selected_fragment.is_none()
+                    && let Some(snippet) = self.vault.snippet(snippet_id)
+                {
+                    self.selected_fragment = snippet.fragments.first().map(|fragment| fragment.id);
                 }
                 self.refresh_visible();
             }
@@ -158,7 +206,10 @@ impl State {
     fn new_snippet(&mut self) {
         let count = self.vault.snippets().len() + 1;
         let name = format!("Untitled snippet {count}");
-        match self.vault.create_snippet(&name, self.selected_folder, self.selected_tag) {
+        match self
+            .vault
+            .create_snippet(&name, self.selected_folder, self.selected_tag)
+        {
             Ok(id) => {
                 let _ = self.vault.create_fragment(
                     id,
@@ -166,9 +217,16 @@ impl State {
                         label: "Fragment 1".into(),
                         language: self
                             .selected_folder
-                            .and_then(|folder_id| self.vault.folders().iter().find(|folder| folder.id == folder_id))
-                            .map(|folder| folder.default_language.clone())
-                            .unwrap_or_else(|| "plain_text".into()),
+                            .and_then(|folder_id| {
+                                self.vault
+                                    .folders()
+                                    .iter()
+                                    .find(|folder| folder.id == folder_id)
+                            })
+                            .map_or_else(
+                                || "plain_text".into(),
+                                |folder| folder.default_language.clone(),
+                            ),
                         value: String::new(),
                     },
                 );
@@ -183,14 +241,15 @@ impl State {
     }
 
     fn add_fragment(&mut self) {
-        let Some(snippet_id) = self.selected_snippet else { return };
+        let Some(snippet_id) = self.selected_snippet else {
+            return;
+        };
         if self.dirty {
             self.save_current();
         }
         let number = self
             .selected()
-            .map(|snippet| snippet.fragments.len() + 1)
-            .unwrap_or(1);
+            .map_or(1, |snippet| snippet.fragments.len() + 1);
         match self.vault.create_fragment(
             snippet_id,
             NewFragment {
@@ -219,24 +278,73 @@ impl State {
             self.save_current();
         }
         self.selected_fragment = Some(fragment_id);
-        if let Some(snippet) = self.selected() {
-            if let Some(fragment) = snippet.fragments.iter().find(|fragment| fragment.id == fragment_id) {
-                let value = fragment.value.clone();
-                self.editor.replace_text(value);
-            }
+        let fragment_state = self.selected().and_then(|snippet| {
+            snippet
+                .fragments
+                .iter()
+                .find(|fragment| fragment.id == fragment_id)
+                .map(|fragment| {
+                    (
+                        fragment.value.clone(),
+                        fragment.label.clone(),
+                        fragment.language.clone(),
+                    )
+                })
+        });
+        if let Some((value, label, language)) = fragment_state {
+            self.editor.replace_text(value);
+            self.fragment_label_edit.replace_text(label);
+            self.fragment_language_edit.replace_text(language);
         }
         self.dirty = false;
     }
 
+    fn apply_fragment_meta(&mut self) {
+        let Some(snippet_id) = self.selected_snippet else {
+            return;
+        };
+        let Some(fragment_id) = self.selected_fragment else {
+            return;
+        };
+        let label = self.fragment_label_edit.text.trim().to_string();
+        let language = self.fragment_language_edit.text.trim().to_string();
+        match self.vault.update_fragment(
+            snippet_id,
+            fragment_id,
+            FragmentPatch {
+                label: (!label.is_empty()).then_some(label),
+                language: (!language.is_empty()).then_some(language),
+                ..FragmentPatch::default()
+            },
+        ) {
+            Ok(()) => {
+                self.status = "Fragment metadata saved".into();
+                self.refresh_visible();
+                self.selected_snippet = Some(snippet_id);
+            }
+            Err(error) => self.status = format!("Fragment metadata failed: {error}"),
+        }
+    }
+
     fn toggle_favorite(&mut self) {
-        let Some(snippet) = self.selected().cloned() else { return };
+        let Some(snippet) = self.selected().cloned() else {
+            return;
+        };
         let next = u8::from(snippet.is_favorites == 0);
         match self.vault.update_snippet(
             snippet.id,
-            SnippetPatch { is_favorites: Some(next), ..SnippetPatch::default() },
+            SnippetPatch {
+                is_favorites: Some(next),
+                ..SnippetPatch::default()
+            },
         ) {
             Ok(()) => {
-                self.status = if next == 1 { "Added to favorites" } else { "Removed from favorites" }.into();
+                self.status = if next == 1 {
+                    "Added to favorites"
+                } else {
+                    "Removed from favorites"
+                }
+                .into();
                 self.refresh_visible();
                 self.selected_snippet = Some(snippet.id);
             }
@@ -245,7 +353,9 @@ impl State {
     }
 
     fn toggle_trash(&mut self) {
-        let Some(snippet) = self.selected().cloned() else { return };
+        let Some(snippet) = self.selected().cloned() else {
+            return;
+        };
         let result = if snippet.is_deleted == 1 {
             self.vault.restore_snippet(snippet.id)
         } else {
@@ -253,7 +363,12 @@ impl State {
         };
         match result {
             Ok(()) => {
-                self.status = if snippet.is_deleted == 1 { "Restored" } else { "Moved to trash" }.into();
+                self.status = if snippet.is_deleted == 1 {
+                    "Restored"
+                } else {
+                    "Moved to trash"
+                }
+                .into();
                 self.refresh_visible();
             }
             Err(error) => self.status = format!("Trash operation failed: {error}"),
@@ -323,8 +438,16 @@ fn nav_row(
         .center_y()
         .gap(space::S2)
         .radius(radius::SM)
-        .fill(if selected { accent.alpha(0.20) } else { Color::TRANSPARENT })
-        .hover(if selected { Color::TRANSPARENT } else { t.hover })
+        .fill(if selected {
+            accent.alpha(0.20)
+        } else {
+            Color::TRANSPARENT
+        })
+        .hover(if selected {
+            Color::TRANSPARENT
+        } else {
+            t.hover
+        })
         .on_press(on_press)
         .child(
             text(title)
@@ -334,7 +457,11 @@ fn nav_row(
                 .shrink()
                 .truncate(),
         )
-        .child(text(count.to_string()).font(type_::LABEL).color(t.text_secondary))
+        .child(
+            text(count.to_string())
+                .font(type_::LABEL)
+                .color(t.text_secondary),
+        )
 }
 
 fn snippet_row(s: &State, index: usize, t: tok::Theme, accent: Color) -> El {
@@ -344,8 +471,7 @@ fn snippet_row(s: &State, index: usize, t: tok::Theme, accent: Color) -> El {
     let language = snippet
         .fragments
         .first()
-        .map(|fragment| fragment.language.as_str())
-        .unwrap_or("empty");
+        .map_or("empty", |fragment| fragment.language.as_str());
     let fragment_count = snippet.fragments.len();
     let tag_names = snippet
         .tags
@@ -365,11 +491,22 @@ fn snippet_row(s: &State, index: usize, t: tok::Theme, accent: Color) -> El {
         .px(space::S3)
         .py(space::S2)
         .gap(3.0)
-        .fill(if selected { accent.alpha(0.14) } else { Color::TRANSPARENT })
-        .hover(if selected { Color::TRANSPARENT } else { t.hover })
+        .fill(if selected {
+            accent.alpha(0.14)
+        } else {
+            Color::TRANSPARENT
+        })
+        .hover(if selected {
+            Color::TRANSPARENT
+        } else {
+            t.hover
+        })
         .on_press(move |s: &mut State, _: &mut Tx| s.select_snippet(id))
         .child(
-            row().w_full().center_y().gap(space::S2)
+            row()
+                .w_full()
+                .center_y()
+                .gap(space::S2)
                 .child(
                     text(snippet.name.clone())
                         .font(type_::BODY)
@@ -385,11 +522,32 @@ fn snippet_row(s: &State, index: usize, t: tok::Theme, accent: Color) -> El {
                 }),
         )
         .child(
-            row().w_full().center_y().gap(space::S2)
-                .child(text(language).font(type_::MONO_CAPTION.mono()).color(t.text_secondary))
-                .child(text(format!("{fragment_count} fragments")).font(type_::LABEL).color(t.text_secondary))
+            row()
+                .w_full()
+                .center_y()
+                .gap(space::S2)
+                .child(
+                    text(language)
+                        .font(type_::MONO_CAPTION.mono())
+                        .color(t.text_secondary),
+                )
+                .child(
+                    text(if fragment_count == 1 {
+                        "1 fragment".into()
+                    } else {
+                        format!("{fragment_count} fragments")
+                    })
+                    .font(type_::LABEL)
+                    .color(t.text_secondary),
+                )
                 .child(spacer())
-                .child(text(tag_names).font(type_::LABEL).color(t.text_secondary).shrink().truncate()),
+                .child(
+                    text(tag_names)
+                        .font(type_::LABEL)
+                        .color(t.text_secondary)
+                        .shrink()
+                        .truncate(),
+                ),
         )
 }
 
@@ -401,6 +559,7 @@ fn section_label(label: &'static str, t: tok::Theme) -> El {
         .h(24.0)
 }
 
+#[allow(clippy::too_many_lines)]
 fn sidebar(s: &State, t: tok::Theme, accent: Color) -> El {
     let folders = s.vault.folders().to_vec();
     let tags = s.vault.tags().to_vec();
@@ -408,7 +567,11 @@ fn sidebar(s: &State, t: tok::Theme, accent: Color) -> El {
     folder_rows = folder_rows.child(nav_row(
         "inbox".into(),
         "Inbox".into(),
-        s.vault.snippets().iter().filter(|snippet| snippet.folder_id.is_none() && snippet.is_deleted == 0).count(),
+        s.vault
+            .snippets()
+            .iter()
+            .filter(|snippet| snippet.folder_id.is_none() && snippet.is_deleted == 0)
+            .count(),
         s.selected_folder.is_none() && !s.show_trash,
         t,
         accent,
@@ -424,7 +587,11 @@ fn sidebar(s: &State, t: tok::Theme, accent: Color) -> El {
         folder_rows = folder_rows.child(nav_row(
             format!("folder-{id}"),
             folder.name.clone(),
-            s.vault.snippets().iter().filter(|snippet| snippet.folder_id == Some(id) && snippet.is_deleted == 0).count(),
+            s.vault
+                .snippets()
+                .iter()
+                .filter(|snippet| snippet.folder_id == Some(id) && snippet.is_deleted == 0)
+                .count(),
             s.selected_folder == Some(id) && !s.show_trash,
             t,
             accent,
@@ -443,7 +610,11 @@ fn sidebar(s: &State, t: tok::Theme, accent: Color) -> El {
         tag_rows = tag_rows.child(nav_row(
             format!("tag-{id}"),
             tag.name.clone(),
-            s.vault.snippets().iter().filter(|snippet| snippet.tags.contains(&id) && snippet.is_deleted == 0).count(),
+            s.vault
+                .snippets()
+                .iter()
+                .filter(|snippet| snippet.tags.contains(&id) && snippet.is_deleted == 0)
+                .count(),
             s.selected_tag == Some(id) && !s.show_trash,
             t,
             accent,
@@ -465,7 +636,14 @@ fn sidebar(s: &State, t: tok::Theme, accent: Color) -> El {
         .child(section_label("LIBRARY", t))
         .child(folder_rows)
         .child(section_label("TAGS", t))
-        .child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(tag_rows))
+        .child(
+            col()
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .scroll(ScrollSpec::default())
+                .child(tag_rows),
+        )
         .child(
             row()
                 .key("trash-row")
@@ -476,7 +654,11 @@ fn sidebar(s: &State, t: tok::Theme, accent: Color) -> El {
                 .px(space::S2)
                 .center_y()
                 .radius(radius::SM)
-                .fill(if s.show_trash { accent.alpha(0.20) } else { Color::TRANSPARENT })
+                .fill(if s.show_trash {
+                    accent.alpha(0.20)
+                } else {
+                    Color::TRANSPARENT
+                })
                 .hover(t.hover)
                 .on_press(|s: &mut State, _: &mut Tx| {
                     s.show_trash = true;
@@ -490,18 +672,28 @@ fn sidebar(s: &State, t: tok::Theme, accent: Color) -> El {
                         .grow(1.0),
                 )
                 .child(
-                    text(s.vault.snippets().iter().filter(|snippet| snippet.is_deleted == 1).count().to_string())
-                        .font(type_::LABEL)
-                        .color(t.text_secondary),
+                    text(
+                        s.vault
+                            .snippets()
+                            .iter()
+                            .filter(|snippet| snippet.is_deleted == 1)
+                            .count()
+                            .to_string(),
+                    )
+                    .font(type_::LABEL)
+                    .color(t.text_secondary),
                 ),
         )
 }
 
+#[allow(clippy::too_many_lines)]
 fn detail(s: &State, t: tok::Theme, accent: Color) -> El {
     let Some(snippet) = s.selected().cloned() else {
         return col()
             .key("empty-detail")
-            .w_full()
+            .w(0.0)
+            .grow(1.0)
+            .min_w(0.0)
             .h_full()
             .center()
             .gap(space::S3)
@@ -528,7 +720,11 @@ fn detail(s: &State, t: tok::Theme, accent: Color) -> El {
                 .px(space::S2)
                 .center()
                 .radius(radius::SM)
-                .fill(if selected { accent.alpha(0.20) } else { t.control_track })
+                .fill(if selected {
+                    accent.alpha(0.20)
+                } else {
+                    t.control_track
+                })
                 .hover(t.hover)
                 .on_press(move |s: &mut State, _: &mut Tx| s.select_fragment(id))
                 .child(
@@ -539,8 +735,42 @@ fn detail(s: &State, t: tok::Theme, accent: Color) -> El {
         );
     }
 
-    let favorite_label = if snippet.is_favorites == 1 { "Unfavorite" } else { "Favorite" };
-    let trash_label = if snippet.is_deleted == 1 { "Restore" } else { "Trash" };
+    let favorite_label = if snippet.is_favorites == 1 {
+        "Unfavorite"
+    } else {
+        "Favorite"
+    };
+    let trash_label = if snippet.is_deleted == 1 {
+        "Restore"
+    } else {
+        "Trash"
+    };
+    let label_input = text_input(&s.fragment_label_edit, type_::LABEL)
+        .key("fragment-label")
+        .label("Fragment label")
+        .placeholder("Label", t.text_secondary)
+        .single_line()
+        .color(t.text)
+        .w(104.0)
+        .h(26.0)
+        .px(space::S2)
+        .radius(radius::SM)
+        .fill(t.control_track)
+        .on_edit(|s: &mut State| &mut s.fragment_label_edit)
+        .on_submit(|s: &mut State, _: &mut Tx| s.apply_fragment_meta());
+    let language_input = text_input(&s.fragment_language_edit, type_::LABEL.mono())
+        .key("fragment-language")
+        .label("Fragment language")
+        .placeholder("language", t.text_secondary)
+        .single_line()
+        .color(t.text)
+        .w(92.0)
+        .h(26.0)
+        .px(space::S2)
+        .radius(radius::SM)
+        .fill(t.control_track)
+        .on_edit(|s: &mut State| &mut s.fragment_language_edit)
+        .on_submit(|s: &mut State, _: &mut Tx| s.apply_fragment_meta());
     let editor = text_input(&s.editor, type_::BODY.mono().lh(20.0))
         .key("snippet-editor")
         .label("Snippet editor")
@@ -561,16 +791,38 @@ fn detail(s: &State, t: tok::Theme, accent: Color) -> El {
 
     col()
         .key("detail")
-        .w_full()
+        .w(0.0)
+        .grow(1.0)
+        .min_w(0.0)
         .h_full()
         .padding(space::S3)
         .gap(space::S3)
         .fill(t.bg)
         .child(
-            row().w_full().center_y().gap(space::S2)
+            row()
+                .w_full()
+                .center_y()
+                .gap(space::S2)
                 .child(
-                    col().grow(1.0).gap(2.0)
-                        .child(text(snippet.name.clone()).font(type_::TITLE).color(t.text).shrink().truncate())
+                    col()
+                        .grow(1.0)
+                        .shrink()
+                        .gap(2.0)
+                        .child(
+                            text_input(&s.name_edit, type_::TITLE)
+                                .key("snippet-name")
+                                .label("Snippet name")
+                                .placeholder("Snippet name", t.text_secondary)
+                                .single_line()
+                                .color(t.text)
+                                .w(280.0)
+                                .h(30.0)
+                                .px(space::S2)
+                                .radius(radius::SM)
+                                .fill(t.control_track)
+                                .on_edit(|s: &mut State| &mut s.name_edit)
+                                .on_submit(|s: &mut State, _: &mut Tx| s.rename_current()),
+                        )
                         .child(
                             text(snippet.path.to_string_lossy())
                                 .font(type_::MONO_CAPTION.mono())
@@ -579,19 +831,67 @@ fn detail(s: &State, t: tok::Theme, accent: Color) -> El {
                                 .truncate(),
                         ),
                 )
-                .child(action_button("save", "Save", s.dirty, t, |s: &mut State, _: &mut Tx| s.save_current()))
-                .child(action_button("favorite", favorite_label, false, t, |s: &mut State, _: &mut Tx| s.toggle_favorite()))
-                .child(action_button("trash", trash_label, false, t, |s: &mut State, _: &mut Tx| s.toggle_trash())),
+                .child(action_button(
+                    "rename",
+                    "Rename",
+                    false,
+                    t,
+                    |s: &mut State, _: &mut Tx| s.rename_current(),
+                ))
+                .child(action_button(
+                    "save",
+                    "Save",
+                    s.dirty,
+                    t,
+                    |s: &mut State, _: &mut Tx| s.save_current(),
+                ))
+                .child(action_button(
+                    "favorite",
+                    favorite_label,
+                    false,
+                    t,
+                    |s: &mut State, _: &mut Tx| s.toggle_favorite(),
+                ))
+                .child(action_button(
+                    "trash",
+                    trash_label,
+                    false,
+                    t,
+                    |s: &mut State, _: &mut Tx| s.toggle_trash(),
+                )),
         )
         .child(
-            row().w_full().center_y().gap(space::S2)
-                .child(fragment_tabs)
-                .child(spacer())
-                .child(action_button("add-fragment", "Add fragment", false, t, |s: &mut State, _: &mut Tx| s.add_fragment())),
+            col()
+                .w_full()
+                .gap(space::S2)
+                .child(
+                    row()
+                        .w_full()
+                        .center_y()
+                        .gap(space::S2)
+                        .child(fragment_tabs.shrink())
+                        .child(spacer())
+                        .child(action_button(
+                            "add-fragment",
+                            "Add fragment",
+                            false,
+                            t,
+                            |s: &mut State, _: &mut Tx| s.add_fragment(),
+                        )),
+                )
+                .child(
+                    row()
+                        .w_full()
+                        .center_y()
+                        .gap(space::S2)
+                        .child(label_input)
+                        .child(language_input),
+                ),
         )
         .child(editor)
 }
 
+#[allow(clippy::too_many_lines)]
 fn view(s: &State, cx: &mut Cx<State>) -> El {
     let dark = cx.system_dark();
     let t = tok::theme(dark);
@@ -627,8 +927,20 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
                 .font(type_::LABEL)
                 .color(if s.dirty { accent } else { t.text_secondary }),
         )
-        .child(action_button("reload", "Reload", false, t, |s: &mut State, _: &mut Tx| s.reload()))
-        .child(action_button("new-snippet", "New snippet", true, t, |s: &mut State, _: &mut Tx| s.new_snippet()));
+        .child(action_button(
+            "reload",
+            "Reload",
+            false,
+            t,
+            |s: &mut State, _: &mut Tx| s.reload(),
+        ))
+        .child(action_button(
+            "new-snippet",
+            "New snippet",
+            true,
+            t,
+            |s: &mut State, _: &mut Tx| s.new_snippet(),
+        ));
 
     let rows = col()
         .key("snippet-rows")
@@ -646,10 +958,20 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         .h_full()
         .fill(t.bg)
         .child(
-            row().h(34.0).px(space::S3).center_y()
-                .child(text(format!("{} snippets", s.visible.len())).font(type_::SECTION).color(t.text_secondary)),
+            row().h(34.0).px(space::S3).center_y().child(
+                text(format!("{} snippets", s.visible.len()))
+                    .font(type_::SECTION)
+                    .color(t.text_secondary),
+            ),
         )
-        .child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(rows));
+        .child(
+            col()
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .scroll(ScrollSpec::default())
+                .child(rows),
+        );
 
     col()
         .key("app")
@@ -658,7 +980,10 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         .fill(t.bg)
         .child(header)
         .child(
-            row().w_full().grow(1.0).min_h(0.0)
+            row()
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
                 .child(sidebar(s, t, accent))
                 .child(list)
                 .child(detail(s, t, accent)),
@@ -672,7 +997,10 @@ fn seed_demo(s: &mut State) {
     }
     let rust = s.vault.create_folder("Rust", None).expect("demo folder");
     let backend = s.vault.create_tag("backend").expect("demo tag");
-    let snippet = s.vault.create_snippet("HTTP client", Some(rust), Some(backend)).expect("demo snippet");
+    let snippet = s
+        .vault
+        .create_snippet("HTTP client", Some(rust), Some(backend))
+        .expect("demo snippet");
     s.vault.create_fragment(
         snippet,
         NewFragment {
@@ -681,7 +1009,10 @@ fn seed_demo(s: &mut State) {
             value: "use reqwest::Client;\n\npub fn client() -> Client {\n    Client::builder()\n        .user_agent(\"masscode-rune\")\n        .build()\n        .expect(\"client\")\n}".into(),
         },
     ).expect("demo fragment");
-    let second = s.vault.create_snippet("SQL index audit", None, Some(backend)).expect("demo snippet");
+    let second = s
+        .vault
+        .create_snippet("SQL index audit", None, Some(backend))
+        .expect("demo snippet");
     s.vault.create_fragment(
         second,
         NewFragment {
@@ -690,6 +1021,8 @@ fn seed_demo(s: &mut State) {
             value: "select schemaname, relname, seq_scan, idx_scan\nfrom pg_stat_user_tables\nwhere seq_scan > idx_scan\norder by seq_scan desc;".into(),
         },
     ).expect("demo fragment");
+    s.selected_folder = Some(rust);
+    s.selected_tag = None;
     s.refresh_visible();
     s.selected_snippet = Some(snippet);
     s.load_editor_from_selection();

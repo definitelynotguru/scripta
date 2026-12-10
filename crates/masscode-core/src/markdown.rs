@@ -2,8 +2,8 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::model::{Fragment, Id, Snippet};
 use crate::CoreError;
+use crate::model::{Fragment, Id, Snippet};
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -43,10 +43,13 @@ fn split_frontmatter(source: &str) -> Result<(SnippetFrontmatter, String, bool),
 
 fn fragment_label(line: &str) -> Option<String> {
     line.strip_prefix("## Fragment:")
-        .map(|label| label.trim())
+        .map(str::trim)
         .filter(|label| !label.is_empty())
         .map(str::to_string)
-        .or_else(|| line.starts_with("## Fragment:").then(|| "Fragment".to_string()))
+        .or_else(|| {
+            line.starts_with("## Fragment:")
+                .then(|| "Fragment".to_string())
+        })
 }
 
 fn fence_len(line: &str) -> usize {
@@ -75,7 +78,12 @@ fn parse_body_fragments(body: &str) -> Vec<(String, String, String)> {
         }
         let fence = "`".repeat(len);
         let language = fence_line[len..].trim();
-        let language = if language.is_empty() { "plain_text" } else { language }.to_string();
+        let language = if language.is_empty() {
+            "plain_text"
+        } else {
+            language
+        }
+        .to_string();
         index += 1;
 
         let start = index;
@@ -90,7 +98,11 @@ fn parse_body_fragments(body: &str) -> Vec<(String, String, String)> {
     }
 
     if fragments.is_empty() && !body.trim().is_empty() {
-        fragments.push(("Fragment 1".into(), "plain_text".into(), body.trim_end().to_string()));
+        fragments.push((
+            "Fragment 1".into(),
+            "plain_text".into(),
+            body.trim_end().to_string(),
+        ));
     }
 
     fragments
@@ -103,13 +115,16 @@ fn is_trash_path(path: &Path) -> bool {
 
 /// Parse one massCode Markdown snippet. `fallback_id` is used only when the
 /// file has no frontmatter id, mirroring massCode's scan-time id allocation.
+///
+/// # Errors
+/// Returns an error when frontmatter is unterminated or contains invalid YAML.
 pub fn parse_snippet_markdown(
     source: &str,
     path: impl AsRef<Path>,
     fallback_id: Id,
 ) -> Result<Snippet, CoreError> {
     let path = path.as_ref().to_path_buf();
-    let (frontmatter, body, has_frontmatter) = split_frontmatter(source)?;
+    let (frontmatter, body, _) = split_frontmatter(source)?;
     let parsed_fragments = parse_body_fragments(&body);
 
     let fragments = if parsed_fragments.is_empty() {
@@ -118,9 +133,21 @@ pub fn parse_snippet_markdown(
             .iter()
             .enumerate()
             .map(|(index, meta)| Fragment {
-                id: if meta.id > 0 { meta.id } else { index as Id + 1 },
-                label: if meta.label.is_empty() { format!("Fragment {}", index + 1) } else { meta.label.clone() },
-                language: if meta.language.is_empty() { "plain_text".into() } else { meta.language.clone() },
+                id: if meta.id > 0 {
+                    meta.id
+                } else {
+                    index as Id + 1
+                },
+                label: if meta.label.is_empty() {
+                    format!("Fragment {}", index + 1)
+                } else {
+                    meta.label.clone()
+                },
+                language: if meta.language.is_empty() {
+                    "plain_text".into()
+                } else {
+                    meta.language.clone()
+                },
                 value: String::new(),
             })
             .collect()
@@ -131,7 +158,10 @@ pub fn parse_snippet_markdown(
             .map(|(index, (label, language, value))| {
                 let meta = frontmatter.contents.get(index);
                 Fragment {
-                    id: meta.map(|meta| meta.id).filter(|id| *id > 0).unwrap_or(index as Id + 1),
+                    id: meta
+                        .map(|meta| meta.id)
+                        .filter(|id| *id > 0)
+                        .unwrap_or(index as Id + 1),
                     label,
                     language,
                     value,
@@ -149,19 +179,23 @@ pub fn parse_snippet_markdown(
 
     Ok(Snippet {
         id: frontmatter.id.filter(|id| *id > 0).unwrap_or(fallback_id),
-        name: frontmatter.name.filter(|name| !name.is_empty()).unwrap_or(inferred_name),
+        name: frontmatter
+            .name
+            .filter(|name| !name.is_empty())
+            .unwrap_or(inferred_name),
         description: frontmatter.description,
         folder_id: frontmatter.folder_id,
         tags: frontmatter.tags.into_iter().filter(|id| *id > 0).collect(),
         fragments,
         is_favorites: frontmatter.is_favorites.unwrap_or(0),
-        is_deleted: if is_trash_path(&path) { 1 } else { frontmatter.is_deleted.unwrap_or(0) },
+        is_deleted: if is_trash_path(&path) {
+            1
+        } else {
+            frontmatter.is_deleted.unwrap_or(0)
+        },
         created_at: frontmatter.created_at.unwrap_or(now),
         updated_at: frontmatter.updated_at.unwrap_or(now),
         path,
-    })
-    .map(|snippet| {
-        if has_frontmatter { snippet } else { snippet }
     })
 }
 
@@ -182,10 +216,15 @@ fn fence_for(value: &str) -> String {
 fn yaml_without_document_marker<T: Serialize>(value: &T) -> Result<String, CoreError> {
     let yaml = serde_yaml::to_string(value)
         .map_err(|error| CoreError::Serialize(format!("could not serialize yaml: {error}")))?;
-    Ok(yaml.strip_prefix("---\n").unwrap_or(&yaml).trim_end().to_string())
+    Ok(yaml
+        .strip_prefix("---\n")
+        .unwrap_or(&yaml)
+        .trim_end()
+        .to_string())
 }
 
 /// Serialize a snippet in massCode's Markdown Vault format.
+#[must_use]
 pub fn serialize_snippet_markdown(snippet: &Snippet) -> String {
     let frontmatter = SnippetFrontmatter {
         contents: snippet
@@ -209,21 +248,27 @@ pub fn serialize_snippet_markdown(snippet: &Snippet) -> String {
         updated_at: Some(snippet.updated_at),
     };
 
-    let yaml = yaml_without_document_marker(&frontmatter)
-        .unwrap_or_else(|_| "id: 0".into());
+    let yaml = yaml_without_document_marker(&frontmatter).unwrap_or_else(|_| "id: 0".into());
     let body = snippet
         .fragments
         .iter()
         .map(|fragment| {
             let label = fragment.label.replace(['\r', '\n'], " ");
-            let label = if label.trim().is_empty() { "Fragment" } else { label.trim() };
+            let label = if label.trim().is_empty() {
+                "Fragment"
+            } else {
+                label.trim()
+            };
             let language = if fragment.language.trim().is_empty() {
                 "plain_text"
             } else {
                 fragment.language.trim()
             };
             let fence = fence_for(&fragment.value);
-            format!("## Fragment: {label}\n{fence}{language}\n{}\n{fence}", fragment.value)
+            format!(
+                "## Fragment: {label}\n{fence}{language}\n{}\n{fence}",
+                fragment.value
+            )
         })
         .collect::<Vec<_>>()
         .join("\n\n");
