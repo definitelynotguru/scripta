@@ -178,7 +178,7 @@
                             "bounds": [
                               86.0,
                               13.9,
-                              102.0,
+                              78.0,
                               16.3
                             ],
                             "name": "HTTP Client",
@@ -190,7 +190,7 @@
                               "focus"
                             ],
                             "bounds": [
-                              188.0,
+                              164.0,
                               10.0,
                               24.0,
                               24.0
@@ -205,13 +205,28 @@
                               "focus"
                             ],
                             "bounds": [
-                              212.0,
+                              188.0,
                               10.0,
                               24.0,
                               24.0
                             ],
                             "key": "import-http-openapi",
                             "name": "Import OpenAPI document",
+                            "role": "button"
+                          },
+                          {
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              212.0,
+                              10.0,
+                              24.0,
+                              24.0
+                            ],
+                            "key": "import-http-bruno",
+                            "name": "Import Bruno/OpenCollection document",
                             "role": "button"
                           },
                           {
@@ -1225,7 +1240,7 @@
                                               57.6,
                                               15.0
                                             ],
-                                            "name": "200 · 6ms",
+                                            "name": "200 · 9ms",
                                             "role": "label"
                                           }
                                         ],
@@ -1959,7 +1974,7 @@
       "rect": [
         86.0,
         13.88,
-        102.0,
+        78.0,
         16.25
       ],
       "role": "text",
@@ -1996,7 +2011,7 @@
       "path": "kit-root/app/http-space/http-sidebar/http-sidebar-title/import-http-postman",
       "radius": 5.0,
       "rect": [
-        188.0,
+        164.0,
         10.0,
         24.0,
         24.0
@@ -2019,7 +2034,7 @@
       "path": "kit-root/app/http-space/http-sidebar/http-sidebar-title/import-http-postman/#0",
       "radius": 0.0,
       "rect": [
-        193.0,
+        169.0,
         15.0,
         14.0,
         14.0
@@ -2045,7 +2060,7 @@
       "path": "kit-root/app/http-space/http-sidebar/http-sidebar-title/import-http-openapi",
       "radius": 5.0,
       "rect": [
-        212.0,
+        188.0,
         10.0,
         24.0,
         24.0
@@ -2066,6 +2081,55 @@
       "loopPhase": null,
       "opacity": 1.0,
       "path": "kit-root/app/http-space/http-sidebar/http-sidebar-title/import-http-openapi/#0",
+      "radius": 0.0,
+      "rect": [
+        193.0,
+        15.0,
+        14.0,
+        14.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 29.0,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Import Bruno/OpenCollection document",
+      "inert": false,
+      "key": "import-http-bruno",
+      "label": "Import Bruno/OpenCollection document",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/http-space/http-sidebar/http-sidebar-title/import-http-bruno",
+      "radius": 5.0,
+      "rect": [
+        212.0,
+        10.0,
+        24.0,
+        24.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/http-space/http-sidebar/http-sidebar-title/import-http-bruno/#0",
       "radius": 0.0,
       "rect": [
         217.0,
@@ -4847,7 +4911,7 @@
       ],
       "role": "text",
       "scale": 1.0,
-      "text": "200 · 6ms",
+      "text": "200 · 9ms",
       "textSize": [
         57.61,
         15.0

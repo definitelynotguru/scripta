@@ -145,6 +145,187 @@ struct HttpRunnerResult {
     response: HttpResponseSnapshot,
     final_url: String,
     duration_ms: u64,
+    evaluation: HttpRuntimeEvaluation,
+    script_runs: Vec<(String, http_scripts::HttpScriptExecution)>,
+}
+
+fn http_runner_result_failed(result: &HttpRunnerResult) -> bool {
+    result.response.error.is_some()
+        || result.response.status.is_none_or(|status| status >= 400)
+        || result.script_runs.iter().any(|(_, execution)| {
+            execution.error.is_some() || execution.tests.iter().any(|test| !test.ok)
+        })
+        || result
+            .evaluation
+            .assertions
+            .iter()
+            .chain(result.evaluation.extractions.iter())
+            .any(|check| !check.ok)
+}
+
+fn http_script_runs_succeeded(script_runs: &[(String, http_scripts::HttpScriptExecution)]) -> bool {
+    script_runs.iter().all(|(_, execution)| {
+        execution.error.is_none() && execution.tests.iter().all(|test| test.ok)
+    })
+}
+
+struct HttpExecutionInput {
+    request: HttpRequest,
+    variables: BTreeMap<String, String>,
+    environment: BTreeMap<String, String>,
+    collection_variables: BTreeMap<String, String>,
+    subjects: Vec<(String, (String, String))>,
+    trusted: bool,
+    post_response_order: String,
+}
+
+fn execute_http_job(
+    input: HttpExecutionInput,
+) -> (
+    (HttpResponseSnapshot, String, u64),
+    HttpRuntimeEvaluation,
+    Vec<(String, http_scripts::HttpScriptExecution)>,
+    BTreeMap<String, String>,
+) {
+    let request = input.request;
+    let mut script_runs = Vec::new();
+    let mut variables = input.variables;
+    let script_input = |response: serde_json::Value, variables: &BTreeMap<String, String>| {
+        serde_json::json!({
+            "request": {
+                "method": request.method,
+                "url": request.url,
+                "body": request.body,
+                "headers": request.headers.iter().map(|entry| serde_json::json!({"key": entry.key, "value": entry.value})).collect::<Vec<_>>(),
+            },
+            "response": response,
+            "environment": input.environment,
+            "collectionVariables": input.collection_variables,
+            "variables": variables,
+        })
+    };
+    let apply_variables =
+        |variables: &mut BTreeMap<String, String>,
+         execution: &http_scripts::HttpScriptExecution| {
+            for (name, value) in &execution.variables {
+                if let Some(value) = value {
+                    variables.insert(name.clone(), value.clone());
+                } else {
+                    variables.remove(name);
+                }
+            }
+        };
+    let origin_of = |variables: &BTreeMap<String, String>| {
+        url::Url::parse(&scripta_core::interpolate_http_variables(
+            &request.url,
+            variables,
+        ))
+        .ok()
+        .map(|url| url.origin().ascii_serialization())
+    };
+    let original_origin = origin_of(&variables);
+    let mut script_failed = false;
+    for (source, (pre_script, _)) in &input.subjects {
+        if pre_script.trim().is_empty() {
+            continue;
+        }
+        let label = format!("{source} preRequest");
+        if !input.trusted {
+            script_runs.push((
+                label,
+                http_scripts::HttpScriptExecution {
+                    error: Some("untrusted".into()),
+                    ..http_scripts::HttpScriptExecution::default()
+                },
+            ));
+            script_failed = true;
+            break;
+        }
+        let execution = http_scripts::execute_http_script(
+            pre_script,
+            &script_input(serde_json::Value::Null, &variables),
+        );
+        let succeeded = execution.error.is_none() && execution.tests.iter().all(|test| test.ok);
+        if execution.error.is_none() {
+            apply_variables(&mut variables, &execution);
+        }
+        if !succeeded {
+            script_failed = true;
+        }
+        script_runs.push((label, execution));
+        if script_failed {
+            break;
+        }
+    }
+    if !script_failed && original_origin.is_some() && origin_of(&variables) != original_origin {
+        script_runs.push((
+            "preRequest destination protection".to_string(),
+            http_scripts::HttpScriptExecution {
+                error: Some("destination".into()),
+                ..http_scripts::HttpScriptExecution::default()
+            },
+        ));
+        script_failed = true;
+    }
+    let result = if script_failed {
+        (
+            HttpResponseSnapshot {
+                status: None,
+                headers: Vec::new(),
+                body: "HTTP script failed".into(),
+                body_kind: "text".into(),
+                truncated: false,
+                error: Some("HTTP_SCRIPT_FAILED".into()),
+            },
+            String::new(),
+            0,
+        )
+    } else {
+        execute_http_request(&request, &variables)
+    };
+    let evaluation = evaluate_http_runtime(request.runtime.as_ref(), &result.0, result.2);
+    if !script_failed {
+        for (name, value) in &evaluation.values {
+            variables.insert(name.clone(), value.clone());
+        }
+        let mut post_subjects = input.subjects.iter().collect::<Vec<_>>();
+        if input.post_response_order != "parent-first" {
+            post_subjects.reverse();
+        }
+        for (source, (_, post_script)) in post_subjects {
+            if post_script.trim().is_empty() {
+                continue;
+            }
+            let label = format!("{source} postResponse");
+            if !input.trusted {
+                script_runs.push((
+                    label,
+                    http_scripts::HttpScriptExecution {
+                        error: Some("untrusted".into()),
+                        ..http_scripts::HttpScriptExecution::default()
+                    },
+                ));
+                continue;
+            }
+            let response_json = serde_json::json!({
+                "status": result.0.status,
+                "headers": result.0.headers.iter().map(|entry| serde_json::json!({"key": entry.key, "value": entry.value})).collect::<Vec<_>>(),
+                "body": result.0.body,
+                "bodyKind": result.0.body_kind,
+                "truncated": result.0.truncated,
+                "durationMs": result.2,
+            });
+            let execution = http_scripts::execute_http_script(
+                post_script,
+                &script_input(response_json, &variables),
+            );
+            if execution.error.is_none() {
+                apply_variables(&mut variables, &execution);
+            }
+            script_runs.push((label, execution));
+        }
+    }
+    (result, evaluation, script_runs, variables)
 }
 
 struct State {
@@ -2038,9 +2219,33 @@ runtime:
             let mut effective = request.clone();
             scripta_core::apply_http_collection(&mut effective, config.as_ref());
             self.apply_http_preferences(&mut effective);
-            let mut variables = scripta_core::http_collection_variables(config.as_ref());
+            effective.runtime = scripta_core::merge_http_collection_runtime(
+                request.runtime.as_ref(),
+                config.as_ref().and_then(|config| config.runtime.as_ref()),
+            );
+            let collection_variables = scripta_core::http_collection_variables(config.as_ref());
+            let mut variables = collection_variables.clone();
             variables.extend(environment.clone());
-            jobs.push((request.name.clone(), effective, variables));
+            let subjects = self
+                .http_script_subjects(&request)
+                .into_iter()
+                .map(|(source, _, _, scripts)| (source, scripts))
+                .collect::<Vec<_>>();
+            let trusted = self.http_scripts_are_trusted(&request);
+            let post_response_order = config
+                .as_ref()
+                .and_then(|config| config.post_response_order.clone())
+                .unwrap_or_else(|| "child-first".into());
+            let input = HttpExecutionInput {
+                request: effective,
+                variables,
+                environment: environment.clone(),
+                collection_variables,
+                subjects,
+                trusted,
+                post_response_order,
+            };
+            jobs.push((request.name.clone(), input));
         }
         if jobs.is_empty() {
             self.status = "Collection has no runnable requests".into();
@@ -2050,9 +2255,21 @@ runtime:
         let (sender, receiver) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let mut results = Vec::new();
-            for (name, request, variables) in jobs {
+            let mut shared_variables = None;
+            for (name, mut input) in jobs {
+                let previous_variables = shared_variables.take();
+                if let Some(variables) = previous_variables.clone() {
+                    input.variables = variables;
+                }
+                let request = input.request.clone();
                 let id = request.id;
-                let (response, final_url, duration_ms) = execute_http_request(&request, &variables);
+                let ((response, final_url, duration_ms), evaluation, script_runs, variables) =
+                    execute_http_job(input);
+                shared_variables = if http_script_runs_succeeded(&script_runs) {
+                    Some(variables)
+                } else {
+                    previous_variables
+                };
                 results.push(HttpRunnerResult {
                     id,
                     name,
@@ -2060,6 +2277,8 @@ runtime:
                     response,
                     final_url,
                     duration_ms,
+                    evaluation,
+                    script_runs,
                 });
             }
             let _ = sender.send(results);
@@ -3079,143 +3298,17 @@ runtime:
         }
         let (sender, receiver) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            let request = effective_request;
-            let mut script_runs = Vec::new();
-            let mut variables = variables;
-            let script_input =
-                |response: serde_json::Value, variables: &BTreeMap<String, String>| {
-                    serde_json::json!({
-                        "request": {
-                            "method": request.method,
-                            "url": request.url,
-                            "body": request.body,
-                            "headers": request.headers.iter().map(|entry| serde_json::json!({"key": entry.key, "value": entry.value})).collect::<Vec<_>>(),
-                        },
-                        "response": response,
-                        "environment": environment,
-                        "collectionVariables": collection_variables,
-                        "variables": variables,
-                    })
-                };
-            let apply_variables =
-                |variables: &mut BTreeMap<String, String>,
-                 execution: &http_scripts::HttpScriptExecution| {
-                    for (name, value) in &execution.variables {
-                        if let Some(value) = value {
-                            variables.insert(name.clone(), value.clone());
-                        } else {
-                            variables.remove(name);
-                        }
-                    }
-                };
-            let origin_of = |variables: &BTreeMap<String, String>| {
-                url::Url::parse(&scripta_core::interpolate_http_variables(
-                    &request.url,
-                    variables,
-                ))
-                .ok()
-                .map(|url| url.origin().ascii_serialization())
+            let request = effective_request.clone();
+            let input = HttpExecutionInput {
+                request: effective_request,
+                variables,
+                environment,
+                collection_variables,
+                subjects,
+                trusted,
+                post_response_order,
             };
-            let original_origin = origin_of(&variables);
-            let mut script_failed = false;
-            for (source, (pre_script, _)) in &subjects {
-                if pre_script.trim().is_empty() {
-                    continue;
-                }
-                let label = format!("{source} preRequest");
-                if !trusted {
-                    script_runs.push((
-                        label,
-                        http_scripts::HttpScriptExecution {
-                            error: Some("untrusted".into()),
-                            ..http_scripts::HttpScriptExecution::default()
-                        },
-                    ));
-                    script_failed = true;
-                    break;
-                }
-                let execution = http_scripts::execute_http_script(
-                    pre_script,
-                    &script_input(serde_json::Value::Null, &variables),
-                );
-                if execution.error.is_none() {
-                    apply_variables(&mut variables, &execution);
-                } else {
-                    script_failed = true;
-                }
-                script_runs.push((label, execution));
-                if script_failed {
-                    break;
-                }
-            }
-            if !script_failed
-                && original_origin.is_some()
-                && origin_of(&variables) != original_origin
-            {
-                script_runs.push((
-                    "preRequest destination protection".to_string(),
-                    http_scripts::HttpScriptExecution {
-                        error: Some("destination".into()),
-                        ..http_scripts::HttpScriptExecution::default()
-                    },
-                ));
-                script_failed = true;
-            }
-            let result = if script_failed {
-                (
-                    HttpResponseSnapshot {
-                        status: None,
-                        headers: Vec::new(),
-                        body: "HTTP script failed".into(),
-                        body_kind: "text".into(),
-                        truncated: false,
-                        error: Some("HTTP_SCRIPT_FAILED".into()),
-                    },
-                    String::new(),
-                    0,
-                )
-            } else {
-                execute_http_request(&request, &variables)
-            };
-            if !script_failed {
-                let mut post_subjects = subjects.iter().collect::<Vec<_>>();
-                if post_response_order != "parent-first" {
-                    post_subjects.reverse();
-                }
-                for (source, (_, post_script)) in post_subjects {
-                    if post_script.trim().is_empty() {
-                        continue;
-                    }
-                    let label = format!("{source} postResponse");
-                    if !trusted {
-                        script_runs.push((
-                            label,
-                            http_scripts::HttpScriptExecution {
-                                error: Some("untrusted".into()),
-                                ..http_scripts::HttpScriptExecution::default()
-                            },
-                        ));
-                        continue;
-                    }
-                    let response_json = serde_json::json!({
-                        "status": result.0.status,
-                        "headers": result.0.headers.iter().map(|entry| serde_json::json!({"key": entry.key, "value": entry.value})).collect::<Vec<_>>(),
-                        "body": result.0.body,
-                        "bodyKind": result.0.body_kind,
-                        "truncated": result.0.truncated,
-                        "durationMs": result.2,
-                    });
-                    let execution = http_scripts::execute_http_script(
-                        post_script,
-                        &script_input(response_json, &variables),
-                    );
-                    if execution.error.is_none() {
-                        apply_variables(&mut variables, &execution);
-                    }
-                    script_runs.push((label, execution));
-                }
-            }
-            let evaluation = evaluate_http_runtime(request.runtime.as_ref(), &result.0, result.2);
+            let (result, evaluation, script_runs, _) = execute_http_job(input);
             let _ = sender.send((id, request, result, evaluation, script_runs));
         });
         self.http_response_receiver = Some(receiver);
@@ -9462,7 +9555,7 @@ fn http_collection_panel(s: &State) -> El {
     } else {
         let mut rows = col().key("http-runner-rows").w_full().gap(3.0);
         for result in &s.http_runner_results {
-            let failed = result.response.error.is_some();
+            let failed = http_runner_result_failed(result);
             rows = rows.child(
                 row()
                     .key(format!("http-runner-result-{}", result.id))
@@ -9487,7 +9580,24 @@ fn http_collection_panel(s: &State) -> El {
                     )
                     .child(
                         text(if failed {
-                            result.response.error.clone().unwrap_or_default()
+                            if let Some(error) = &result.response.error {
+                                error.clone()
+                            } else if result.script_runs.iter().any(|(_, execution)| {
+                                execution.error.is_some()
+                                    || execution.tests.iter().any(|test| !test.ok)
+                            }) {
+                                "script/test failed".into()
+                            } else if result
+                                .evaluation
+                                .assertions
+                                .iter()
+                                .chain(result.evaluation.extractions.iter())
+                                .any(|check| !check.ok)
+                            {
+                                "runtime check failed".into()
+                            } else {
+                                format!("HTTP {}", result.response.status.unwrap_or(0))
+                            }
                         } else {
                             format!(
                                 "{} · {}ms",
@@ -11678,15 +11788,15 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         } else {
             s.status = format!("HTTP {}", response.status.unwrap_or(0));
         }
-        let extracted = evaluation.values.clone();
-        s.http.commit_session_values(extracted);
-        let mut writes = BTreeMap::new();
-        for (_, execution) in &script_runs {
-            if execution.error.is_none() {
+        if http_script_runs_succeeded(&script_runs) {
+            let extracted = evaluation.values.clone();
+            s.http.commit_session_values(extracted);
+            let mut writes = BTreeMap::new();
+            for (_, execution) in &script_runs {
                 writes.extend(execution.variables.clone());
             }
+            s.http.commit_session_write_values(writes);
         }
-        s.http.commit_session_write_values(writes);
         s.http_script_results = script_runs;
         if s.http_selected == Some(id) {
             s.http_response_tab = if response.error.is_some() {
@@ -11718,7 +11828,7 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             history_request.url = history_url;
             let mut history_response = result.response.clone();
             State::redact_http_response_snapshot(&mut history_response, &secret_values);
-            if result.response.error.is_some() {
+            if http_runner_result_failed(result) {
                 failures += 1;
             }
             if let Err(error) = s.http.record_history(
@@ -11728,6 +11838,15 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
                 result.response.error.clone(),
             ) {
                 s.status = format!("Runner history write failed: {error}");
+            }
+            if http_script_runs_succeeded(&result.script_runs) {
+                s.http
+                    .commit_session_values(result.evaluation.values.clone());
+                let mut writes = BTreeMap::new();
+                for (_, execution) in &result.script_runs {
+                    writes.extend(execution.variables.clone());
+                }
+                s.http.commit_session_write_values(writes);
             }
         }
         let count = results.len();
