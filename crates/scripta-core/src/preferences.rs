@@ -1,0 +1,84 @@
+//! Application preferences stored outside the user's Markdown vault.
+
+use std::fs;
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+
+use crate::error::{CoreError, Result};
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct AppPreferences {
+    pub http_timeout_ms: u64,
+    pub http_max_redirects: u32,
+    pub http_follow_redirects: bool,
+    pub show_snippet_descriptions: bool,
+}
+
+impl Default for AppPreferences {
+    fn default() -> Self {
+        Self {
+            http_timeout_ms: 30_000,
+            http_max_redirects: 5,
+            http_follow_redirects: true,
+            show_snippet_descriptions: false,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct PreferencesStore {
+    path: PathBuf,
+    preferences: AppPreferences,
+}
+
+impl PreferencesStore {
+    /// Open a preferences store at an explicit path.
+    ///
+    /// # Errors
+    /// Returns an error when an existing file cannot be read or parsed.
+    pub fn open_at(path: impl Into<PathBuf>) -> Result<Self> {
+        let path = path.into();
+        let preferences = match fs::read_to_string(&path) {
+            Ok(source) => serde_json::from_str(&source)
+                .map_err(|error| CoreError::Parse(format!("invalid preferences: {error}")))?,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => AppPreferences::default(),
+            Err(error) => return Err(CoreError::io(&path, error)),
+        };
+        Ok(Self { path, preferences })
+    }
+
+    /// Open the platform-user preferences store used by the desktop app.
+    ///
+    /// # Errors
+    /// Returns an error when an existing file cannot be read or parsed.
+    pub fn open_default() -> Result<Self> {
+        let path = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("."))
+            .join(".config/scripta/preferences.json");
+        Self::open_at(path)
+    }
+
+    pub fn preferences(&self) -> &AppPreferences {
+        &self.preferences
+    }
+
+    /// Mutate and atomically persist preferences.
+    ///
+    /// # Errors
+    /// Returns serialization or filesystem errors.
+    pub fn update(&mut self, mutate: impl FnOnce(&mut AppPreferences)) -> Result<()> {
+        mutate(&mut self.preferences);
+        if let Some(parent) = self.path.parent() {
+            fs::create_dir_all(parent).map_err(|error| CoreError::io(parent, error))?;
+        }
+        let json = serde_json::to_string_pretty(&self.preferences)
+            .map_err(|error| CoreError::Serialize(error.to_string()))?;
+        let temporary = self.path.with_extension("json.tmp");
+        fs::write(&temporary, json).map_err(|error| CoreError::io(&temporary, error))?;
+        fs::rename(&temporary, &self.path).map_err(|error| CoreError::io(&self.path, error))?;
+        Ok(())
+    }
+}

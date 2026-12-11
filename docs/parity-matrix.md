@@ -165,13 +165,14 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 
 | Pane | massCode behavior | Rust + Rune status |
 | --- | --- | --- |
-| Storage | vault location, cache reset, Vault Doctor scan/fix, sync state | **missing** |
+| Settings shell | native preferences navigation and persisted settings | **partial**: General/HTTP/Storage/About shell and JSON persistence implemented; full upstream pane structure/localization missing |
+| Storage | vault location, cache reset, Vault Doctor scan/fix, sync state | **partial**: vault location display/open implemented; cache reset, Vault Doctor and sync state missing |
 | Language | locale selection | **missing** |
-| Appearance | theme, light/dark themes, community themes, date format, dock badge | **missing** |
+| Appearance | theme, light/dark themes, community themes, date format, dock badge | **partial**: snippet description visibility is persisted; themes/date formats/dock badge missing |
 | Editor | code font size/family/wrap/tab/highlight/match/prettier settings | **missing** |
 | Notes editor | typography, width, tables, line numbers, indentation | **missing** |
 | Math | locale/decimals/date format | **missing** |
-| HTTP | transport, history, wrapping, preview default, response focus, certificate validation | **missing** |
+| HTTP | transport, history, wrapping, preview default, response focus, certificate validation | **partial**: persisted default timeout/max redirects/follow redirects apply to HTTP execution when requests do not override them; remaining panes/options missing |
 | AI | provider/model/key/settings/prompt history | **missing** |
 | Semantic search | embedding model/index management/status | **missing** |
 | API | local HTTP API port, MCP server enable/edit permissions, integrations token | **missing** |

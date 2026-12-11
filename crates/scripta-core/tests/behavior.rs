@@ -1255,3 +1255,25 @@ fn openapi_import_preserves_operations_examples_security_and_environment() {
     assert!(environment.variables.contains_key("bearerAuth"));
     assert!(temp.path().join("http").exists());
 }
+
+#[test]
+fn preferences_store_round_trips_atomically() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("preferences.json");
+    let mut store = scripta_core::PreferencesStore::open_at(&path).unwrap();
+    assert_eq!(store.preferences().http_timeout_ms, 30_000);
+    store
+        .update(|preferences| {
+            preferences.http_timeout_ms = 1234;
+            preferences.http_max_redirects = 2;
+            preferences.http_follow_redirects = false;
+            preferences.show_snippet_descriptions = true;
+        })
+        .unwrap();
+    let reloaded = scripta_core::PreferencesStore::open_at(&path).unwrap();
+    assert_eq!(reloaded.preferences().http_timeout_ms, 1234);
+    assert_eq!(reloaded.preferences().http_max_redirects, 2);
+    assert!(!reloaded.preferences().http_follow_redirects);
+    assert!(reloaded.preferences().show_snippet_descriptions);
+    assert!(path.exists());
+}

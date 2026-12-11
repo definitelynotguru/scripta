@@ -74,6 +74,58 @@ massCode notes need hidden markup, tables, callouts, image blocks, internal link
 
 Current investigation update: `rune-kit` Markdown is now integrated in the notes preview. It already supplies tables, task checkbox offsets, selectable text, fenced-code rendering, and `InputTransform` raw-source remapping. massCode uses that transform for `[[note]]` links without breaking checkbox byte offsets. The remaining gap is a live Markdown editing surface (WYSIWYG-like concealed markup while editing), not the existence of a Markdown renderer. No upstream issue is justified until a focused prototype proves the editing surface cannot be composed from `rune-edit` rich text and the Markdown parser.
 
+
+### RU-006: Multiline `text_input` requires an explicit newline mode
+
+Status: confirmed app workaround; documentation upstream candidate.
+
+Observed in math/notes/tool editors: Enter activation does not insert a newline in multiline text inputs unless the element sets:
+
+```rust
+.return_inserts_newline(true)
+```
+
+This is easy to miss because the visual control is already multiline and the failure mode looks like focus or key handling is broken. Scripta uses the flag consistently for Markdown, math, YAML, JSON, and freeform tool editors.
+
+Possible upstream documentation note: multiline editor examples should explicitly call out that multiline sizing/height does not itself imply newline insertion.
+
+### RU-007: Mixed typed drag payloads require an untyped fallback path
+
+Status: confirmed app workaround; API/docs investigation continuing.
+
+Rune supports typed drag payloads through `DragPayload`, `.on_drag_payload`, `.drag_preview_label`, `.accepts_payload`, and `.on_payload_drop`. In the Scripta sidebar, rows can accept multiple payload types (for example snippets and HTTP requests/folders). The reliable composition is untyped `.on_payload_drop` plus `downcast_ref` for each concrete payload type.
+
+This is workable, but the typed API gives the impression that multiple typed handlers can be attached directly. Scripta keeps this as a documentation candidate until a minimal example proves whether direct multi-type registration is intended.
+
+### RU-008: Scripted `type` targets focus, not element position
+
+Status: confirmed scripting semantics; documentation upstream candidate.
+
+Headless scripts must first tap/focus a text input before:
+
+```json
+{"type": "type", "text": "..."}
+```
+
+The event goes to the currently focused element rather than to a key-derived position. In the first math script, typing immediately after clicking a creation button sent Enter/key input to the button and created extra sheets. Scripta fixtures now explicitly tap the target input before typing.
+
+This is coherent automation semantics, but worth documenting because `"key"` appears in many script events and can be misread as positional targeting.
+
+### RU-009: Platform popup/file-picker APIs exist but have platform-specific behavior
+
+Status: investigating; currently not an upstream issue.
+
+Confirmed positive findings while porting massCode:
+
+- `Tx::pick_file`, `Tx::pick_files`, `FileDialogOptions`, and `FileHandle::read_bytes` work in the import flow.
+- Headless scripts can answer dialogs with `{"type":"file-dialog","path":"..."}`.
+- Popup menus can render in-window on Linux through the fallback path even when native menu support is platform-specific.
+- `tx.copy(text)` is available for clipboard writes.
+- `SecretInput` supports hidden/revealed password-style values.
+- `canvas(Shape::stroke(...)).on_drag` supplies element-local drawing coordinates.
+
+These were initially suspected missing capabilities but turned out to be composition/documentation work rather than upstream blockers.
+
 ## Upstream candidates
 
 None yet. Do not file an issue from speculation; each candidate must have a minimal reproduction, an explanation of why existing Rune APIs cannot express it, and the massCode feature blocked by it.
@@ -87,3 +139,5 @@ frame cpu p99 862.215 ms, over budget 44 of 174 frames after the first
 ```
 
 This is not yet attributed to Rune: the current app performs synchronous vault persistence and rebuilds substantial view state during typing. Treat as an app performance bug first. Only after measuring with persistence removed should any Rune layout/text-input cost be isolated.
+
+Later captures still show high input/animation percentiles in forced headless debug rendering (often p95 around 1.8-2.8 s at 10 fps), while many idle frames are near 8-40 ms and layout node counts are small. This strengthens the need for attribution before any upstream report: forced headless rendering, syntax layout, markdown rebuilds, app state cloning, and Rune text/layout all remain unseparated variables.

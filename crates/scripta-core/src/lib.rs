@@ -14,6 +14,7 @@ mod markdown;
 mod math;
 mod model;
 mod notes;
+mod preferences;
 mod vault;
 
 pub use drawings::{
@@ -41,4 +42,5 @@ pub use model::{
 pub use notes::{
     Note, NotePatch, NoteQuery, NotesVault, parse_note_markdown, serialize_note_markdown,
 };
+pub use preferences::{AppPreferences, PreferencesStore};
 pub use vault::Vault;

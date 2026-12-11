@@ -44,6 +44,7 @@ enum Space {
     Math,
     Drawings,
     Tools,
+    Settings,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -214,6 +215,10 @@ struct State {
     http_dirty: bool,
     http_dirty_deadline: Option<f64>,
     http_search_deadline: Option<f64>,
+    preferences: scripta_core::PreferencesStore,
+    settings_section: usize,
+    settings_http_timeout_edit: TextEdit,
+    settings_http_redirects_edit: TextEdit,
     math: scripta_core::MathNotebook,
     math_editor: TextEdit,
     math_dirty: bool,
@@ -341,6 +346,9 @@ impl State {
             )
         });
         let drawing_items = drawings.list().unwrap_or_default();
+        let preferences = scripta_core::PreferencesStore::open_default()
+            .unwrap_or_else(|error| panic!("could not open Scripta preferences: {error}"));
+        let preference_snapshot = preferences.preferences().clone();
         let persisted = load_persisted_ui(&root);
         let mut state = Self {
             root,
@@ -410,6 +418,14 @@ impl State {
             http_dirty: false,
             http_dirty_deadline: None,
             http_search_deadline: None,
+            preferences,
+            settings_section: 0,
+            settings_http_timeout_edit: TextEdit::new(
+                preference_snapshot.http_timeout_ms.to_string(),
+            ),
+            settings_http_redirects_edit: TextEdit::new(
+                preference_snapshot.http_max_redirects.to_string(),
+            ),
             math,
             math_editor: TextEdit::new(""),
             math_dirty: false,
@@ -469,7 +485,7 @@ impl State {
             editing_folder: None,
             payload_hover_folder: None,
             folder_expand_deadline: None,
-            show_description: false,
+            show_description: preference_snapshot.show_snippet_descriptions,
             language_picker_open: false,
             language_picker_index: 0,
             content_search_open: false,
@@ -1567,6 +1583,98 @@ runtime:
         }
     }
 
+    fn update_preferences(&mut self, mutate: impl FnOnce(&mut scripta_core::AppPreferences)) {
+        if let Err(error) = self.preferences.update(mutate) {
+            self.status = format!("Preferences save failed: {error}");
+        }
+    }
+
+    fn toggle_preferred_descriptions(&mut self) {
+        self.show_description = !self.show_description;
+        let visible = self.show_description;
+        self.update_preferences(move |preferences| {
+            preferences.show_snippet_descriptions = visible;
+        });
+    }
+
+    fn save_settings_numbers(&mut self) {
+        let timeout = self.settings_http_timeout_edit.text.trim().parse::<u64>();
+        let redirects = self.settings_http_redirects_edit.text.trim().parse::<u32>();
+        match (timeout, redirects) {
+            (Ok(timeout), Ok(redirects)) if timeout <= 300_000 && redirects <= 50 => {
+                self.update_preferences(move |preferences| {
+                    preferences.http_timeout_ms = timeout;
+                    preferences.http_max_redirects = redirects;
+                });
+                self.status = "Preferences saved".into();
+            }
+            _ => {
+                self.status = "HTTP preferences must be positive numbers within safe limits".into()
+            }
+        }
+    }
+
+    fn toggle_preferred_follow_redirects(&mut self) {
+        let follow = !self.preferences.preferences().http_follow_redirects;
+        self.update_preferences(move |preferences| {
+            preferences.http_follow_redirects = follow;
+        });
+    }
+
+    fn apply_http_preferences(&self, request: &mut HttpRequest) {
+        let preferences = self.preferences.preferences();
+        let mut runtime = match request.runtime.take() {
+            Some(serde_yaml::Value::Mapping(mapping)) => mapping,
+            _ => serde_yaml::Mapping::new(),
+        };
+        let transport = runtime
+            .entry(serde_yaml::Value::String("transport".into()))
+            .or_insert_with(|| serde_yaml::Value::Mapping(serde_yaml::Mapping::new()));
+        if !transport.is_mapping() {
+            *transport = serde_yaml::Value::Mapping(serde_yaml::Mapping::new());
+        }
+        let Some(transport) = transport.as_mapping_mut() else {
+            return;
+        };
+        let timeout_key = serde_yaml::Value::String("timeoutMs".into());
+        if !transport.contains_key(&timeout_key) {
+            transport.insert(
+                timeout_key,
+                serde_yaml::Value::Number(preferences.http_timeout_ms.into()),
+            );
+        }
+        let redirects_key = serde_yaml::Value::String("maxRedirects".into());
+        if !transport.contains_key(&redirects_key) {
+            transport.insert(
+                redirects_key,
+                serde_yaml::Value::Number(preferences.http_max_redirects.into()),
+            );
+        }
+        let follow_key = serde_yaml::Value::String("followRedirects".into());
+        if !transport.contains_key(&follow_key) {
+            transport.insert(
+                follow_key,
+                serde_yaml::Value::Bool(preferences.http_follow_redirects),
+            );
+        }
+        request.runtime = Some(serde_yaml::Value::Mapping(runtime));
+    }
+
+    fn open_vault_location(&mut self) {
+        let result = if cfg!(target_os = "macos") {
+            Command::new("open").arg(&self.root).status()
+        } else if cfg!(target_os = "windows") {
+            Command::new("explorer").arg(&self.root).status()
+        } else {
+            Command::new("xdg-open").arg(&self.root).status()
+        };
+        match result {
+            Ok(status) if status.success() => self.status = "Vault location opened".into(),
+            Ok(status) => self.status = format!("File manager exited with {status}"),
+            Err(error) => self.status = format!("Open vault failed: {error}"),
+        }
+    }
+
     fn load_math_editor(&mut self) {
         let content = self
             .math
@@ -1929,6 +2037,7 @@ runtime:
                 .and_then(|collection| collection.config.clone());
             let mut effective = request.clone();
             scripta_core::apply_http_collection(&mut effective, config.as_ref());
+            self.apply_http_preferences(&mut effective);
             let mut variables = scripta_core::http_collection_variables(config.as_ref());
             variables.extend(environment.clone());
             jobs.push((request.name.clone(), effective, variables));
@@ -2880,6 +2989,7 @@ runtime:
                 .as_ref()
                 .and_then(|config| config.runtime.as_ref()),
         );
+        self.apply_http_preferences(&mut effective_request);
         let trusted = self.http_scripts_are_trusted(&request);
         self.http_script_trusted = trusted;
         let subjects = self
@@ -4440,7 +4550,8 @@ fn space_rail(s: &State) -> El {
                 .hover(MC.hover)
                 .press(MC.selected)
                 .on_press(|s: &mut State, _: &mut Tx| {
-                    s.status = "Preferences are not ported yet".into()
+                    s.active_space = Space::Settings;
+                    s.persist_ui();
                 })
                 .child(icon(&icons::SETTINGS, 21.0).color(MC.muted)),
         )
@@ -5772,7 +5883,7 @@ fn editor_header(s: &State, snippet: &Snippet) -> El {
                     "editor-description".into(),
                     &icons::TEXT,
                     "Add description",
-                    |s: &mut State, _: &mut Tx| s.show_description = !s.show_description,
+                    |s: &mut State, _: &mut Tx| s.toggle_preferred_descriptions(),
                 ))
                 .child(small_icon_button(
                     "toggle-sidebar".into(),
@@ -9711,6 +9822,211 @@ fn drawings_space(s: &State) -> El {
         )
 }
 
+fn settings_space(s: &State) -> El {
+    const SECTIONS: &[&str] = &["General", "HTTP", "Storage", "About"];
+    let mut section_rows = col().key("settings-sections").w_full().gap(1.0);
+    for (index, name) in SECTIONS.iter().enumerate() {
+        let active = s.settings_section == index;
+        section_rows = section_rows.child(
+            row()
+                .key(format!("settings-section-{index}"))
+                .role("button")
+                .label(format!("Open settings section {name}"))
+                .focusable(true)
+                .w_full()
+                .h(30.0)
+                .px(9.0)
+                .center_y()
+                .radius(4.0)
+                .fill(if active {
+                    MC.selected
+                } else {
+                    Color::TRANSPARENT
+                })
+                .hover(MC.hover)
+                .on_press(move |s: &mut State, _: &mut Tx| s.settings_section = index)
+                .child(text(*name).font(type_::BODY).color(MC.text)),
+        );
+    }
+    let preferences = s.preferences.preferences();
+    let content: El = match s.settings_section {
+        0 => col()
+            .key("settings-general")
+            .w_full()
+            .gap(10.0)
+            .child(text("General").font(type_::TITLE).color(MC.text_strong))
+            .child(
+                row()
+                    .key("setting-show-descriptions")
+                    .role("button")
+                    .label("Toggle snippet descriptions")
+                    .focusable(true)
+                    .w_full()
+                    .h(42.0)
+                    .px(10.0)
+                    .center_y()
+                    .radius(5.0)
+                    .fill(MC.list)
+                    .hover(MC.hover)
+                    .on_press(|s: &mut State, _: &mut Tx| s.toggle_preferred_descriptions())
+                    .child(
+                        col()
+                            .grow(1.0)
+                            .child(text("Show snippet descriptions").font(type_::BODY).color(MC.text))
+                            .child(text("Used by the Code workspace list").font(type_::LABEL).color(MC.faint)),
+                    )
+                    .child(
+                        text(if preferences.show_snippet_descriptions { "On" } else { "Off" })
+                            .font(type_::LABEL)
+                            .color(if preferences.show_snippet_descriptions { MC.success } else { MC.muted }),
+                    ),
+            )
+            .into(),
+        1 => col()
+            .key("settings-http")
+            .w_full()
+            .gap(10.0)
+            .child(text("HTTP").font(type_::TITLE).color(MC.text_strong))
+            .child(text("Defaults apply only when a request or collection does not override transport settings.").font(type_::LABEL).color(MC.faint))
+            .child(
+                col()
+                    .key("setting-http-timeout-row")
+                    .w_full()
+                    .gap(4.0)
+                    .child(text("Request timeout (ms)").font(type_::LABEL).color(MC.text))
+                    .child(
+                        text_input(&s.settings_http_timeout_edit, type_::BODY.mono())
+                            .key("settings-http-timeout")
+                            .label("HTTP default timeout milliseconds")
+                            .single_line()
+                            .w(180.0)
+                            .h(30.0)
+                            .px(8.0)
+                            .fill(MC.editor)
+                            .border(1.0, MC.border)
+                            .radius(4.0)
+                            .color(MC.text)
+                            .on_edit(|s: &mut State| &mut s.settings_http_timeout_edit)
+                            .on_input_change(|s: &mut State, _: &mut Tx| s.save_settings_numbers()),
+                    ),
+            )
+            .child(
+                col()
+                    .key("setting-http-redirects-row")
+                    .w_full()
+                    .gap(4.0)
+                    .child(text("Maximum redirects").font(type_::LABEL).color(MC.text))
+                    .child(
+                        text_input(&s.settings_http_redirects_edit, type_::BODY.mono())
+                            .key("settings-http-redirects")
+                            .label("HTTP default maximum redirects")
+                            .single_line()
+                            .w(180.0)
+                            .h(30.0)
+                            .px(8.0)
+                            .fill(MC.editor)
+                            .border(1.0, MC.border)
+                            .radius(4.0)
+                            .color(MC.text)
+                            .on_edit(|s: &mut State| &mut s.settings_http_redirects_edit)
+                            .on_input_change(|s: &mut State, _: &mut Tx| s.save_settings_numbers()),
+                    ),
+            )
+            .child(
+                row()
+                    .key("setting-http-follow-redirects")
+                    .role("button")
+                    .label("Toggle follow redirects")
+                    .focusable(true)
+                    .h(38.0)
+                    .px(10.0)
+                    .center_y()
+                    .radius(5.0)
+                    .fill(MC.list)
+                    .hover(MC.hover)
+                    .on_press(|s: &mut State, _: &mut Tx| s.toggle_preferred_follow_redirects())
+                    .child(text("Follow redirects").font(type_::BODY).color(MC.text).grow(1.0))
+                    .child(
+                        text(if preferences.http_follow_redirects { "On" } else { "Off" })
+                            .font(type_::LABEL)
+                            .color(if preferences.http_follow_redirects { MC.success } else { MC.muted }),
+                    ),
+            )
+            .into(),
+        2 => col()
+            .key("settings-storage")
+            .w_full()
+            .gap(10.0)
+            .child(text("Storage").font(type_::TITLE).color(MC.text_strong))
+            .child(text("Markdown Vault location").font(type_::LABEL).color(MC.faint))
+            .child(text(s.root.display().to_string()).font(type_::BODY.mono()).color(MC.text))
+            .child(
+                row()
+                    .key("settings-open-vault")
+                    .role("button")
+                    .label("Open vault location")
+                    .focusable(true)
+                    .h(30.0)
+                    .px(10.0)
+                    .center()
+                    .radius(4.0)
+                    .fill(MC.hover)
+                    .hover(MC.selected)
+                    .on_press(|s: &mut State, _: &mut Tx| s.open_vault_location())
+                    .child(text("Open location").font(type_::LABEL).color(MC.text)),
+            )
+            .into(),
+        _ => col()
+            .key("settings-about")
+            .w_full()
+            .gap(8.0)
+            .child(text("Scripta").font(type_::TITLE).color(MC.text_strong))
+            .child(text("A native Rust + Rune rewrite of massCode.").font(type_::BODY).color(MC.text))
+            .child(text("Version 0.1.0").font(type_::LABEL).color(MC.faint))
+            .child(text("Vault format: massCode Markdown Vault").font(type_::LABEL).color(MC.faint))
+            .into(),
+    };
+    row()
+        .key("settings-space")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .child(
+            col()
+                .key("settings-sidebar")
+                .w(if s.sidebar_hidden {
+                    0.0
+                } else {
+                    s.sidebar_width
+                })
+                .h_full()
+                .fill(MC.sidebar)
+                .px(6.0)
+                .py(8.0)
+                .gap(5.0)
+                .child(
+                    row()
+                        .h(32.0)
+                        .px(8.0)
+                        .center_y()
+                        .child(text("Settings").font(type_::BODY).color(MC.text_strong)),
+                )
+                .child(section_rows),
+        )
+        .child(resize_handle("sidebar-resize", true))
+        .child(
+            col()
+                .key("settings-content")
+                .w(0.0)
+                .grow(1.0)
+                .h_full()
+                .fill(MC.editor)
+                .px(24.0)
+                .py(20.0)
+                .child(content),
+        )
+}
+
 fn tools_space(s: &State) -> El {
     let mut tool_rows = col().key("tool-rows").w_full().gap(1.0);
     for (index, name) in DEV_TOOLS.iter().enumerate() {
@@ -10163,6 +10479,7 @@ fn space_placeholder(space: Space) -> El {
         Space::Math => ("Math", "Calculation notebook workspace"),
         Space::Drawings => ("Drawings", "Drawing workspace"),
         Space::Tools => ("Tools", "Developer tools workspace"),
+        Space::Settings => ("Settings", "Application preferences"),
     };
     col()
         .key("space-placeholder")
@@ -10751,6 +11068,8 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         drawings_space(s)
     } else if s.active_space == Space::Tools {
         tools_space(s)
+    } else if s.active_space == Space::Settings {
+        settings_space(s)
     } else if s.active_space == Space::Code {
         row()
             .key("code-space")

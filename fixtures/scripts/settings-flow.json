@@ -1,0 +1,12 @@
+[
+  {"t":0.1,"type":"tap","key":"open-preferences"},
+  {"t":0.35,"type":"tap","key":"settings-section-1"},
+  {"t":0.6,"type":"tap","key":"settings-http-timeout"},
+  {"t":0.85,"type":"key","name":"a","cmd":true},
+  {"t":1.0,"type":"type","text":"1234"},
+  {"t":1.55,"type":"tap","key":"settings-http-redirects"},
+  {"t":1.8,"type":"key","name":"a","cmd":true},
+  {"t":1.95,"type":"type","text":"2"},
+  {"t":2.35,"type":"tap","key":"setting-http-follow-redirects"},
+  {"t":2.7,"type":"mark","name":"done"}
+]
