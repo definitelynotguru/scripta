@@ -30,7 +30,7 @@ use scripta_core::{
     ContentSortField, ContentSortOrder, FolderPatch, FragmentPatch, HttpAuth, HttpKeyValue,
     HttpRequest, HttpRequestPatch, HttpResponseSnapshot, HttpRuntimeEvaluation, HttpVault, Id,
     NewFragment, Note, NotePatch, NoteQuery, NotesVault, Snippet, SnippetPatch, SnippetQuery,
-    Vault, evaluate_http_runtime, evaluate_math_lines, execute_http_request,
+    Vault, evaluate_http_runtime, evaluate_math_lines, execute_http_request_with_cookies,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -172,6 +172,7 @@ fn http_script_runs_succeeded(script_runs: &[(String, http_scripts::HttpScriptEx
 
 struct HttpExecutionInput {
     request: HttpRequest,
+    cookie_scope: String,
     variables: BTreeMap<String, String>,
     environment: BTreeMap<String, String>,
     collection_variables: BTreeMap<String, String>,
@@ -282,7 +283,7 @@ fn execute_http_job(
             0,
         )
     } else {
-        execute_http_request(&request, &variables)
+        execute_http_request_with_cookies(&request, &variables, &input.cookie_scope)
     };
     let evaluation = evaluate_http_runtime(request.runtime.as_ref(), &result.0, result.2);
     if !script_failed {
@@ -2257,6 +2258,7 @@ runtime:
                 .unwrap_or_else(|| "child-first".into());
             let input = HttpExecutionInput {
                 request: effective,
+                cookie_scope: self.root.to_string_lossy().into_owned(),
                 variables,
                 environment: environment.clone(),
                 collection_variables,
@@ -3326,11 +3328,13 @@ runtime:
                 }
             }
         }
+        let cookie_scope = self.root.to_string_lossy().into_owned();
         let (sender, receiver) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let request = effective_request.clone();
             let input = HttpExecutionInput {
                 request: effective_request,
+                cookie_scope,
                 variables,
                 environment,
                 collection_variables,

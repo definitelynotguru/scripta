@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
@@ -520,9 +521,10 @@ pub fn interpolate_http_variables(template: &str, variables: &BTreeMap<String, S
 /// pure with respect to vault files, so callers can run it on a worker thread
 /// and persist history back on the UI thread.
 #[must_use]
-pub fn execute_http_request(
+fn execute_http_request_inner(
     request: &HttpRequest,
     variables: &BTreeMap<String, String>,
+    cookie_scope: Option<&str>,
 ) -> (HttpResponseSnapshot, String, u64) {
     let url = interpolate(&request.url, variables);
     let started = Instant::now();
@@ -544,6 +546,14 @@ pub fn execute_http_request(
     let (body_bytes, content_type) = match build_http_body(request, variables) {
         Ok(body) => body,
         Err(message) => return (transport_error_snapshot(message), url, 0),
+    };
+    let transport = transport_options(request.runtime.as_ref());
+    let timeout_ms = transport.timeout_ms.unwrap_or(30_000);
+    let max_response_bytes = transport.max_response_bytes.unwrap_or(10 * 1024 * 1024);
+    let max_redirects = if transport.follow_redirects.unwrap_or(true) {
+        transport.max_redirects.unwrap_or(5)
+    } else {
+        0
     };
     macro_rules! configure {
         ($builder:expr) => {{
@@ -609,22 +619,27 @@ pub fn execute_http_request(
             {
                 builder = builder.header("content-type", content_type);
             }
-            builder
+            if cookie_scope.is_some() {
+                builder
+                    .config()
+                    .timeout_global(Some(Duration::from_millis(timeout_ms)))
+                    .max_redirects(max_redirects)
+                    .build()
+            } else {
+                builder
+            }
         }};
     }
-    let transport = transport_options(request.runtime.as_ref());
-    let timeout_ms = transport.timeout_ms.unwrap_or(30_000);
-    let max_response_bytes = transport.max_response_bytes.unwrap_or(10 * 1024 * 1024);
-    let max_redirects = if transport.follow_redirects.unwrap_or(true) {
-        transport.max_redirects.unwrap_or(5)
-    } else {
-        0
-    };
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_millis(timeout_ms)))
-        .max_redirects(max_redirects)
-        .build()
-        .into();
+    let agent = cookie_scope.map_or_else(
+        || {
+            ureq::Agent::config_builder()
+                .timeout_global(Some(Duration::from_millis(timeout_ms)))
+                .max_redirects(max_redirects)
+                .build()
+                .into()
+        },
+        cookie_agent_for_scope,
+    );
     let result = match method.as_str() {
         "POST" => configure!(agent.post(&url)).send(body_bytes.as_slice()),
         "PUT" => configure!(agent.put(&url)).send(body_bytes.as_slice()),
@@ -690,7 +705,123 @@ pub fn execute_http_request(
             error: Some(error.to_string()),
         },
     };
+    if let Some(scope) = cookie_scope {
+        persist_cookie_agent(&agent, scope);
+    }
     (snapshot, url, duration_ms)
+}
+
+fn cookie_agent_for_scope(scope: &str) -> ureq::Agent {
+    static AGENTS: OnceLock<Mutex<HashMap<String, ureq::Agent>>> = OnceLock::new();
+    let agents = AGENTS.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Some(agent) = agents
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get(scope)
+        .cloned()
+    {
+        return agent;
+    }
+    let agent: ureq::Agent = ureq::Agent::config_builder().build().into();
+    let path = cookie_store_path(scope);
+    if let Ok(file) = fs::File::open(&path) {
+        let mut jar = agent.cookie_jar_lock();
+        let _ = jar.load_json(std::io::BufReader::new(file));
+        jar.release();
+    }
+    agents
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert(scope.to_string(), agent.clone());
+    agent
+}
+
+fn persist_cookie_agent(agent: &ureq::Agent, scope: &str) {
+    let path = cookie_store_path(scope);
+    let Some(parent) = path.parent() else {
+        return;
+    };
+    if fs::create_dir_all(parent).is_err() {
+        return;
+    }
+    let temporary = path.with_extension("json.tmp");
+    let jar = agent.cookie_jar_lock();
+    let empty = jar.iter().next().is_none();
+    if empty {
+        jar.release();
+        return;
+    }
+    if let Ok(mut file) = fs::File::create(&temporary) {
+        let saved = jar.save_json(&mut file);
+        jar.release();
+        if saved.is_ok() {
+            let _ = fs::rename(&temporary, &path);
+        } else {
+            let _ = fs::remove_file(&temporary);
+        }
+    } else {
+        jar.release();
+    }
+}
+
+fn cookie_store_path(scope: &str) -> PathBuf {
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+    for byte in scope.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    let file = format!("{hash:016x}.json");
+    if let Some(root) = std::env::var_os("SCRIPTA_COOKIE_ROOT") {
+        return PathBuf::from(root).join(file);
+    }
+    scripta_config_root().join("http-cookies").join(file)
+}
+
+fn scripta_config_root() -> PathBuf {
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(root) = std::env::var_os("APPDATA") {
+            return PathBuf::from(root).join("scripta");
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        if let Some(home) = std::env::var_os("HOME") {
+            return PathBuf::from(home)
+                .join("Library")
+                .join("Application Support")
+                .join("scripta");
+        }
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        if let Some(root) = std::env::var_os("XDG_CONFIG_HOME") {
+            return PathBuf::from(root).join("scripta");
+        }
+        if let Some(home) = std::env::var_os("HOME") {
+            return PathBuf::from(home).join(".config").join("scripta");
+        }
+    }
+    PathBuf::from(".scripta")
+}
+
+/// Execute an HTTP request without a persistent cookie jar.
+#[must_use]
+pub fn execute_http_request(
+    request: &HttpRequest,
+    variables: &BTreeMap<String, String>,
+) -> (HttpResponseSnapshot, String, u64) {
+    execute_http_request_inner(request, variables, None)
+}
+
+/// Execute an HTTP request using the persistent cookie jar for one vault scope.
+#[must_use]
+pub fn execute_http_request_with_cookies(
+    request: &HttpRequest,
+    variables: &BTreeMap<String, String>,
+    cookie_scope: &str,
+) -> (HttpResponseSnapshot, String, u64) {
+    execute_http_request_inner(request, variables, Some(cookie_scope))
 }
 
 #[derive(Debug)]
@@ -1485,7 +1616,8 @@ impl HttpVault {
             .cloned()
             .ok_or(CoreError::InvalidInput("request not found"))?;
         let variables = self.active_environment_variables();
-        let (response, final_url, duration_ms) = execute_http_request(&request, &variables);
+        let (response, final_url, duration_ms) =
+            execute_http_request_with_cookies(&request, &variables, &self.root.to_string_lossy());
         let evaluation = evaluate_http_runtime(request.runtime.as_ref(), &response, duration_ms);
         self.commit_session_values(evaluation.values);
         let mut history_request = request;
