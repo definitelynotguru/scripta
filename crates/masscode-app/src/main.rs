@@ -143,6 +143,10 @@ struct State {
     visible: Vec<Snippet>,
     http_selected: Option<Id>,
     http_selected_folder: Option<Id>,
+    http_folder_panel_open: bool,
+    http_collection_config_edit: TextEdit,
+    http_collection_dirty: bool,
+    http_collection_dirty_deadline: Option<f64>,
     http_library_mode: LibraryMode,
     http_query: TextEdit,
     http_url_edit: TextEdit,
@@ -301,6 +305,10 @@ impl State {
             visible: Vec::new(),
             http_selected: None,
             http_selected_folder: None,
+            http_folder_panel_open: false,
+            http_collection_config_edit: TextEdit::new(""),
+            http_collection_dirty: false,
+            http_collection_dirty_deadline: None,
             http_library_mode: LibraryMode::All,
             http_query: TextEdit::new(""),
             http_url_edit: TextEdit::new(""),
@@ -997,22 +1005,101 @@ impl State {
         if self.http_dirty {
             self.save_http_current();
         }
+        self.http_folder_panel_open = false;
         self.http_selected = Some(id);
         self.load_http_editor();
         self.persist_ui();
     }
 
     fn select_http_folder(&mut self, id: Option<Id>) {
+        if self.http_collection_dirty {
+            self.save_http_collection_config();
+        }
         self.http_selected_folder = id;
         self.http_library_mode = LibraryMode::All;
+        self.http_folder_panel_open = id.is_some();
+        self.load_http_collection_editor();
         self.ensure_http_selection();
         self.persist_ui();
     }
 
     fn select_http_library(&mut self, mode: LibraryMode) {
+        if self.http_collection_dirty {
+            self.save_http_collection_config();
+        }
         self.http_library_mode = mode;
         self.http_selected_folder = None;
+        self.http_folder_panel_open = false;
         self.ensure_http_selection();
+    }
+
+    fn load_http_collection_editor(&mut self) {
+        let source = self
+            .http_selected_folder
+            .and_then(|id| self.http.folders().iter().find(|folder| folder.id == id))
+            .and_then(|folder| folder.collection_config.as_ref())
+            .and_then(|config| serde_yaml::to_string(config).ok())
+            .unwrap_or_else(|| {
+                "documentation: ''
+version: ''
+headers: []
+variables: []
+auth:
+  type: none
+runtime:
+  version: 2
+  extractions: []
+  assertions: []
+"
+                .into()
+            });
+        self.http_collection_config_edit.replace_text(source);
+        self.http_collection_dirty = false;
+        self.http_collection_dirty_deadline = None;
+    }
+
+    fn mark_http_collection_dirty(&mut self, tx: &mut Tx) {
+        self.http_collection_dirty = true;
+        let deadline = tx.clock() + 0.5;
+        self.http_collection_dirty_deadline = Some(deadline);
+        tx.wake_at(deadline);
+    }
+
+    fn save_http_collection_config(&mut self) {
+        let Some(id) = self.http_selected_folder else {
+            self.http_collection_dirty = false;
+            self.http_collection_dirty_deadline = None;
+            return;
+        };
+        let parsed =
+            match serde_yaml::from_str::<serde_yaml::Value>(&self.http_collection_config_edit.text)
+            {
+                Ok(value) => value,
+                Err(error) => {
+                    self.status = format!("Collection YAML invalid: {error}");
+                    return;
+                }
+            };
+        if let Err(error) =
+            serde_yaml::from_value::<masscode_core::HttpCollectionConfig>(parsed.clone())
+        {
+            self.status = format!("Collection config invalid: {error}");
+            return;
+        }
+        match self.http.update_folder(
+            id,
+            masscode_core::HttpFolderPatch {
+                collection_config: Some(Some(parsed)),
+                ..masscode_core::HttpFolderPatch::default()
+            },
+        ) {
+            Ok(()) => {
+                self.http_collection_dirty = false;
+                self.http_collection_dirty_deadline = None;
+                self.status = "Collection config saved".into();
+            }
+            Err(error) => self.status = format!("Collection save failed: {error}"),
+        }
     }
 
     fn mark_http_dirty(&mut self, tx: &mut Tx) {
@@ -7830,6 +7917,182 @@ fn http_detail(s: &State) -> El {
         .child(response_body)
 }
 
+fn http_collection_panel(s: &State) -> El {
+    let Some(folder_id) = s.http_selected_folder else {
+        return col().key("http-collection-empty").into();
+    };
+    let folder = s
+        .http
+        .folders()
+        .iter()
+        .find(|folder| folder.id == folder_id);
+    let Some(folder) = folder else {
+        return col().key("http-collection-missing").into();
+    };
+    let mut folder_ids = vec![folder_id];
+    let mut cursor = 0;
+    while cursor < folder_ids.len() {
+        let parent = folder_ids[cursor];
+        cursor += 1;
+        folder_ids.extend(
+            s.http
+                .folders()
+                .iter()
+                .filter(|folder| folder.parent_id == Some(parent))
+                .map(|folder| folder.id),
+        );
+    }
+    let request_count = s
+        .http
+        .requests()
+        .iter()
+        .filter(|request| {
+            request.is_deleted == 0 && request.folder_id.is_some_and(|id| folder_ids.contains(&id))
+        })
+        .count();
+    let folder_count = folder_ids.len().saturating_sub(1);
+    let method_counts = s
+        .http
+        .requests()
+        .iter()
+        .filter(|request| {
+            request.is_deleted == 0 && request.folder_id.is_some_and(|id| folder_ids.contains(&id))
+        })
+        .fold(BTreeMap::<String, usize>::new(), |mut counts, request| {
+            *counts.entry(request.method.clone()).or_insert(0) += 1;
+            counts
+        });
+    let methods = method_counts
+        .iter()
+        .map(|(method, count)| format!("{method} {count}"))
+        .collect::<Vec<_>>()
+        .join("  ");
+    col()
+        .key("http-collection-panel")
+        .w(0.0)
+        .grow(1.0)
+        .min_w(0.0)
+        .h_full()
+        .fill(MC.editor)
+        .child(
+            row()
+                .key("http-collection-header")
+                .h(39.0)
+                .px(10.0)
+                .center_y()
+                .gap(7.0)
+                .child(icon(&icons::FOLDER, 14.0).color(MC.muted))
+                .child(
+                    text(folder.name.clone())
+                        .font(type_::BODY)
+                        .color(MC.text_strong)
+                        .grow(1.0)
+                        .truncate(),
+                )
+                .child(
+                    text(if s.http_collection_dirty {
+                        "Saving…"
+                    } else {
+                        "Saved"
+                    })
+                    .font(type_::LABEL)
+                    .color(if s.http_collection_dirty { MC.accent } else { MC.success }),
+                ),
+        )
+        .child(divider_horizontal("http-collection-header-divider"))
+        .child(
+            col()
+                .key("http-collection-scroll")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .scroll(ScrollSpec::default())
+                .child(
+                    col()
+                        .key("http-collection-content")
+                        .w_full()
+                        .px(14.0)
+                        .py(12.0)
+                        .gap(10.0)
+                        .child(
+                            row()
+                                .key("http-collection-stats")
+                                .h(82.0)
+                                .gap(10.0)
+                                .child(
+                                    col()
+                                        .key("http-collection-requests-card")
+                                        .w(190.0)
+                                        .h_full()
+                                        .px(12.0)
+                                        .py(9.0)
+                                        .gap(5.0)
+                                        .radius(6.0)
+                                        .fill(MC.list)
+                                        .border(1.0, MC.border)
+                                        .child(text("Requests").font(type_::LABEL).color(MC.faint))
+                                        .child(
+                                            text(request_count.to_string())
+                                                .font(type_::TITLE)
+                                                .color(MC.text_strong),
+                                        )
+                                        .child(text(methods).font(type_::LABEL).color(MC.muted)),
+                                )
+                                .child(
+                                    col()
+                                        .key("http-collection-folders-card")
+                                        .w(150.0)
+                                        .h_full()
+                                        .px(12.0)
+                                        .py(9.0)
+                                        .gap(5.0)
+                                        .radius(6.0)
+                                        .fill(MC.list)
+                                        .border(1.0, MC.border)
+                                        .child(text("Folders").font(type_::LABEL).color(MC.faint))
+                                        .child(
+                                            text(folder_count.to_string())
+                                                .font(type_::TITLE)
+                                                .color(MC.text_strong),
+                                        )
+                                        .child(text("nested").font(type_::LABEL).color(MC.muted)),
+                                ),
+                        )
+                        .child(
+                            text("Collection configuration")
+                                .font(type_::BODY)
+                                .color(MC.text_strong),
+                        )
+                        .child(
+                            text("massCode-compatible YAML: documentation, headers, variables, auth, runtime scripts, extractions, assertions, and transport inheritance")
+                                .font(type_::LABEL)
+                                .color(MC.faint),
+                        )
+                        .child(
+                            text_input(&s.http_collection_config_edit, type_::BODY.mono().lh(17.0))
+                                .key("http-collection-config-editor")
+                                .label("Collection configuration YAML")
+                                .placeholder("headers: []", MC.faint)
+                                .color(MC.text)
+                                .caret(MC.text_strong, MC.accent.alpha(0.25))
+                                .w_full()
+                                .h(360.0)
+                                .px(10.0)
+                                .py(8.0)
+                                .fill(MC.editor)
+                                .border(1.0, MC.border)
+                                .radius(5.0)
+                                .return_inserts_newline(true)
+                                .on_edit(|s: &mut State| &mut s.http_collection_config_edit)
+                                .on_input_change(|s: &mut State, tx: &mut Tx| {
+                                    s.mark_http_collection_dirty(tx)
+                                }),
+                        ),
+                ),
+        )
+        .into()
+}
+
 fn http_space(s: &State) -> El {
     row()
         .key("http-space")
@@ -7838,7 +8101,11 @@ fn http_space(s: &State) -> El {
         .min_h(0.0)
         .child(http_sidebar(s))
         .child(resize_handle("sidebar-resize", true))
-        .child(http_detail(s))
+        .child(if s.http_folder_panel_open {
+            http_collection_panel(s)
+        } else {
+            http_detail(s)
+        })
 }
 
 fn space_placeholder(space: Space) -> El {
@@ -8709,6 +8976,13 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             s.http_response = Some(response);
             s.http_runtime_evaluation = Some(evaluation);
         }
+        return true;
+    }
+    if s.http_collection_dirty
+        && s.http_collection_dirty_deadline
+            .is_some_and(|deadline| clock >= deadline)
+    {
+        s.save_http_collection_config();
         return true;
     }
     if s.http_dirty

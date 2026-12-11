@@ -1,0 +1,34 @@
+[
+  {
+    "t": 0.1,
+    "type": "tap",
+    "key": "space-http"
+  },
+  {
+    "t": 0.45,
+    "type": "tap",
+    "key": "http-folder-1"
+  },
+  {
+    "t": 0.8,
+    "type": "tap",
+    "key": "http-collection-config-editor"
+  },
+  {
+    "t": 0.9,
+    "type": "key",
+    "name": "a",
+    "cmd": true
+  },
+  {
+    "t": 1.0,
+    "type": "type",
+    "text": "documentation: Edited docs\nversion: v1\nheaders:\n- key: x-test\n  value: yes\nvariables: []\nauth:\n  type: none\nruntime:\n  version: 2\n  extractions: []\n  assertions: []\n",
+    "every": 0.004
+  },
+  {
+    "t": 4.2,
+    "type": "mark",
+    "name": "done"
+  }
+]
