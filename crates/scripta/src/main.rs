@@ -30,7 +30,7 @@ use scripta_core::{
     ContentSortField, ContentSortOrder, FolderPatch, FragmentPatch, HttpAuth, HttpKeyValue,
     HttpRequest, HttpRequestPatch, HttpResponseSnapshot, HttpRuntimeEvaluation, HttpVault, Id,
     NewFragment, Note, NotePatch, NoteQuery, NotesVault, Snippet, SnippetPatch, SnippetQuery,
-    Vault, evaluate_http_runtime, evaluate_math_lines, execute_http_request_with_cookies,
+    Vault, evaluate_http_runtime, evaluate_math_lines, execute_http_request_with_cookie_control,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -174,6 +174,7 @@ fn http_script_runs_succeeded(script_runs: &[(String, http_scripts::HttpScriptEx
 struct HttpExecutionInput {
     request: HttpRequest,
     cookie_scope: String,
+    cookies_enabled: bool,
     variables: BTreeMap<String, String>,
     environment: BTreeMap<String, String>,
     collection_variables: BTreeMap<String, String>,
@@ -284,7 +285,12 @@ fn execute_http_job(
             0,
         )
     } else {
-        execute_http_request_with_cookies(&request, &variables, &input.cookie_scope)
+        execute_http_request_with_cookie_control(
+            &request,
+            &variables,
+            &input.cookie_scope,
+            input.cookies_enabled,
+        )
     };
     let evaluation = evaluate_http_runtime(request.runtime.as_ref(), &result.0, result.2);
     if !script_failed {
@@ -2270,9 +2276,13 @@ runtime:
                 .as_ref()
                 .and_then(|config| config.post_response_order.clone())
                 .unwrap_or_else(|| "child-first".into());
+            let cookie_scope = self.root.to_string_lossy().into_owned();
+            let cookies_enabled =
+                scripta_core::http_cookies_enabled(&cookie_scope, &request.id.to_string());
             let input = HttpExecutionInput {
                 request: effective,
-                cookie_scope: self.root.to_string_lossy().into_owned(),
+                cookie_scope,
+                cookies_enabled,
                 variables,
                 environment: environment.clone(),
                 collection_variables,
@@ -3359,12 +3369,15 @@ runtime:
             }
         }
         let cookie_scope = self.root.to_string_lossy().into_owned();
+        let cookies_enabled =
+            scripta_core::http_cookies_enabled(&cookie_scope, &request.id.to_string());
         let (sender, receiver) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let request = effective_request.clone();
             let input = HttpExecutionInput {
                 request: effective_request,
                 cookie_scope,
+                cookies_enabled,
                 variables,
                 environment,
                 collection_variables,
@@ -9240,10 +9253,13 @@ fn http_detail(s: &State) -> El {
                     )
                     .child(text(unit).font(type_::LABEL).color(MC.faint))
             };
+            let cookie_scope = s.root.to_string_lossy().into_owned();
+            let cookies_enabled =
+                scripta_core::http_cookies_enabled(&cookie_scope, &id.to_string());
             col()
                 .key("http-settings-panel")
                 .w_full()
-                .h(176.0)
+                .h(216.0)
                 .px(10.0)
                 .py(8.0)
                 .gap(5.0)
@@ -9318,6 +9334,63 @@ fn http_detail(s: &State) -> El {
                             })
                             .font(type_::LABEL)
                             .color(MC.faint),
+                        ),
+                )
+                .child(
+                    row()
+                        .key("http-cookies-enabled-row")
+                        .h(32.0)
+                        .center_y()
+                        .gap(7.0)
+                        .child(text("Cookie jar").font(type_::BODY).color(MC.text).w(112.0))
+                        .child(
+                            row()
+                                .key("http-cookies-enabled")
+                                .role("button")
+                                .label("Toggle request cookie jar")
+                                .focusable(true)
+                                .h(25.0)
+                                .px(8.0)
+                                .center()
+                                .radius(4.0)
+                                .fill(MC.hover)
+                                .hover(MC.selected)
+                                .on_press(move |s: &mut State, _: &mut Tx| {
+                                    let enabled = !cookies_enabled;
+                                    if scripta_core::set_http_cookies_enabled(
+                                        &cookie_scope,
+                                        &id.to_string(),
+                                        enabled,
+                                    ) {
+                                        s.status = if enabled {
+                                            "Cookie jar enabled for request".into()
+                                        } else {
+                                            "Cookie jar disabled for request".into()
+                                        };
+                                    } else {
+                                        s.status = "Cookie jar preference failed".into();
+                                    }
+                                })
+                                .child(
+                                    text(if cookies_enabled {
+                                        "enabled"
+                                    } else {
+                                        "disabled"
+                                    })
+                                    .font(type_::LABEL)
+                                    .color(
+                                        if cookies_enabled {
+                                            MC.success
+                                        } else {
+                                            MC.muted
+                                        },
+                                    ),
+                                ),
+                        )
+                        .child(
+                            text("Stored outside the vault")
+                                .font(type_::LABEL)
+                                .color(MC.faint),
                         ),
                 )
                 .into()

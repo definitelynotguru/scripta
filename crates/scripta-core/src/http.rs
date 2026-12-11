@@ -724,11 +724,14 @@ pub struct HttpCookieRecord {
 struct HttpCookieStoreFile {
     #[serde(default)]
     cookies: Vec<HttpCookieRecord>,
+    #[serde(default)]
+    disabled_requests: Vec<String>,
 }
 
 struct HttpCookieAgent {
     agent: ureq::Agent,
     records: Vec<HttpCookieRecord>,
+    disabled_requests: Vec<String>,
 }
 
 static HTTP_COOKIE_AGENTS: OnceLock<Mutex<HashMap<String, HttpCookieAgent>>> = OnceLock::new();
@@ -749,11 +752,12 @@ fn cookie_agent_for_scope(scope: &str) -> ureq::Agent {
     }
     let agent: ureq::Agent = ureq::Agent::config_builder().build().into();
     let path = cookie_store_path(scope);
-    let records = fs::read_to_string(&path)
+    let file = fs::read_to_string(&path)
         .ok()
         .and_then(|source| serde_json::from_str::<HttpCookieStoreFile>(&source).ok())
-        .map(|file| file.cookies)
         .unwrap_or_default();
+    let records = file.cookies;
+    let disabled_requests = file.disabled_requests;
     if !records.is_empty() {
         let mut jar = agent.cookie_jar_lock();
         for record in &records {
@@ -773,6 +777,7 @@ fn cookie_agent_for_scope(scope: &str) -> ureq::Agent {
             HttpCookieAgent {
                 agent: agent.clone(),
                 records,
+                disabled_requests,
             },
         );
     agent
@@ -804,8 +809,9 @@ fn persist_cookie_records(scope: &str, url: &str, headers: &[HttpKeyValue]) {
         }
     }
     let records = entry.records.clone();
+    let disabled_requests = entry.disabled_requests.clone();
     drop(agents);
-    write_cookie_records(scope, &records);
+    write_cookie_records(scope, &records, &disabled_requests);
 }
 
 fn rebuild_cookie_jar(entry: &HttpCookieAgent) {
@@ -821,7 +827,7 @@ fn rebuild_cookie_jar(entry: &HttpCookieAgent) {
     jar.release();
 }
 
-fn write_cookie_records(scope: &str, records: &[HttpCookieRecord]) {
+fn write_cookie_records(scope: &str, records: &[HttpCookieRecord], disabled_requests: &[String]) {
     let path = cookie_store_path(scope);
     let Some(parent) = path.parent() else {
         return;
@@ -832,6 +838,7 @@ fn write_cookie_records(scope: &str, records: &[HttpCookieRecord]) {
     let temporary = path.with_extension("json.tmp");
     if let Ok(json) = serde_json::to_string_pretty(&HttpCookieStoreFile {
         cookies: records.to_vec(),
+        disabled_requests: disabled_requests.to_vec(),
     }) && fs::write(&temporary, json).is_ok()
     {
         let _ = fs::rename(&temporary, &path);
@@ -866,8 +873,9 @@ pub fn delete_http_cookie_record(scope: &str, index: usize) -> bool {
     entry.records.remove(index);
     rebuild_cookie_jar(entry);
     let records = entry.records.clone();
+    let disabled_requests = entry.disabled_requests.clone();
     drop(agents);
-    write_cookie_records(scope, &records);
+    write_cookie_records(scope, &records, &disabled_requests);
     true
 }
 
@@ -883,8 +891,41 @@ pub fn clear_http_cookies(scope: &str) -> bool {
     };
     entry.records.clear();
     rebuild_cookie_jar(entry);
+    let disabled_requests = entry.disabled_requests.clone();
     drop(agents);
-    write_cookie_records(scope, &[]);
+    write_cookie_records(scope, &[], &disabled_requests);
+    true
+}
+
+/// Whether automatic cookies are enabled for one request in this vault scope.
+#[must_use]
+pub fn http_cookies_enabled(scope: &str, request_id: &str) -> bool {
+    let _ = cookie_agent_for_scope(scope);
+    !http_cookie_agents()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get(scope)
+        .is_some_and(|entry| entry.disabled_requests.iter().any(|id| id == request_id))
+}
+
+/// Enable or disable the automatic cookie jar for one request in this vault scope.
+pub fn set_http_cookies_enabled(scope: &str, request_id: &str, enabled: bool) -> bool {
+    let _ = cookie_agent_for_scope(scope);
+    let agents = http_cookie_agents();
+    let mut agents = agents
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Some(entry) = agents.get_mut(scope) else {
+        return false;
+    };
+    entry.disabled_requests.retain(|id| id != request_id);
+    if !enabled {
+        entry.disabled_requests.push(request_id.to_string());
+    }
+    let records = entry.records.clone();
+    let disabled_requests = entry.disabled_requests.clone();
+    drop(agents);
+    write_cookie_records(scope, &records, &disabled_requests);
     true
 }
 
@@ -946,6 +987,17 @@ pub fn execute_http_request_with_cookies(
     cookie_scope: &str,
 ) -> (HttpResponseSnapshot, String, u64) {
     execute_http_request_inner(request, variables, Some(cookie_scope))
+}
+
+/// Execute an HTTP request using a vault cookie jar only when enabled for it.
+#[must_use]
+pub fn execute_http_request_with_cookie_control(
+    request: &HttpRequest,
+    variables: &BTreeMap<String, String>,
+    cookie_scope: &str,
+    cookies_enabled: bool,
+) -> (HttpResponseSnapshot, String, u64) {
+    execute_http_request_inner(request, variables, cookies_enabled.then_some(cookie_scope))
 }
 
 #[derive(Debug)]
@@ -1740,8 +1792,14 @@ impl HttpVault {
             .cloned()
             .ok_or(CoreError::InvalidInput("request not found"))?;
         let variables = self.active_environment_variables();
-        let (response, final_url, duration_ms) =
-            execute_http_request_with_cookies(&request, &variables, &self.root.to_string_lossy());
+        let cookie_scope = self.root.to_string_lossy().into_owned();
+        let cookies_enabled = http_cookies_enabled(&cookie_scope, &request.id.to_string());
+        let (response, final_url, duration_ms) = execute_http_request_with_cookie_control(
+            &request,
+            &variables,
+            &cookie_scope,
+            cookies_enabled,
+        );
         let evaluation = evaluate_http_runtime(request.runtime.as_ref(), &response, duration_ms);
         self.commit_session_values(evaluation.values);
         let mut history_request = request;
