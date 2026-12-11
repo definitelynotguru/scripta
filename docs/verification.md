@@ -191,7 +191,7 @@ The same run verifies real note-folder creation, massCode-compatible notes state
 
 `fixtures/scripts/tools-flow.json` opens DevTools, types `Hello World`, switches to Base64 Converter, and verifies live encoded/decoded output in the accessibility tree. `docs/assets/tools.png` is the capture.
 
-`fixtures/scripts/math-flow.json` creates a math sheet, enters assignment arithmetic plus `sqrt(16)`, waits for autosave, and verifies per-line results plus persistence in `math/.state.yaml`. `docs/assets/math.png` is the capture.
+`fixtures/scripts/math-flow.json` creates a math sheet, enters assignment arithmetic, percentage language, unit/temperature conversion, calendar arithmetic, and `sqrt(16)`, waits for autosave, and verifies per-line results plus persistence in `math/.state.yaml`. `docs/assets/math.png` is the capture; `docs/assets/math-tree.json` contains the typed source and outputs (`30`, `3.1068559612 mile`, `212 °F`, `30 days`, `4`). Core coverage also verifies natural operator aliases, `prev`, compact magnitude suffixes, fractions-of quantities, inline and contiguous-block sum/average/median/count, decimal rounding, nearest rounding, hex formatting, relative date arithmetic, weekday resolution, plural/case-sensitive unit conversion, and massCode-compatible sheet persistence. Live exchange rates, full timezone conversion, exact mathjs unit algebra, and locale-specific parsing remain missing.
 
 `fixtures/scripts/drawings-flow.json` creates a drawing, drags a native freehand stroke on the Rune vector canvas, waits for autosave, and verifies a massCode-compatible `.excalidraw` JSON file containing a freedraw element. `docs/assets/drawings.png` is the capture.
 

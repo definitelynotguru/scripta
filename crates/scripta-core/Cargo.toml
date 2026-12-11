@@ -15,6 +15,7 @@ unicode-normalization = "0.1"
 uuid = { version = "1", features = ["v4", "serde"] }
 ureq = { version = "3", default-features = false, features = ["rustls", "json"] }
 cookie_store = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 printpdf = "0.13"
 url = "2"

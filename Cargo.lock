@@ -4576,6 +4576,7 @@ dependencies = [
 name = "scripta-core"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "cookie_store",
  "evalexpr",
  "printpdf",

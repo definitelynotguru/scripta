@@ -137,8 +137,8 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 | --- | --- | --- |
 | Sheets | multiple sheets, create/edit/delete/select persistence | **partial**: `.state.yaml`-compatible sheets, create/select/delete, autosave, active-sheet persistence; rename and cloud-download pending states missing |
 | Math editor | highlighted math input and result alignment | **partial**: multiline editor with per-line results panel; syntax highlighting absent |
-| Engine | mathjs expressions, units, currency, dates/timezones/calendar operations | **partial**: arithmetic, variables, assignments, constants, and common math functions through evalexpr; units/currency/dates/natural-language aliases absent |
-| Results panel | per-line results, numeric result aggregation | **partial**: per-line results/errors; aggregation absent |
+| Engine | mathjs expressions, units, currency, dates/timezones/calendar operations | **partial**: arithmetic, variables, assignments, constants, common math functions, natural operator aliases, `prev`, percentages, inline/block aggregates, output rounding/formats, calendar arithmetic, and common length/mass/time/volume/digital/temperature/CSS-unit conversions; live currency rates, full timezone database, exact mathjs unit algebra/locale parsing, math syntax highlighting absent |
+| Results panel | per-line results, numeric result aggregation | **partial**: per-line results/errors plus contiguous numeric-block sum/total/average/median/count; exact mathjs unit-aware aggregation and rich result types absent |
 | Preferences | locale, decimal places, date format | **missing** |
 
 ## Drawings space

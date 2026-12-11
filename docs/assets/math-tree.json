@@ -240,7 +240,7 @@
                                   190.0,
                                   28.0
                                 ],
-                                "key": "math-sheet-40be2f4f-9d8e-469d-af5f-912c205ed726",
+                                "key": "math-sheet-8acae33e-8b5c-4e12-85a5-9d5700bdd6f4",
                                 "name": "Open math sheet Untitled 1",
                                 "role": "button"
                               }
@@ -334,15 +334,15 @@
                         "placeholder": "price = 12",
                         "role": "multiline-text-input",
                         "selection": [
-                          3,
+                          7,
                           8,
-                          3,
+                          7,
                           8
                         ],
                         "states": [
                           "focused"
                         ],
-                        "value": "price = 12\nprice * 3\nsqrt(16)"
+                        "value": "price = 12\nprice * 3\n15% of 200\n5 km to mile\n100 celsius into fahrenheit\ndays between 2026-03-01 and 2026-03-31\nsqrt(16)"
                       },
                       {
                         "bounds": [
@@ -395,7 +395,7 @@
                                   960.0,
                                   78.0,
                                   220.0,
-                                  66.0
+                                  154.0
                                 ],
                                 "children": [
                                   {
@@ -472,6 +472,118 @@
                                         "bounds": [
                                           970.0,
                                           124.9,
+                                          15.7,
+                                          16.3
+                                        ],
+                                        "name": "30",
+                                        "role": "label"
+                                      }
+                                    ],
+                                    "key": "math-result-3",
+                                    "role": "group"
+                                  },
+                                  {
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      960.0,
+                                      144.0,
+                                      220.0,
+                                      22.0
+                                    ],
+                                    "children": [
+                                      {
+                                        "actions": [
+                                          "scroll-into-view"
+                                        ],
+                                        "bounds": [
+                                          970.0,
+                                          146.9,
+                                          133.1,
+                                          16.3
+                                        ],
+                                        "name": "3.1068559612 mile",
+                                        "role": "label"
+                                      }
+                                    ],
+                                    "key": "math-result-4",
+                                    "role": "group"
+                                  },
+                                  {
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      960.0,
+                                      166.0,
+                                      220.0,
+                                      22.0
+                                    ],
+                                    "children": [
+                                      {
+                                        "actions": [
+                                          "scroll-into-view"
+                                        ],
+                                        "bounds": [
+                                          970.0,
+                                          168.9,
+                                          47.0,
+                                          16.3
+                                        ],
+                                        "name": "212 °F",
+                                        "role": "label"
+                                      }
+                                    ],
+                                    "key": "math-result-5",
+                                    "role": "group"
+                                  },
+                                  {
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      960.0,
+                                      188.0,
+                                      220.0,
+                                      22.0
+                                    ],
+                                    "children": [
+                                      {
+                                        "actions": [
+                                          "scroll-into-view"
+                                        ],
+                                        "bounds": [
+                                          970.0,
+                                          190.9,
+                                          54.8,
+                                          16.3
+                                        ],
+                                        "name": "30 days",
+                                        "role": "label"
+                                      }
+                                    ],
+                                    "key": "math-result-6",
+                                    "role": "group"
+                                  },
+                                  {
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      960.0,
+                                      210.0,
+                                      220.0,
+                                      22.0
+                                    ],
+                                    "children": [
+                                      {
+                                        "actions": [
+                                          "scroll-into-view"
+                                        ],
+                                        "bounds": [
+                                          970.0,
+                                          212.9,
                                           7.8,
                                           16.3
                                         ],
@@ -479,7 +591,7 @@
                                         "role": "label"
                                       }
                                     ],
-                                    "key": "math-result-3",
+                                    "key": "math-result-7",
                                     "role": "group"
                                   }
                                 ],
@@ -533,7 +645,7 @@
     "name": "Scripta",
     "role": "window"
   },
-  "anim_t": 3.800000000000002,
+  "anim_t": 6.099999999999994,
   "animating": false,
   "dark_system": true,
   "elements": [
@@ -1212,12 +1324,12 @@
       "focusable": true,
       "focused": false,
       "inert": false,
-      "key": "math-sheet-40be2f4f-9d8e-469d-af5f-912c205ed726",
+      "key": "math-sheet-8acae33e-8b5c-4e12-85a5-9d5700bdd6f4",
       "label": "Open math sheet Untitled 1",
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/math-space/math-sidebar/#1/math-sheet-rows/math-sheet-40be2f4f-9d8e-469d-af5f-912c205ed726",
+      "path": "kit-root/app/math-space/math-sidebar/#1/math-sheet-rows/math-sheet-8acae33e-8b5c-4e12-85a5-9d5700bdd6f4",
       "radius": 4.0,
       "rect": [
         78.0,
@@ -1240,7 +1352,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/math-space/math-sidebar/#1/math-sheet-rows/math-sheet-40be2f4f-9d8e-469d-af5f-912c205ed726/#0",
+      "path": "kit-root/app/math-space/math-sidebar/#1/math-sheet-rows/math-sheet-8acae33e-8b5c-4e12-85a5-9d5700bdd6f4/#0",
       "radius": 0.0,
       "rect": [
         86.0,
@@ -1264,7 +1376,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/math-space/math-sidebar/#1/math-sheet-rows/math-sheet-40be2f4f-9d8e-469d-af5f-912c205ed726/#1",
+      "path": "kit-root/app/math-space/math-sidebar/#1/math-sheet-rows/math-sheet-8acae33e-8b5c-4e12-85a5-9d5700bdd6f4/#1",
       "radius": 0.0,
       "rect": [
         105.0,
@@ -1489,7 +1601,7 @@
       "blur": 0.0,
       "caret": [
         356.61,
-        84.5,
+        149.5,
         1.5,
         16.5
       ],
@@ -1516,13 +1628,13 @@
       "role": "textbox",
       "scale": 1.0,
       "selection": [
-        29,
-        29
+        120,
+        120
       ],
-      "text": "price = 12\nprice * 3\nsqrt(16)",
+      "text": "price = 12\nprice * 3\n15% of 200\n5 km to mile\n100 celsius into fahrenheit\ndays between 2026-03-01 and 2026-03-31\nsqrt(16)",
       "textSize": [
-        78.27,
-        48.75
+        297.41,
+        113.75
       ],
       "textStyle": {
         "family": "DejaVu Sans Mono",
@@ -1661,7 +1773,7 @@
         960.0,
         78.0,
         220.0,
-        66.0
+        154.0
       ],
       "role": "group",
       "scale": 1.0
@@ -1832,6 +1944,254 @@
       "rect": [
         970.0,
         124.88,
+        15.66,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "30",
+      "textSize": [
+        15.66,
+        16.25
+      ],
+      "textStyle": {
+        "family": "DejaVu Sans Mono",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      },
+      "truncate": true
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 159.38,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "math-result-4",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/math-space/math-main/#1/math-results/#1/math-result-rows/math-result-4",
+      "radius": 0.0,
+      "rect": [
+        960.0,
+        144.0,
+        220.0,
+        22.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 159.38,
+      "blur": 0.0,
+      "color": "#5bb872ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/math-space/math-main/#1/math-results/#1/math-result-rows/math-result-4/#0",
+      "radius": 0.0,
+      "rect": [
+        970.0,
+        146.88,
+        133.05,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "3.1068559612 mile",
+      "textSize": [
+        133.05,
+        16.25
+      ],
+      "textStyle": {
+        "family": "DejaVu Sans Mono",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      },
+      "truncate": true
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 181.38,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "math-result-5",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/math-space/math-main/#1/math-results/#1/math-result-rows/math-result-5",
+      "radius": 0.0,
+      "rect": [
+        960.0,
+        166.0,
+        220.0,
+        22.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 181.38,
+      "blur": 0.0,
+      "color": "#5bb872ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/math-space/math-main/#1/math-results/#1/math-result-rows/math-result-5/#0",
+      "radius": 0.0,
+      "rect": [
+        970.0,
+        168.88,
+        46.96,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "212 °F",
+      "textSize": [
+        46.96,
+        16.25
+      ],
+      "textStyle": {
+        "family": "DejaVu Sans Mono",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      },
+      "truncate": true
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 203.38,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "math-result-6",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/math-space/math-main/#1/math-results/#1/math-result-rows/math-result-6",
+      "radius": 0.0,
+      "rect": [
+        960.0,
+        188.0,
+        220.0,
+        22.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 203.38,
+      "blur": 0.0,
+      "color": "#5bb872ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/math-space/math-main/#1/math-results/#1/math-result-rows/math-result-6/#0",
+      "radius": 0.0,
+      "rect": [
+        970.0,
+        190.88,
+        54.79,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "30 days",
+      "textSize": [
+        54.79,
+        16.25
+      ],
+      "textStyle": {
+        "family": "DejaVu Sans Mono",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      },
+      "truncate": true
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 225.38,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "math-result-7",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/math-space/math-main/#1/math-results/#1/math-result-rows/math-result-7",
+      "radius": 0.0,
+      "rect": [
+        960.0,
+        210.0,
+        220.0,
+        22.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 225.38,
+      "blur": 0.0,
+      "color": "#5bb872ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/math-space/math-main/#1/math-results/#1/math-result-rows/math-result-7/#0",
+      "radius": 0.0,
+      "rect": [
+        970.0,
+        212.88,
         7.83,
         16.25
       ],
@@ -1855,7 +2215,7 @@
   ],
   "imeArea": [
     356.61,
-    84.5,
+    149.5,
     2.0,
     16.5
   ],
@@ -1868,7 +2228,7 @@
   },
   "reduced_motion": false,
   "scale": 2.0,
-  "t": 3.8000000000000003,
+  "t": 6.1000000000000005,
   "time_scale": 1.0,
   "title": "Scripta",
   "viewport": [

@@ -6,9 +6,11 @@
 use std::fs;
 use std::path::PathBuf;
 
+use chrono::Datelike;
 use evalexpr::{
     Context, ContextWithMutableVariables, HashMapContext, Value, eval_with_context_mut,
 };
+use regex::Regex;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{CoreError, Result};
@@ -192,6 +194,581 @@ impl MathNotebook {
     }
 }
 
+fn format_number(value: f64) -> String {
+    if value.is_nan() || value.is_infinite() {
+        return value.to_string();
+    }
+    if value.fract() == 0.0 && value.abs() < 1e15 {
+        format!("{value:.0}")
+    } else {
+        let text = format!("{value:.10}");
+        text.trim_end_matches('0').trim_end_matches('.').to_string()
+    }
+}
+
+fn unit_factor(unit: &str) -> Option<(f64, &'static str)> {
+    let normalized = unit.to_ascii_lowercase().replace(' ', "");
+    Some(match normalized.as_str() {
+        "mm" | "millimeter" | "millimeters" => (0.001, "length"),
+        "cm" | "centimeter" | "centimeters" => (0.01, "length"),
+        "m" | "meter" | "meters" | "metre" | "metres" => (1.0, "length"),
+        "km" | "kilometer" | "kilometers" => (1000.0, "length"),
+        "in" | "inch" | "inches" => (0.0254, "length"),
+        "ft" | "foot" | "feet" => (0.3048, "length"),
+        "yd" | "yard" | "yards" => (0.9144, "length"),
+        "mi" | "mile" | "miles" => (1_609.344, "length"),
+        "nauticalmile" | "nauticalmiles" | "nmi" => (1852.0, "length"),
+        "mg" | "milligram" | "milligrams" => (0.000_001, "mass"),
+        "g" | "gram" | "grams" => (0.001, "mass"),
+        "kg" | "kilogram" | "kilograms" => (1.0, "mass"),
+        "oz" | "ounce" | "ounces" => (0.028_349_523_125, "mass"),
+        "lb" | "lbs" | "pound" | "pounds" => (0.453_592_37, "mass"),
+        "tonne" | "tonnes" | "t" => (1_000.0, "mass"),
+        "ms" | "millisecond" | "milliseconds" => (0.001, "time"),
+        "s" | "sec" | "secs" | "second" | "seconds" => (1.0, "time"),
+        "min" | "mins" | "minute" | "minutes" => (60.0, "time"),
+        "h" | "hr" | "hrs" | "hour" | "hours" => (3600.0, "time"),
+        "day" | "days" | "mcday" => (86_400.0, "time"),
+        "week" | "weeks" | "mcweek" => (604_800.0, "time"),
+        "ml" | "milliliter" | "milliliters" | "millilitre" | "millilitres" => (0.001, "volume"),
+        "l" | "liter" | "liters" | "litre" | "litres" => (1.0, "volume"),
+        "tsp" | "teaspoon" | "teaspoons" => (0.004_928_921_593_75, "volume"),
+        "tbsp" | "tablespoon" | "tablespoons" => (0.014_786_764_781_25, "volume"),
+        "cup" | "cups" => (0.236_588_236_5, "volume"),
+        "pt" | "pts" => (1.333_333_333_333_3, "css"),
+        "px" => (1.0, "css"),
+        "b" | "byte" | "bytes" => (1.0, "digital"),
+        "kb" | "kilobyte" | "kilobytes" => (1_000.0, "digital"),
+        "mb" | "megabyte" | "megabytes" => (1_000_000.0, "digital"),
+        "gb" | "gigabyte" | "gigabytes" => (1_000_000_000.0, "digital"),
+        "tb" | "terabyte" | "terabytes" => (1_000_000_000_000.0, "digital"),
+        _ => return None,
+    })
+}
+
+fn temperature_to_celsius(value: f64, unit: &str) -> Option<f64> {
+    match unit.to_ascii_lowercase().as_str() {
+        "c" | "celsius" | "°c" => Some(value),
+        "f" | "fahrenheit" | "°f" => Some((value - 32.0) * 5.0 / 9.0),
+        "k" | "kelvin" => Some(value - 273.15),
+        _ => None,
+    }
+}
+
+fn celsius_to_temperature(value: f64, unit: &str) -> Option<(f64, &'static str)> {
+    match unit.to_ascii_lowercase().as_str() {
+        "c" | "celsius" | "°c" => Some((value, "°C")),
+        "f" | "fahrenheit" | "°f" => Some((value * 9.0 / 5.0 + 32.0, "°F")),
+        "k" | "kelvin" => Some((value + 273.15, "K")),
+        _ => None,
+    }
+}
+
+fn evaluate_unit_conversion(
+    expression: &str,
+    context: &mut HashMapContext,
+) -> Option<std::result::Result<String, String>> {
+    let regex = Regex::new(r"(?i)^(.+?)\s*([a-zA-Z°]+)\s+(?:to|into|as)\s+([a-zA-Z°]+)$")
+        .expect("unit conversion regex");
+    let capture = regex.captures(expression)?;
+    let numeric_expression = capture.get(1)?.as_str().trim();
+    let source_unit = capture.get(2)?.as_str();
+    let target_unit = capture.get(3)?.as_str();
+    if matches!(
+        target_unit.to_ascii_lowercase().as_str(),
+        "hex" | "sci" | "number" | "dec" | "fraction" | "multiplier"
+    ) {
+        return None;
+    }
+    let value = match eval_with_context_mut(numeric_expression, context) {
+        Ok(Value::Float(value)) => value,
+        Ok(Value::Int(value)) => value as f64,
+        Ok(_) => return Some(Err("conversion source is not numeric".into())),
+        Err(error) => return Some(Err(error.to_string())),
+    };
+    if let Some(celsius) = temperature_to_celsius(value, source_unit) {
+        return Some(
+            celsius_to_temperature(celsius, target_unit)
+                .map(|(converted, suffix)| format!("{} {}", format_number(converted), suffix))
+                .ok_or_else(|| format!("cannot convert {source_unit} to {target_unit}")),
+        );
+    }
+    let (source_factor, source_kind) = unit_factor(source_unit)?;
+    let (target_factor, target_kind) = unit_factor(target_unit)?;
+    if source_kind != target_kind {
+        return Some(Err(format!(
+            "cannot convert {source_unit} to {target_unit}"
+        )));
+    }
+    let converted = value * source_factor / target_factor;
+    Some(Ok(format!("{} {}", format_number(converted), target_unit)))
+}
+
+fn rewrite_math_expression(expression: &str) -> String {
+    let mut output = expression.trim().to_string();
+    let replacements = [
+        (r"(?i)\bmultiplied by\b", "*"),
+        (r"(?i)\bdivide by\b", "/"),
+        (r"(?i)\btimes\b", "*"),
+        (r"(?i)\bplus\b", "+"),
+        (r"(?i)\bminus\b", "-"),
+        (r"(?i)\bmod\b", "%"),
+        (r"(?i)\bto the power of\b", "^"),
+    ];
+    for (pattern, replacement) in replacements {
+        output = Regex::new(pattern)
+            .expect("word operator regex")
+            .replace_all(&output, replacement)
+            .into_owned();
+    }
+    output = Regex::new(r"(?i)^square root of\s+(.+)$")
+        .expect("sqrt words regex")
+        .replace(&output, "sqrt($1)")
+        .into_owned();
+    output = Regex::new(r"(?i)^sqrt\s+(.+)$")
+        .expect("sqrt regex")
+        .replace(&output, "sqrt($1)")
+        .into_owned();
+    output = Regex::new(r"(?i)(\d+(?:\.\d+)?)\s*%\s+of\s+(.+)$")
+        .expect("percent of regex")
+        .replace(&output, "($1 / 100.0) * ($2)")
+        .into_owned();
+    output = Regex::new(r"(?i)(\d+(?:\.\d+)?)\s*%\s+on\s+(.+)$")
+        .expect("percent on regex")
+        .replace(&output, "($2) * (1.0 + $1 / 100.0)")
+        .into_owned();
+    output = Regex::new(r"(?i)^(.+?)\s+as a\s*%\s+of\s+(.+)$")
+        .expect("as percent regex")
+        .replace(&output, "($1 / $2) * 100.0")
+        .into_owned();
+    output = Regex::new(r"(?i)^(.+?)\s+as\s*%\s*$")
+        .expect("decimal percent regex")
+        .replace(&output, "($1) * 100.0")
+        .into_owned();
+    output = Regex::new(r"(?i)^(\d+\s*/\s*\d+)\s+of\s+(.+)$")
+        .expect("fraction of regex")
+        .replace(&output, "($1) * ($2)")
+        .into_owned();
+    output = Regex::new(r"(?i)([-+]?\d+(?:\.\d+)?)\s*\+\s*(\d+(?:\.\d+)?)%")
+        .expect("plus percent regex")
+        .replace_all(&output, "($1) * (1.0 + ($2) / 100.0)")
+        .into_owned();
+    output = Regex::new(r"(?i)([-+]?\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)%")
+        .expect("minus percent regex")
+        .replace_all(&output, "($1) * (1.0 - ($2) / 100.0)")
+        .into_owned();
+    output = Regex::new(r"(?i)\$(\d+(?:\.\d+)?)")
+        .expect("dollar regex")
+        .replace_all(&output, "$1")
+        .into_owned();
+    output = Regex::new(r"(?i)(\d+(?:\.\d+)?)\s+(dollars?|usd|euros?|eur)\b")
+        .expect("currency words regex")
+        .replace_all(&output, "$1")
+        .into_owned();
+    output = Regex::new(r"(^|[^0-9.])(\d+)\s*/\s*(\d+)([^0-9.]|$)")
+        .expect("integer division regex")
+        .replace_all(&output, "$1$2.0/$3.0$4")
+        .into_owned();
+    output = Regex::new(r"(?i)(\d+(?:\.\d+)?)k\b")
+        .expect("k suffix regex")
+        .replace_all(&output, "($1 * 1000)")
+        .into_owned();
+    output = Regex::new(r"(\d+(?:\.\d+)?)M\b")
+        .expect("m suffix regex")
+        .replace_all(&output, "($1 * 1000000)")
+        .into_owned();
+    output = Regex::new(r"(?i)(\d+(?:\.\d+)?)\s+billion\b")
+        .expect("billion regex")
+        .replace_all(&output, "($1 * 1000000000)")
+        .into_owned();
+    output = Regex::new(r"(?i)(\d+(?:\.\d+)?)\s+degrees?\b|(\d+(?:\.\d+)?)°")
+        .expect("degree regex")
+        .replace_all(&output, "$1$2")
+        .into_owned();
+    output = Regex::new(r"(\d)\s+(\d{3}\b)")
+        .expect("thousands regex")
+        .replace_all(&output, "$1$2")
+        .into_owned();
+    output = Regex::new(r"(\d)\s*\(")
+        .expect("implicit multiplication regex")
+        .replace_all(&output, "$1 * (")
+        .into_owned();
+    output
+}
+
+fn parse_math_date(value: &str) -> Option<chrono::NaiveDate> {
+    let value = value.trim().trim_end_matches('.');
+    let today = chrono::Local::now().date_naive();
+    match value.to_ascii_lowercase().as_str() {
+        "today" => return Some(today),
+        "tomorrow" => return Some(today + chrono::Duration::days(1)),
+        "yesterday" => return Some(today - chrono::Duration::days(1)),
+        _ => {}
+    }
+    if let Ok(date) = chrono::NaiveDate::parse_from_str(value, "%Y-%m-%d") {
+        return Some(date);
+    }
+    for format in [
+        "%B %d %Y",
+        "%B %d, %Y",
+        "%b %d %Y",
+        "%b %d, %Y",
+        "%d %B %Y",
+        "%d %b %Y",
+    ] {
+        if let Ok(date) = chrono::NaiveDate::parse_from_str(value, format) {
+            return Some(date);
+        }
+    }
+    let year = today.year();
+    for format in ["%B %d %Y", "%B %d, %Y", "%b %d %Y", "%b %d, %Y"] {
+        if let Ok(date) = chrono::NaiveDate::parse_from_str(&format!("{value} {year}"), format) {
+            return Some(date);
+        }
+    }
+    None
+}
+
+fn format_math_date(date: chrono::NaiveDate) -> String {
+    date.format("%Y-%m-%d").to_string()
+}
+
+fn evaluate_calendar_expression(expression: &str) -> Option<String> {
+    use regex::Regex;
+    let lower = expression.trim().to_ascii_lowercase();
+    if lower == "today" || lower == "tomorrow" || lower == "yesterday" {
+        return parse_math_date(&lower).map(format_math_date);
+    }
+    if lower == "now" || lower == "current timestamp" {
+        return Some(chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string());
+    }
+    if lower == "week of year" {
+        return Some(chrono::Local::now().iso_week().week().to_string());
+    }
+    if let Some(capture) =
+        Regex::new(r"(?i)^(\d+)\s+(days?|weeks?|months?|years?)\s+(ago|from now)$")
+            .expect("relative date regex")
+            .captures(expression)
+    {
+        let amount = capture[1].parse::<i64>().ok()?;
+        let sign = if capture[3].eq_ignore_ascii_case("ago") {
+            -1
+        } else {
+            1
+        };
+        let today = chrono::Local::now().date_naive();
+        let date = match capture[2].to_ascii_lowercase().as_str() {
+            unit if unit.starts_with("day") => today + chrono::Duration::days(sign * amount),
+            unit if unit.starts_with("week") => today + chrono::Duration::weeks(sign * amount),
+            unit if unit.starts_with("month") => {
+                if sign >= 0 {
+                    today + chrono::Months::new(amount as u32)
+                } else {
+                    today - chrono::Months::new(amount as u32)
+                }
+            }
+            _ => {
+                if sign >= 0 {
+                    today + chrono::Months::new((amount * 12) as u32)
+                } else {
+                    today - chrono::Months::new((amount * 12) as u32)
+                }
+            }
+        };
+        return Some(format_math_date(date));
+    }
+    if let Some(capture) =
+        Regex::new(r"(?i)^(.+?)\s*([+-])\s*(\d+)\s+(days?|weeks?|months?|years?)$")
+            .expect("date arithmetic regex")
+            .captures(expression)
+    {
+        let start = parse_math_date(&capture[1])?;
+        let amount = capture[3].parse::<i64>().ok()? * if &capture[2] == "+" { 1 } else { -1 };
+        let date = match capture[4].to_ascii_lowercase().as_str() {
+            unit if unit.starts_with("day") => start + chrono::Duration::days(amount),
+            unit if unit.starts_with("week") => start + chrono::Duration::weeks(amount),
+            unit if unit.starts_with("month") => {
+                if amount >= 0 {
+                    start + chrono::Months::new(amount as u32)
+                } else {
+                    start - chrono::Months::new((-amount) as u32)
+                }
+            }
+            _ => {
+                if amount >= 0 {
+                    start + chrono::Months::new((amount * 12) as u32)
+                } else {
+                    start - chrono::Months::new((-amount * 12) as u32)
+                }
+            }
+        };
+        return Some(format_math_date(date));
+    }
+    if let Some(capture) = Regex::new(r"(?i)^days\s+(since|till|until)\s+(.+)$")
+        .expect("days since regex")
+        .captures(expression)
+    {
+        let date = parse_math_date(&capture[2])?;
+        let today = chrono::Local::now().date_naive();
+        let days = if capture[1].eq_ignore_ascii_case("since") {
+            (today - date).num_days()
+        } else {
+            (date - today).num_days()
+        };
+        return Some(format!("{} days", format_number(days as f64)));
+    }
+    if let Some(capture) = Regex::new(r"(?i)^days between\s+(.+?)\s+and\s+(.+)$")
+        .expect("days between regex")
+        .captures(expression)
+    {
+        let start = parse_math_date(&capture[1])?;
+        let end = parse_math_date(&capture[2])?;
+        return Some(format!(
+            "{} days",
+            format_number((end - start).num_days() as f64)
+        ));
+    }
+    if let Some(capture) = Regex::new(r"(?i)^day of (?:the )?week(?: on)?\s+(.+)$")
+        .expect("weekday regex")
+        .captures(expression)
+    {
+        let date = parse_math_date(&capture[1])?;
+        return Some(date.format("%A").to_string());
+    }
+    if let Some(capture) = Regex::new(r"(?i)^days in\s+([A-Za-z]+)(?:\s+(\d{4}))?$")
+        .expect("days in month regex")
+        .captures(expression)
+    {
+        let year = capture.get(2).map_or_else(
+            || chrono::Local::now().year(),
+            |m| m.as_str().parse().unwrap_or(2000),
+        );
+        let month = match capture[1].to_ascii_lowercase().as_str() {
+            "january" | "jan" => 1,
+            "february" | "feb" => 2,
+            "march" | "mar" => 3,
+            "april" | "apr" => 4,
+            "may" => 5,
+            "june" | "jun" => 6,
+            "july" | "jul" => 7,
+            "august" | "aug" => 8,
+            "september" | "sep" => 9,
+            "october" | "oct" => 10,
+            "november" | "nov" => 11,
+            "december" | "dec" => 12,
+            _ => return None,
+        };
+        let first = chrono::NaiveDate::from_ymd_opt(year, month, 1)?;
+        let next = if month == 12 {
+            chrono::NaiveDate::from_ymd_opt(year + 1, 1, 1)?
+        } else {
+            chrono::NaiveDate::from_ymd_opt(year, month + 1, 1)?
+        };
+        return Some((next - first).num_days().to_string());
+    }
+    None
+}
+
+fn evaluate_aggregate_expression(expression: &str) -> Option<std::result::Result<String, String>> {
+    let regex = Regex::new(r"(?i)^(sum|total|average|avg|median|count)\s+of\s+(.+)$")
+        .expect("aggregate regex");
+    let capture = regex.captures(expression)?;
+    let operation = capture[1].to_ascii_lowercase();
+    let list = &capture[2];
+    let mut values = Regex::new(r"(-?\d+(?:\.\d+)?)")
+        .expect("number regex")
+        .captures_iter(list)
+        .filter_map(|capture| capture[1].parse::<f64>().ok())
+        .collect::<Vec<_>>();
+    if values.is_empty() {
+        return Some(Err("aggregate has no numeric values".into()));
+    }
+    let result = match operation.as_str() {
+        "sum" | "total" => values.iter().sum(),
+        "average" | "avg" => values.iter().sum::<f64>() / values.len() as f64,
+        "median" => {
+            values.sort_by(f64::total_cmp);
+            let middle = values.len() / 2;
+            if values.len() % 2 == 0 {
+                (values[middle - 1] + values[middle]) / 2.0
+            } else {
+                values[middle]
+            }
+        }
+        "count" => values.len() as f64,
+        _ => return None,
+    };
+    Some(Ok(format_number(result)))
+}
+
+fn evaluate_output_modifier(
+    expression: &str,
+    context: &mut HashMapContext,
+) -> Option<std::result::Result<String, String>> {
+    use regex::Regex;
+    if let Some(capture) = Regex::new(r"(?i)^(.+?)\s+to\s+(\d+)\s+dp$")
+        .expect("dp regex")
+        .captures(expression)
+    {
+        let decimals = capture[2].parse::<usize>().ok()?;
+        return Some(
+            eval_with_context_mut(&rewrite_math_expression(&capture[1]), context)
+                .map_err(|error| error.to_string())
+                .and_then(|value| {
+                    let number = match value {
+                        Value::Float(v) => v,
+                        Value::Int(v) => v as f64,
+                        _ => return Err("rounding target is not numeric".into()),
+                    };
+                    Ok(format!("{number:.decimals$}"))
+                }),
+        );
+    }
+    if let Some(capture) = Regex::new(r"(?i)^(.+?)\s+to nearest\s+(\d+(?:\.\d+)?)$")
+        .expect("nearest regex")
+        .captures(expression)
+    {
+        let step = capture[2].parse::<f64>().ok()?;
+        return Some(
+            eval_with_context_mut(&rewrite_math_expression(&capture[1]), context)
+                .map_err(|error| error.to_string())
+                .and_then(|value| {
+                    let number = match value {
+                        Value::Float(v) => v,
+                        Value::Int(v) => v as f64,
+                        _ => return Err("rounding target is not numeric".into()),
+                    };
+                    Ok(format_number((number / step).round() * step))
+                }),
+        );
+    }
+    if let Some(capture) = Regex::new(r"(?i)^(.+?)\s+rounded$")
+        .expect("rounded regex")
+        .captures(expression)
+    {
+        return Some(
+            eval_with_context_mut(&rewrite_math_expression(&capture[1]), context)
+                .map_err(|error| error.to_string())
+                .and_then(|value| {
+                    let number = match value {
+                        Value::Float(v) => v,
+                        Value::Int(v) => v as f64,
+                        _ => return Err("rounding target is not numeric".into()),
+                    };
+                    Ok(format_number(number.round()))
+                }),
+        );
+    }
+    if let Some(capture) = Regex::new(r"(?i)^(.+?)\s+in\s+(hex|sci)$")
+        .expect("format regex")
+        .captures(expression)
+    {
+        let format = capture[2].to_ascii_lowercase();
+        return Some(
+            eval_with_context_mut(&rewrite_math_expression(&capture[1]), context)
+                .map_err(|error| error.to_string())
+                .and_then(|value| {
+                    let number = match value {
+                        Value::Float(v) => v,
+                        Value::Int(v) => v as f64,
+                        _ => return Err("format target is not numeric".into()),
+                    };
+                    Ok(if format == "hex" {
+                        format!("0x{:x}", number.round() as i64)
+                    } else {
+                        format!("{number:e}")
+                    })
+                }),
+        );
+    }
+    None
+}
+
+#[derive(Default)]
+struct MathEvaluationResults {
+    results: Vec<MathLineResult>,
+    numeric_block: Vec<(f64, Option<String>)>,
+}
+
+impl MathEvaluationResults {
+    fn push(&mut self, line: usize, output: String, error: bool) {
+        if !error {
+            if let Some(entry) = numeric_math_output(&output) {
+                self.numeric_block.push(entry);
+            }
+        }
+        self.results.push(MathLineResult {
+            line,
+            output,
+            error,
+        });
+    }
+
+    fn reset_numeric_block(&mut self) {
+        self.numeric_block.clear();
+    }
+}
+
+fn numeric_math_output(output: &str) -> Option<(f64, Option<String>)> {
+    let output = output.trim();
+    if let Ok(value) = output.parse::<f64>() {
+        return Some((value, None));
+    }
+    let (number, unit) = output.split_once(' ')?;
+    let value = number.parse::<f64>().ok()?;
+    let unit = unit.trim();
+    (!unit.is_empty()).then(|| (value, Some(unit.to_string())))
+}
+
+fn evaluate_block_aggregate(
+    keyword: &str,
+    entries: &[(f64, Option<String>)],
+) -> Option<(f64, Option<String>)> {
+    let keyword = keyword.to_ascii_lowercase();
+    if !matches!(
+        keyword.as_str(),
+        "sum" | "total" | "average" | "avg" | "median" | "count"
+    ) {
+        return None;
+    }
+    let mut units = entries.iter().filter_map(|(_, unit)| unit.clone());
+    let first_unit = units.next();
+    let mixed_units = units.any(|unit| Some(unit.clone()) != first_unit)
+        || entries
+            .iter()
+            .any(|(_, unit)| unit.is_none() != first_unit.is_none());
+    if mixed_units && keyword != "count" {
+        return None;
+    }
+    let mut values = entries.iter().map(|(value, _)| *value).collect::<Vec<_>>();
+    let value = match keyword.as_str() {
+        "sum" | "total" => values.iter().sum(),
+        "average" | "avg" => {
+            if values.is_empty() {
+                0.0
+            } else {
+                values.iter().sum::<f64>() / values.len() as f64
+            }
+        }
+        "median" => {
+            if values.is_empty() {
+                0.0
+            } else {
+                values.sort_by(f64::total_cmp);
+                let middle = values.len() / 2;
+                if values.len() % 2 == 0 {
+                    (values[middle - 1] + values[middle]) / 2.0
+                } else {
+                    values[middle]
+                }
+            }
+        }
+        "count" => values.len() as f64,
+        _ => return None,
+    };
+    Some((value, if keyword == "count" { None } else { first_unit }))
+}
+
 /// Evaluate each non-empty, non-comment line with assignments preserved downward.
 ///
 /// This is a compact Rust evaluator for parity bootstrapping, not yet massCode's full math.js
@@ -201,13 +778,68 @@ pub fn evaluate_math_lines(source: &str) -> Vec<MathLineResult> {
     let mut context = HashMapContext::new();
     let _ = context.set_value("pi".into(), std::f64::consts::PI.into());
     let _ = context.set_value("e".into(), std::f64::consts::E.into());
-    let mut results = Vec::new();
+    let mut evaluated = MathEvaluationResults::default();
     for (index, line) in source.lines().enumerate() {
         let expression = line.trim();
-        if expression.is_empty() || expression.starts_with('#') || expression.starts_with("//") {
+        if expression.is_empty() {
+            evaluated.reset_numeric_block();
             continue;
         }
-        let mut normalized = expression.replace('^', "**");
+        if expression.starts_with('#') || expression.starts_with("//") {
+            continue;
+        }
+        let previous_expression;
+        let expression = if expression.contains("prev") {
+            if let Some((value, _)) = evaluated.numeric_block.last() {
+                previous_expression = Regex::new(r"\bprev\b")
+                    .expect("prev regex")
+                    .replace_all(expression, format!("({})", format_number(*value)))
+                    .into_owned();
+                previous_expression.as_str()
+            } else {
+                expression
+            }
+        } else {
+            expression
+        };
+        if let Some((value, unit)) = evaluate_block_aggregate(expression, &evaluated.numeric_block)
+        {
+            let output = unit.map_or_else(
+                || format_number(value),
+                |unit| format!("{} {}", format_number(value), unit),
+            );
+            evaluated.push(index + 1, output, false);
+            continue;
+        }
+        if let Some(output) = evaluate_calendar_expression(expression) {
+            evaluated.push(index + 1, output, false);
+            continue;
+        }
+        if let Some(result) = evaluate_aggregate_expression(expression) {
+            let (output, error) = match result {
+                Ok(output) => (output, false),
+                Err(output) => (output, true),
+            };
+            evaluated.push(index + 1, output, error);
+            continue;
+        }
+        if let Some(result) = evaluate_output_modifier(expression, &mut context) {
+            let (output, error) = match result {
+                Ok(output) => (output, false),
+                Err(output) => (output, true),
+            };
+            evaluated.push(index + 1, output, error);
+            continue;
+        }
+        if let Some(result) = evaluate_unit_conversion(expression, &mut context) {
+            let (output, error) = match result {
+                Ok(output) => (output, false),
+                Err(output) => (output, true),
+            };
+            evaluated.push(index + 1, output, error);
+            continue;
+        }
+        let mut normalized = rewrite_math_expression(expression).replace('^', "**");
         for function in [
             "ln", "log", "log2", "log10", "exp", "exp2", "pow", "cos", "acos", "cosh", "acosh",
             "sin", "asin", "sinh", "asinh", "tan", "atan", "atan2", "tanh", "atanh", "sqrt",
@@ -236,21 +868,13 @@ pub fn evaluate_math_lines(source: &str) -> Vec<MathLineResult> {
                 let value = assigned.as_ref().unwrap_or(&value);
                 let output = format_math_value(value);
                 if output != "()" {
-                    results.push(MathLineResult {
-                        line: index + 1,
-                        output,
-                        error: false,
-                    });
+                    evaluated.push(index + 1, output, false);
                 }
             }
-            Err(error) => results.push(MathLineResult {
-                line: index + 1,
-                output: error.to_string(),
-                error: true,
-            }),
+            Err(error) => evaluated.push(index + 1, error.to_string(), true),
         }
     }
-    results
+    evaluated.results
 }
 
 fn format_math_value(value: &Value) -> String {

@@ -1402,6 +1402,55 @@ fn math_notebook_persists_sheets_and_evaluates_variables() {
 }
 
 #[test]
+fn math_evaluator_covers_masscode_natural_units_dates_and_formats() {
+    let results = scripta_core::evaluate_math_lines(
+        "8 times 9\n2k + 3M\n15% of 200\n200 + 10%\n50 as a % of 100\n2/3 of 600\n5 km to mile\n2 hours to minutes\n500 ms to s\n1 inch to cm\n100 celsius into fahrenheit\ntotal of 3, 4 and 9\naverage of 10, 20\nmedian of 1, 9, 4\n1/3 to 2 dp\n37 to nearest 10\n255 in hex\ntoday + 3 days\ndays between 2026-03-01 and 2026-03-31\nday of week on January 1, 2024",
+    );
+    let outputs = results
+        .iter()
+        .map(|line| line.output.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(outputs[0], "72");
+    assert_eq!(outputs[1], "3002000");
+    assert_eq!(outputs[2], "30");
+    assert_eq!(outputs[3], "220");
+    assert_eq!(outputs[4], "50");
+    assert_eq!(outputs[5], "400");
+    assert_eq!(outputs[6], "3.1068559612 mile");
+    assert_eq!(outputs[7], "120 minutes");
+    assert_eq!(outputs[8], "0.5 s");
+    assert_eq!(outputs[9], "2.54 cm");
+    assert_eq!(outputs[10], "212 °F");
+    assert_eq!(outputs[11], "16");
+    assert_eq!(outputs[12], "15");
+    assert_eq!(outputs[13], "4");
+    assert_eq!(outputs[14], "0.33");
+    assert_eq!(outputs[15], "40");
+    assert_eq!(outputs[16], "0xff");
+    assert!(chrono::NaiveDate::parse_from_str(outputs[17], "%Y-%m-%d").is_ok());
+    assert_eq!(outputs[18], "30 days");
+    assert_eq!(outputs[19], "Monday");
+    let unit_case_results = scripta_core::evaluate_math_lines("3m to cm\n3M");
+    assert_eq!(unit_case_results[0].output, "300 cm");
+    assert_eq!(unit_case_results[1].output, "3000000");
+
+    let block_results = scripta_core::evaluate_math_lines("10\n20\nsum\n\n5\n7\naverage\ncount");
+    let block_outputs = block_results
+        .iter()
+        .map(|line| (line.line, line.output.as_str()))
+        .collect::<Vec<_>>();
+    assert_eq!(block_outputs[2], (3, "30"));
+    assert_eq!(block_outputs[5], (7, "6"));
+    assert_eq!(block_outputs[6], (8, "3"));
+
+    let prev_results =
+        scripta_core::evaluate_math_lines("10\nprev * 2\n# comment\nprev + 1\n\nprev + 1");
+    assert_eq!(prev_results[1].output, "20");
+    assert_eq!(prev_results[2].output, "21");
+    assert!(prev_results[3].error);
+}
+
+#[test]
 fn drawings_vault_persists_excalidraw_freedraw_files() {
     let temp = tempfile::tempdir().unwrap();
     let vault = scripta_core::DrawingsVault::open(temp.path()).unwrap();
