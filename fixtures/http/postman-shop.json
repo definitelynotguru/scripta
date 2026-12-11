@@ -1,0 +1,20 @@
+{
+  "info": {
+    "name": "Imported Shop API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [{"key":"host","value":"http://127.0.0.1:47893"}],
+  "auth": {"type":"bearer","bearer":[{"key":"token","value":"dev-token"}]},
+  "item": [{
+    "name": "Products",
+    "item": [{
+      "name": "Create product",
+      "request": {
+        "method": "POST",
+        "url": {"raw":"{{host}}/products?dryRun=1","query":[{"key":"dryRun","value":"1"}]},
+        "header": [{"key":"X-Team","value":"shop"}],
+        "body": {"mode":"urlencoded","urlencoded":[{"key":"title","value":"Rust mug"}]}
+      }
+    }]
+  }]
+}

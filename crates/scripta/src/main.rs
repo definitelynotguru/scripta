@@ -18,10 +18,10 @@ use std::sync::LazyLock;
 use chrono::{Local, NaiveDate, TimeZone};
 use rune::tok::type_;
 use rune::{
-    AppSpec, Block, CodeBlockStyle, Color, Cursor, Cx, DragPayload, El, GrowthSpec, Icon, Key,
-    KeyEvent, PayloadHoverPhase, Phase, PillStyle, PopupItem, PopupMenu, PopupMenuRequest,
-    RichStyle, ScrollSpec, SecretInput, Span, TextEdit, TextHighlight, Tx, col, icon, row,
-    secret_input, spacer, text, text_input,
+    AppSpec, Block, CodeBlockStyle, Color, Cursor, Cx, DragPayload, El, FileDialogOptions,
+    GrowthSpec, Icon, Key, KeyEvent, PayloadHoverPhase, Phase, PillStyle, PopupItem, PopupMenu,
+    PopupMenuRequest, RichStyle, ScrollSpec, SecretInput, Span, TextEdit, TextHighlight, Tx, col,
+    icon, row, secret_input, spacer, text, text_input,
 };
 use rune_highlights::{Highlighter, Lang};
 use rune_kit::{InputEdit, InputTransform, Kit, Markdown, Menu};
@@ -797,6 +797,20 @@ impl State {
         search_matches && mode_matches && folder_matches
     }
 
+    fn http_request_tree_matches(&self, request: &HttpRequest) -> bool {
+        let needle = self.http_query.text.trim().to_lowercase();
+        let search_matches = needle.is_empty()
+            || request.name.to_lowercase().contains(&needle)
+            || request.url.to_lowercase().contains(&needle);
+        let mode_matches = match self.http_library_mode {
+            LibraryMode::Trash => request.is_deleted == 1,
+            LibraryMode::Favorites => request.is_deleted == 0 && request.is_favorites == 1,
+            LibraryMode::Inbox => request.is_deleted == 0,
+            LibraryMode::All => request.is_deleted == 0,
+        };
+        search_matches && mode_matches
+    }
+
     fn first_http_request(&self) -> Option<Id> {
         self.http
             .requests()
@@ -1464,6 +1478,62 @@ runtime:
             }
             Err(error) => self.status = format!("Trust update failed: {error}"),
         }
+    }
+
+    fn import_http_postman(&mut self, tx: &mut Tx) {
+        tx.pick_file(
+            FileDialogOptions {
+                title: "Import Postman collection".into(),
+                filters: vec![("Postman collection".into(), vec!["json".into()])],
+                ..FileDialogOptions::default()
+            },
+            |s: &mut State, result, _: &mut Tx| {
+                let file = match result {
+                    Ok(Some(file)) => file,
+                    Ok(None) => return,
+                    Err(error) => {
+                        s.status = format!("Import dialog failed: {error}");
+                        return;
+                    }
+                };
+                let bytes = match file.read_bytes() {
+                    Ok(bytes) => bytes,
+                    Err(error) => {
+                        s.status = format!("Import read failed: {error}");
+                        return;
+                    }
+                };
+                let source = match String::from_utf8(bytes) {
+                    Ok(source) => source,
+                    Err(_) => {
+                        s.status = "Import failed: file is not valid UTF-8 JSON".into();
+                        return;
+                    }
+                };
+                match scripta_core::import_postman_collection(&mut s.http, &source) {
+                    Ok(summary) => {
+                        if let Some(root) = summary.root_folder {
+                            s.http_selected_folder = Some(root);
+                            s.http_folder_panel_open = true;
+                            s.load_http_collection_editor();
+                        }
+                        s.http_selected = summary.first_request;
+                        s.load_http_editor();
+                        s.status = format!(
+                            "Imported {} requests in {} collections{}",
+                            summary.requests,
+                            summary.folders,
+                            if summary.warnings.is_empty() {
+                                String::new()
+                            } else {
+                                format!(" ({} warnings)", summary.warnings.len())
+                            }
+                        );
+                    }
+                    Err(error) => s.status = format!("Postman import failed: {error}"),
+                }
+            },
+        );
     }
 
     fn load_http_environment_editor(&mut self) {
@@ -6435,7 +6505,9 @@ fn http_folder_rows(s: &State, parent: Option<Id>, depth: f32) -> Vec<El> {
                 .http
                 .requests()
                 .iter()
-                .filter(|request| request.folder_id == Some(id) && s.http_request_matches(request))
+                .filter(|request| {
+                    request.folder_id == Some(id) && s.http_request_tree_matches(request)
+                })
                 .cloned()
                 .collect::<Vec<_>>();
             requests.sort_by_key(|request| request.name.to_lowercase());
@@ -6602,6 +6674,12 @@ fn http_sidebar(s: &State) -> El {
                         .color(MC.text_strong)
                         .grow(1.0),
                 )
+                .child(small_icon_button(
+                    "import-http-postman".into(),
+                    &icons::UPLOAD,
+                    "Import Postman collection",
+                    |s: &mut State, tx: &mut Tx| s.import_http_postman(tx),
+                ))
                 .child(small_icon_button(
                     "new-http-request".into(),
                     &icons::PLUS,

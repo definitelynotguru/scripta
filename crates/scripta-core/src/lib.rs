@@ -8,6 +8,7 @@
 
 mod error;
 mod http;
+mod http_import;
 mod markdown;
 mod model;
 mod notes;
@@ -24,6 +25,7 @@ pub use http::{
     parse_http_request_markdown, read_http_runtime_rules, read_http_runtime_scripts,
     serialize_http_request_markdown, write_http_runtime_rules, write_http_runtime_scripts,
 };
+pub use http_import::{HttpImportSummary, import_postman_collection};
 pub use markdown::{parse_snippet_markdown, serialize_snippet_markdown};
 pub use model::{
     ContentSortField, ContentSortOrder, Folder, FolderPatch, Fragment, FragmentPatch, Id,

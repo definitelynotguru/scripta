@@ -47,7 +47,7 @@ cargo test -p scripta-core
 cargo check -p scripta
 ```
 
-Current verification: twenty core behavior tests pass; headless rendering exports accessibility trees; scripted input automation verifies snippet editing, Notes, HTTP runtime execution, scripts, collections, environments, transport overrides, history restore, and persistence through to Markdown/YAML on disk. See [docs/verification.md](docs/verification.md).
+Current verification: twenty-one core behavior tests pass; headless rendering exports accessibility trees; scripted input automation verifies snippet editing, Notes, HTTP runtime execution, scripts, collections, environments, transport overrides, history restore, and persistence through to Markdown/YAML on disk. See [docs/verification.md](docs/verification.md).
 
 ## Design documents
 
@@ -58,7 +58,7 @@ Current verification: twenty core behavior tests pass; headless rendering export
 
 ## Scope
 
-This is a serious rewrite in progress, not yet feature parity with massCode v6. Code, Notes, and HTTP are partially implemented with massCode-compatible persistence; Math, Drawings, Tools, Preferences, system integrations, advanced Notes, HTTP runner/WebSocket/import-export, and packaged installers remain incomplete. The exhaustive status is in [docs/parity-matrix.md](docs/parity-matrix.md).
+This is a serious rewrite in progress, not yet feature parity with massCode v6. Code, Notes, and HTTP are partially implemented with massCode-compatible persistence; Math, Drawings, Tools, Preferences, system integrations, advanced Notes, HTTP runner/WebSocket/OpenAPI-Bruno import/export, and packaged installers remain incomplete. The exhaustive status is in [docs/parity-matrix.md](docs/parity-matrix.md).
 
 ## License
 

@@ -1087,3 +1087,58 @@ runtime:
         Some("inner status")
     );
 }
+
+#[test]
+fn postman_collection_import_preserves_hierarchy_auth_body_and_query() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut vault = scripta_core::HttpVault::open(temp.path()).unwrap();
+    let source = r##"{
+      "info": {
+        "name": "Shop API",
+        "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+      },
+      "variable": [{"key":"host","value":"https://api.example.test"}],
+      "auth": {"type":"bearer","bearer":[{"key":"token","value":"{{token}}"}]},
+      "item": [{
+        "name": "Products",
+        "item": [{
+          "name": "Create product",
+          "request": {
+            "method": "POST",
+            "url": {"raw":"{{host}}/products?dryRun=1","query":[{"key":"dryRun","value":"1"}]},
+            "header": [{"key":"X-Team","value":"shop"}],
+            "body": {"mode":"urlencoded","urlencoded":[{"key":"title","value":"Rust mug"}]}
+          }
+        }]
+      }]
+    }"##;
+    let summary = scripta_core::import_postman_collection(&mut vault, source).unwrap();
+
+    assert_eq!(summary.folders, 2);
+    assert_eq!(summary.requests, 1);
+    let root = vault
+        .folders()
+        .iter()
+        .find(|folder| folder.parent_id.is_none())
+        .unwrap();
+    let child = vault
+        .folders()
+        .iter()
+        .find(|folder| folder.parent_id == Some(root.id))
+        .unwrap();
+    assert_eq!(root.name, "Shop API");
+    assert_eq!(child.name, "Products");
+    let config: scripta_core::HttpCollectionConfig =
+        serde_yaml::from_value(root.collection_config.clone().expect("collection config")).unwrap();
+    assert_eq!(config.variables[0].key, "host");
+    assert_eq!(config.auth.kind, "bearer");
+    let request = &vault.requests()[0];
+    assert_eq!(request.folder_id, Some(child.id));
+    assert_eq!(request.method, "POST");
+    assert_eq!(request.url, "{{host}}/products");
+    assert_eq!(request.query[0].key, "dryRun");
+    assert_eq!(request.auth.kind, "inherit");
+    assert_eq!(request.body_type, "form-urlencoded");
+    assert_eq!(request.form_data[0].value, "Rust mug");
+    assert!(temp.path().join("http").join(&request.path).exists());
+}
