@@ -225,6 +225,8 @@ struct State {
     selected_note_tag: Option<Id>,
     note_library_mode: LibraryMode,
     note_edit_mode: bool,
+    note_inspector_open: bool,
+    note_properties_edit: TextEdit,
     note_dirty: bool,
     note_dirty_deadline: Option<f64>,
     note_search_deadline: Option<f64>,
@@ -417,6 +419,8 @@ impl State {
             selected_note_tag: None,
             note_library_mode: LibraryMode::Inbox,
             note_edit_mode: false,
+            note_inspector_open: true,
+            note_properties_edit: TextEdit::new(""),
             note_dirty: false,
             note_dirty_deadline: None,
             note_search_deadline: None,
@@ -688,9 +692,16 @@ impl State {
         if let Some(note) = self.selected_note_obj().cloned() {
             self.note_editor.replace_text(note.content);
             self.note_name_edit.replace_text(note.name);
+            let properties = if note.properties.is_empty() {
+                String::new()
+            } else {
+                serde_yaml::to_string(&note.properties).unwrap_or_default()
+            };
+            self.note_properties_edit.replace_text(properties);
         } else {
             self.note_editor.replace_text("");
             self.note_name_edit.replace_text("");
+            self.note_properties_edit.replace_text("");
         }
         self.note_dirty = false;
         self.note_dirty_deadline = None;
@@ -752,11 +763,24 @@ impl State {
         };
         let name = self.note_name_edit.text.trim().to_string();
         let content = self.note_editor.text.clone();
+        let properties_text = self.note_properties_edit.text.trim();
+        let properties = if properties_text.is_empty() {
+            BTreeMap::new()
+        } else {
+            match serde_yaml::from_str::<BTreeMap<String, serde_yaml::Value>>(properties_text) {
+                Ok(properties) => properties,
+                Err(error) => {
+                    self.status = format!("Note properties invalid: {error}");
+                    return;
+                }
+            }
+        };
         match self.notes.update_note(
             id,
             NotePatch {
                 name: (!name.is_empty()).then_some(name),
                 content: Some(content),
+                properties: Some(properties),
                 ..NotePatch::default()
             },
         ) {
@@ -6211,6 +6235,38 @@ fn notes_list(s: &State) -> El {
         )
 }
 
+fn encode_note_link_text(value: &str) -> String {
+    value
+        .bytes()
+        .map(|byte| {
+            if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+                (byte as char).to_string()
+            } else {
+                format!("%{byte:02X}")
+            }
+        })
+        .collect()
+}
+
+fn decode_note_link_text(value: &str) -> String {
+    let bytes = value.as_bytes();
+    let mut decoded = Vec::new();
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%'
+            && index + 2 < bytes.len()
+            && let Ok(byte) = u8::from_str_radix(&value[index + 1..index + 3], 16)
+        {
+            decoded.push(byte);
+            index += 3;
+        } else {
+            decoded.push(bytes[index]);
+            index += 1;
+        }
+    }
+    String::from_utf8(decoded).unwrap_or_else(|_| value.into())
+}
+
 fn note_link_transform(s: &State) -> (InputTransform, String) {
     static WIKILINK: LazyLock<regex::Regex> = LazyLock::new(|| {
         regex::Regex::new(r"\[\[([^\[\]|]+)(?:\|[^\[\]]+)?\]\]").expect("wikilink regex")
@@ -6235,7 +6291,12 @@ fn note_link_transform(s: &State) -> (InputTransform, String) {
                 let name = capture.get(1).map_or("", |name| name.as_str()).trim();
                 let target = links.get(&name.to_lowercase()).copied();
                 let replacement = target.map_or_else(
-                    || format!("[{name}](masscode-note:missing)"),
+                    || {
+                        format!(
+                            "[{name}](masscode-note:missing:{})",
+                            encode_note_link_text(name)
+                        )
+                    },
                     |id| format!("[{name}](masscode-note:{id})"),
                 );
                 InputEdit::new(whole.start()..whole.end(), replacement)
@@ -6244,6 +6305,154 @@ fn note_link_transform(s: &State) -> (InputTransform, String) {
     })
     .key(key.clone());
     (transform, key)
+}
+
+fn note_link_targets(content: &str, notes: &NotesVault) -> Vec<Id> {
+    static WIKILINK: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(r"\[\[([^\[\]|]+)(?:\|[^\[\]]+)?\]\]").expect("wikilink regex")
+    });
+    static MARKDOWN_NOTE_LINK: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(r"masscode-note:(\d+)").expect("note markdown link regex")
+    });
+    let mut targets = Vec::new();
+    for capture in WIKILINK.captures_iter(content) {
+        let name = capture.get(1).map_or("", |name| name.as_str()).trim();
+        if let Some(note) = notes
+            .notes()
+            .iter()
+            .find(|note| note.name.eq_ignore_ascii_case(name))
+        {
+            if !targets.contains(&note.id) {
+                targets.push(note.id);
+            }
+        }
+    }
+    for capture in MARKDOWN_NOTE_LINK.captures_iter(content) {
+        if let Some(id) = capture.get(1).and_then(|id| id.as_str().parse::<Id>().ok())
+            && notes.note(id).is_some()
+            && !targets.contains(&id)
+        {
+            targets.push(id);
+        }
+    }
+    targets
+}
+
+fn note_link_rows(s: &State, ids: &[Id], empty: &str, section: &str) -> El {
+    let mut rows = col().key(format!("note-{section}-rows")).w_full().gap(1.0);
+    if ids.is_empty() {
+        rows = rows.child(text(empty).font(type_::LABEL).color(MC.faint).px(2.0));
+    }
+    for id in ids {
+        let Some(note) = notes_note(s, *id) else {
+            continue;
+        };
+        let id = *id;
+        rows = rows.child(
+            row()
+                .key(format!("note-{section}-{id}"))
+                .role("button")
+                .label(format!("Open linked note {}", note.name))
+                .focusable(true)
+                .w_full()
+                .h(24.0)
+                .px(6.0)
+                .center_y()
+                .radius(4.0)
+                .fill(Color::TRANSPARENT)
+                .hover(MC.hover)
+                .on_press(move |s: &mut State, _: &mut Tx| s.select_note(id))
+                .child(icon(&icons::NOTEBOOK, 11.0).color(MC.accent))
+                .child(
+                    text(note.name.clone())
+                        .font(type_::LABEL)
+                        .color(MC.text)
+                        .grow(1.0)
+                        .truncate(),
+                ),
+        );
+    }
+    rows.into()
+}
+
+fn notes_note(s: &State, id: Id) -> Option<&Note> {
+    s.notes.note(id)
+}
+
+fn note_inspector(s: &State, note: &Note) -> El {
+    let outgoing = note_link_targets(&s.note_editor.text, &s.notes);
+    let mut backlinks = Vec::new();
+    for candidate in s.notes.notes() {
+        if candidate.id != note.id
+            && candidate.is_deleted == 0
+            && note_link_targets(&candidate.content, &s.notes).contains(&note.id)
+        {
+            backlinks.push(candidate.id);
+        }
+    }
+    col()
+        .key("note-inspector")
+        .w(250.0)
+        .h_full()
+        .fill(MC.sidebar)
+        .px(10.0)
+        .py(10.0)
+        .gap(10.0)
+        .scroll(ScrollSpec::default())
+        .child(text("INSPECTOR").font(type_::SECTION).color(MC.faint))
+        .child(
+            col()
+                .key("note-properties-section")
+                .w_full()
+                .gap(5.0)
+                .child(text("Properties").font(type_::LABEL).color(MC.text_strong))
+                .child(
+                    text_input(&s.note_properties_edit, type_::LABEL.mono())
+                        .key("note-properties")
+                        .label("YAML note properties")
+                        .placeholder("key: value", MC.faint)
+                        .color(MC.text)
+                        .w_full()
+                        .h(118.0)
+                        .px(7.0)
+                        .py(6.0)
+                        .fill(MC.editor)
+                        .border(1.0, MC.border)
+                        .radius(4.0)
+                        .return_inserts_newline(true)
+                        .on_edit(|s: &mut State| &mut s.note_properties_edit)
+                        .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_note_dirty(tx)),
+                ),
+        )
+        .child(
+            col()
+                .key("note-backlinks-section")
+                .w_full()
+                .gap(4.0)
+                .child(
+                    text(format!("Backlinks {}", backlinks.len()))
+                        .font(type_::LABEL)
+                        .color(MC.text_strong),
+                )
+                .child(note_link_rows(s, &backlinks, "No backlinks", "backlink")),
+        )
+        .child(
+            col()
+                .key("note-outgoing-section")
+                .w_full()
+                .gap(4.0)
+                .child(
+                    text(format!("Outgoing links {}", outgoing.len()))
+                        .font(type_::LABEL)
+                        .color(MC.text_strong),
+                )
+                .child(note_link_rows(
+                    s,
+                    &outgoing,
+                    "No outgoing links",
+                    "outgoing",
+                )),
+        )
 }
 
 fn note_detail(s: &State) -> El {
@@ -6291,6 +6500,12 @@ fn note_detail(s: &State) -> El {
                 "Add to favorites"
             },
             move |s: &mut State, _: &mut Tx| s.toggle_note_favorite(id),
+        ))
+        .child(small_icon_button(
+            "note-inspector-toggle".into(),
+            &icons::PANEL_RIGHT,
+            "Toggle note inspector",
+            |s: &mut State, _: &mut Tx| s.note_inspector_open = !s.note_inspector_open,
         ))
         .child(
             row()
@@ -6365,7 +6580,26 @@ fn note_detail(s: &State) -> El {
                             .link_pill_key(link_key)
                             .selectable(true)
                             .on_link(|s: &mut State, url| {
-                                if let Some(id) = url
+                                if let Some(encoded) = url.strip_prefix("masscode-note:missing:") {
+                                    let name = decode_note_link_text(encoded);
+                                    match s.notes.create_note(&name, s.selected_note_folder, None) {
+                                        Ok(id) => {
+                                            let _ = s.notes.update_note(
+                                                id,
+                                                NotePatch {
+                                                    content: Some(format!("# {name}\n")),
+                                                    ..NotePatch::default()
+                                                },
+                                            );
+                                            s.refresh_note_visible();
+                                            s.select_note(id);
+                                            s.status = format!("Created planned note {name}");
+                                        }
+                                        Err(error) => {
+                                            s.status = format!("Planned note failed: {error}");
+                                        }
+                                    }
+                                } else if let Some(id) = url
                                     .strip_prefix("masscode-note:")
                                     .and_then(|id| id.parse::<Id>().ok())
                                 {
@@ -6388,6 +6622,19 @@ fn note_detail(s: &State) -> El {
                     ),
             )
             .into()
+    };
+
+    let body_area: El = if s.note_inspector_open {
+        row()
+            .key("note-body-with-inspector")
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .child(body)
+            .child(note_inspector(s, &note))
+            .into()
+    } else {
+        body
     };
 
     let words = s.note_editor.text.split_whitespace().count();
@@ -6435,7 +6682,7 @@ fn note_detail(s: &State) -> El {
     }
     detail
         .child(divider_horizontal("note-header-divider"))
-        .child(body)
+        .child(body_area)
         .child(
             row().key("note-footer").h(28.0).px(14.0).center_y().child(
                 text(format!("Words {words}, Symbols {symbols}"))
