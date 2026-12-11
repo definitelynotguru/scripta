@@ -14,6 +14,7 @@ mod markdown;
 mod math;
 mod model;
 mod notes;
+mod notes_export;
 mod preferences;
 mod vault;
 
@@ -50,5 +51,6 @@ pub use model::{
 pub use notes::{
     Note, NotePatch, NoteQuery, NotesVault, parse_note_markdown, serialize_note_markdown,
 };
+pub use notes_export::{note_html_document, note_pdf_bytes};
 pub use preferences::{AppPreferences, PreferencesStore};
 pub use vault::Vault;

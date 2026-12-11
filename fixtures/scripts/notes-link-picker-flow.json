@@ -1,0 +1,11 @@
+[
+  {"t":0.1,"type":"tap","key":"space-notes"},
+  {"t":0.4,"type":"tap","key":"note-edit-toggle"},
+  {"t":0.7,"type":"tap","key":"note-editor"},
+  {"t":0.9,"type":"key","name":"a","cmd":true},
+  {"t":1.0,"type":"type","text":"Link to [[Re"},
+  {"t":1.7,"type":"tap","key":"note-link-picker-0"},
+  {"t":2.1,"type":"tap","key":"note-edit-toggle"},
+  {"t":2.4,"type":"tap","key":"masscode-snippet:1"},
+  {"t":3.0,"type":"mark","name":"done"}
+]

@@ -1625,3 +1625,41 @@ fn http_response_without_content_type_is_preserved_as_text() {
     assert_eq!(response.body_kind, "text");
     assert_eq!(response.body, "{}");
 }
+#[test]
+fn note_export_renders_html_and_pdf() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut notes = scripta_core::NotesVault::open(temp.path()).unwrap();
+    let target = notes.create_note("Target Note", None, None).unwrap();
+    notes
+        .update_note(
+            target,
+            scripta_core::NotePatch {
+                content: Some("# Target\n".into()),
+                ..scripta_core::NotePatch::default()
+            },
+        )
+        .unwrap();
+    let source = notes.create_note("Export Me", None, None).unwrap();
+    notes
+        .update_note(
+            source,
+            scripta_core::NotePatch {
+                content: Some(
+                    "---\nstatus: draft\n---\n# Export Me\n\nSee [[Target Note]].\n\n| A | B |\n| - | - |\n| 1 | 2 |\n\n- [x] done\n".into(),
+                ),
+                ..scripta_core::NotePatch::default()
+            },
+        )
+        .unwrap();
+    let note = notes.note(source).unwrap().clone();
+    let html = scripta_core::note_html_document(&note.name, &note.content, &notes);
+    assert!(html.contains("<title>Export Me</title>"));
+    assert!(html.contains("class=\"frontmatter\""));
+    assert!(html.contains("<h1>Export Me</h1>"));
+    assert!(html.contains("href=\"#note-"));
+    assert!(html.contains("<table>"));
+    assert!(html.contains("checked"));
+    let pdf = scripta_core::note_pdf_bytes(&html).unwrap();
+    assert!(pdf.starts_with(b"%PDF"));
+    assert!(pdf.len() > 500);
+}

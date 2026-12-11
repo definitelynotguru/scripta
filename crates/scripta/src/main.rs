@@ -135,6 +135,7 @@ enum ConfirmAction {
     DeleteFolder(Id),
     DeleteTag(Id),
     DeleteFragment(Id),
+    DeleteNote(Id),
     DeleteHttpEnvironment(Id),
 }
 
@@ -461,6 +462,8 @@ struct State {
     note_presentation_zoom: f32,
     note_presentation_laser: bool,
     note_presentation_pointer: [f32; 2],
+    note_link_picker_open: bool,
+    note_link_picker_index: usize,
     note_inspector_open: bool,
     note_properties_edit: TextEdit,
     note_dirty: bool,
@@ -690,6 +693,8 @@ impl State {
             note_presentation_zoom: 1.2,
             note_presentation_laser: false,
             note_presentation_pointer: [0.0, 0.0],
+            note_link_picker_open: false,
+            note_link_picker_index: 0,
             note_inspector_open: true,
             note_properties_edit: TextEdit::new(""),
             note_dirty: false,
@@ -1131,6 +1136,52 @@ impl State {
         tx.wake_at(deadline);
     }
 
+    fn update_note_link_picker(&mut self) {
+        if !self.note_edit_mode || self.active_space != Space::Notes {
+            self.note_link_picker_open = false;
+            return;
+        }
+        let (start, end) = self.note_editor.range();
+        if start != end {
+            self.note_link_picker_open = false;
+            return;
+        }
+        let open = note_link_picker_match(&self.note_editor.text, end).is_some();
+        self.note_link_picker_open = open;
+        if !open {
+            self.note_link_picker_index = 0;
+        }
+    }
+
+    fn note_link_picker_state(&self) -> Option<(String, Vec<NoteLinkPickerItem>)> {
+        if !self.note_link_picker_open {
+            return None;
+        }
+        let (_, end) = self.note_editor.range();
+        let (_, _, query) = note_link_picker_match(&self.note_editor.text, end)?;
+        Some((query.clone(), note_link_items(self, &query)))
+    }
+
+    fn choose_note_link_picker_item(&mut self, index: usize, tx: &mut Tx) {
+        let Some((_, items)) = self.note_link_picker_state() else {
+            return;
+        };
+        let Some(item) = items.get(index) else {
+            return;
+        };
+        let (_, end) = self.note_editor.range();
+        let Some((from, to, _)) = note_link_picker_match(&self.note_editor.text, end) else {
+            self.note_link_picker_open = false;
+            return;
+        };
+        let insert = note_link_insert_text(item, &items);
+        self.note_editor.set_selection(from, to);
+        self.note_editor.insert(&insert);
+        self.note_link_picker_open = false;
+        self.note_link_picker_index = 0;
+        self.mark_note_dirty(tx);
+    }
+
     fn new_note(&mut self) {
         let folder = self.selected_note_folder;
         match self.notes.create_note("Untitled note", folder, None) {
@@ -1175,6 +1226,148 @@ impl State {
             }
             self.refresh_note_visible();
         }
+    }
+
+    fn duplicate_note(&mut self, id: Id) {
+        let Some(note) = self.notes.note(id).cloned() else {
+            return;
+        };
+        let mut name = format!("{} copy", note.name);
+        while self.notes.notes().iter().any(|candidate| {
+            candidate.folder_id == note.folder_id && candidate.name.eq_ignore_ascii_case(&name)
+        }) {
+            name.push_str(" copy");
+        }
+        match self
+            .notes
+            .create_note(&name, note.folder_id, note.tags.first().copied())
+        {
+            Ok(new_id) => {
+                let result = self.notes.update_note(
+                    new_id,
+                    NotePatch {
+                        description: Some(note.description.clone()),
+                        tags: Some(note.tags.clone()),
+                        is_favorites: Some(note.is_favorites),
+                        content: Some(note.content.clone()),
+                        properties: Some(note.properties.clone()),
+                        ..NotePatch::default()
+                    },
+                );
+                if let Err(error) = result {
+                    self.status = format!("Duplicate note failed: {error}");
+                    return;
+                }
+                self.refresh_note_visible();
+                self.select_note(new_id);
+                self.status = "Note duplicated".into();
+            }
+            Err(error) => self.status = format!("Duplicate note failed: {error}"),
+        }
+    }
+
+    fn convert_note_task(&mut self, id: Id, task: bool) {
+        let Some(note) = self.notes.note(id).cloned() else {
+            return;
+        };
+        let mut properties = note.properties;
+        if task {
+            properties.insert("type".into(), serde_yaml::Value::String("task".into()));
+            properties.insert("status".into(), serde_yaml::Value::String("todo".into()));
+        } else {
+            properties.remove("type");
+            properties.remove("status");
+            properties.remove("priority");
+            properties.remove("due");
+        }
+        if let Err(error) = self.notes.update_note(
+            id,
+            NotePatch {
+                properties: Some(properties),
+                ..NotePatch::default()
+            },
+        ) {
+            self.status = format!("Convert note failed: {error}");
+        } else {
+            self.refresh_note_visible();
+            if self.selected_note == Some(id) {
+                self.load_note_editor();
+            }
+        }
+    }
+
+    fn reveal_note_in_file_manager(&mut self, id: Id) {
+        let Some(path) = self.notes.note_absolute_path(id) else {
+            return;
+        };
+        let result = if cfg!(target_os = "macos") {
+            Command::new("open").arg("-R").arg(&path).status()
+        } else if cfg!(target_os = "windows") {
+            Command::new("explorer")
+                .arg(format!("/select,{}", path.display()))
+                .status()
+        } else {
+            Command::new("xdg-open")
+                .arg(path.parent().unwrap_or(path.as_path()))
+                .status()
+        };
+        match result {
+            Ok(status) if status.success() => self.status = "Revealed in file manager".into(),
+            Ok(status) => self.status = format!("File manager exited with {status}"),
+            Err(error) => self.status = format!("Reveal failed: {error}"),
+        }
+    }
+
+    fn export_note(&mut self, id: Id, format: &'static str, tx: &mut Tx) {
+        let Some(note) = self.notes.note(id).cloned() else {
+            return;
+        };
+        let html = scripta_core::note_html_document(&note.name, &note.content, &self.notes);
+        let safe_name = note
+            .name
+            .chars()
+            .map(|ch| {
+                if ch.is_ascii_alphanumeric() || matches!(ch, ' ' | '-' | '_' | '.') {
+                    ch
+                } else {
+                    '-'
+                }
+            })
+            .collect::<String>()
+            .trim()
+            .to_string();
+        let mut options =
+            FileDialogOptions::default().filter(format.to_uppercase().as_str(), &[format]);
+        options.title = format!("Export note as {}", format.to_uppercase());
+        options.file_name = Some(format!(
+            "{}.{format}",
+            if safe_name.is_empty() {
+                "note"
+            } else {
+                &safe_name
+            }
+        ));
+        tx.save_file(options, move |s: &mut State, result, _| {
+            let Ok(Some(path)) = result else {
+                if let Err(error) = result {
+                    s.status = format!("Note export failed: {error}");
+                }
+                return;
+            };
+            let write_result = if format == "pdf" {
+                scripta_core::note_pdf_bytes(&html).and_then(|pdf| {
+                    std::fs::write(&path, pdf)
+                        .map_err(|_| scripta_core::CoreError::InvalidInput("PDF write failed"))
+                })
+            } else {
+                std::fs::write(&path, html.as_bytes())
+                    .map_err(|_| scripta_core::CoreError::InvalidInput("HTML write failed"))
+            };
+            match write_result {
+                Ok(()) => s.status = format!("Note exported to {}", path.display()),
+                Err(error) => s.status = format!("Note export failed: {error}"),
+            }
+        });
     }
 
     fn selected_http_request(&self) -> Option<&HttpRequest> {
@@ -4596,6 +4789,16 @@ runtime:
                         .into(),
                 )
             }
+            ConfirmAction::DeleteNote(id) => {
+                let name = self
+                    .notes
+                    .note(*id)
+                    .map_or_else(|| "note".into(), |note| note.name.clone());
+                (
+                    format!("Delete \"{name}\" permanently?"),
+                    "This action cannot be undone.".into(),
+                )
+            }
             ConfirmAction::DeleteHttpEnvironment(id) => {
                 let name = self
                     .http
@@ -4637,6 +4840,16 @@ runtime:
             ConfirmAction::DeleteFolder(id) => self.delete_folder(id),
             ConfirmAction::DeleteTag(id) => self.delete_tag(id),
             ConfirmAction::DeleteFragment(_) => self.delete_selected_fragment(),
+            ConfirmAction::DeleteNote(id) => {
+                if let Err(error) = self.notes.delete_note_permanently(id) {
+                    self.status = format!("Delete note failed: {error}");
+                } else {
+                    if self.selected_note == Some(id) {
+                        self.selected_note = None;
+                    }
+                    self.refresh_note_visible();
+                }
+            }
             ConfirmAction::DeleteHttpEnvironment(id) => self.delete_http_environment(id),
         }
     }
@@ -6766,9 +6979,55 @@ fn notes_sidebar(s: &State) -> El {
         )
 }
 
+fn note_context_menu(favorited: bool, in_trash: bool, is_task: bool) -> PopupMenu {
+    let mut menu = PopupMenu::new();
+    if !in_trash {
+        menu = menu
+            .item(PopupItem::new(
+                "favorite",
+                if favorited {
+                    "Remove from Favorites"
+                } else {
+                    "Add to Favorites"
+                },
+            ))
+            .item(PopupItem::new(
+                "convert",
+                if is_task {
+                    "Convert to Note"
+                } else {
+                    "Convert to Task"
+                },
+            ))
+            .separator();
+    }
+    menu = menu
+        .item(PopupItem::new("reveal", "Reveal in File Manager"))
+        .item(PopupItem::new("copy", "Copy Note"))
+        .item(PopupItem::new("copy-link", "Copy Note Link"))
+        .separator()
+        .item(PopupItem::new("export-html", "Export to HTML"))
+        .item(PopupItem::new("export-pdf", "Export to PDF"))
+        .separator();
+    if !in_trash {
+        menu = menu
+            .item(PopupItem::new("duplicate", "Duplicate"))
+            .item(PopupItem::new("trash", "Move to Trash"));
+    } else {
+        menu = menu
+            .item(PopupItem::new("restore", "Restore"))
+            .item(PopupItem::new("delete", "Delete Permanently"));
+    }
+    menu
+}
+
 fn note_row(s: &State, note: &Note) -> El {
     let id = note.id;
     let selected = s.selected_note == Some(id);
+    let note_content = note.content.clone();
+    let note_favorited = note.is_favorites == 1;
+    let note_in_trash = note.is_deleted == 1;
+    let note_is_task = note.properties.get("type").and_then(|value| value.as_str()) == Some("task");
     let folder_name = note
         .folder_id
         .and_then(|folder_id| {
@@ -6797,6 +7056,37 @@ fn note_row(s: &State, note: &Note) -> El {
         .hover(if selected { MC.selected } else { MC.hover })
         .press(MC.selected)
         .on_press(move |s: &mut State, _: &mut Tx| s.select_note(id))
+        .on_secondary_press(move |s: &mut State, press, tx: &mut Tx| {
+            s.select_note(id);
+            let menu = note_context_menu(note_favorited, note_in_trash, note_is_task);
+            let note_content = note_content.clone();
+            tx.popup_menu(
+                menu,
+                press,
+                move |s: &mut State, picked, tx: &mut Tx| match picked {
+                    Some("favorite") => s.toggle_note_favorite(id),
+                    Some("convert") => {
+                        s.convert_note_task(id, !note_is_task);
+                    }
+                    Some("reveal") => s.reveal_note_in_file_manager(id),
+                    Some("copy") => {
+                        tx.copy(note_content.clone());
+                        s.status = "Note copied".into();
+                    }
+                    Some("copy-link") => {
+                        tx.copy(format!("masscode://goto?noteId={id}"));
+                        s.status = "Note link copied".into();
+                    }
+                    Some("export-html") => s.export_note(id, "html", tx),
+                    Some("export-pdf") => s.export_note(id, "pdf", tx),
+                    Some("duplicate") => s.duplicate_note(id),
+                    Some("trash") => s.trash_or_restore_note(id, true),
+                    Some("restore") => s.trash_or_restore_note(id, false),
+                    Some("delete") => s.confirm_action = Some(ConfirmAction::DeleteNote(id)),
+                    _ => {}
+                },
+            );
+        })
         .child(
             col()
                 .w_full()
@@ -6880,6 +7170,148 @@ fn notes_list(s: &State) -> El {
         )
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum NoteLinkItemKind {
+    Snippet,
+    HttpRequest,
+    Note,
+    PlannedNote,
+}
+
+#[derive(Clone, Debug)]
+struct NoteLinkPickerItem {
+    kind: NoteLinkItemKind,
+    id: Option<Id>,
+    name: String,
+    location: String,
+}
+
+fn note_link_picker_match(text: &str, caret: usize) -> Option<(usize, usize, String)> {
+    if caret > text.len() || !text.is_char_boundary(caret) {
+        return None;
+    }
+    let before = &text[..caret];
+    let line_start = before.rfind('\n').map_or(0, |index| index + 1);
+    let line = &before[line_start..];
+    let trigger = line.rfind("[[")?;
+    let query = &line[trigger + 2..];
+    if query.contains(']') || query.contains('|') {
+        return None;
+    }
+    Some((line_start + trigger, caret, query.to_string()))
+}
+
+fn note_link_items(s: &State, query: &str) -> Vec<NoteLinkPickerItem> {
+    let needle = query.trim().to_lowercase();
+    let matches = |name: &str| needle.is_empty() || name.to_lowercase().contains(&needle);
+    let mut items = Vec::new();
+    for snippet in s
+        .vault
+        .snippets()
+        .iter()
+        .filter(|snippet| snippet.is_deleted == 0 && matches(&snippet.name))
+    {
+        let location = snippet
+            .folder_id
+            .and_then(|id| s.vault.folders().iter().find(|folder| folder.id == id))
+            .map_or("Inbox".into(), |folder| folder.name.clone());
+        items.push(NoteLinkPickerItem {
+            kind: NoteLinkItemKind::Snippet,
+            id: Some(snippet.id),
+            name: snippet.name.clone(),
+            location,
+        });
+    }
+    for request in s
+        .http
+        .requests()
+        .iter()
+        .filter(|request| request.is_deleted == 0 && matches(&request.name))
+    {
+        let location = request
+            .folder_id
+            .and_then(|id| s.http.folders().iter().find(|folder| folder.id == id))
+            .map_or("HTTP".into(), |folder| folder.name.clone());
+        items.push(NoteLinkPickerItem {
+            kind: NoteLinkItemKind::HttpRequest,
+            id: Some(request.id),
+            name: request.name.clone(),
+            location,
+        });
+    }
+    for note in s
+        .notes
+        .notes()
+        .iter()
+        .filter(|note| note.is_deleted == 0 && matches(&note.name))
+    {
+        let location = note
+            .folder_id
+            .and_then(|id| s.notes.folders().iter().find(|folder| folder.id == id))
+            .map_or("Inbox".into(), |folder| folder.name.clone());
+        items.push(NoteLinkPickerItem {
+            kind: NoteLinkItemKind::Note,
+            id: Some(note.id),
+            name: note.name.clone(),
+            location,
+        });
+    }
+    items.truncate(18);
+    if !query.trim().is_empty() {
+        items.push(NoteLinkPickerItem {
+            kind: NoteLinkItemKind::PlannedNote,
+            id: None,
+            name: format!("Create note \"{}\"", query.trim()),
+            location: "Planned link".into(),
+        });
+    }
+    items
+}
+
+fn encode_link_part(value: &str) -> String {
+    value
+        .replace('\\', "\\\\")
+        .replace('|', "\\|")
+        .replace(']', "\\]")
+}
+
+fn note_link_insert_text(item: &NoteLinkPickerItem, items: &[NoteLinkPickerItem]) -> String {
+    let Some(id) = item.id else {
+        return format!(
+            "[[masscode:planned:note|{}]]",
+            encode_link_part(
+                item.name
+                    .strip_prefix("Create note \"")
+                    .and_then(|name| name.strip_suffix('\"'))
+                    .unwrap_or(&item.name)
+            )
+        );
+    };
+    let normalized = item.name.trim().to_lowercase();
+    let cross_type_collision = items.iter().any(|candidate| {
+        candidate.id != item.id
+            && candidate.kind != item.kind
+            && candidate.kind != NoteLinkItemKind::PlannedNote
+            && candidate.name.trim().eq_ignore_ascii_case(&normalized)
+    });
+    let same_type_collision = items.iter().any(|candidate| {
+        candidate.id != item.id
+            && candidate.kind == item.kind
+            && candidate.name.trim().eq_ignore_ascii_case(&normalized)
+    });
+    if cross_type_collision || same_type_collision {
+        let kind = match item.kind {
+            NoteLinkItemKind::Snippet => "snippet",
+            NoteLinkItemKind::HttpRequest => "http-request",
+            NoteLinkItemKind::Note => "note",
+            NoteLinkItemKind::PlannedNote => "note",
+        };
+        format!("[[{}:{}|{}]]", kind, id, encode_link_part(&item.name))
+    } else {
+        format!("[[{}]]", encode_link_part(&item.name))
+    }
+}
+
 fn encode_note_link_text(value: &str) -> String {
     value
         .bytes()
@@ -6914,36 +7346,73 @@ fn decode_note_link_text(value: &str) -> String {
 
 fn note_link_transform(s: &State) -> (InputTransform, String) {
     static WIKILINK: LazyLock<regex::Regex> = LazyLock::new(|| {
-        regex::Regex::new(r"\[\[([^\[\]|]+)(?:\|[^\[\]]+)?\]\]").expect("wikilink regex")
+        regex::Regex::new(r"\[\[([^\[\]\n|]+)(?:\|([^\[\]\n]+))?\]\]").expect("wikilink regex")
     });
-    let links = s
+    static TYPED_TARGET: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(r"^(snippet|note|http-request):(\d+)$").expect("typed link regex")
+    });
+    let note_links = s
         .notes
         .notes()
         .iter()
         .filter(|note| note.is_deleted == 0)
         .map(|note| (note.name.to_lowercase(), note.id))
         .collect::<std::collections::HashMap<_, _>>();
-    let key = links
+    let snippet_links = s
+        .vault
+        .snippets()
         .iter()
-        .map(|(name, id)| format!("{name}:{id}"))
-        .collect::<Vec<_>>()
-        .join("|");
+        .filter(|snippet| snippet.is_deleted == 0)
+        .map(|snippet| (snippet.name.to_lowercase(), snippet.id))
+        .collect::<std::collections::HashMap<_, _>>();
+    let http_links = s
+        .http
+        .requests()
+        .iter()
+        .filter(|request| request.is_deleted == 0)
+        .map(|request| (request.name.to_lowercase(), request.id))
+        .collect::<std::collections::HashMap<_, _>>();
+    let key = format!(
+        "n{}|s{}|h{}",
+        note_links.len(),
+        snippet_links.len(),
+        http_links.len()
+    );
     let transform = InputTransform::new(move |source| {
         WIKILINK
             .captures_iter(source)
             .map(|capture| {
                 let whole = capture.get(0).expect("whole wikilink");
-                let name = capture.get(1).map_or("", |name| name.as_str()).trim();
-                let target = links.get(&name.to_lowercase()).copied();
-                let replacement = target.map_or_else(
-                    || {
-                        format!(
-                            "[{name}](masscode-note:missing:{})",
-                            encode_note_link_text(name)
-                        )
-                    },
-                    |id| format!("[{name}](masscode-note:{id})"),
-                );
+                let target = capture.get(1).map_or("", |name| name.as_str()).trim();
+                let basename = target.rsplit('/').next().unwrap_or(target).trim();
+                let explicit_label = capture.get(2).map(|name| name.as_str().trim());
+                let label = explicit_label.unwrap_or(basename);
+                let replacement = if target.starts_with("masscode:planned:") {
+                    format!(
+                        "[{label}](masscode-note:missing:{})",
+                        encode_note_link_text(label)
+                    )
+                } else if let Some(typed) = TYPED_TARGET.captures(target) {
+                    let kind = typed.get(1).map_or("", |kind| kind.as_str());
+                    let id = typed.get(2).map_or("", |id| id.as_str());
+                    let scheme = match kind {
+                        "snippet" => "masscode-snippet",
+                        "http-request" => "masscode-http",
+                        _ => "masscode-note",
+                    };
+                    format!("[{label}]({scheme}:{id})")
+                } else if let Some(id) = note_links.get(&basename.to_lowercase()) {
+                    format!("[{label}](masscode-note:{id})")
+                } else if let Some(id) = snippet_links.get(&basename.to_lowercase()) {
+                    format!("[{label}](masscode-snippet:{id})")
+                } else if let Some(id) = http_links.get(&basename.to_lowercase()) {
+                    format!("[{label}](masscode-http:{id})")
+                } else {
+                    format!(
+                        "[{label}](masscode-note:missing:{})",
+                        encode_note_link_text(label)
+                    )
+                };
                 InputEdit::new(whole.start()..whole.end(), replacement)
             })
             .collect()
@@ -6961,15 +7430,22 @@ fn note_link_targets(content: &str, notes: &NotesVault) -> Vec<Id> {
     });
     let mut targets = Vec::new();
     for capture in WIKILINK.captures_iter(content) {
-        let name = capture.get(1).map_or("", |name| name.as_str()).trim();
-        if let Some(note) = notes
-            .notes()
-            .iter()
-            .find(|note| note.name.eq_ignore_ascii_case(name))
+        let target = capture.get(1).map_or("", |name| name.as_str()).trim();
+        let resolved = target
+            .strip_prefix("note:")
+            .and_then(|id| id.parse::<Id>().ok())
+            .filter(|id| notes.note(*id).is_some())
+            .or_else(|| {
+                notes
+                    .notes()
+                    .iter()
+                    .find(|note| note.name.eq_ignore_ascii_case(target))
+                    .map(|note| note.id)
+            });
+        if let Some(id) = resolved
+            && !targets.contains(&id)
         {
-            if !targets.contains(&note.id) {
-                targets.push(note.id);
-            }
+            targets.push(id);
         }
     }
     for capture in MARKDOWN_NOTE_LINK.captures_iter(content) {
@@ -7066,7 +7542,10 @@ fn note_inspector(s: &State, note: &Note) -> El {
                         .radius(4.0)
                         .return_inserts_newline(true)
                         .on_edit(|s: &mut State| &mut s.note_properties_edit)
-                        .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_note_dirty(tx)),
+                        .on_input_change(|s: &mut State, tx: &mut Tx| {
+                            s.mark_note_dirty(tx);
+                            s.update_note_link_picker();
+                        }),
                 ),
         )
         .child(
@@ -8383,6 +8862,98 @@ fn notes_graph_view(s: &State) -> El {
         )
 }
 
+fn note_link_picker_overlay(s: &State) -> Option<El> {
+    let (_, items) = s.note_link_picker_state()?;
+    let mut list = col().key("note-link-picker-list").w_full().gap(2.0);
+    let mut last_kind = None;
+    for (index, item) in items.iter().enumerate() {
+        if last_kind != Some(item.kind) {
+            let title = match item.kind {
+                NoteLinkItemKind::Snippet => "Snippets",
+                NoteLinkItemKind::HttpRequest => "HTTP Requests",
+                NoteLinkItemKind::Note => "Notes",
+                NoteLinkItemKind::PlannedNote => "Planned",
+            };
+            list = list.child(
+                text(title)
+                    .font(type_::LABEL)
+                    .color(MC.faint)
+                    .px(8.0)
+                    .py(3.0),
+            );
+            last_kind = Some(item.kind);
+        }
+        let active = index == s.note_link_picker_index.min(items.len().saturating_sub(1));
+        let glyph = match item.kind {
+            NoteLinkItemKind::Snippet => &icons::CODE,
+            NoteLinkItemKind::HttpRequest => &icons::SEND,
+            NoteLinkItemKind::Note => &icons::NOTEBOOK,
+            NoteLinkItemKind::PlannedNote => &icons::PLUS,
+        };
+        list = list.child(
+            row()
+                .key(format!("note-link-picker-{index}"))
+                .role("button")
+                .label(item.name.clone())
+                .focusable(true)
+                .w_full()
+                .h(30.0)
+                .px(8.0)
+                .center_y()
+                .gap(8.0)
+                .radius(5.0)
+                .fill(if active {
+                    MC.selected
+                } else {
+                    Color::TRANSPARENT
+                })
+                .hover(MC.hover)
+                .on_press(move |s: &mut State, tx: &mut Tx| {
+                    s.choose_note_link_picker_item(index, tx);
+                })
+                .child(icon(glyph, 13.0).color(MC.muted))
+                .child(
+                    text(item.name.clone())
+                        .font(type_::BODY)
+                        .color(MC.text_strong)
+                        .grow(1.0)
+                        .truncate(),
+                )
+                .child(
+                    text(item.location.clone())
+                        .font(type_::LABEL)
+                        .color(MC.faint)
+                        .truncate(),
+                ),
+        );
+    }
+    if items.is_empty() {
+        list = list.child(
+            text("No matching links")
+                .font(type_::BODY)
+                .color(MC.muted)
+                .px(8.0)
+                .py(8.0),
+        );
+    }
+    Some(
+        col()
+            .key("note-link-picker")
+            .role("dialog")
+            .label("Internal link picker")
+            .absolute(18.0, 38.0)
+            .w(380.0)
+            .max_h(320.0)
+            .py(5.0)
+            .radius(7.0)
+            .fill(MC.list)
+            .border(1.0, MC.border)
+            .scroll(ScrollSpec::default())
+            .child(list)
+            .into(),
+    )
+}
+
 fn note_detail(s: &State) -> El {
     let Some(note) = s.selected_note_obj().cloned() else {
         return col()
@@ -8482,7 +9053,7 @@ fn note_detail(s: &State) -> El {
     let body = if s.note_mindmap_open {
         note_mindmap(s, &note)
     } else if s.note_edit_mode {
-        text_input(&s.note_editor, type_::BODY.mono().lh(20.0))
+        let editor = text_input(&s.note_editor, type_::BODY.mono().lh(20.0))
             .key("note-editor")
             .label("Markdown note editor")
             .color(MC.text)
@@ -8495,7 +9066,22 @@ fn note_detail(s: &State) -> El {
             .fill(MC.editor)
             .return_inserts_newline(true)
             .on_edit(|s: &mut State| &mut s.note_editor)
-            .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_note_dirty(tx))
+            .on_input_change(|s: &mut State, tx: &mut Tx| {
+                s.mark_note_dirty(tx);
+                s.update_note_link_picker();
+            });
+        if let Some(picker) = note_link_picker_overlay(s) {
+            col()
+                .key("note-editor-with-link-picker")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .child(editor)
+                .child(picker)
+                .into()
+        } else {
+            editor
+        }
     } else {
         col()
             .key("note-preview-scroll")
@@ -8513,7 +9099,10 @@ fn note_detail(s: &State) -> El {
                         Markdown::new(s.note_editor.text.clone())
                             .input_transform(link_transform)
                             .link_pill(|url| {
-                                url.starts_with("masscode-note:").then(|| {
+                                (url.starts_with("masscode-note:")
+                                    || url.starts_with("masscode-snippet:")
+                                    || url.starts_with("masscode-http:"))
+                                .then(|| {
                                     (
                                         PillStyle::new()
                                             .bg(MC.accent.alpha(0.22))
@@ -8545,6 +9134,18 @@ fn note_detail(s: &State) -> El {
                                             s.status = format!("Planned note failed: {error}");
                                         }
                                     }
+                                } else if let Some(id) = url
+                                    .strip_prefix("masscode-snippet:")
+                                    .and_then(|id| id.parse::<Id>().ok())
+                                {
+                                    s.active_space = Space::Code;
+                                    s.select_snippet(id);
+                                } else if let Some(id) = url
+                                    .strip_prefix("masscode-http:")
+                                    .and_then(|id| id.parse::<Id>().ok())
+                                {
+                                    s.active_space = Space::Http;
+                                    s.select_http_request(id);
                                 } else if let Some(id) = url
                                     .strip_prefix("masscode-note:")
                                     .and_then(|id| id.parse::<Id>().ok())
@@ -8686,7 +9287,10 @@ fn note_presentation(s: &State) -> El {
                     Markdown::new(s.note_editor.text.clone())
                         .input_transform(link_transform)
                         .link_pill(|url| {
-                            url.starts_with("masscode-note:").then(|| {
+                            (url.starts_with("masscode-note:")
+                                || url.starts_with("masscode-snippet:")
+                                || url.starts_with("masscode-http:"))
+                            .then(|| {
                                 (
                                     PillStyle::new()
                                         .bg(MC.accent.alpha(0.22))
@@ -14327,6 +14931,35 @@ fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 return true;
             }
             _ => return true,
+        }
+    }
+    if s.note_link_picker_open && s.active_space == Space::Notes {
+        let item_count = s
+            .note_link_picker_state()
+            .map_or(0, |(_, items)| items.len());
+        match ev.key {
+            Key::Escape => {
+                s.note_link_picker_open = false;
+                return true;
+            }
+            Key::Down if item_count > 0 => {
+                s.note_link_picker_index = (s.note_link_picker_index + 1) % item_count;
+                return true;
+            }
+            Key::Up if item_count > 0 => {
+                s.note_link_picker_index = if s.note_link_picker_index == 0 {
+                    item_count - 1
+                } else {
+                    s.note_link_picker_index - 1
+                };
+                return true;
+            }
+            Key::Enter if item_count > 0 => {
+                let index = s.note_link_picker_index.min(item_count - 1);
+                s.choose_note_link_picker_item(index, tx);
+                return true;
+            }
+            _ => {}
         }
     }
     if s.note_presentation_open && s.active_space == Space::Notes {
