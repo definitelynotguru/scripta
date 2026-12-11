@@ -1,0 +1,50 @@
+opencollection: 1.0.0
+info:
+  name: Bruno Shop
+variables:
+  token: demo-token
+items:
+  - info:
+      name: Users
+      type: folder
+    items:
+      - info:
+          name: Get User
+          type: http
+        http:
+          method: GET
+          url: https://api.example.com/users/:id?expanded=false
+          params:
+            - name: id
+              value: '{{userId}}'
+              type: path
+            - name: active
+              value: 'true'
+              type: query
+          headers:
+            - name: Accept
+              value: application/json
+          auth:
+            type: bearer
+            token: '{{token}}'
+        runtime:
+          scripts:
+            - type: before-request
+              code: bru.setVar('token', 'x');
+          assertions:
+            - expression: res.status
+              operator: eq
+              value: '200'
+            - expression: res.body.token
+              operator: isString
+              value: ''
+        docs: Get one user.
+      - info:
+          name: Update User
+          type: http
+        http:
+          method: POST
+          url: https://api.example.com/users
+          body:
+            type: json
+            data: '{"name":"Ada"}'

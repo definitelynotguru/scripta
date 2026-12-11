@@ -1277,3 +1277,77 @@ fn preferences_store_round_trips_atomically() {
     assert!(reloaded.preferences().show_snippet_descriptions);
     assert!(path.exists());
 }
+
+#[test]
+fn bruno_opencollection_import_preserves_hierarchy_requests_and_runtime() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut vault = scripta_core::HttpVault::open(temp.path()).unwrap();
+    let summary = scripta_core::import_bruno_opencollection(
+        &mut vault,
+        include_str!("../../../fixtures/http/bruno-opencollection.yml"),
+    )
+    .unwrap();
+
+    assert_eq!(summary.requests, 2);
+    assert!(summary.folders >= 2);
+    assert!(
+        summary
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("require adaptation"))
+    );
+    let users = vault
+        .folders()
+        .iter()
+        .find(|folder| folder.name == "Users")
+        .unwrap();
+    let get = vault
+        .requests()
+        .iter()
+        .find(|request| request.name == "Get User")
+        .unwrap();
+    assert_eq!(get.folder_id, Some(users.id));
+    assert_eq!(get.method, "GET");
+    assert_eq!(get.url, "https://api.example.com/users/{{id}}");
+    assert!(
+        get.query
+            .iter()
+            .any(|entry| entry.key == "active" && entry.value == "true")
+    );
+    assert!(
+        get.query
+            .iter()
+            .any(|entry| entry.key == "expanded" && entry.value == "false")
+    );
+    assert!(get.headers.iter().any(|entry| entry.key == "Accept"));
+    assert_eq!(get.auth.kind, "bearer");
+    assert_eq!(get.description, "Get one user.");
+    let runtime = get.runtime.as_ref().unwrap();
+    let (pre, post) = scripta_core::read_http_runtime_scripts(Some(runtime));
+    assert!(pre.contains("IMPORT_REQUIRES_ADAPTATION"));
+    assert!(post.is_empty());
+    let (_, assertions) = scripta_core::read_http_runtime_rules(Some(runtime));
+    assert_eq!(assertions.len(), 2);
+    assert_eq!(assertions[0].source, "status");
+    assert_eq!(assertions[0].expected, Some(serde_json::json!(200)));
+    assert_eq!(assertions[1].source, "json");
+    assert_eq!(assertions[1].path.as_deref(), Some("/token"));
+    let update = vault
+        .requests()
+        .iter()
+        .find(|request| request.name == "Update User")
+        .unwrap();
+    assert_eq!(update.body_type, "json");
+    assert!(update.body.as_deref().unwrap().contains("Ada"));
+    assert_eq!(
+        vault
+            .environments()
+            .iter()
+            .find(|environment| environment.name == "Bruno Shop Variables")
+            .unwrap()
+            .variables
+            .get("token")
+            .map(String::as_str),
+        Some("demo-token")
+    );
+}

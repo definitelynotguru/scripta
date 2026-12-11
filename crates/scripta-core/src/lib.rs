@@ -32,7 +32,10 @@ pub use http::{
     parse_http_request_markdown, read_http_runtime_rules, read_http_runtime_scripts,
     serialize_http_request_markdown, write_http_runtime_rules, write_http_runtime_scripts,
 };
-pub use http_import::{HttpImportSummary, import_openapi_document, import_postman_collection};
+pub use http_import::{
+    HttpImportSummary, import_bruno_opencollection, import_openapi_document,
+    import_postman_collection,
+};
 pub use markdown::{parse_snippet_markdown, serialize_snippet_markdown};
 pub use math::{MathLineResult, MathNotebook, MathSheet, evaluate_math_lines};
 pub use model::{

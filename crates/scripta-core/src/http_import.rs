@@ -947,3 +947,540 @@ pub fn import_openapi_document(vault: &mut HttpVault, source: &str) -> Result<Ht
     }
     Ok(summary)
 }
+
+fn bruno_literal(value: Option<&Value>) -> Option<serde_json::Value> {
+    match value {
+        Some(Value::Bool(value)) => Some((*value).into()),
+        Some(Value::Number(value)) => Some(serde_json::Value::Number(value.clone())),
+        Some(Value::Null) => Some(serde_json::Value::Null),
+        Some(Value::String(value)) => {
+            let text = value.trim();
+            if (text.starts_with('"') && text.ends_with('"'))
+                || (text.starts_with('\'') && text.ends_with('\''))
+            {
+                return Some(text[1..text.len() - 1].into());
+            }
+            match text {
+                "true" => return Some(true.into()),
+                "false" => return Some(false.into()),
+                "null" => return Some(serde_json::Value::Null),
+                "undefined" => return None,
+                _ => {}
+            }
+            if let Ok(number) = text.parse::<i64>() {
+                return Some(number.into());
+            }
+            if let Ok(number) = text.parse::<f64>() {
+                return Some(number.into());
+            }
+            (!text.is_empty() && !text.contains("{{") && !text.contains("${")).then(|| text.into())
+        }
+        _ => None,
+    }
+}
+
+fn bruno_source_path(expression: &str) -> Option<(String, Option<String>)> {
+    let expression = expression.trim();
+    if expression == "res.status" {
+        return Some(("status".into(), None));
+    }
+    if expression == "res.responseTime" {
+        return Some(("durationMs".into(), None));
+    }
+    if let Some(path) = expression.strip_prefix("res.body.") {
+        if path.split('.').all(|part| {
+            !part.is_empty() && !matches!(part, "__proto__" | "constructor" | "prototype")
+        }) {
+            let pointer = path
+                .split('.')
+                .map(|part| format!("/{}", part.replace('~', "~0").replace('/', "~1")))
+                .collect::<String>();
+            return Some(("json".into(), Some(pointer)));
+        }
+    }
+    if expression == "res.body" {
+        return Some(("json".into(), Some(String::new())));
+    }
+    if let Some(header) = expression.strip_prefix("res.headers.") {
+        if !header.is_empty() && !header.contains('.') {
+            return Some(("header".into(), Some(header.into())));
+        }
+    }
+    None
+}
+
+fn bruno_assertions(
+    runtime: Option<&Value>,
+    source: &str,
+    warnings: &mut Vec<String>,
+) -> Vec<crate::http::HttpRuntimeAssertion> {
+    let Some(assertions) = runtime
+        .and_then(|runtime| runtime.get("assertions"))
+        .and_then(Value::as_array)
+    else {
+        return Vec::new();
+    };
+    let mut output = Vec::new();
+    for (index, raw) in assertions.iter().enumerate() {
+        let Some(entry) = raw.as_object() else {
+            warnings.push(format!(
+                "{source}: unsupported assertion {} skipped",
+                index + 1
+            ));
+            continue;
+        };
+        if entry.get("disabled").and_then(Value::as_bool) == Some(true) {
+            warnings.push(format!(
+                "{source}: disabled assertion {} skipped",
+                index + 1
+            ));
+            continue;
+        }
+        let expression = entry
+            .get("expression")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let operator = entry
+            .get("operator")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let valid_operator = matches!(
+            operator,
+            "eq" | "neq"
+                | "gt"
+                | "gte"
+                | "lt"
+                | "lte"
+                | "isString"
+                | "isNumber"
+                | "isBoolean"
+                | "isArray"
+                | "isNull"
+        );
+        let Some((source_name, path)) = bruno_source_path(expression) else {
+            warnings.push(format!(
+                "{source}: unsupported assertion expression {expression} skipped"
+            ));
+            continue;
+        };
+        if !valid_operator {
+            warnings.push(format!(
+                "{source}: unsupported assertion operator {operator} skipped"
+            ));
+            continue;
+        }
+        let needs_expected = matches!(operator, "eq" | "neq" | "gt" | "gte" | "lt" | "lte");
+        let expected = if needs_expected {
+            let Some(expected) = bruno_literal(entry.get("value")) else {
+                warnings.push(format!(
+                    "{source}: unsupported assertion value for {expression} skipped"
+                ));
+                continue;
+            };
+            Some(expected)
+        } else {
+            None
+        };
+        output.push(crate::http::HttpRuntimeAssertion {
+            name: expression.chars().take(256).collect(),
+            source: source_name,
+            path,
+            operator: operator.into(),
+            expected,
+        });
+    }
+    output
+}
+
+fn bruno_headers(value: Option<&Value>) -> Vec<HttpKeyValue> {
+    value
+        .and_then(Value::as_array)
+        .map(|headers| {
+            headers
+                .iter()
+                .filter_map(Value::as_object)
+                .map(|entry| HttpKeyValue {
+                    key: openapi_text(entry.get("name").or_else(|| entry.get("key"))),
+                    value: openapi_text(entry.get("value")),
+                    enabled: (entry.get("disabled").and_then(Value::as_bool) == Some(true))
+                        .then_some(false),
+                    ..HttpKeyValue::default()
+                })
+                .filter(|entry| !entry.key.is_empty())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn bruno_params(value: Option<&Value>) -> (Vec<(String, String)>, Vec<HttpKeyValue>) {
+    let mut path = Vec::new();
+    let mut query = Vec::new();
+    for entry in value
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_object)
+    {
+        let name = openapi_text(entry.get("name").or_else(|| entry.get("key")));
+        if name.is_empty() {
+            continue;
+        }
+        let value = openapi_text(entry.get("value"));
+        match entry.get("type").and_then(Value::as_str).unwrap_or("") {
+            "path" => path.push((name, value)),
+            "query" => query.push(HttpKeyValue {
+                key: name,
+                value,
+                enabled: (entry.get("disabled").and_then(Value::as_bool) == Some(true))
+                    .then_some(false),
+                ..HttpKeyValue::default()
+            }),
+            _ => {}
+        }
+    }
+    (path, query)
+}
+
+fn bruno_auth(
+    value: Option<&Value>,
+    source: &str,
+    warnings: &mut Vec<String>,
+) -> (HttpAuth, Vec<HttpKeyValue>, Vec<HttpKeyValue>) {
+    let Some(auth) = value.and_then(Value::as_object) else {
+        return (HttpAuth::default(), Vec::new(), Vec::new());
+    };
+    match openapi_text(auth.get("type")).to_ascii_lowercase().as_str() {
+        "" | "none" | "inherit" => (HttpAuth::default(), Vec::new(), Vec::new()),
+        "bearer" => (
+            HttpAuth {
+                kind: "bearer".into(),
+                token: Some(openapi_text(auth.get("token"))),
+                ..HttpAuth::default()
+            },
+            Vec::new(),
+            Vec::new(),
+        ),
+        "basic" => (
+            HttpAuth {
+                kind: "basic".into(),
+                username: Some(openapi_text(auth.get("username"))),
+                password: Some(openapi_text(auth.get("password"))),
+                ..HttpAuth::default()
+            },
+            Vec::new(),
+            Vec::new(),
+        ),
+        "apikey" => {
+            warnings.push(format!("{source}: API key auth imported as request entry"));
+            let key = openapi_text(auth.get("key"));
+            let value = openapi_text(auth.get("value"));
+            let entry = HttpKeyValue {
+                key,
+                value,
+                ..HttpKeyValue::default()
+            };
+            if openapi_text(auth.get("placement")) == "query" {
+                (HttpAuth::default(), Vec::new(), vec![entry])
+            } else {
+                (HttpAuth::default(), vec![entry], Vec::new())
+            }
+        }
+        unsupported => {
+            warnings.push(format!(
+                "{source}: unsupported auth type {unsupported} skipped"
+            ));
+            (HttpAuth::default(), Vec::new(), Vec::new())
+        }
+    }
+}
+
+fn bruno_body(
+    value: Option<&Value>,
+    source: &str,
+    warnings: &mut Vec<String>,
+) -> (String, Option<String>, Vec<HttpFormDataEntry>) {
+    let Some(body) = value.and_then(Value::as_object) else {
+        return ("none".into(), None, Vec::new());
+    };
+    match openapi_text(body.get("type")).as_str() {
+        "json" => (
+            "json".into(),
+            Some(openapi_text(body.get("data"))),
+            Vec::new(),
+        ),
+        "text" | "xml" => (
+            "text".into(),
+            Some(openapi_text(body.get("data"))),
+            Vec::new(),
+        ),
+        "form-urlencoded" => {
+            let encoded = body
+                .get("data")
+                .and_then(Value::as_array)
+                .map(|entries| {
+                    entries
+                        .iter()
+                        .filter_map(Value::as_object)
+                        .filter(|entry| {
+                            entry.get("disabled").and_then(Value::as_bool) != Some(true)
+                        })
+                        .map(|entry| {
+                            format!(
+                                "{}={}",
+                                openapi_text(entry.get("name").or_else(|| entry.get("key"))),
+                                openapi_text(entry.get("value"))
+                            )
+                        })
+                        .collect::<Vec<_>>()
+                        .join("&")
+                })
+                .unwrap_or_default();
+            ("form-urlencoded".into(), Some(encoded), Vec::new())
+        }
+        "multipart-form" => {
+            let entries = body
+                .get("data")
+                .and_then(Value::as_array)
+                .map(|entries| {
+                    entries
+                        .iter()
+                        .filter_map(Value::as_object)
+                        .filter(|entry| {
+                            entry.get("disabled").and_then(Value::as_bool) != Some(true)
+                        })
+                        .map(|entry| HttpFormDataEntry {
+                            key: openapi_text(entry.get("name").or_else(|| entry.get("key"))),
+                            value: openapi_text(entry.get("value")),
+                            kind: Some(
+                                if openapi_text(entry.get("type")) == "file" {
+                                    "file"
+                                } else {
+                                    "text"
+                                }
+                                .into(),
+                            ),
+                            ..HttpFormDataEntry::default()
+                        })
+                        .filter(|entry| !entry.key.is_empty())
+                        .collect()
+                })
+                .unwrap_or_default();
+            ("multipart".into(), None, entries)
+        }
+        "graphql" => {
+            warnings.push(format!("{source}: GraphQL body imported as JSON"));
+            (
+                "json".into(),
+                Some(
+                    serde_json::to_string_pretty(body.get("data").unwrap_or(&Value::Null))
+                        .unwrap_or_default(),
+                ),
+                Vec::new(),
+            )
+        }
+        _ => ("none".into(), None, Vec::new()),
+    }
+}
+
+fn bruno_runtime(
+    item: &serde_json::Map<String, Value>,
+    source: &str,
+    warnings: &mut Vec<String>,
+) -> Option<serde_yaml::Value> {
+    let runtime_json = item.get("runtime");
+    let assertions = bruno_assertions(runtime_json, source, warnings);
+    let scripts_present = runtime_json
+        .and_then(|runtime| runtime.get("scripts"))
+        .and_then(Value::as_array)
+        .is_some_and(|scripts| {
+            scripts.iter().any(|script| {
+                script
+                    .get("code")
+                    .and_then(Value::as_str)
+                    .is_some_and(|code| !code.trim().is_empty())
+            })
+        });
+    if scripts_present {
+        warnings.push(format!(
+            "{source}: Bruno scripts require adaptation and are blocked for safety"
+        ));
+    }
+    if assertions.is_empty() && !scripts_present {
+        return None;
+    }
+    let mut runtime = crate::http::write_http_runtime_rules(None, &[], &assertions);
+    if scripts_present {
+        runtime = crate::http::write_http_runtime_scripts(
+            Some(&runtime),
+            "mc.assert(false); // IMPORT_REQUIRES_ADAPTATION",
+            "",
+        );
+    }
+    Some(runtime)
+}
+
+fn import_bruno_items(
+    vault: &mut HttpVault,
+    items: &[Value],
+    parent: Id,
+    source: &str,
+    summary: &mut HttpImportSummary,
+) -> Result<()> {
+    for (index, item) in items.iter().filter_map(Value::as_object).enumerate() {
+        let info = item.get("info").and_then(Value::as_object);
+        let name = info
+            .and_then(|info| info.get("name"))
+            .and_then(Value::as_str)
+            .filter(|name| !name.trim().is_empty())
+            .map(str::trim)
+            .map(str::to_string)
+            .unwrap_or_else(|| format!("Item {}", index + 1));
+        let children = item.get("items").and_then(Value::as_array);
+        if info
+            .and_then(|info| info.get("type"))
+            .and_then(Value::as_str)
+            == Some("folder")
+            || children.is_some_and(|children| !children.is_empty())
+        {
+            let folder_name = unique_folder_name(vault, Some(parent), &name);
+            let folder = vault.create_folder(&folder_name, Some(parent))?;
+            summary.folders += 1;
+            if item.get("request").is_some() {
+                summary.warnings.push(format!(
+                    "{source}/{name}: folder-scoped Bruno scripts require adaptation"
+                ));
+            }
+            if let Some(children) = children {
+                import_bruno_items(
+                    vault,
+                    children,
+                    folder,
+                    &format!("{source}/{name}"),
+                    summary,
+                )?;
+            }
+            continue;
+        }
+        if info
+            .and_then(|info| info.get("type"))
+            .and_then(Value::as_str)
+            != Some("http")
+        {
+            continue;
+        }
+        let Some(http) = item.get("http").and_then(Value::as_object) else {
+            continue;
+        };
+        let request_name = unique_request_name(vault, Some(parent), &name);
+        let request_id = vault.create_request(&request_name, Some(parent))?;
+        if summary.first_request.is_none() {
+            summary.first_request = Some(request_id);
+        }
+        let request_source = format!("{source}/{name}");
+        let (path_params, mut query) = bruno_params(http.get("params"));
+        let mut url = openapi_text(http.get("url"));
+        for (name, _) in &path_params {
+            url = url.replace(&format!(":{name}"), &format!("{{{{{name}}}}}"));
+        }
+        let (url, url_query) = split_url(&url);
+        for entry in url_query {
+            if !query.iter().any(|existing| existing.key == entry.key) {
+                query.push(entry);
+            }
+        }
+        let (mut auth, auth_headers, auth_query) =
+            bruno_auth(http.get("auth"), &request_source, &mut summary.warnings);
+        if auth.kind == "none" {
+            auth.kind = "inherit".into();
+        }
+        let mut headers = bruno_headers(http.get("headers"));
+        headers.extend(auth_headers);
+        query.extend(auth_query);
+        let (body_type, body, form_data) =
+            bruno_body(http.get("body"), &request_source, &mut summary.warnings);
+        let runtime = bruno_runtime(item, &request_source, &mut summary.warnings);
+        vault.update_request(
+            request_id,
+            HttpRequestPatch {
+                method: Some(openapi_text(http.get("method")).to_ascii_uppercase().into()),
+                url: Some(url),
+                headers: Some(headers),
+                query: Some(query),
+                body_type: Some(body_type),
+                body: Some(body),
+                form_data: Some(form_data),
+                auth: Some(auth),
+                runtime: Some(runtime),
+                description: Some(openapi_text(item.get("docs"))),
+                ..HttpRequestPatch::default()
+            },
+        )?;
+        summary.requests += 1;
+    }
+    Ok(())
+}
+
+/// Import a bundled Bruno/OpenCollection YAML document. Multi-file ZIP/directory
+/// import is intentionally not part of this single-file entry point yet.
+///
+/// # Errors
+/// Returns an error for invalid documents or persistence failures.
+pub fn import_bruno_opencollection(
+    vault: &mut HttpVault,
+    source: &str,
+) -> Result<HttpImportSummary> {
+    let yaml: serde_yaml::Value = serde_yaml::from_str(source)
+        .map_err(|error| CoreError::Parse(format!("invalid Bruno/OpenCollection YAML: {error}")))?;
+    let root = serde_json::to_value(yaml)
+        .map_err(|error| CoreError::Parse(format!("invalid OpenCollection structure: {error}")))?;
+    let root_object = root
+        .as_object()
+        .ok_or_else(|| CoreError::Parse("OpenCollection document must be an object".into()))?;
+    let Some(items) = root_object.get("items").and_then(Value::as_array) else {
+        return Err(CoreError::Parse(
+            "not a bundled Bruno/OpenCollection document".into(),
+        ));
+    };
+    let info = root_object.get("info").and_then(Value::as_object);
+    let title = info
+        .and_then(|info| info.get("name"))
+        .and_then(Value::as_str)
+        .filter(|name| !name.trim().is_empty())
+        .unwrap_or("Imported Bruno collection");
+    let root_name = unique_folder_name(vault, None, title);
+    let root_folder = vault.create_folder(&root_name, None)?;
+    let mut summary = HttpImportSummary {
+        root_folder: Some(root_folder),
+        folders: 1,
+        ..HttpImportSummary::default()
+    };
+    if root_object.get("request").is_some() {
+        summary.warnings.push(format!(
+            "{title}: collection-scoped Bruno scripts require adaptation"
+        ));
+    }
+    import_bruno_items(vault, items, root_folder, title, &mut summary)?;
+    let variables = root_object
+        .get("variables")
+        .or_else(|| root_object.get("vars"))
+        .and_then(Value::as_object)
+        .map(|variables| {
+            variables
+                .iter()
+                .map(|(key, value)| (key.clone(), openapi_text(Some(value))))
+                .collect::<std::collections::BTreeMap<_, _>>()
+        })
+        .unwrap_or_default();
+    if !variables.is_empty() {
+        match vault.create_environment(&format!("{title} Variables"), variables) {
+            Ok(_) | Err(CoreError::NameConflict(_)) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    if summary.requests == 0 {
+        return Err(CoreError::Parse(
+            "Bruno/OpenCollection document has no importable requests".into(),
+        ));
+    }
+    Ok(summary)
+}

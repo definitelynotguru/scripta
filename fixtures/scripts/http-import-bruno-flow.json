@@ -1,0 +1,6 @@
+[
+  {"t":0.1,"type":"tap","key":"space-http"},
+  {"t":0.4,"type":"tap","key":"import-http-bruno"},
+  {"t":0.8,"type":"file-dialog","path":"/home/ubuntu/repos/scripta/fixtures/http/bruno-opencollection.yml"},
+  {"t":1.7,"type":"mark","name":"done"}
+]
