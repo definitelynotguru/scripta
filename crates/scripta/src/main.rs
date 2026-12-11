@@ -137,6 +137,7 @@ enum ConfirmAction {
     DeleteTag(Id),
     DeleteFragment(Id),
     DeleteNote(Id),
+    DeleteNoteFolder(Id),
     DeleteHttpEnvironment(Id),
 }
 
@@ -448,6 +449,7 @@ struct State {
     note_name_edit: TextEdit,
     selected_note: Option<Id>,
     selected_note_folder: Option<Id>,
+    editing_note_folder: Option<Id>,
     selected_note_tag: Option<Id>,
     note_library_mode: LibraryMode,
     notes_view: NotesView,
@@ -680,6 +682,7 @@ impl State {
             note_name_edit: TextEdit::new(""),
             selected_note: None,
             selected_note_folder: None,
+            editing_note_folder: None,
             selected_note_tag: None,
             note_library_mode: LibraryMode::Inbox,
             notes_view: NotesView::Workspace,
@@ -1029,6 +1032,56 @@ impl State {
         self.selected_note_tag = None;
         self.note_library_mode = LibraryMode::All;
         self.refresh_note_visible();
+    }
+
+    fn rename_note_folder(&mut self, id: Id) {
+        let name = self.folder_name_edit.text.trim().to_string();
+        if name.is_empty() {
+            self.editing_note_folder = None;
+            return;
+        }
+        match self.notes.update_folder(
+            id,
+            FolderPatch {
+                name: Some(name.clone()),
+                ..FolderPatch::default()
+            },
+        ) {
+            Ok(()) => {
+                self.editing_note_folder = None;
+                self.status = format!("Renamed note folder to {name}");
+                self.refresh_note_visible();
+            }
+            Err(error) => self.status = format!("Rename note folder failed: {error}"),
+        }
+    }
+
+    fn delete_note_folder(&mut self, id: Id) {
+        match self.notes.delete_folder(id) {
+            Ok(()) => {
+                if self.selected_note_folder == Some(id) {
+                    self.selected_note_folder = None;
+                    self.note_library_mode = LibraryMode::All;
+                }
+                self.editing_note_folder = None;
+                self.status = "Note folder deleted".into();
+                self.refresh_note_visible();
+            }
+            Err(error) => self.status = format!("Delete note folder failed: {error}"),
+        }
+    }
+
+    fn set_note_folder_icon(&mut self, id: Id, icon: Option<String>) {
+        match self.notes.update_folder(
+            id,
+            FolderPatch {
+                icon: Some(icon),
+                ..FolderPatch::default()
+            },
+        ) {
+            Ok(()) => self.status = "Note folder icon updated".into(),
+            Err(error) => self.status = format!("Folder icon update failed: {error}"),
+        }
     }
 
     fn select_note_tag(&mut self, id: Id) {
@@ -4981,6 +5034,18 @@ runtime:
                     "This action cannot be undone.".into(),
                 )
             }
+            ConfirmAction::DeleteNoteFolder(id) => {
+                let name = self
+                    .notes
+                    .folders()
+                    .iter()
+                    .find(|folder| folder.id == *id)
+                    .map_or_else(|| "folder".into(), |folder| folder.name.clone());
+                (
+                    format!("Delete \"{name}\"?"),
+                    "Notes inside will be moved to trash. This action cannot be undone.".into(),
+                )
+            }
             ConfirmAction::DeleteHttpEnvironment(id) => {
                 let name = self
                     .http
@@ -5032,6 +5097,7 @@ runtime:
                     self.refresh_note_visible();
                 }
             }
+            ConfirmAction::DeleteNoteFolder(id) => self.delete_note_folder(id),
             ConfirmAction::DeleteHttpEnvironment(id) => self.delete_http_environment(id),
         }
     }
@@ -7002,6 +7068,191 @@ fn note_library_rows(s: &State) -> El {
         ))
 }
 
+fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32) -> El {
+    let id = folder.id;
+    let name = folder.name.clone();
+    let selected = s.selected_note_folder == Some(id);
+    let editing = s.editing_note_folder == Some(id);
+    let icon_value = folder.icon.clone();
+    let has_custom_icon = icon_value.is_some();
+    let menu_icon = icon_value.clone().unwrap_or_default();
+    let has_children = s
+        .notes
+        .folders()
+        .iter()
+        .any(|candidate| candidate.parent_id == Some(id));
+    let is_open = folder.is_open == 1;
+
+    let content: El = if editing {
+        text_input(&s.folder_name_edit, type_::BODY)
+            .key(format!("note-folder-rename-{id}"))
+            .label(format!("Rename note folder {name}"))
+            .single_line()
+            .color(MC.text_strong)
+            .grow(1.0)
+            .h(18.0)
+            .fill(Color::TRANSPARENT)
+            .on_edit(|s: &mut State| &mut s.folder_name_edit)
+            .on_submit(move |s: &mut State, _: &mut Tx| s.rename_note_folder(id))
+            .into()
+    } else {
+        text(name.clone())
+            .font(type_::BODY)
+            .color(if selected { MC.text_strong } else { MC.text })
+            .grow(1.0)
+            .shrink()
+            .truncate()
+            .into()
+    };
+
+    let icon_el: El = if let Some(emoji) = icon_value.as_deref().and_then(|icon| icon.strip_prefix("emoji:")) {
+        text(emoji.to_string()).font(type_::BODY).into()
+    } else {
+        icon(&icons::FOLDER, 15.0)
+            .color(if selected { MC.accent } else { MC.muted })
+            .into()
+    };
+
+    row()
+        .key(format!("note-folder-{id}"))
+        .role("treeitem")
+        .label(format!("Folder {name}"))
+        .focusable(true)
+        .w_full()
+        .h(28.0)
+        .px(8.0)
+        .pl(8.0 + depth * 13.0)
+        .center_y()
+        .gap(8.0)
+        .radius(6.0)
+        .fill(if selected { MC.selected } else { Color::TRANSPARENT })
+        .hover(if selected { MC.selected } else { MC.hover })
+        .press(MC.selected)
+        .on_press(move |s: &mut State, _: &mut Tx| s.select_note_folder(id))
+        .on_double_press(move |s: &mut State, tx: &mut Tx| {
+            if let Some(folder) = s.notes.folders().iter().find(|folder| folder.id == id).cloned() {
+                s.editing_note_folder = Some(id);
+                s.folder_name_edit.replace_text(folder.name);
+                tx.focus(format!("note-folder-rename-{id}"), true);
+            }
+        })
+        .on_secondary_press(move |s: &mut State, press, tx: &mut Tx| {
+            s.select_note_folder(id);
+            let emojis = ["📁", "📂", "📝", "📌", "⭐", "🧠", "💡", "🚀", "🔥", "✅"];
+            let icon_picker = PopupMenu::picker(
+                emojis.iter().map(|emoji| (format!("icon-{emoji}"), *emoji)),
+                "",
+            );
+            let menu = PopupMenu::new()
+                .item(PopupItem::new("new-folder", "New Folder"))
+                .separator()
+                .item(PopupItem::new("rename", format!("Rename \"{name}\"")))
+                .item(PopupItem::new("reveal", "Reveal in File Manager"))
+                .item(PopupItem::new("export-site", "Export Folder to HTML Site"))
+                .separator()
+                .item(PopupItem::new("delete", format!("Delete \"{name}\"")))
+                .separator()
+                .submenu("Set Custom Icon", icon_picker)
+                .item(
+                    PopupItem::new("remove-custom-icon", "Remove Custom Icon")
+                        .enabled(has_custom_icon),
+                );
+            let _ = menu_icon;
+            tx.popup_menu(menu, press, move |s: &mut State, picked, tx: &mut Tx| {
+                match picked.as_deref() {
+                    Some("new-folder") => {
+                        match s.notes.create_folder("New Folder", Some(id)) {
+                            Ok(child) => {
+                                s.select_note_folder(child);
+                                if let Some(folder) = s.notes.folders().iter().find(|folder| folder.id == child).cloned() {
+                                    s.editing_note_folder = Some(child);
+                                    s.folder_name_edit.replace_text(folder.name);
+                                    tx.focus(format!("note-folder-rename-{child}"), true);
+                                }
+                                s.status = "Note folder created".into();
+                            }
+                            Err(error) => s.status = format!("New note folder failed: {error}"),
+                        }
+                    }
+                    Some("rename") => {
+                        if let Some(folder) = s.notes.folders().iter().find(|folder| folder.id == id).cloned() {
+                            s.editing_note_folder = Some(id);
+                            s.folder_name_edit.replace_text(folder.name);
+                            tx.focus(format!("note-folder-rename-{id}"), true);
+                        }
+                    }
+                    Some("delete") => s.confirm_action = Some(ConfirmAction::DeleteNoteFolder(id)),
+                    Some("reveal") => s.reveal_note_folder_in_file_manager(id),
+                    Some("remove-custom-icon") => s.set_note_folder_icon(id, None),
+                    Some("export-site") => {
+                        let mut options = FileDialogOptions::default();
+                        options.title = "Choose Notes Site Export Destination".into();
+                        tx.open_folder(options, move |s: &mut State, result, _tx: &mut Tx| {
+                            match result {
+                                Ok(Some(parent)) => match export_notes_folder_site(&s.notes, id, &parent) {
+                                    Ok(export) => {
+                                        s.status = format!(
+                                            "Exported {} notes to {}",
+                                            export.notes,
+                                            export.destination.display()
+                                        );
+                                    }
+                                    Err(error) => s.status = format!("Site export failed: {error}"),
+                                },
+                                Ok(None) => s.status = "Site export cancelled".into(),
+                                Err(error) => s.status = format!("Site export dialog failed: {error}"),
+                            }
+                        });
+                    }
+                    Some(value) if value.starts_with("icon-") => {
+                        if let Some(emoji) = value.strip_prefix("icon-") {
+                            s.set_note_folder_icon(id, Some(format!("emoji:{emoji}")));
+                        }
+                    }
+                    _ => {}
+                }
+            });
+        })
+        .child({
+            let mut line = row().w_full().h_full().center_y().gap(3.0);
+            if has_children {
+                line = line.child(
+                    row()
+                        .key(format!("note-folder-disclosure-{id}"))
+                        .role("button")
+                        .label(if is_open { "Collapse folder" } else { "Expand folder" })
+                        .focusable(true)
+                        .size(13.0, 13.0)
+                        .center()
+                        .on_press(move |s: &mut State, _: &mut Tx| {
+                            let next = u8::from(
+                                s.notes
+                                    .folders()
+                                    .iter()
+                                    .find(|folder| folder.id == id)
+                                    .is_some_and(|folder| folder.is_open == 0),
+                            );
+                            if let Err(error) = s.notes.update_folder(
+                                id,
+                                FolderPatch {
+                                    is_open: Some(next),
+                                    ..FolderPatch::default()
+                                },
+                            ) {
+                                s.status = format!("Folder expansion failed: {error}");
+                            }
+                        })
+                        .child(
+                            text(if is_open { "⌄" } else { "›" })
+                                .font(type_::LABEL)
+                                .color(MC.faint),
+                        ),
+                );
+            }
+            line.child(icon_el).child(content)
+        })
+}
+
 fn note_folder_rows(s: &State, parent: Option<Id>, depth: f32) -> Vec<El> {
     let mut folders = s
         .notes
@@ -7013,72 +7264,11 @@ fn note_folder_rows(s: &State, parent: Option<Id>, depth: f32) -> Vec<El> {
     let mut rows = Vec::new();
     for folder in folders {
         let id = folder.id;
-        let selected = s.selected_note_folder == Some(id);
-        let has_custom_icon = folder.icon.is_some();
-        rows.push(
-            sidebar_row(
-                format!("note-folder-{id}"),
-                &icons::FOLDER,
-                folder.name.clone(),
-                selected,
-                depth * 13.0,
-                if selected { MC.accent } else { MC.muted },
-                move |s: &mut State, _: &mut Tx| s.select_note_folder(id),
-            )
-            .on_secondary_press(move |s: &mut State, press, tx: &mut Tx| {
-                s.select_note_folder(id);
-                let menu = PopupMenu::new()
-                    .item(PopupItem::new("new-folder", "New Folder"))
-                    .separator()
-                    .item(PopupItem::new("rename", "Rename").enabled(false))
-                    .item(PopupItem::new("reveal", "Reveal in File Manager"))
-                    .item(PopupItem::new("export-site", "Export Folder to HTML Site"))
-                    .separator()
-                    .item(PopupItem::new("delete", "Delete").enabled(false))
-                    .separator()
-                    .item(PopupItem::new("set-custom-icon", "Set Custom Icon").enabled(false))
-                    .item(
-                        PopupItem::new("remove-custom-icon", "Remove Custom Icon")
-                            .enabled(has_custom_icon),
-                    );
-                tx.popup_menu(menu, press, move |s: &mut State, picked, tx: &mut Tx| {
-                    match picked.as_deref() {
-                        Some("new-folder") => {
-                            match s.notes.create_folder("New Folder", Some(id)) {
-                                Ok(child) => {
-                                    s.select_note_folder(child);
-                                    s.status = "Note folder created".into();
-                                }
-                                Err(error) => s.status = format!("New note folder failed: {error}"),
-                            }
-                        }
-                        Some("reveal") => s.reveal_note_folder_in_file_manager(id),
-                        Some("export-site") => {
-                            let mut options = FileDialogOptions::default();
-                            options.title = "Choose Notes Site Export Destination".into();
-                            tx.open_folder(options, move |s: &mut State, result, _tx: &mut Tx| {
-                                match result {
-                                    Ok(Some(parent)) => match export_notes_folder_site(&s.notes, id, &parent) {
-                                        Ok(export) => {
-                                            s.status = format!(
-                                                "Exported {} notes to {}",
-                                                export.notes,
-                                                export.destination.display()
-                                            );
-                                        }
-                                        Err(error) => s.status = format!("Site export failed: {error}"),
-                                    },
-                                    Ok(None) => s.status = "Site export cancelled".into(),
-                                    Err(error) => s.status = format!("Site export dialog failed: {error}"),
-                                }
-                            });
-                        }
-                        _ => {}
-                    }
-                });
-            }),
-        );
-        rows.extend(note_folder_rows(s, Some(id), depth + 1.0));
+        rows.push(note_folder_sidebar_row(s, folder, depth));
+        let is_open = folder.is_open == 1;
+        if is_open {
+            rows.extend(note_folder_rows(s, Some(id), depth + 1.0));
+        }
     }
     rows
 }

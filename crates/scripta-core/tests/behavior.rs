@@ -1719,3 +1719,75 @@ fn notes_folder_site_export_writes_linked_static_pages() {
     let second = scripta_core::export_notes_folder_site(&notes, folder, output.path()).unwrap();
     assert_ne!(second.destination, export.destination);
 }
+
+#[test]
+fn notes_folders_rename_move_icon_and_delete_like_masscode() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut notes = scripta_core::NotesVault::open(temp.path()).unwrap();
+    let parent = notes.create_folder("Parent", None).unwrap();
+    let child = notes.create_folder("Child", Some(parent)).unwrap();
+    let target = notes.create_folder("Target", None).unwrap();
+    let note = notes.create_note("Nested", Some(child), None).unwrap();
+    notes
+        .update_note(
+            note,
+            scripta_core::NotePatch {
+                content: Some("# Nested".into()),
+                ..scripta_core::NotePatch::default()
+            },
+        )
+        .unwrap();
+
+    notes
+        .update_folder(
+            child,
+            scripta_core::FolderPatch {
+                name: Some("Renamed".into()),
+                icon: Some(Some("star".into())),
+                ..scripta_core::FolderPatch::default()
+            },
+        )
+        .unwrap();
+    assert!(temp.path().join("notes/Parent/Renamed/Nested.md").exists());
+    assert_eq!(
+        notes.note(note).unwrap().path,
+        std::path::PathBuf::from("Parent/Renamed/Nested.md")
+    );
+    let metadata = fs::read_to_string(temp.path().join("notes/Parent/Renamed/.meta.yaml")).unwrap();
+    assert!(metadata.contains("icon: star"));
+
+    notes
+        .update_folder(
+            child,
+            scripta_core::FolderPatch {
+                parent_id: Some(Some(target)),
+                ..scripta_core::FolderPatch::default()
+            },
+        )
+        .unwrap();
+    assert!(temp.path().join("notes/Target/Renamed/Nested.md").exists());
+    assert!(!temp.path().join("notes/Parent/Renamed").exists());
+    assert_eq!(
+        notes.folders().iter().find(|folder| folder.id == child).unwrap().parent_id,
+        Some(target)
+    );
+    assert!(
+        notes
+            .update_folder(
+                target,
+                scripta_core::FolderPatch {
+                    parent_id: Some(Some(child)),
+                    ..scripta_core::FolderPatch::default()
+                },
+            )
+            .is_err(),
+        "folder cycles must be rejected"
+    );
+
+    notes.delete_folder(target).unwrap();
+    assert!(!temp.path().join("notes/Target").exists());
+    let note = notes.note(note).unwrap();
+    assert_eq!(note.is_deleted, 1);
+    assert_eq!(note.folder_id, None);
+    assert!(temp.path().join("notes/.masscode/trash/Nested.md").exists());
+}
