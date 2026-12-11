@@ -104,3 +104,11 @@ rune: frame cpu p99 2975.094 ms, over budget 11 of 43 frames after the first (10
 rune: animating frames 18 (cpu p50 669.999 p95 2645.911 ms), at-rest frames 25 (the window draws none; forced cpu p50 24.196 p95 1360.678 ms), layout nodes 114, glyphs 210
 ```
 
+A drag/drop proof, `fixtures/scripts/drag-snippet-flow.json`, drags `Plugin System` from the snippet list onto the JavaScript folder and verifies `code/JavaScript/Plugin System.md` exists. Latest observed output:
+
+```text
+rune: 20 frames at 10 fps, gpu init 221.0 ms, first frame 267.34 ms, frame cpu mean 418.784 ms p50 47.695 p95 1765.252 max 2041.608, 873 instances
+rune: frame cpu p99 2041.608 ms, over budget 8 of 19 frames after the first (100.00 ms a frame at 10 fps)
+rune: animating frames 8 (cpu p50 599.056 p95 2041.608 ms), at-rest frames 11 (the window draws none; forced cpu p50 25.259 p95 1765.252 ms), layout nodes 258, glyphs 782
+```
+

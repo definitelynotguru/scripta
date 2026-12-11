@@ -19,9 +19,9 @@ use masscode_core::{
 };
 use rune::tok::type_;
 use rune::{
-    AppSpec, Block, CodeBlockStyle, Color, Cursor, Cx, El, GrowthSpec, Icon, Key, KeyEvent, Phase,
-    PopupItem, PopupMenu, PopupMenuRequest, RichStyle, ScrollSpec, Span, TextEdit, Tx, col, icon,
-    row, spacer, text, text_input,
+    AppSpec, Block, CodeBlockStyle, Color, Cursor, Cx, DragPayload, El, GrowthSpec, Icon, Key,
+    KeyEvent, Phase, PopupItem, PopupMenu, PopupMenuRequest, RichStyle, ScrollSpec, Span, TextEdit,
+    Tx, col, icon, row, spacer, text, text_input,
 };
 use rune_highlights::{Highlighter, Lang};
 use rune_kit::{Kit, Menu};
@@ -588,6 +588,39 @@ impl State {
         } else {
             self.selected_snippet = Some(id);
             self.load_editor_from_selection();
+        }
+    }
+
+    fn move_snippets_to_folder(&mut self, ids: &[Id], folder_id: Option<Id>) {
+        if !self.save_dirty_before_metadata() {
+            return;
+        }
+        let mut moved = 0_usize;
+        for id in ids {
+            let Some(snippet) = self.vault.snippet(*id) else {
+                continue;
+            };
+            if snippet.is_deleted == 1 || snippet.folder_id == folder_id {
+                continue;
+            }
+            match self.vault.update_snippet(
+                *id,
+                SnippetPatch {
+                    folder_id: Some(folder_id),
+                    ..SnippetPatch::default()
+                },
+            ) {
+                Ok(()) => moved += 1,
+                Err(error) => self.status = format!("Move failed: {error}"),
+            }
+        }
+        if moved > 0 {
+            self.status = if moved == 1 {
+                "Snippet moved".into()
+            } else {
+                format!("{moved} snippets moved")
+            };
+            self.refresh_visible();
         }
     }
 
@@ -1782,6 +1815,10 @@ fn folder_sidebar_row(s: &State, folder: &masscode_core::Folder, depth: f32) -> 
             Color::TRANSPARENT
         })
         .hover(if selected { MC.selected } else { MC.hover })
+        .accepts_payload(|_: &State, payload: &DragPayload| payload.is::<Vec<Id>>())
+        .on_payload_drop_as(move |s: &mut State, ids: &Vec<Id>, _, _: &mut Tx| {
+            s.move_snippets_to_folder(ids, Some(id));
+        })
         .on_press(move |s: &mut State, _: &mut Tx| s.select_folder(id))
         .on_double_press(move |s: &mut State, tx: &mut Tx| {
             if let Some(folder) = s
@@ -1875,17 +1912,23 @@ fn sidebar(s: &State) -> El {
         .key("library-rows")
         .w_full()
         .gap(1.0)
-        .child(sidebar_row(
-            "library-inbox".into(),
-            &icons::INBOX,
-            "Inbox".into(),
-            s.selected_folder.is_none()
-                && s.selected_tag.is_none()
-                && s.library_mode == LibraryMode::Inbox,
-            0.0,
-            MC.muted,
-            |s: &mut State, _: &mut Tx| s.select_library(LibraryMode::Inbox),
-        ))
+        .child(
+            sidebar_row(
+                "library-inbox".into(),
+                &icons::INBOX,
+                "Inbox".into(),
+                s.selected_folder.is_none()
+                    && s.selected_tag.is_none()
+                    && s.library_mode == LibraryMode::Inbox,
+                0.0,
+                MC.muted,
+                |s: &mut State, _: &mut Tx| s.select_library(LibraryMode::Inbox),
+            )
+            .accepts_payload(|_: &State, payload: &DragPayload| payload.is::<Vec<Id>>())
+            .on_payload_drop_as(|s: &mut State, ids: &Vec<Id>, _, _: &mut Tx| {
+                s.move_snippets_to_folder(ids, None);
+            }),
+        )
         .child(sidebar_row(
             "library-favorites".into(),
             &icons::STAR,
@@ -2092,6 +2135,15 @@ fn snippet_row(s: &State, index: usize) -> El {
             Color::TRANSPARENT
         })
         .hover(if selected { MC.selected } else { MC.hover })
+        .on_drag_payload(move |s: &State| {
+            let ids = if s.selected_snippets.len() > 1 && s.selected_snippets.contains(&id) {
+                s.selected_snippets.clone()
+            } else {
+                vec![id]
+            };
+            Some(DragPayload::tagged("masscode/snippets", ids))
+        })
+        .drag_preview_label(snippet.name.clone())
         .on_press(move |s: &mut State, tx: &mut Tx| s.select_snippet_click(id, tx))
         .on_secondary_press(move |s: &mut State, press, tx: &mut Tx| {
             if !s.selected_snippets.contains(&id) {

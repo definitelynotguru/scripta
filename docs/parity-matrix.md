@@ -64,7 +64,7 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 | Row content | name, language, folder context, formatted date, cloud icon, selected/multi-selected/highlighted/focused states | **partial** |
 | Multi-select | shift/cmd selection, bulk favorite/delete/restore/drag | **partial**: shift/cmd selection and bulk favorite/trash/restore/permanent-delete exist; bulk drag is missing |
 | Context menu | favorite/unfavorite, duplicate, copy content/link, reveal in file manager, delete/restore | **partial**: favorite, duplicate, copy, reveal, trash/restore/permanent delete and destructive confirmation dialogs exist |
-| Drag/drop | drag one or multiple snippets into folder tree rows | **missing** |
+| Drag/drop | drag one or multiple snippets into folder tree rows | **partial**: dragging one or multi-selected snippets into folders/Inbox moves the real Markdown files; hover expansion and drop-position chrome are missing |
 | Keyboard deletion | platform delete shortcut only when list item focused | **missing** |
 
 ### Snippet editor
