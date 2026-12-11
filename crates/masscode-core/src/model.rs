@@ -4,6 +4,19 @@ use serde::{Deserialize, Serialize};
 
 pub type Id = u64;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ContentSortField {
+    CreatedAt,
+    UpdatedAt,
+    Name,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ContentSortOrder {
+    Asc,
+    Desc,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Fragment {
@@ -94,4 +107,6 @@ pub struct SnippetQuery {
     pub is_favorites: Option<u8>,
     pub is_deleted: Option<u8>,
     pub is_inbox: Option<bool>,
+    pub sort: Option<ContentSortField>,
+    pub order: Option<ContentSortOrder>,
 }

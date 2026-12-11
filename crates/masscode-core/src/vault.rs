@@ -13,8 +13,8 @@ use crate::markdown::{
     serialize_snippet_markdown,
 };
 use crate::model::{
-    Folder, FolderPatch, Fragment, FragmentPatch, Id, NewFragment, Snippet, SnippetPatch,
-    SnippetQuery, Tag,
+    ContentSortField, ContentSortOrder, Folder, FolderPatch, Fragment, FragmentPatch, Id,
+    NewFragment, Snippet, SnippetPatch, SnippetQuery, Tag,
 };
 
 const CODE_SPACE: &str = "code";
@@ -896,11 +896,19 @@ impl Vault {
             })
             .cloned()
             .collect::<Vec<_>>();
+        let sort = query.sort.unwrap_or(ContentSortField::CreatedAt);
+        let order = query.order.unwrap_or(ContentSortOrder::Desc);
         result.sort_by(|left, right| {
-            right
-                .updated_at
-                .cmp(&left.updated_at)
-                .then(left.name.cmp(&right.name))
+            let ordering = match sort {
+                ContentSortField::CreatedAt => left.created_at.cmp(&right.created_at),
+                ContentSortField::UpdatedAt => left.updated_at.cmp(&right.updated_at),
+                ContentSortField::Name => left.name.to_lowercase().cmp(&right.name.to_lowercase()),
+            };
+            let ordering = match order {
+                ContentSortOrder::Asc => ordering,
+                ContentSortOrder::Desc => ordering.reverse(),
+            };
+            ordering.then(left.name.cmp(&right.name))
         });
         result
     }

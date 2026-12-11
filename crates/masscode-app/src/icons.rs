@@ -94,3 +94,11 @@ pub static PANEL_RIGHT: Icon = stroke(
     "panel-right",
     r#"<rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15 4V20" fill="none" stroke="currentColor" stroke-width="2"/>"#,
 );
+pub static CHEVRON_UP: Icon = stroke(
+    "chevron-up",
+    r#"<path d="M18 15L12 9L6 15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+);
+pub static CHEVRON_DOWN: Icon = stroke(
+    "chevron-down",
+    r#"<path d="M6 9L12 15L18 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+);

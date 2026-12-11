@@ -1,0 +1,8 @@
+[
+ {"t":0.1,"type":"tap","key":"snippet-6"},
+ {"t":0.4,"type":"key","name":"f","cmd":true},
+ {"t":0.7,"type":"type","text":"plugin"},
+ {"t":1.4,"type":"key","name":"Enter"},
+ {"t":1.8,"type":"key","name":"Enter","shift":true},
+ {"t":2.2,"type":"mark","name":"done"}
+]

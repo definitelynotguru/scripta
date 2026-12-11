@@ -15,13 +15,14 @@ use std::sync::LazyLock;
 
 use chrono::{Local, NaiveDate, TimeZone};
 use masscode_core::{
-    FolderPatch, FragmentPatch, Id, NewFragment, Snippet, SnippetPatch, SnippetQuery, Vault,
+    ContentSortField, ContentSortOrder, FolderPatch, FragmentPatch, Id, NewFragment, Snippet,
+    SnippetPatch, SnippetQuery, Vault,
 };
 use rune::tok::type_;
 use rune::{
     AppSpec, Block, CodeBlockStyle, Color, Cursor, Cx, DragPayload, El, GrowthSpec, Icon, Key,
     KeyEvent, Phase, PopupItem, PopupMenu, PopupMenuRequest, RichStyle, ScrollSpec, Span, TextEdit,
-    Tx, col, icon, row, spacer, text, text_input,
+    TextHighlight, Tx, col, icon, row, spacer, text, text_input,
 };
 use rune_highlights::{Highlighter, Lang};
 use rune_kit::{Kit, Menu};
@@ -59,6 +60,8 @@ struct PersistedUi {
     selected_tag: Option<Id>,
     selected_snippet: Option<Id>,
     fragment_index: usize,
+    sort: Option<ContentSortField>,
+    order: Option<ContentSortOrder>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -106,10 +109,16 @@ struct State {
     show_description: bool,
     language_picker_open: bool,
     language_picker_index: usize,
+    content_search_open: bool,
+    content_search_query: TextEdit,
+    content_search_matches: Vec<(usize, usize)>,
+    content_search_index: Option<usize>,
     dirty: bool,
     dirty_deadline: Option<f64>,
     search_deadline: Option<f64>,
     save_retry_attempts: u32,
+    sort: ContentSortField,
+    order: ContentSortOrder,
     status: String,
 }
 
@@ -177,10 +186,16 @@ impl State {
             show_description: false,
             language_picker_open: false,
             language_picker_index: 0,
+            content_search_open: false,
+            content_search_query: TextEdit::new(""),
+            content_search_matches: Vec::new(),
+            content_search_index: None,
             dirty: false,
             dirty_deadline: None,
             search_deadline: None,
             save_retry_attempts: 0,
+            sort: persisted.sort.unwrap_or(ContentSortField::CreatedAt),
+            order: persisted.order.unwrap_or(ContentSortOrder::Desc),
             status: "Ready".into(),
         };
         if let Some(space) = persisted.active_space {
@@ -241,6 +256,8 @@ impl State {
             selected_tag: self.selected_tag,
             selected_snippet: self.selected_snippet,
             fragment_index: self.fragment_index,
+            sort: Some(self.sort),
+            order: Some(self.order),
         };
         if let Ok(json) = serde_json::to_vec_pretty(&persisted) {
             let temporary = path.with_extension("json.tmp");
@@ -254,6 +271,8 @@ impl State {
         let search = self.query.text.trim().to_string();
         let mut query = SnippetQuery {
             search: (!search.is_empty()).then_some(search),
+            sort: Some(self.sort),
+            order: Some(self.order),
             tag_id: self.selected_tag,
             is_deleted: Some(0),
             ..SnippetQuery::default()
@@ -589,6 +608,70 @@ impl State {
             self.selected_snippet = Some(id);
             self.load_editor_from_selection();
         }
+    }
+
+    fn refresh_content_search(&mut self, select_first: bool) {
+        let query = self.content_search_query.text.clone();
+        if query.is_empty() {
+            self.content_search_matches.clear();
+            self.content_search_index = None;
+            return;
+        }
+        let escaped = regex::escape(&query);
+        let matches = regex::RegexBuilder::new(&escaped)
+            .case_insensitive(true)
+            .unicode(true)
+            .build()
+            .map(|regex| {
+                regex
+                    .find_iter(&self.editor.text)
+                    .map(|found| (found.start(), found.end()))
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        self.content_search_matches = matches;
+        if self.content_search_matches.is_empty() {
+            self.content_search_index = None;
+        } else if select_first || self.content_search_index.is_none() {
+            self.content_search_index = Some(0);
+        } else {
+            self.content_search_index = Some(
+                self.content_search_index
+                    .unwrap_or(0)
+                    .min(self.content_search_matches.len() - 1),
+            );
+        }
+        if select_first {
+            self.select_content_search_match(0);
+        }
+    }
+
+    fn select_content_search_match(&mut self, index: isize) {
+        if self.content_search_matches.is_empty() {
+            self.content_search_index = None;
+            return;
+        }
+        let len = self.content_search_matches.len();
+        let index = index.rem_euclid(len as isize) as usize;
+        let (start, end) = self.content_search_matches[index];
+        self.content_search_index = Some(index);
+        self.editor.set_selection(start, end);
+    }
+
+    fn open_content_search(&mut self, tx: &mut Tx) {
+        if self.selected_snippets.len() > 1 || self.selected_snippet.is_none() {
+            return;
+        }
+        self.content_search_open = true;
+        self.refresh_content_search(false);
+        tx.focus("content-search-input", true);
+    }
+
+    fn close_content_search(&mut self) {
+        self.content_search_open = false;
+        self.content_search_query.replace_text("");
+        self.content_search_matches.clear();
+        self.content_search_index = None;
     }
 
     fn move_snippets_to_folder(&mut self, ids: &[Id], folder_id: Option<Id>) {
@@ -2145,6 +2228,28 @@ fn snippet_row(s: &State, index: usize) -> El {
         })
         .drag_preview_label(snippet.name.clone())
         .on_press(move |s: &mut State, tx: &mut Tx| s.select_snippet_click(id, tx))
+        .on_key(
+            move |s: &mut State, ev: &KeyEvent, tx: &mut Tx| match ev.key {
+                Key::Backspace | Key::Delete => {
+                    let ids = s.action_target_ids(id);
+                    if in_trash {
+                        s.confirm_action = Some(ConfirmAction::DeleteSnippets(ids));
+                    } else {
+                        s.trash_or_restore(&ids, true);
+                    }
+                    true
+                }
+                Key::Down => {
+                    s.move_snippet_selection(1, tx);
+                    true
+                }
+                Key::Up => {
+                    s.move_snippet_selection(-1, tx);
+                    true
+                }
+                _ => false,
+            },
+        )
         .on_secondary_press(move |s: &mut State, press, tx: &mut Tx| {
             if !s.selected_snippets.contains(&id) {
                 s.select_snippet(id);
@@ -2872,6 +2977,95 @@ fn editor_footer(s: &State, snippet: &Snippet) -> El {
         )
 }
 
+fn content_search_panel(s: &State) -> El {
+    let count = s.content_search_matches.len();
+    let current = s.content_search_index.map_or(0, |index| index + 1);
+    let input = text_input(&s.content_search_query, type_::BODY)
+        .key("content-search-input")
+        .label("Search in snippet")
+        .placeholder("Search in snippet...", MC.faint)
+        .color(MC.text)
+        .caret(MC.text_strong, MC.accent.alpha(0.25))
+        .single_line()
+        .w_full()
+        .h(28.0)
+        .px(4.0)
+        .on_edit(|s: &mut State| &mut s.content_search_query)
+        .on_input_change(|s: &mut State, _: &mut Tx| {
+            s.refresh_content_search(true);
+        })
+        .on_input_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| match ev.key {
+            Key::Escape => {
+                s.close_content_search();
+                tx.focus("snippet-editor", false);
+                true
+            }
+            Key::Enter => {
+                let direction = if ev.mods.shift { -1 } else { 1 };
+                let current = s.content_search_index.unwrap_or(0) as isize;
+                s.select_content_search_match(current + direction);
+                true
+            }
+            Key::Down => {
+                let current = s.content_search_index.unwrap_or(0) as isize;
+                s.select_content_search_match(current + 1);
+                true
+            }
+            Key::Up => {
+                let current = s.content_search_index.unwrap_or(0) as isize;
+                s.select_content_search_match(current - 1);
+                true
+            }
+            _ => false,
+        });
+
+    row()
+        .key("content-search-panel")
+        .role("search")
+        .w_full()
+        .h(36.0)
+        .px(8.0)
+        .center_y()
+        .gap(4.0)
+        .fill(MC.editor)
+        .child(icon(&icons::SEARCH, 14.0).color(MC.faint))
+        .child(row().grow(1.0).min_w(0.0).center_y().child(input))
+        .child(
+            row().w(48.0).center().child(
+                text(format!("{current} / {count}"))
+                    .font(type_::LABEL)
+                    .color(MC.muted),
+            ),
+        )
+        .child(small_icon_button(
+            "content-search-previous".into(),
+            &icons::CHEVRON_UP,
+            "Previous match",
+            |s: &mut State, _: &mut Tx| {
+                let current = s.content_search_index.unwrap_or(0) as isize;
+                s.select_content_search_match(current - 1);
+            },
+        ))
+        .child(small_icon_button(
+            "content-search-next".into(),
+            &icons::CHEVRON_DOWN,
+            "Next match",
+            |s: &mut State, _: &mut Tx| {
+                let current = s.content_search_index.unwrap_or(0) as isize;
+                s.select_content_search_match(current + 1);
+            },
+        ))
+        .child(small_icon_button(
+            "content-search-close".into(),
+            &icons::X,
+            "Close search",
+            |s: &mut State, tx: &mut Tx| {
+                s.close_content_search();
+                tx.focus("snippet-editor", false);
+            },
+        ))
+}
+
 fn detail(s: &State) -> El {
     let Some(snippet) = s.selected().cloned() else {
         return col()
@@ -2901,6 +3095,23 @@ fn detail(s: &State) -> El {
         .or_else(|| snippet.fragments.first())
         .map_or("text", |fragment| fragment.language.as_str());
     let spans = syntax_spans(&s.editor.text, language);
+    let search_highlights = if s.content_search_open {
+        s.content_search_matches
+            .iter()
+            .enumerate()
+            .map(|(index, (start, end))| {
+                let highlight =
+                    TextHighlight::new(*start..*end, rgb(255, 236, 61)).color(rgb(0, 0, 0));
+                if Some(index) == s.content_search_index {
+                    highlight.ring(MC.text_strong, 1.0)
+                } else {
+                    highlight
+                }
+            })
+            .collect::<Vec<_>>()
+    } else {
+        Vec::new()
+    };
     let editor = text_input(&s.editor, type_::BODY.mono().lh(20.0))
         .key("snippet-editor")
         .label("Snippet editor")
@@ -2914,6 +3125,7 @@ fn detail(s: &State) -> El {
         .py(8.0)
         .fill(MC.editor)
         .spans(spans)
+        .text_highlights(search_highlights)
         .rich_style(RichStyle {
             code_bg: Color::TRANSPARENT,
             code_block_bg: Color::TRANSPARENT,
@@ -2935,18 +3147,23 @@ fn detail(s: &State) -> El {
             s.dirty_deadline = Some(deadline);
             tx.wake_at(deadline);
             s.status = "Unsaved changes".into();
+            if s.content_search_open {
+                s.refresh_content_search(false);
+            }
         });
 
-    col()
+    let mut detail = col()
         .key("detail")
         .w(0.0)
         .grow(1.0)
         .min_w(0.0)
         .h_full()
         .fill(MC.editor)
-        .child(editor_header(s, &snippet))
-        .child(editor)
-        .child(editor_footer(s, &snippet))
+        .child(editor_header(s, &snippet));
+    if s.content_search_open {
+        detail = detail.child(content_search_panel(s));
+    }
+    detail.child(editor).child(editor_footer(s, &snippet))
 }
 
 fn space_placeholder(space: Space) -> El {
@@ -3582,6 +3799,14 @@ fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         }
     }
     match ev.key {
+        Key::Command('f') => {
+            if ev.mods.shift {
+                tx.focus("search", true);
+            } else {
+                s.open_content_search(tx);
+            }
+            true
+        }
         Key::Command('s') => {
             s.save_current();
             true

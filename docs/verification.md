@@ -104,6 +104,14 @@ rune: frame cpu p99 2975.094 ms, over budget 11 of 43 frames after the first (10
 rune: animating frames 18 (cpu p50 669.999 p95 2645.911 ms), at-rest frames 25 (the window draws none; forced cpu p50 24.196 p95 1360.678 ms), layout nodes 114, glyphs 210
 ```
 
+A content-search proof, `fixtures/scripts/content-search-flow.json`, opens the in-editor search with Cmd/Ctrl+F, searches case-insensitively for `plugin`, moves to the next match with Enter, then back with Shift+Enter. The resulting accessibility tree contains `content-search-panel`, a `plugin` query, and `1 / 3` match position, confirming wrapped previous/next navigation. Latest observed output:
+
+```text
+rune: 33 frames at 10 fps, gpu init 232.9 ms, first frame 284.69 ms, frame cpu mean 311.027 ms p50 31.107 p95 1874.511 max 1987.047, 1455 instances
+rune: frame cpu p99 1987.047 ms, over budget 6 of 32 frames after the first (100.00 ms a frame at 10 fps)
+rune: animating frames 15 (cpu p50 41.083 p95 1874.511 ms), at-rest frames 17 (the window draws none; forced cpu p50 28.715 p95 52.609 ms), layout nodes 279, glyphs 1290
+```
+
 A drag/drop proof, `fixtures/scripts/drag-snippet-flow.json`, drags `Plugin System` from the snippet list onto the JavaScript folder and verifies `code/JavaScript/Plugin System.md` exists. Latest observed output:
 
 ```text
