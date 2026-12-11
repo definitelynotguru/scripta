@@ -44,8 +44,8 @@ pub use http_import::{
     import_postman_collection,
 };
 pub use http_ws::{
-    HttpWebSocketConnection, HttpWebSocketEvent, connect_http_websocket,
-    connect_http_websocket_with_headers,
+    HttpWebSocketConnection, HttpWebSocketEvent, WS_MESSAGE_LIMIT, WS_PREVIEW_LIMIT,
+    connect_http_websocket, connect_http_websocket_with_headers,
 };
 pub use markdown::{parse_snippet_markdown, serialize_snippet_markdown};
 pub use math::{MathLineResult, MathNotebook, MathSheet, evaluate_math_lines};

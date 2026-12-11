@@ -1562,22 +1562,42 @@ fn websocket_connection_round_trips_messages_without_blocking_ui_state() {
         scripta_core::HttpWebSocketEvent::Connected
     );
     connection.send("hello").unwrap();
+    let sent = connection
+        .recv_timeout(std::time::Duration::from_secs(3))
+        .unwrap();
+    let scripta_core::HttpWebSocketEvent::Sent {
+        body,
+        bytes,
+        time_ms,
+    } = sent
+    else {
+        panic!("expected sent event, got {sent:?}");
+    };
+    assert_eq!(body, "hello");
+    assert_eq!(bytes, 5);
+    assert!(time_ms > 0);
+
+    let message = connection
+        .recv_timeout(std::time::Duration::from_secs(3))
+        .unwrap();
+    let scripta_core::HttpWebSocketEvent::Message {
+        body,
+        binary,
+        bytes,
+        truncated,
+        time_ms,
+    } = message
+    else {
+        panic!("expected incoming message, got {message:?}");
+    };
+    assert_eq!(body, "echo:hello");
+    assert!(!binary);
+    assert_eq!(bytes, 10);
+    assert!(!truncated);
+    assert!(time_ms > 0);
     assert_eq!(
-        connection
-            .recv_timeout(std::time::Duration::from_secs(3))
-            .unwrap(),
-        scripta_core::HttpWebSocketEvent::Sent {
-            body: "hello".into(),
-        }
-    );
-    assert_eq!(
-        connection
-            .recv_timeout(std::time::Duration::from_secs(3))
-            .unwrap(),
-        scripta_core::HttpWebSocketEvent::Message {
-            body: "echo:hello".into(),
-            binary: false,
-        }
+        connection.send("x".repeat(scripta_core::WS_MESSAGE_LIMIT + 1)),
+        Err("WS_TOO_LARGE".into())
     );
     connection.disconnect();
 }

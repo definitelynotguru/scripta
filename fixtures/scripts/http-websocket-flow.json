@@ -4,6 +4,6 @@
   {"t": 0.8, "type": "tap", "key": "http-send"},
   {"t": 2.0, "type": "tap", "key": "http-ws-message-editor"},
   {"t": 2.25, "type": "paste", "text": "hello {{wsBase}}"},
-  {"t": 2.55, "type": "key", "name": "Enter"},
+  {"t": 2.75, "type": "tap", "key": "http-ws-send-message"},
   {"t": 5.0, "type": "mark", "name": "done"}
 ]

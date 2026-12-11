@@ -8,16 +8,36 @@ use std::thread;
 
 use futures_util::{SinkExt, StreamExt};
 use tokio::sync::mpsc as tokio_mpsc;
-use tokio_tungstenite::connect_async;
+use tokio_tungstenite::connect_async_with_config;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
+
+pub const WS_MESSAGE_LIMIT: usize = 1024 * 1024;
+pub const WS_PREVIEW_LIMIT: usize = 16 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HttpWebSocketEvent {
     Connected,
-    Message { body: String, binary: bool },
-    Sent { body: String },
-    Closed { code: Option<u16>, reason: String },
+    Message {
+        body: String,
+        binary: bool,
+        bytes: usize,
+        truncated: bool,
+        time_ms: u64,
+    },
+    Sent {
+        body: String,
+        bytes: usize,
+        time_ms: u64,
+    },
+    HandshakeError {
+        status: u16,
+    },
+    Closed {
+        code: Option<u16>,
+        reason: String,
+    },
     Error(String),
 }
 
@@ -39,6 +59,9 @@ impl HttpWebSocketConnection {
     }
 
     pub fn send_with_display(&self, actual: String, display: String) -> Result<(), String> {
+        if actual.len() > WS_MESSAGE_LIMIT {
+            return Err("WS_TOO_LARGE".into());
+        }
         self.commands
             .send(HttpWebSocketCommand::Send { actual, display })
             .map_err(|_| "websocket connection is closed".into())
@@ -103,13 +126,22 @@ pub fn connect_http_websocket_with_headers(
                 };
                 request.headers_mut().insert(name, value);
             }
-            let socket = match connect_async(request).await {
+            let config = WebSocketConfig::default()
+                .max_message_size(Some(WS_MESSAGE_LIMIT))
+                .max_frame_size(Some(WS_MESSAGE_LIMIT));
+            let socket = match connect_async_with_config(request, Some(config), false).await {
                 Ok((socket, _)) => {
                     let _ = event_sender.send(HttpWebSocketEvent::Connected);
                     socket
                 }
                 Err(error) => {
-                    let _ = event_sender.send(HttpWebSocketEvent::Error(error.to_string()));
+                    if let tokio_tungstenite::tungstenite::Error::Http(response) = &error {
+                        let _ = event_sender.send(HttpWebSocketEvent::HandshakeError {
+                            status: response.status().as_u16(),
+                        });
+                    } else {
+                        let _ = event_sender.send(HttpWebSocketEvent::Error(error.to_string()));
+                    }
                     return;
                 }
             };
@@ -120,13 +152,29 @@ pub fn connect_http_websocket_with_headers(
                     incoming = reader.next() => {
                         match incoming {
                             Some(Ok(Message::Text(body))) => {
-                                if event_sender.send(HttpWebSocketEvent::Message { body: body.to_string(), binary: false }).is_err() {
+                                let bytes = body.len();
+                                let (preview, truncated) = text_preview(body.as_str());
+                                if event_sender.send(HttpWebSocketEvent::Message {
+                                    body: preview,
+                                    binary: false,
+                                    bytes,
+                                    truncated,
+                                    time_ms: now_ms(),
+                                }).is_err() {
                                     break;
                                 }
                             }
                             Some(Ok(Message::Binary(body))) => {
-                                let body = format!("{} bytes · {}", body.len(), base64_encode(&body));
-                                if event_sender.send(HttpWebSocketEvent::Message { body, binary: true }).is_err() {
+                                let bytes = body.len();
+                                let truncated = bytes > WS_PREVIEW_LIMIT;
+                                let preview = base64_encode(&body[..bytes.min(WS_PREVIEW_LIMIT)]);
+                                if event_sender.send(HttpWebSocketEvent::Message {
+                                    body: preview,
+                                    binary: true,
+                                    bytes,
+                                    truncated,
+                                    time_ms: now_ms(),
+                                }).is_err() {
                                     break;
                                 }
                             }
@@ -151,11 +199,17 @@ pub fn connect_http_websocket_with_headers(
                     command = command_receiver.recv() => {
                         match command {
                             Some(HttpWebSocketCommand::Send { actual, display }) => {
+                                let bytes = actual.len();
                                 if let Err(error) = writer.send(Message::text(actual)).await {
                                     let _ = event_sender.send(HttpWebSocketEvent::Error(error.to_string()));
                                     break;
                                 }
-                                if event_sender.send(HttpWebSocketEvent::Sent { body: display }).is_err() {
+                                let (preview, _) = text_preview(&display);
+                                if event_sender.send(HttpWebSocketEvent::Sent {
+                                    body: preview,
+                                    bytes,
+                                    time_ms: now_ms(),
+                                }).is_err() {
                                     break;
                                 }
                             }
@@ -182,6 +236,23 @@ pub fn connect_http_websocket_with_headers(
         commands: command_sender,
         events: event_receiver,
     }
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |duration| duration.as_millis() as u64)
+}
+
+fn text_preview(text: &str) -> (String, bool) {
+    if text.len() <= WS_PREVIEW_LIMIT {
+        return (text.to_string(), false);
+    }
+    let mut end = WS_PREVIEW_LIMIT;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    (text[..end].to_string(), true)
 }
 
 fn base64_encode(bytes: &[u8]) -> String {

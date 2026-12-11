@@ -66,6 +66,7 @@ enum NotesView {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum HttpEditorTab {
+    Message,
     Params,
     Headers,
     Body,
@@ -358,6 +359,9 @@ struct HttpWsMessageView {
     outgoing: bool,
     body: String,
     binary: bool,
+    bytes: usize,
+    truncated: bool,
+    time_ms: u64,
 }
 
 struct State {
@@ -438,9 +442,11 @@ struct State {
     http_ws_connection: Option<scripta_core::HttpWebSocketConnection>,
     http_ws_request_id: Option<Id>,
     http_ws_state: String,
+    http_ws_close_code: Option<u16>,
     http_ws_error: Option<String>,
     http_ws_messages: Vec<HttpWsMessageView>,
-    http_ws_message_edit: TextEdit,
+    http_ws_dropped: usize,
+    http_ws_environment_key: Option<String>,
     http_dirty: bool,
     http_dirty_deadline: Option<f64>,
     http_search_deadline: Option<f64>,
@@ -674,9 +680,11 @@ impl State {
             http_ws_connection: None,
             http_ws_request_id: None,
             http_ws_state: "closed".into(),
+            http_ws_close_code: None,
             http_ws_error: None,
             http_ws_messages: Vec::new(),
-            http_ws_message_edit: TextEdit::new(""),
+            http_ws_dropped: 0,
+            http_ws_environment_key: None,
             http_dirty: false,
             http_dirty_deadline: None,
             http_search_deadline: None,
@@ -1963,6 +1971,21 @@ impl State {
                 .iter()
                 .map(|entry| entry.enabled.unwrap_or(true))
                 .collect();
+            let websocket = request.protocol.as_deref() == Some("websocket");
+            if websocket
+                && matches!(
+                    self.http_editor_tab,
+                    HttpEditorTab::Body
+                        | HttpEditorTab::Variables
+                        | HttpEditorTab::Scripts
+                        | HttpEditorTab::Assertions
+                        | HttpEditorTab::Settings
+                )
+            {
+                self.http_editor_tab = HttpEditorTab::Message;
+            } else if !websocket && self.http_editor_tab == HttpEditorTab::Message {
+                self.http_editor_tab = HttpEditorTab::Params;
+            }
         } else {
             self.http_url_edit.replace_text("");
             self.http_body_edit.replace_text("");
@@ -2932,6 +2955,7 @@ runtime:
             .iter()
             .filter(|request| {
                 request.is_deleted == 0
+                    && request.protocol.as_deref() != Some("websocket")
                     && request.folder_id.is_some_and(|id| folder_ids.contains(&id))
             })
             .cloned()
@@ -4019,6 +4043,7 @@ runtime:
             connection.disconnect();
         }
         self.http_ws_request_id = None;
+        self.http_ws_environment_key = None;
         self.http_ws_state = "closed".into();
     }
 
@@ -4082,9 +4107,14 @@ runtime:
                     url, headers,
                 ));
                 self.http_ws_request_id = Some(id);
+                self.http_ws_environment_key =
+                    Some(format!("{:?}", self.http.active_environment_id()));
+                self.http_editor_tab = HttpEditorTab::Message;
                 self.http_ws_state = "connecting".into();
+                self.http_ws_close_code = None;
                 self.http_ws_error = None;
                 self.http_ws_messages.clear();
+                self.http_ws_dropped = 0;
                 self.http_response_tab = HttpResponseTab::Response;
                 self.status = "Connecting WebSocket…".into();
             }
@@ -4105,7 +4135,7 @@ runtime:
             self.status = "WebSocket is not connected".into();
             return;
         };
-        let draft = self.http_ws_message_edit.text.clone();
+        let draft = self.http_body_edit.text.clone();
         if draft.trim().is_empty() {
             return;
         }
@@ -4119,7 +4149,6 @@ runtime:
         let display = scripta_core::interpolate_http_variables(&draft, &masked_variables);
         match connection.send_with_display(actual, display) {
             Ok(()) => {
-                self.http_ws_message_edit.replace_text(String::new());
                 self.status = "WebSocket message queued".into();
             }
             Err(error) => self.status = format!("WebSocket send failed: {error}"),
@@ -4128,6 +4157,7 @@ runtime:
 
     fn clear_http_websocket_log(&mut self) {
         self.http_ws_messages.clear();
+        self.http_ws_dropped = 0;
     }
 
     fn send_http_request(&mut self) {
@@ -12024,44 +12054,78 @@ fn http_websocket_panel(s: &State) -> El {
         );
     }
     for (index, message) in s.http_ws_messages.iter().enumerate() {
-        rows = rows.child(
-            row()
-                .key(format!("http-ws-message-{index}"))
-                .w_full()
-                .min_h(27.0)
-                .px(10.0)
-                .py(4.0)
-                .center_y()
-                .gap(8.0)
-                .fill(if message.outgoing {
-                    MC.accent.alpha(0.07)
-                } else {
-                    Color::TRANSPARENT
-                })
-                .child(
-                    text(if message.outgoing { "↑" } else { "↓" })
-                        .font(type_::BODY)
-                        .color(if message.outgoing {
-                            MC.accent
+        let time = chrono::Local
+            .timestamp_millis_opt(message.time_ms as i64)
+            .single()
+            .map(|time| time.format("%H:%M:%S").to_string())
+            .unwrap_or_default();
+        let mut item = col()
+            .key(format!("http-ws-message-{index}"))
+            .w_full()
+            .px(10.0)
+            .py(5.0)
+            .gap(3.0)
+            .fill(if message.outgoing {
+                MC.accent.alpha(0.07)
+            } else {
+                Color::TRANSPARENT
+            })
+            .child(
+                row()
+                    .key(format!("http-ws-message-meta-{index}"))
+                    .w_full()
+                    .h(18.0)
+                    .center_y()
+                    .gap(6.0)
+                    .child(
+                        text(if message.outgoing { "↗" } else { "↙" })
+                            .font(type_::LABEL)
+                            .color(if message.outgoing {
+                                MC.accent
+                            } else {
+                                rgb(78, 178, 112)
+                            })
+                            .w(14.0),
+                    )
+                    .child(
+                        text(if message.outgoing {
+                            "outgoing"
                         } else {
-                            rgb(78, 178, 112)
+                            "incoming"
                         })
-                        .w(16.0),
-                )
-                .child(
-                    text(if message.binary { "binary" } else { "text" })
                         .font(type_::LABEL)
-                        .color(MC.faint)
-                        .w(45.0),
-                )
-                .child(
-                    text(message.body.clone())
-                        .font(type_::BODY.mono())
-                        .color(MC.text)
-                        .grow(1.0)
-                        .truncate(),
-                ),
-        );
+                        .color(MC.text),
+                    )
+                    .child(
+                        text(time)
+                            .font(type_::LABEL)
+                            .color(MC.faint)
+                            .grow(1.0)
+                            .truncate(),
+                    )
+                    .child(
+                        text(format!("{} B", message.bytes))
+                            .font(type_::LABEL)
+                            .color(MC.faint),
+                    )
+                    .child(
+                        text(if message.binary { "binary" } else { "text" })
+                            .font(type_::LABEL)
+                            .color(MC.faint)
+                            .w(42.0),
+                    ),
+            )
+            .child(
+                text(message.body.clone())
+                    .font(type_::BODY.mono())
+                    .color(MC.text)
+                    .w_full()
+                    .wrap(),
+            );
+        if message.truncated {
+            item = item.child(text("truncated").font(type_::LABEL).color(MC.faint));
+        }
+        rows = rows.child(item);
     }
 
     col()
@@ -12079,10 +12143,13 @@ fn http_websocket_panel(s: &State) -> El {
                 .fill(MC.list)
                 .child(text("●").font(type_::LABEL).color(state_color))
                 .child(
-                    text(s.http_ws_state.clone())
-                        .font(type_::LABEL)
-                        .color(MC.text)
-                        .grow(1.0),
+                    text(match s.http_ws_close_code {
+                        Some(code) => format!("{} · {code}", s.http_ws_state),
+                        None => s.http_ws_state.clone(),
+                    })
+                    .font(type_::LABEL)
+                    .color(MC.text)
+                    .grow(1.0),
                 )
                 .child(
                     text(s.http_ws_error.clone().unwrap_or_default())
@@ -12090,6 +12157,13 @@ fn http_websocket_panel(s: &State) -> El {
                         .color(rgb(215, 91, 91))
                         .truncate(),
                 )
+                .child(if s.http_ws_dropped > 0 {
+                    text(format!("{} dropped", s.http_ws_dropped))
+                        .font(type_::LABEL)
+                        .color(MC.faint)
+                } else {
+                    text("").font(type_::LABEL).color(MC.faint)
+                })
                 .child(
                     row()
                         .key("http-ws-clear")
@@ -12114,45 +12188,6 @@ fn http_websocket_panel(s: &State) -> El {
                 .min_h(0.0)
                 .scroll(ScrollSpec::default())
                 .child(rows),
-        )
-        .child(
-            row()
-                .key("http-ws-compose")
-                .h(42.0)
-                .px(8.0)
-                .center_y()
-                .gap(6.0)
-                .fill(MC.list)
-                .child(
-                    text_input(&s.http_ws_message_edit, type_::BODY.mono())
-                        .key("http-ws-message-editor")
-                        .label("WebSocket message")
-                        .placeholder("Message", MC.faint)
-                        .single_line()
-                        .color(MC.text_strong)
-                        .caret(MC.text_strong, MC.accent.alpha(0.25))
-                        .grow(1.0)
-                        .h(29.0)
-                        .px(7.0)
-                        .fill(MC.hover.alpha(0.35))
-                        .on_edit(|s: &mut State| &mut s.http_ws_message_edit)
-                        .on_submit(|s: &mut State, _: &mut Tx| s.send_http_websocket_message()),
-                )
-                .child(
-                    row()
-                        .key("http-ws-send-message")
-                        .role("button")
-                        .label("Send WebSocket message")
-                        .focusable(true)
-                        .h(29.0)
-                        .px(10.0)
-                        .center()
-                        .radius(5.0)
-                        .fill(MC.accent)
-                        .hover(MC.accent)
-                        .on_press(|s: &mut State, _: &mut Tx| s.send_http_websocket_message())
-                        .child(text("Send").font(type_::LABEL).color(MC.text_strong)),
-                ),
         )
         .into()
 }
@@ -12280,12 +12315,21 @@ fn http_detail(s: &State) -> El {
             move |s: &mut State, _: &mut Tx| s.trash_or_restore_http_request(id, !in_trash),
         ));
 
-    let tabs = row()
+    let mut tabs = row()
         .key("http-editor-tabs")
         .h(30.0)
         .px(8.0)
         .center_y()
-        .fill(MC.list)
+        .fill(MC.list);
+    if is_websocket {
+        tabs = tabs.child(http_editor_tab_button(
+            "http-tab-message",
+            "Message",
+            HttpEditorTab::Message,
+            s.http_editor_tab == HttpEditorTab::Message,
+        ));
+    }
+    tabs = tabs
         .child(http_editor_tab_button(
             "http-tab-params",
             "Params",
@@ -12297,51 +12341,114 @@ fn http_detail(s: &State) -> El {
             "Headers",
             HttpEditorTab::Headers,
             s.http_editor_tab == HttpEditorTab::Headers,
-        ))
-        .child(http_editor_tab_button(
+        ));
+    if !is_websocket {
+        tabs = tabs.child(http_editor_tab_button(
             "http-tab-body",
             "Body",
             HttpEditorTab::Body,
             s.http_editor_tab == HttpEditorTab::Body,
-        ))
-        .child(http_editor_tab_button(
-            "http-tab-auth",
-            "Auth",
-            HttpEditorTab::Auth,
-            s.http_editor_tab == HttpEditorTab::Auth,
-        ))
-        .child(http_editor_tab_button(
-            "http-tab-variables",
-            "Variables",
-            HttpEditorTab::Variables,
-            s.http_editor_tab == HttpEditorTab::Variables,
-        ))
-        .child(http_editor_tab_button(
-            "http-tab-scripts",
-            "Scripts",
-            HttpEditorTab::Scripts,
-            s.http_editor_tab == HttpEditorTab::Scripts,
-        ))
-        .child(http_editor_tab_button(
-            "http-tab-assertions",
-            "Assertions",
-            HttpEditorTab::Assertions,
-            s.http_editor_tab == HttpEditorTab::Assertions,
-        ))
-        .child(http_editor_tab_button(
-            "http-tab-description",
-            "Description",
-            HttpEditorTab::Description,
-            s.http_editor_tab == HttpEditorTab::Description,
-        ))
-        .child(http_editor_tab_button(
+        ));
+    }
+    tabs = tabs.child(http_editor_tab_button(
+        "http-tab-auth",
+        "Auth",
+        HttpEditorTab::Auth,
+        s.http_editor_tab == HttpEditorTab::Auth,
+    ));
+    if !is_websocket {
+        tabs = tabs
+            .child(http_editor_tab_button(
+                "http-tab-variables",
+                "Variables",
+                HttpEditorTab::Variables,
+                s.http_editor_tab == HttpEditorTab::Variables,
+            ))
+            .child(http_editor_tab_button(
+                "http-tab-scripts",
+                "Scripts",
+                HttpEditorTab::Scripts,
+                s.http_editor_tab == HttpEditorTab::Scripts,
+            ))
+            .child(http_editor_tab_button(
+                "http-tab-assertions",
+                "Assertions",
+                HttpEditorTab::Assertions,
+                s.http_editor_tab == HttpEditorTab::Assertions,
+            ));
+    }
+    tabs = tabs.child(http_editor_tab_button(
+        "http-tab-description",
+        "Description",
+        HttpEditorTab::Description,
+        s.http_editor_tab == HttpEditorTab::Description,
+    ));
+    if !is_websocket {
+        tabs = tabs.child(http_editor_tab_button(
             "http-tab-settings",
             "Settings",
             HttpEditorTab::Settings,
             s.http_editor_tab == HttpEditorTab::Settings,
         ));
+    }
 
     let editor_content: El = match s.http_editor_tab {
+        HttpEditorTab::Message => col()
+            .key("http-ws-message-panel")
+            .w_full()
+            .h(176.0)
+            .child(
+                row()
+                    .key("http-ws-message-hint-row")
+                    .h(28.0)
+                    .px(8.0)
+                    .center_y()
+                    .child(
+                        text("Variables interpolate when the message is sent")
+                            .font(type_::LABEL)
+                            .color(MC.faint),
+                    ),
+            )
+            .child(
+                text_input(&s.http_body_edit, type_::BODY.mono().lh(18.0))
+                    .key("http-ws-message-editor")
+                    .label("WebSocket message")
+                    .placeholder("Message", MC.faint)
+                    .color(MC.text)
+                    .caret(MC.text_strong, MC.accent.alpha(0.25))
+                    .w_full()
+                    .h(112.0)
+                    .px(10.0)
+                    .py(8.0)
+                    .fill(MC.editor)
+                    .return_inserts_newline(true)
+                    .on_edit(|s: &mut State| &mut s.http_body_edit)
+                    .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx)),
+            )
+            .child(
+                row()
+                    .key("http-ws-message-actions")
+                    .h(34.0)
+                    .px(8.0)
+                    .center_y()
+                    .child(spacer())
+                    .child(
+                        row()
+                            .key("http-ws-send-message")
+                            .role("button")
+                            .label("Send WebSocket message")
+                            .focusable(true)
+                            .h(26.0)
+                            .px(10.0)
+                            .center()
+                            .radius(5.0)
+                            .fill(MC.accent)
+                            .hover(MC.accent)
+                            .on_press(|s: &mut State, _: &mut Tx| s.send_http_websocket_message())
+                            .child(text("Send").font(type_::LABEL).color(MC.text_strong)),
+                    ),
+            )
+            .into(),
         HttpEditorTab::Params => http_editable_key_value_rows(s, HttpTableKind::Params),
         HttpEditorTab::Headers => http_editable_key_value_rows(s, HttpTableKind::Headers),
         HttpEditorTab::Body => col()
@@ -16431,6 +16538,14 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         s.ensure_http_selection();
         return true;
     }
+    let current_http_environment_key = format!("{:?}", s.http.active_environment_id());
+    if s.http_ws_connection.is_some()
+        && s.http_ws_environment_key.as_deref() != Some(current_http_environment_key.as_str())
+    {
+        s.close_http_websocket();
+        s.http_ws_error = Some("contextChanged".into());
+        s.status = "WebSocket closed: environment changed".into();
+    }
     let mut websocket_events = Vec::new();
     if let Some(connection) = s.http_ws_connection.as_ref() {
         loop {
@@ -16455,28 +16570,50 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
                     s.http_ws_error = None;
                     s.status = "WebSocket connected".into();
                 }
-                scripta_core::HttpWebSocketEvent::Sent { body } => {
+                scripta_core::HttpWebSocketEvent::Sent {
+                    body,
+                    bytes,
+                    time_ms,
+                } => {
                     s.http_ws_messages.push(HttpWsMessageView {
                         outgoing: true,
                         body,
                         binary: false,
+                        bytes,
+                        truncated: false,
+                        time_ms,
                     });
                 }
-                scripta_core::HttpWebSocketEvent::Message { body, binary } => {
+                scripta_core::HttpWebSocketEvent::Message {
+                    body,
+                    binary,
+                    bytes,
+                    truncated,
+                    time_ms,
+                } => {
                     s.http_ws_messages.push(HttpWsMessageView {
                         outgoing: false,
                         body,
                         binary,
+                        bytes,
+                        truncated,
+                        time_ms,
                     });
                 }
                 scripta_core::HttpWebSocketEvent::Closed { code, reason } => {
                     s.http_ws_state = "closed".into();
+                    s.http_ws_close_code = code;
                     s.status = match code {
                         Some(code) if reason.is_empty() => format!("WebSocket closed ({code})"),
                         Some(code) => format!("WebSocket closed ({code}): {reason}"),
                         None if reason.is_empty() => "WebSocket closed".into(),
                         None => format!("WebSocket closed: {reason}"),
                     };
+                }
+                scripta_core::HttpWebSocketEvent::HandshakeError { status } => {
+                    s.http_ws_state = "error".into();
+                    s.http_ws_error = Some(format!("handshake ({status})"));
+                    s.status = format!("WebSocket handshake failed ({status})");
                 }
                 scripta_core::HttpWebSocketEvent::Error(error) => {
                     s.http_ws_state = "error".into();
@@ -16485,9 +16622,10 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
                 }
             }
         }
-        if s.http_ws_messages.len() > 200 {
-            let excess = s.http_ws_messages.len() - 200;
+        if s.http_ws_messages.len() > 100 {
+            let excess = s.http_ws_messages.len() - 100;
             s.http_ws_messages.drain(0..excess);
+            s.http_ws_dropped += excess;
         }
         return true;
     }
