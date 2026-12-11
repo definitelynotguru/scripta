@@ -1,0 +1,214 @@
+# massCode v6 parity matrix
+
+Source of truth: massCode `6.4.0` in `/home/ubuntu/repos/massCode`, especially `src/renderer/router/index.ts`, `src/renderer/components`, `src/main/api/routes`, `src/main/ipc/handlers`, and the official reference screenshots copied into `docs/reference/`.
+
+Status legend:
+
+- **missing** — no meaningful implementation yet
+- **partial** — visible or functional slice exists, but behavior is not 1:1
+- **ported** — behavior and storage semantics match closely enough for ordinary use
+- **verified** — ported and covered by behavior or scripted UI verification
+
+This document is intentionally exhaustive at feature-area granularity. It will become more detailed as implementation reaches each seam.
+
+## Reference visual targets
+
+| Area | Reference |
+| --- | --- |
+| Code space | ![Code reference](reference/code-home.png) |
+| Notes space | ![Notes reference](reference/notes-home.png) |
+| HTTP space | ![HTTP reference](reference/http-home.png) |
+| Math notebook | ![Math reference](reference/math-home.png) |
+| Drawings | ![Drawings reference](reference/drawings-home.png) |
+| Command palette | ![Command palette reference](reference/command-palette-search.png) |
+| JSON diff tool | ![JSON diff reference](reference/devtools-json-diff.png) |
+
+## Application shell
+
+| Feature | massCode behavior | Rust + Rune status |
+| --- | --- | --- |
+| Space rail | 54 px left rail with Code, Notes, HTTP, Math, Drawings, Tools; settings at bottom; active icon tile; cloud/semantic/support status affordances | **missing** |
+| Route preservation | Active space and notes subroute persist in `store.app`; restored on launch | **missing** |
+| Layout modes | `all-panels`, `list-editor`, `editor-only`; panel widths/heights persisted | **missing** |
+| Resizable panels | Sidebar/list/editor drag handles with minimum widths and persisted dimensions | **missing** |
+| Native menus | Electron application/context menus, edit roles, platform shortcuts | **missing** |
+| Deep links | `masscode://goto?snippetId=...` and related navigation | **missing** |
+| Tray/dock/window state | Window bounds, devtools state, dock badge sources | **missing** |
+| Auto updates | Update preferences, release notes toast, update checks | **missing** |
+| Localization | i18next locale files and runtime locale switching | **missing** |
+| Themes | built-in light/dark plus community themes, custom editor themes | **missing** |
+| Command palette | fuzzy search across spaces/content/commands, recent/use-frequency ranking, keyboard navigation | **missing** |
+| Toaster/dialogs | sonner-style toast notifications, modal forms, confirmation dialogs | **partial** through ad-hoc status text only |
+| Donation/support prompts | usage milestone tracking and supporter flows | **missing** |
+
+## Code snippets space
+
+### Navigation and library
+
+| Feature | massCode behavior | Rust + Rune status |
+| --- | --- | --- |
+| Library rows | Inbox, Favorites, All Snippets, Trash with counts and icons | **partial**: inbox/trash exist; no favorites/all rows as first-class library modes |
+| Folder tree | nested folders, expansion state, custom icons/emoji/uploaded icons, drag/drop, context menus, create/rename/delete | **partial**: flat top-level folder rows only |
+| Tags | tag rows, counts, selection, context operations | **partial**: flat tag rows only |
+| Sorting | created/updated/name with ASC/DESC per content type | **missing** |
+| Content counts | library counts endpoint behavior and trash/inbox/favorites semantics | **partial** in core queries, not full UI parity |
+| Import dialog | VS Code/snippets import preview/apply | **missing** |
+| Cloud download state | placeholder/pending download rows and lazy content materialization | **missing** |
+
+### Snippet list
+
+| Feature | massCode behavior | Rust + Rune status |
+| --- | --- | --- |
+| Header search | context-sensitive placeholder (`Search in TypeScript`), 200 ms debounce, clear button, new button, arrow-key navigation, Escape | **partial**: immediate search and Ctrl/Cmd+N only |
+| Virtual list | normal rows 61 px and compact rows 37 px, virtual scrolling, stable selected scroll restoration | **partial**: virtual rows exist, one row shape only |
+| Row content | name, language, folder context, formatted date, cloud icon, selected/multi-selected/highlighted/focused states | **partial** |
+| Multi-select | shift/cmd selection, bulk favorite/delete/restore/drag | **missing** |
+| Context menu | favorite/unfavorite, duplicate, copy content/link, reveal in file manager, delete/restore | **missing** |
+| Drag/drop | drag one or multiple snippets into folder tree rows | **missing** |
+| Keyboard deletion | platform delete shortcut only when list item focused | **missing** |
+
+### Snippet editor
+
+| Feature | massCode behavior | Rust + Rune status |
+| --- | --- | --- |
+| Editor header | snippet title inline rename, tags, description, fragment tabs and tools | **partial**: plain title input and fragment labels/languages only |
+| Fragments | multiple fragments, create/delete/reorder, labels, languages, active fragment persistence | **partial**: create/edit/select exists; no delete/reorder/persistence of active index |
+| Code editor | CodeMirror 6 with line numbers, syntax highlighting, bracket matching/close, history, multiple selections, tab indentation, search, wrap, active line, font settings | **partial**: plain multiline `TextEdit`; no line numbers or syntax highlighting |
+| Autosave | debounced content queue with stale-update protection and flush lifecycle | **partial**: explicit save only |
+| Content search | Cmd/Ctrl+F panel, match count/index, next/previous, editor highlighting and scrolling | **missing** |
+| Markdown preview | split/resizable rendered preview for markdown fragments | **missing** |
+| Code image | configurable rendered code image export/copy | **missing** |
+| JSON visualizer | object/array graph visualization with node layout/dialog info | **missing** |
+| Image drop | drop image into markdown fragment, copy asset into vault, insert Markdown link | **missing** |
+| Editor footer | language, cursor line/column, selection and formatting controls | **missing** |
+| Formatting | Prettier-powered formatting where supported | **missing** |
+| AI integration | composer/context/diff/edit review/actions | **missing** |
+
+## Markdown Vault compatibility
+
+| Feature | massCode behavior | Rust + Rune status |
+| --- | --- | --- |
+| Snippet files | `.md` frontmatter plus `## Fragment:` sections in real folders | **verified** for core fixture behavior |
+| State metadata | `.masscode/state.json` ids/counters/folder UI/index metadata | **partial** compatible shape, not full upstream scanner/cache semantics |
+| Folder metadata | `.meta.yaml` with display metadata | **partial** |
+| Inbox/trash | hidden `.masscode/inbox` and `.masscode/trash` | **verified** |
+| External changes | watcher-driven incremental reload and conflict handling | **partial**: manual reload only |
+| Vault doctor | duplicate ids, merge markers, invalid frontmatter scan/preview/apply safe fixes | **missing** |
+| Multi-space vault | `code`, `notes`, `http`, `drawings`, `math` spaces coexist under one vault | **partial**: code only |
+| Cloud placeholders | iCloud/cloud placeholder detection and download orchestration | **missing** |
+
+## Notes space
+
+| Feature area | massCode behavior | Rust + Rune status |
+| --- | --- | --- |
+| Notes library | inbox/favorites/all/trash, nested folders, tags, counts, custom folder metadata | **missing** |
+| Notes list | search, sorting, tasks state, context operations, multi-select | **missing** |
+| Markdown editor | raw/live-preview/preview modes, typography, tables, callouts, images, tasks, fenced code, Mermaid, drawings embeds | **missing** |
+| Internal links | `[[note]]` parsing, picker, planned links, previews, creation source, backlinks | **missing** |
+| Inspector | outline, links/backlinks, annotations, properties/tags, width persistence | **missing** |
+| Dashboard | stats, activity heatmap, recent notes, graph preview, top-linked notes, configurable widgets | **missing** |
+| Graph | force-directed note graph, links, navigation, persistence | **missing** |
+| Presentation | Markdown slide presentation mode, keyboard navigation, laser pointer | **missing** |
+| Mindmap | markmap rendering and navigation | **missing** |
+| Export | notes folder static-site export and rendered artifact export | **missing** |
+| Tasks | task metadata, due-date cleanup, dashboard integration, dock badge source | **missing** |
+
+## HTTP space
+
+| Feature area | massCode behavior | Rust + Rune status |
+| --- | --- | --- |
+| Sidebar | collections/folders/tree, unfiled, trash, favorites filter, environments, runner, import | **missing** |
+| Requests | CRUD, duplicate/move/trash/restore, descriptions, variables, runtime state | **missing** |
+| Request editor | method/URL, params, headers, auth inheritance, body types, GraphQL, scripts, assertions, extraction, settings | **missing** |
+| Runtime | send/cancel, streaming response, timings, size, status, cookies, redirects, certificate behavior, proxy transport | **missing** |
+| Response panel | body preview, headers, cookies, tests, script results, history snapshots, wrap/preview format | **missing** |
+| Runner | collection runs, step ordering, runtime groups, cancellation, persisted results | **missing** |
+| Environments | scoped variables/secrets, active environment, inheritance, inspector interpolation, encrypted local secrets | **missing** |
+| History | per-request history list, snapshot restore/compare, global retention | **missing** |
+| Import/export | cURL/OpenAPI/Postman/Insomnia preview/apply and generated client snippets | **missing** |
+| WebSocket | connect/send/receive frames, socket lifecycle | **missing** |
+| HTTP console | terminal/devtools dock with console, cookies, terminal, preview client tabs | **missing** |
+| AI | proposal/action/check review flows | **missing** |
+
+## Math notebook
+
+| Feature | massCode behavior | Rust + Rune status |
+| --- | --- | --- |
+| Sheets | multiple sheets, create/edit/delete/select persistence | **missing** |
+| Math editor | highlighted math input and result alignment | **missing** |
+| Engine | mathjs expressions, units, currency, dates/timezones/calendar operations | **missing** |
+| Results panel | per-line results, numeric result aggregation | **missing** |
+| Preferences | locale, decimal places, date format | **missing** |
+
+## Drawings space
+
+| Feature | massCode behavior | Rust + Rune status |
+| --- | --- | --- |
+| Drawing list | create/select/delete drawings, sorting, active drawing persistence | **missing** |
+| Canvas | Excalidraw scene editing, shapes, freehand, text, images, arrows, zoom/pan | **missing** |
+| Persistence | scene files in vault and viewport state in app store | **missing** |
+| Export | PNG/SVG/clipboard and notes embedding/export integration | **missing** |
+
+## DevTools space
+
+All of these routes exist upstream and are currently **missing** here:
+
+- Case Converter
+- Text to Unicode
+- Text to ASCII/Binary
+- Line Break Normalizer
+- Base64 Converter
+- JSON to YAML
+- JSON to TOML
+- JSON to XML
+- Hash
+- HMAC
+- Password generator
+- UUID generator
+- URL parser
+- Slugify
+- URL encoder
+- Color converter
+- JSON generator
+- Lorem ipsum generator
+- JSON diff with rich tree comparison
+
+## Preferences
+
+| Pane | massCode behavior | Rust + Rune status |
+| --- | --- | --- |
+| Storage | vault location, cache reset, Vault Doctor scan/fix, sync state | **missing** |
+| Language | locale selection | **missing** |
+| Appearance | theme, light/dark themes, community themes, date format, dock badge | **missing** |
+| Editor | code font size/family/wrap/tab/highlight/match/prettier settings | **missing** |
+| Notes editor | typography, width, tables, line numbers, indentation | **missing** |
+| Math | locale/decimals/date format | **missing** |
+| HTTP | transport, history, wrapping, preview default, response focus, certificate validation | **missing** |
+| AI | provider/model/key/settings/prompt history | **missing** |
+| Semantic search | embedding model/index management/status | **missing** |
+| API | local HTTP API port, MCP server enable/edit permissions, integrations token | **missing** |
+| Updates | auto update setting/version state | **missing** |
+| Supporter | license/donation state | **missing** |
+| About | version/links/credits | **missing** |
+
+## API and integration surface
+
+| Surface | Upstream endpoints/capabilities | Rust + Rune status |
+| --- | --- | --- |
+| Snippet API | list/count/get/create/update/delete/trash/contents/order/tags | **partial** as direct core methods, no local HTTP API |
+| Folder/tag API | CRUD/tree/count behavior | **partial** in core, no local HTTP API |
+| Notes API | full notes/tags/folders/counts/dashboard/graph/tasks/internal-links | **missing** |
+| HTTP API | requests/folders/environments/history/import/captures | **missing** |
+| System API | vault path/cache reset/vault doctor | **missing** |
+| MCP server | optional MCP integration with edit permissions | **missing** |
+| Browser clipper integration | token-authenticated external capture endpoint | **missing** |
+| Semantic search | local embedding index and async semantic search | **missing** |
+
+## Immediate implementation order
+
+1. Rebuild the application shell and code-space visual layout against `reference/code-home.png`.
+2. Port snippet list/editor interactions and autosave until the code space is genuinely daily-usable.
+3. Extend the core vault model to notes/http/math/drawings spaces without breaking snippet compatibility.
+4. Implement devtools first among missing spaces because each tool is small and highly testable.
+5. Implement notes persistence/editor, then HTTP runtime, then drawings/math advanced rendering.
+6. Track every Rune framework blocker in `docs/rune-issues.md` with a concrete reproduction and proposed upstream issue.

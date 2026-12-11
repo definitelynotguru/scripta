@@ -53,6 +53,8 @@ Current verification: seven behavior tests pass; headless rendering exports the 
 
 - [Rust rewrite playbook](docs/rust-rewrite-playbook.md): lessons extracted from Zed, Discord, Firefox/Stylo, and a production C++→Rust rewrite.
 - [Architecture](docs/architecture.md): module boundaries, storage invariants, UI mapping, and migration roadmap.
+- [Parity matrix](docs/parity-matrix.md): exhaustive massCode v6 feature inventory and port status.
+- [Rune issue log](docs/rune-issues.md): framework limitations and upstream-issue candidates discovered during the port.
 
 ## Scope
 
