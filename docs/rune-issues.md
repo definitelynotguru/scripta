@@ -12,7 +12,7 @@ Entries are separated into:
 
 ### RU-001: Script modifiers distinguish physical Ctrl from primary-command chords
 
-Status: confirmed app workaround; documentation upstream candidate.
+Status: filed upstream documentation issue [#6480](https://github.com/anomalyco/rune/issues/6480).
 
 Observed while scripting the app in `fixtures/scripts/edit-flow.json`:
 
@@ -77,7 +77,7 @@ Current investigation update: `rune-kit` Markdown is now integrated in the notes
 
 ### RU-006: Multiline `text_input` requires an explicit newline mode
 
-Status: confirmed app workaround; documentation upstream candidate.
+Status: filed upstream documentation issue [#6481](https://github.com/anomalyco/rune/issues/6481).
 
 Observed in math/notes/tool editors: Enter activation does not insert a newline in multiline text inputs unless the element sets:
 
@@ -91,7 +91,7 @@ Possible upstream documentation note: multiline editor examples should explicitl
 
 ### RU-007: Mixed typed drag payloads require an untyped fallback path
 
-Status: confirmed app workaround; API/docs investigation continuing.
+Status: filed upstream documentation/API issue [#6483](https://github.com/anomalyco/rune/issues/6483).
 
 Rune supports typed drag payloads through `DragPayload`, `.on_drag_payload`, `.drag_preview_label`, `.accepts_payload`, and `.on_payload_drop`. In the Scripta sidebar, rows can accept multiple payload types (for example snippets and HTTP requests/folders). The reliable composition is untyped `.on_payload_drop` plus `downcast_ref` for each concrete payload type.
 
@@ -99,7 +99,7 @@ This is workable, but the typed API gives the impression that multiple typed han
 
 ### RU-008: Scripted `type` targets focus, not element position
 
-Status: confirmed scripting semantics; documentation upstream candidate.
+Status: filed upstream documentation issue [#6482](https://github.com/anomalyco/rune/issues/6482).
 
 Headless scripts must first tap/focus a text input before:
 
@@ -144,4 +144,4 @@ Later captures still show high input/animation percentiles in forced headless de
 
 ## Investigation: input-transformed Markdown link hover does not fire in scripted runs
 
-**Status:** investigating, not upstream-ready. Scripta's note preview rewrites `[[target]]` wikilinks into Markdown links with `Markdown::input_transform`, styles them with `link_pill`, and wires `on_link_hover`. Clicking the resulting `masscode-note:*` pill navigates correctly, but scripted pointer movement to the same link key never invokes the hover callback, so the preview popover cannot be verified. Rune's own pill tests prove ordinary Markdown pill links hover correctly, which narrows the candidate to the combination of input-transformed links, pills, custom schemes, scrolling/selectable Markdown, or scripted hover dispatch. A minimal reproduction must compare direct Markdown links and input-transform-generated links in the same scrollable selectable `Markdown` view before an upstream issue is filed.
+**Status:** resolved as not an upstream issue. A focused integration reproduction in `crates/scripta/tests/rune_hover_repro.rs` compares a direct custom-scheme pill link with a `[[target]]` link generated through `Markdown::input_transform` in the same selectable Markdown view. Both links fire `on_link_hover` correctly at the pinned Rune revision. Scripta's earlier failure is therefore app/script composition rather than a proven Rune hover bug; remaining investigation belongs in Scripta's scrolling, hit-position, and scripted-dispatch wiring before any upstream report.
