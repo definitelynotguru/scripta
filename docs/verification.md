@@ -66,6 +66,9 @@ rune: frame cpu p99 2746.731 ms, over budget 4 of 19 frames after the first (100
 rune: animating frames 8 (cpu p50 59.354 p95 2746.731 ms), at-rest frames 11 (the window draws none; forced cpu p50 28.926 p95 694.579 ms), layout nodes 269, glyphs 1334
 ```
 
+`fixtures/scripts/reorder-folder-flow.json` drops Python on the upper edge of JavaScript and verifies root order becomes `Python, JavaScript, TypeScript, ...` in `state.json`, covering before-position sibling reordering.
+
+
 ## Scripted end-to-end UI proof
 
 Command:

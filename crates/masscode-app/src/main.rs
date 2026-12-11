@@ -21,8 +21,8 @@ use masscode_core::{
 use rune::tok::type_;
 use rune::{
     AppSpec, Block, CodeBlockStyle, Color, Cursor, Cx, DragPayload, El, GrowthSpec, Icon, Key,
-    KeyEvent, Phase, PopupItem, PopupMenu, PopupMenuRequest, RichStyle, ScrollSpec, Span, TextEdit,
-    TextHighlight, Tx, col, icon, row, spacer, text, text_input,
+    KeyEvent, PayloadHoverPhase, Phase, PopupItem, PopupMenu, PopupMenuRequest, RichStyle,
+    ScrollSpec, Span, TextEdit, TextHighlight, Tx, col, icon, row, spacer, text, text_input,
 };
 use rune_highlights::{Highlighter, Lang};
 use rune_kit::{Kit, Menu};
@@ -53,6 +53,13 @@ struct SnippetDrag(Vec<Id>);
 
 #[derive(Clone, Debug)]
 struct FolderDrag(Vec<Id>);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FolderDropPosition {
+    Before,
+    After,
+    Center,
+}
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -112,6 +119,8 @@ struct State {
     tag_close_deadline: Option<f64>,
     tag_backspace_armed: bool,
     editing_folder: Option<Id>,
+    payload_hover_folder: Option<Id>,
+    folder_expand_deadline: Option<(Id, f64)>,
     show_description: bool,
     language_picker_open: bool,
     language_picker_index: usize,
@@ -189,6 +198,8 @@ impl State {
             tag_close_deadline: None,
             tag_backspace_armed: false,
             editing_folder: None,
+            payload_hover_folder: None,
+            folder_expand_deadline: None,
             show_description: false,
             language_picker_open: false,
             language_picker_index: 0,
@@ -680,29 +691,80 @@ impl State {
         self.content_search_index = None;
     }
 
-    fn move_folders_into(&mut self, ids: &[Id], target_id: Id) {
-        let mut moved = 0_usize;
-        let mut order_index = self
+    fn move_folders_relative(&mut self, ids: &[Id], target_id: Id, position: FolderDropPosition) {
+        let Some(target) = self
             .vault
             .folders()
             .iter()
-            .filter(|folder| folder.parent_id == Some(target_id))
-            .count() as u64;
-        for id in ids {
-            if *id == target_id {
+            .find(|folder| folder.id == target_id)
+            .cloned()
+        else {
+            return;
+        };
+        let moving = ids
+            .iter()
+            .copied()
+            .filter(|id| *id != target_id)
+            .collect::<Vec<_>>();
+        if moving.is_empty() {
+            return;
+        }
+        let destination_parent = match position {
+            FolderDropPosition::Center => Some(target_id),
+            FolderDropPosition::Before | FolderDropPosition::After => target.parent_id,
+        };
+        let mut ordered = self
+            .vault
+            .folders()
+            .iter()
+            .filter(|folder| folder.parent_id == destination_parent && !moving.contains(&folder.id))
+            .cloned()
+            .collect::<Vec<_>>();
+        ordered.sort_by_key(|folder| folder.order_index);
+        let insert_at = match position {
+            FolderDropPosition::Center => ordered.len(),
+            FolderDropPosition::Before | FolderDropPosition::After => {
+                let target_position = ordered
+                    .iter()
+                    .position(|folder| folder.id == target_id)
+                    .unwrap_or(ordered.len());
+                if position == FolderDropPosition::Before {
+                    target_position
+                } else {
+                    target_position + 1
+                }
+            }
+        };
+        for (offset, id) in moving.iter().enumerate() {
+            ordered.insert(
+                (insert_at + offset).min(ordered.len()),
+                self.vault
+                    .folders()
+                    .iter()
+                    .find(|folder| folder.id == *id)
+                    .expect("dragged folder exists")
+                    .clone(),
+            );
+        }
+
+        let mut moved = 0_usize;
+        for (order_index, folder) in ordered.iter().enumerate() {
+            let is_moving = moving.contains(&folder.id);
+            if !is_moving && folder.order_index == order_index as u64 {
                 continue;
             }
             match self.vault.update_folder(
-                *id,
+                folder.id,
                 FolderPatch {
-                    parent_id: Some(Some(target_id)),
-                    order_index: Some(order_index),
+                    parent_id: is_moving.then_some(destination_parent),
+                    order_index: Some(order_index as u64),
                     ..FolderPatch::default()
                 },
             ) {
                 Ok(()) => {
-                    moved += 1;
-                    order_index += 1;
+                    if is_moving {
+                        moved += 1;
+                    }
                 }
                 Err(error) => self.status = format!("Folder move failed: {error}"),
             }
@@ -1944,7 +2006,7 @@ fn folder_sidebar_row(s: &State, folder: &masscode_core::Folder, depth: f32) -> 
         .pl(8.0 + depth * 13.0)
         .center_y()
         .radius(5.0)
-        .fill(if selected {
+        .fill(if selected || s.payload_hover_folder == Some(id) {
             MC.selected
         } else {
             Color::TRANSPARENT
@@ -1953,13 +2015,52 @@ fn folder_sidebar_row(s: &State, folder: &masscode_core::Folder, depth: f32) -> 
         .accepts_payload(|_: &State, payload: &DragPayload| {
             payload.is::<SnippetDrag>() || payload.is::<FolderDrag>()
         })
-        .on_payload_drop(move |s: &mut State, payload: &DragPayload, _, _: &mut Tx| {
-            if let Some(drag) = payload.downcast_ref::<SnippetDrag>() {
-                s.move_snippets_to_folder(&drag.0, Some(id));
-            } else if let Some(drag) = payload.downcast_ref::<FolderDrag>() {
-                s.move_folders_into(&drag.0, id);
-            }
-        })
+        .on_payload_hover(
+            move |s: &mut State, hover, tx: &mut Tx| match hover.phase() {
+                PayloadHoverPhase::Enter | PayloadHoverPhase::Over => {
+                    s.payload_hover_folder = Some(id);
+                    let collapsed = s
+                        .vault
+                        .folders()
+                        .iter()
+                        .any(|folder| folder.id == id && folder.is_open == 0);
+                    if collapsed
+                        && s.folder_expand_deadline
+                            .is_none_or(|(current, _)| current != id)
+                    {
+                        let deadline = tx.clock() + 0.6;
+                        s.folder_expand_deadline = Some((id, deadline));
+                        tx.wake_at(deadline);
+                    }
+                }
+                PayloadHoverPhase::Leave => {
+                    if s.payload_hover_folder == Some(id) {
+                        s.payload_hover_folder = None;
+                    }
+                    if s.folder_expand_deadline
+                        .is_some_and(|(current, _)| current == id)
+                    {
+                        s.folder_expand_deadline = None;
+                    }
+                }
+            },
+        )
+        .on_payload_drop(
+            move |s: &mut State, payload: &DragPayload, point, _: &mut Tx| {
+                if let Some(drag) = payload.downcast_ref::<SnippetDrag>() {
+                    s.move_snippets_to_folder(&drag.0, Some(id));
+                } else if let Some(drag) = payload.downcast_ref::<FolderDrag>() {
+                    let position = if point.y < point.h * 0.25 {
+                        FolderDropPosition::Before
+                    } else if point.y > point.h * 0.75 {
+                        FolderDropPosition::After
+                    } else {
+                        FolderDropPosition::Center
+                    };
+                    s.move_folders_relative(&drag.0, id, position);
+                }
+            },
+        )
         .on_drag_payload(move |_: &State| {
             Some(DragPayload::tagged(
                 "masscode/folders",
@@ -3832,6 +3933,19 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     if s.search_deadline.is_some_and(|deadline| clock >= deadline) {
         s.search_deadline = None;
         s.refresh_visible();
+        return true;
+    }
+    if let Some((folder_id, deadline)) = s.folder_expand_deadline
+        && clock >= deadline
+    {
+        s.folder_expand_deadline = None;
+        if s.vault
+            .folders()
+            .iter()
+            .any(|folder| folder.id == folder_id && folder.is_open == 0)
+        {
+            s.toggle_folder_open(folder_id);
+        }
         return true;
     }
     if s.dirty && s.dirty_deadline.is_none() && s.save_retry_attempts > 0 {

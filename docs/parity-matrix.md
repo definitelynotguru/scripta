@@ -48,7 +48,7 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 | Feature | massCode behavior | Rust + Rune status |
 | --- | --- | --- |
 | Library rows | Inbox, Favorites, All Snippets, Trash with counts and icons | **partial**: all modes exist; counts are missing; trash emptying exists without confirmation parity |
-| Folder tree | nested folders, expansion state, custom icons/emoji/uploaded icons, drag/drop, context menus, create/rename/delete | **partial**: nested tree/expansion/create/rename/delete/default-language context actions exist; center-drop folder nesting moves real directories/subtrees and assigns order indexes; before/after reordering, root drop targets, hover expansion/drop chrome, and custom icons are missing |
+| Folder tree | nested folders, expansion state, custom icons/emoji/uploaded icons, drag/drop, context menus, create/rename/delete | **partial**: nested tree/expansion/create/rename/delete/default-language context actions exist; center-drop folder nesting plus before/after reordering move real directories/subtrees and normalize sibling order indexes; hover highlighting and delayed expansion exist; multi-folder drag, precise upstream drop chrome, and custom icons are missing |
 | Tags | tag rows, counts, selection, context operations | **partial**: selection and delete context action exist; counts are missing |
 | Sorting | created/updated/name with ASC/DESC per content type | **missing** |
 | Content counts | library counts endpoint behavior and trash/inbox/favorites semantics | **partial** in core queries, not full UI parity |
