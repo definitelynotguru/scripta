@@ -21,7 +21,7 @@ use reqwest::Client;
 
 pub fn client() -> Client {
     Client::builder()
-        .user_agent("masscode-rune")
+        .user_agent("scripta")
         .build()
         .expect("client")
 }

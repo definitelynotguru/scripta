@@ -10,10 +10,10 @@ knowledge:
       cargo fmt --all -- --check && cargo clippy --workspace --all-targets
   - name: test
     contents: |
-      cargo test -p masscode-core
+      cargo test -p scripta-core
   - name: headless-scene
     contents: |
-      MASSCODE_VAULT=/tmp/masscode-rune-demo cargo run -p masscode-app -- --scene demo --snap docs/assets/masscode-demo.png --tree docs/assets/masscode-tree.json
+      MASSCODE_VAULT=/tmp/scripta-demo cargo run -p scripta -- --scene demo --snap docs/assets/masscode-demo.png --tree docs/assets/masscode-tree.json
   - name: scripted-e2e
     contents: |
-      MASSCODE_VAULT=/tmp/masscode-rune-e2e cargo run -p masscode-app -- --scene demo --script fixtures/scripts/edit-flow.json --at mark:done+0.2 --tree docs/assets/masscode-e2e-tree.json --snap docs/assets/masscode-e2e.png
+      MASSCODE_VAULT=/tmp/scripta-e2e cargo run -p scripta -- --scene demo --script fixtures/scripts/edit-flow.json --at mark:done+0.2 --tree docs/assets/masscode-e2e-tree.json --snap docs/assets/masscode-e2e.png

@@ -660,7 +660,7 @@
                   8,
                   1
                 ],
-                "value": "use reqwest::Client;\n\npub fn client() -> Client {\n    Client::builder()\n        .user_agent(\"masscode-rune\")\n        .build()\n        .expect(\"client\")\n}"
+                "value": "use reqwest::Client;\n\npub fn client() -> Client {\n    Client::builder()\n        .user_agent(\"scripta\")\n        .build()\n        .expect(\"client\")\n}"
               }
             ],
             "key": "detail",
@@ -2739,7 +2739,7 @@
       ],
       "role": "textbox",
       "scale": 1.0,
-      "text": "use reqwest::Client;\n\npub fn client() -> Client {\n    Client::builder()\n        .user_agent(\"masscode-rune\")\n        .build()\n        .expect(\"client\")\n}",
+      "text": "use reqwest::Client;\n\npub fn client() -> Client {\n    Client::builder()\n        .user_agent(\"scripta\")\n        .build()\n        .expect(\"client\")\n}",
       "textSize": [
         281.77,
         160.0

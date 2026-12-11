@@ -1,5 +1,5 @@
-//! Native massCode rewrite vertical slice: Markdown Vault storage in Rust and a Rune desktop UI.
-//! Run with `cargo run -p masscode-app`; headless proof: `cargo run -p masscode-app -- --scene demo --snap masscode.png`.
+//! Scripta: a native massCode rewrite with Markdown Vault storage in Rust and a Rune desktop UI.
+//! Run with `cargo run -p scripta`; headless proof: `cargo run -p scripta -- --scene demo --snap masscode.png`.
 
 #![forbid(unsafe_code)]
 
@@ -16,12 +16,6 @@ use std::process::Command;
 use std::sync::LazyLock;
 
 use chrono::{Local, NaiveDate, TimeZone};
-use masscode_core::{
-    ContentSortField, ContentSortOrder, FolderPatch, FragmentPatch, HttpAuth, HttpKeyValue,
-    HttpRequest, HttpRequestPatch, HttpResponseSnapshot, HttpRuntimeEvaluation, HttpVault, Id,
-    NewFragment, Note, NotePatch, NoteQuery, NotesVault, Snippet, SnippetPatch, SnippetQuery,
-    Vault, evaluate_http_runtime, execute_http_request,
-};
 use rune::tok::type_;
 use rune::{
     AppSpec, Block, CodeBlockStyle, Color, Cursor, Cx, DragPayload, El, GrowthSpec, Icon, Key,
@@ -31,10 +25,16 @@ use rune::{
 };
 use rune_highlights::{Highlighter, Lang};
 use rune_kit::{InputEdit, InputTransform, Kit, Markdown, Menu};
+use scripta_core::{
+    ContentSortField, ContentSortOrder, FolderPatch, FragmentPatch, HttpAuth, HttpKeyValue,
+    HttpRequest, HttpRequestPatch, HttpResponseSnapshot, HttpRuntimeEvaluation, HttpVault, Id,
+    NewFragment, Note, NotePatch, NoteQuery, NotesVault, Snippet, SnippetPatch, SnippetQuery,
+    Vault, evaluate_http_runtime, execute_http_request,
+};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-const APP_ID: &str = "dev.masscode.rune";
+const APP_ID: &str = "dev.scripta.app";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 enum Space {
@@ -277,7 +277,7 @@ impl State {
                     PathBuf::from(home)
                         .join(".local")
                         .join("share")
-                        .join("masscode-rune")
+                        .join("scripta")
                         .join("markdown-vault")
                 })
             })
@@ -846,7 +846,7 @@ impl State {
                 .replace_text(request.auth.value.unwrap_or_default());
             self.http_auth_location_query = request.auth.location.as_deref() == Some("query");
             let (pre_script, post_script) =
-                masscode_core::read_http_runtime_scripts(request.runtime.as_ref());
+                scripta_core::read_http_runtime_scripts(request.runtime.as_ref());
             self.http_pre_script_edit.replace_text(pre_script);
             self.http_post_script_edit.replace_text(post_script);
             self.http_script_trusted = script_trusted;
@@ -899,7 +899,7 @@ impl State {
                 .map(|entry| entry.kind.as_deref() == Some("file"))
                 .collect();
             let (extractions, assertions) =
-                masscode_core::read_http_runtime_rules(request.runtime.as_ref());
+                scripta_core::read_http_runtime_rules(request.runtime.as_ref());
             self.http_extraction_name_edits = extractions
                 .iter()
                 .map(|rule| TextEdit::new(rule.name.clone()))
@@ -1088,16 +1088,16 @@ runtime:
                 }
             };
         if let Err(error) =
-            serde_yaml::from_value::<masscode_core::HttpCollectionConfig>(parsed.clone())
+            serde_yaml::from_value::<scripta_core::HttpCollectionConfig>(parsed.clone())
         {
             self.status = format!("Collection config invalid: {error}");
             return;
         }
         match self.http.update_folder(
             id,
-            masscode_core::HttpFolderPatch {
+            scripta_core::HttpFolderPatch {
                 collection_config: Some(Some(parsed)),
-                ..masscode_core::HttpFolderPatch::default()
+                ..scripta_core::HttpFolderPatch::default()
             },
         ) {
             Ok(()) => {
@@ -1236,13 +1236,13 @@ runtime:
         }
     }
 
-    fn collect_http_form_entries(&self) -> Vec<masscode_core::HttpFormDataEntry> {
+    fn collect_http_form_entries(&self) -> Vec<scripta_core::HttpFormDataEntry> {
         self.http_form_key_edits
             .iter()
             .zip(&self.http_form_value_edits)
             .enumerate()
             .filter(|(_, (key, _))| !key.text.trim().is_empty())
-            .map(|(index, (key, value))| masscode_core::HttpFormDataEntry {
+            .map(|(index, (key, value))| scripta_core::HttpFormDataEntry {
                 key: key.text.trim().to_string(),
                 value: value.text.clone(),
                 kind: Some(
@@ -1254,7 +1254,7 @@ runtime:
                     .into(),
                 ),
                 enabled: Some(self.http_form_enabled.get(index).copied().unwrap_or(true)),
-                ..masscode_core::HttpFormDataEntry::default()
+                ..scripta_core::HttpFormDataEntry::default()
             })
             .collect()
     }
@@ -1263,7 +1263,7 @@ runtime:
         std::env::var_os("HOME")
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("."))
-            .join(".config/masscode-rune/http-script-trust.json")
+            .join(".config/scripta/http-script-trust.json")
     }
 
     fn sha256_text(value: &str) -> String {
@@ -1305,7 +1305,7 @@ runtime:
         if let Ok(Some(collection)) = self.http.resolve_collection(request.folder_id) {
             for scope in collection.scopes {
                 if let Some(config) = scope.config {
-                    let scripts = masscode_core::read_http_runtime_scripts(config.runtime.as_ref());
+                    let scripts = scripta_core::read_http_runtime_scripts(config.runtime.as_ref());
                     subjects.push((
                         "collection".to_string(),
                         scope.id,
@@ -1319,7 +1319,7 @@ runtime:
             "request".to_string(),
             request.id,
             request.created_at,
-            masscode_core::read_http_runtime_scripts(request.runtime.as_ref()),
+            scripta_core::read_http_runtime_scripts(request.runtime.as_ref()),
         ));
         subjects
     }
@@ -1450,7 +1450,7 @@ runtime:
             .canonicalize()
             .unwrap_or_else(|_| self.root.clone());
         let service = format!(
-            "masscode-rune-http-secrets-{}",
+            "scripta-http-secrets-{}",
             Self::sha256_text(&root.display().to_string())
         );
         let storage = environment
@@ -1627,7 +1627,7 @@ runtime:
     fn restore_http_history_entry(
         &mut self,
         request_id: Id,
-        entry: masscode_core::HttpHistoryRecord,
+        entry: scripta_core::HttpHistoryRecord,
     ) {
         if self.http_selected != Some(request_id) {
             return;
@@ -1675,8 +1675,8 @@ runtime:
         &self,
     ) -> std::result::Result<
         (
-            Vec<masscode_core::HttpRuntimeExtraction>,
-            Vec<masscode_core::HttpRuntimeAssertion>,
+            Vec<scripta_core::HttpRuntimeExtraction>,
+            Vec<scripta_core::HttpRuntimeAssertion>,
         ),
         String,
     > {
@@ -1684,7 +1684,7 @@ runtime:
             .http_extraction_name_edits
             .iter()
             .enumerate()
-            .map(|(index, name)| masscode_core::HttpRuntimeExtraction {
+            .map(|(index, name)| scripta_core::HttpRuntimeExtraction {
                 name: name.text.trim().to_string(),
                 source: self
                     .http_extraction_source
@@ -1714,7 +1714,7 @@ runtime:
                     })?,
                 )
             };
-            assertions.push(masscode_core::HttpRuntimeAssertion {
+            assertions.push(scripta_core::HttpRuntimeAssertion {
                 name: name.text.trim().to_string(),
                 source: self
                     .http_assertion_source
@@ -1950,12 +1950,12 @@ runtime:
                     return;
                 }
             };
-        let runtime_with_scripts = masscode_core::write_http_runtime_scripts(
+        let runtime_with_scripts = scripta_core::write_http_runtime_scripts(
             Some(&runtime_with_transport),
             &self.http_pre_script_edit.text,
             &self.http_post_script_edit.text,
         );
-        let runtime = masscode_core::write_http_runtime_rules(
+        let runtime = scripta_core::write_http_runtime_rules(
             Some(&runtime_with_scripts),
             &extractions,
             &assertions,
@@ -2028,9 +2028,9 @@ runtime:
         };
         if let Err(error) = self.http.update_folder(
             id,
-            masscode_core::HttpFolderPatch {
+            scripta_core::HttpFolderPatch {
                 is_open: Some(u8::from(folder.is_open == 0)),
-                ..masscode_core::HttpFolderPatch::default()
+                ..scripta_core::HttpFolderPatch::default()
             },
         ) {
             self.status = format!("Collection update failed: {error}");
@@ -2084,9 +2084,9 @@ runtime:
     fn move_http_request_to_folder(&mut self, id: Id, folder_id: Option<Id>) {
         if let Err(error) = self.http.update_request(
             id,
-            masscode_core::HttpRequestPatch {
+            scripta_core::HttpRequestPatch {
                 folder_id: Some(folder_id),
-                ..masscode_core::HttpRequestPatch::default()
+                ..scripta_core::HttpRequestPatch::default()
             },
         ) {
             self.status = format!("Move request failed: {error}");
@@ -2296,14 +2296,14 @@ runtime:
             .as_ref()
             .and_then(|collection| collection.config.clone());
         let collection_variables =
-            masscode_core::http_collection_variables(collection_config.as_ref());
+            scripta_core::http_collection_variables(collection_config.as_ref());
         let post_response_order = collection_config
             .as_ref()
             .and_then(|config| config.post_response_order.clone())
             .unwrap_or_else(|| "child-first".into());
         let mut effective_request = request.clone();
-        masscode_core::apply_http_collection(&mut effective_request, collection_config.as_ref());
-        effective_request.runtime = masscode_core::merge_http_collection_runtime(
+        scripta_core::apply_http_collection(&mut effective_request, collection_config.as_ref());
+        effective_request.runtime = scripta_core::merge_http_collection_runtime(
             request.runtime.as_ref(),
             collection_config
                 .as_ref()
@@ -2369,7 +2369,7 @@ runtime:
                     }
                 };
             let origin_of = |variables: &BTreeMap<String, String>| {
-                url::Url::parse(&masscode_core::interpolate_http_variables(
+                url::Url::parse(&scripta_core::interpolate_http_variables(
                     &request.url,
                     variables,
                 ))
@@ -4015,7 +4015,7 @@ fn folder_color(name: &str) -> Color {
     }
 }
 
-fn tag_sidebar_row(s: &State, tag: &masscode_core::Tag) -> El {
+fn tag_sidebar_row(s: &State, tag: &scripta_core::Tag) -> El {
     let id = tag.id;
     let name = tag.name.clone();
     let selected = s.selected_tag == Some(id);
@@ -4076,7 +4076,7 @@ fn folder_context_menu(name: &str, default_language: &str, has_custom_icon: bool
         .submenu("Default Language", language_picker)
 }
 
-fn folder_sidebar_row(s: &State, folder: &masscode_core::Folder, depth: f32) -> El {
+fn folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32) -> El {
     let id = folder.id;
     let name = folder.name.clone();
     let selected = s.selected_folder == Some(id);
@@ -4870,7 +4870,7 @@ fn line_col(source: &str, position: usize) -> (usize, usize) {
 
 fn fragment_tab(
     s: &State,
-    fragment: &masscode_core::Fragment,
+    fragment: &scripta_core::Fragment,
     selected: bool,
     can_delete: bool,
 ) -> El {
@@ -6205,7 +6205,7 @@ fn http_request_sidebar_row(s: &State, request: &HttpRequest, depth: f32) -> El 
                     Some("reveal") => s.reveal_http_request_in_file_manager(id),
                     Some("copy-request") => {
                         if let Some(request) = s.http.request(id) {
-                            match masscode_core::build_http_curl_preview(
+                            match scripta_core::build_http_curl_preview(
                                 request,
                                 &s.active_http_preview_variables(),
                             ) {
@@ -9601,7 +9601,7 @@ fn main() {
         scenes: &[("demo", seed_demo)],
         poll: Some(poll),
         on_key: Some(on_key),
-        ..AppSpec::new("massCode", (1180.0, 760.0), State::open, view)
+        ..AppSpec::new("Scripta", (1180.0, 760.0), State::open, view)
     })
     .on_popup_menu(|s: &mut State, request, _: &mut Tx| {
         s.popup_menu = Some(request);

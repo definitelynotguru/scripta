@@ -2,7 +2,7 @@
 
 use std::fs;
 
-use masscode_core::{
+use scripta_core::{
     FragmentPatch, Snippet, SnippetPatch, SnippetQuery, Vault, parse_snippet_markdown,
     serialize_snippet_markdown,
 };
@@ -51,7 +51,7 @@ fn vault_writes_masscode_layout_and_reloads_it() {
     let fragment_id = vault
         .create_fragment(
             snippet_id,
-            masscode_core::NewFragment {
+            scripta_core::NewFragment {
                 label: "Request".into(),
                 language: "rust".into(),
                 value: "let client = reqwest::Client::new();".into(),
@@ -119,7 +119,7 @@ fn search_matches_content_case_and_diacritics_and_filters() {
     vault
         .create_fragment(
             id,
-            masscode_core::NewFragment {
+            scripta_core::NewFragment {
                 label: "Query".into(),
                 language: "sql".into(),
                 value: "CREATE INDEX concurrently ON users(email);".into(),
@@ -143,7 +143,7 @@ fn search_matches_content_case_and_diacritics_and_filters() {
             search: Some("missing".into()),
             ..SnippetQuery::default()
         }),
-        [] as [masscode_core::Snippet; 0]
+        [] as [scripta_core::Snippet; 0]
     );
 }
 
@@ -224,7 +224,7 @@ fn duplicate_reorder_and_delete_fragments_follow_masscode_rules() {
     let first = vault
         .create_fragment(
             id,
-            masscode_core::NewFragment {
+            scripta_core::NewFragment {
                 label: "first".into(),
                 language: "rust".into(),
                 value: "one".into(),
@@ -234,7 +234,7 @@ fn duplicate_reorder_and_delete_fragments_follow_masscode_rules() {
     let second = vault
         .create_fragment(
             id,
-            masscode_core::NewFragment {
+            scripta_core::NewFragment {
                 label: "second".into(),
                 language: "rust".into(),
                 value: "two".into(),
@@ -289,7 +289,7 @@ fn folder_rename_delete_and_tag_delete_keep_markdown_layout_consistent() {
     vault
         .create_fragment(
             snippet,
-            masscode_core::NewFragment {
+            scripta_core::NewFragment {
                 label: "main".into(),
                 language: "rust".into(),
                 value: "fn main() {}".into(),
@@ -300,9 +300,9 @@ fn folder_rename_delete_and_tag_delete_keep_markdown_layout_consistent() {
     vault
         .update_folder(
             parent,
-            masscode_core::FolderPatch {
+            scripta_core::FolderPatch {
                 name: Some("Renamed".into()),
-                ..masscode_core::FolderPatch::default()
+                ..scripta_core::FolderPatch::default()
             },
         )
         .unwrap();
@@ -340,9 +340,9 @@ fn folder_moves_repath_subtrees_and_reject_cycles() {
     let err = vault
         .update_folder(
             parent,
-            masscode_core::FolderPatch {
+            scripta_core::FolderPatch {
                 parent_id: Some(Some(child)),
-                ..masscode_core::FolderPatch::default()
+                ..scripta_core::FolderPatch::default()
             },
         )
         .unwrap_err();
@@ -351,10 +351,10 @@ fn folder_moves_repath_subtrees_and_reject_cycles() {
     vault
         .update_folder(
             child,
-            masscode_core::FolderPatch {
+            scripta_core::FolderPatch {
                 parent_id: Some(Some(target)),
                 order_index: Some(0),
-                ..masscode_core::FolderPatch::default()
+                ..scripta_core::FolderPatch::default()
             },
         )
         .unwrap();
@@ -379,7 +379,7 @@ fn folder_moves_repath_subtrees_and_reject_cycles() {
 #[test]
 fn notes_store_real_markdown_folders_and_frontmatter() {
     let temp = tempfile::tempdir().unwrap();
-    let mut notes = masscode_core::NotesVault::open(temp.path()).unwrap();
+    let mut notes = scripta_core::NotesVault::open(temp.path()).unwrap();
     let folder = notes.create_folder("Projects", None).unwrap();
     let note = notes
         .create_note("Architecture", Some(folder), None)
@@ -396,11 +396,11 @@ fn notes_store_real_markdown_folders_and_frontmatter() {
     notes
         .update_note(
             note,
-            masscode_core::NotePatch {
+            scripta_core::NotePatch {
                 description: Some(Some("Design notes".into())),
                 content: Some("# Architecture\n\nBody".into()),
                 properties: Some(properties),
-                ..masscode_core::NotePatch::default()
+                ..scripta_core::NotePatch::default()
             },
         )
         .unwrap();
@@ -425,7 +425,7 @@ fn notes_store_real_markdown_folders_and_frontmatter() {
     );
     assert_eq!(notes.note(note).unwrap().is_deleted, 0);
 
-    let reloaded = masscode_core::NotesVault::open(temp.path()).unwrap();
+    let reloaded = scripta_core::NotesVault::open(temp.path()).unwrap();
     assert_eq!(reloaded.note(note).unwrap().id, note);
     assert_eq!(
         reloaded
@@ -457,7 +457,7 @@ fn http_space_stores_and_executes_markdown_requests() {
     });
 
     let temp = tempfile::tempdir().unwrap();
-    let mut http = masscode_core::HttpVault::open(temp.path()).unwrap();
+    let mut http = scripta_core::HttpVault::open(temp.path()).unwrap();
     let collection = http.create_folder("Commerce API", None).unwrap();
     let request = http
         .create_request("Filter bags", Some(collection))
@@ -467,21 +467,21 @@ fn http_space_stores_and_executes_markdown_requests() {
     http.create_environment("Local", variables).unwrap();
     http.update_request(
         request,
-        masscode_core::HttpRequestPatch {
+        scripta_core::HttpRequestPatch {
             url: Some("{{baseUrl}}/products".into()),
-            query: Some(vec![masscode_core::HttpKeyValue {
+            query: Some(vec![scripta_core::HttpKeyValue {
                 key: "category".into(),
                 value: "bags".into(),
                 enabled: Some(true),
-                ..masscode_core::HttpKeyValue::default()
+                ..scripta_core::HttpKeyValue::default()
             }]),
-            headers: Some(vec![masscode_core::HttpKeyValue {
+            headers: Some(vec![scripta_core::HttpKeyValue {
                 key: "accept".into(),
                 value: "application/json".into(),
-                ..masscode_core::HttpKeyValue::default()
+                ..scripta_core::HttpKeyValue::default()
             }]),
             description: Some("Filter products".into()),
-            ..masscode_core::HttpRequestPatch::default()
+            ..scripta_core::HttpRequestPatch::default()
         },
     )
     .unwrap();
@@ -509,7 +509,7 @@ fn http_space_stores_and_executes_markdown_requests() {
     assert_eq!(snapshot.status, Some(200));
     assert!(snapshot.body.contains("\"ok\":true"));
 
-    let reloaded = masscode_core::HttpVault::open(temp.path()).unwrap();
+    let reloaded = scripta_core::HttpVault::open(temp.path()).unwrap();
     assert_eq!(reloaded.request(request).unwrap().name, "Filter bags");
     assert_eq!(
         reloaded.request(request).unwrap().description,
@@ -566,7 +566,7 @@ fn http_body_types_and_auth_follow_masscode_transport_rules() {
     });
 
     let temp = tempfile::tempdir().unwrap();
-    let mut http = masscode_core::HttpVault::open(temp.path()).unwrap();
+    let mut http = scripta_core::HttpVault::open(temp.path()).unwrap();
     let request = http.create_request("Transport rules", None).unwrap();
     let mut variables = std::collections::BTreeMap::new();
     variables.insert("baseUrl".to_string(), format!("http://127.0.0.1:{port}"));
@@ -575,23 +575,23 @@ fn http_body_types_and_auth_follow_masscode_transport_rules() {
 
     http.update_request(
         request,
-        masscode_core::HttpRequestPatch {
+        scripta_core::HttpRequestPatch {
             method: Some("POST".into()),
             url: Some("{{ baseUrl }}/form".into()),
             body_type: Some("form-urlencoded".into()),
-            form_data: Some(vec![masscode_core::HttpFormDataEntry {
+            form_data: Some(vec![scripta_core::HttpFormDataEntry {
                 key: "name".into(),
                 value: "{{name}}".into(),
                 kind: Some("text".into()),
                 enabled: Some(true),
-                ..masscode_core::HttpFormDataEntry::default()
+                ..scripta_core::HttpFormDataEntry::default()
             }]),
-            auth: Some(masscode_core::HttpAuth {
+            auth: Some(scripta_core::HttpAuth {
                 kind: "bearer".into(),
                 token: Some("token-123".into()),
-                ..masscode_core::HttpAuth::default()
+                ..scripta_core::HttpAuth::default()
             }),
-            ..masscode_core::HttpRequestPatch::default()
+            ..scripta_core::HttpRequestPatch::default()
         },
     )
     .unwrap();
@@ -601,13 +601,13 @@ fn http_body_types_and_auth_follow_masscode_transport_rules() {
     std::fs::write(&binary_path, [0_u8, 1, 2, 3]).unwrap();
     http.update_request(
         request,
-        masscode_core::HttpRequestPatch {
+        scripta_core::HttpRequestPatch {
             url: Some("{{baseUrl}}/binary".into()),
             body_type: Some("binary".into()),
             body: Some(Some(binary_path.to_string_lossy().into_owned())),
             form_data: Some(Vec::new()),
-            auth: Some(masscode_core::HttpAuth::default()),
-            ..masscode_core::HttpRequestPatch::default()
+            auth: Some(scripta_core::HttpAuth::default()),
+            ..scripta_core::HttpRequestPatch::default()
         },
     )
     .unwrap();
@@ -615,11 +615,11 @@ fn http_body_types_and_auth_follow_masscode_transport_rules() {
 
     http.update_request(
         request,
-        masscode_core::HttpRequestPatch {
+        scripta_core::HttpRequestPatch {
             url: Some("{{baseUrl}}/graphql".into()),
             body_type: Some("graphql".into()),
             body: Some(Some(r#"{"query":"query Product($id: ID!) { product(id: $id) { name } }","variables":"{\"id\":\"{{name}}\"}","operationName":"Product"}"#.into())),
-            ..masscode_core::HttpRequestPatch::default()
+            ..scripta_core::HttpRequestPatch::default()
         },
     )
     .unwrap();
@@ -659,7 +659,7 @@ fn http_body_types_and_auth_follow_masscode_transport_rules() {
 #[test]
 fn http_folders_move_subtrees_and_delete_into_flagged_trash() {
     let temp = tempfile::tempdir().unwrap();
-    let mut http = masscode_core::HttpVault::open(temp.path()).unwrap();
+    let mut http = scripta_core::HttpVault::open(temp.path()).unwrap();
     let parent = http.create_folder("Parent", None).unwrap();
     let child = http.create_folder("Child", Some(parent)).unwrap();
     let request = http.create_request("Nested request", Some(child)).unwrap();
@@ -671,9 +671,9 @@ fn http_folders_move_subtrees_and_delete_into_flagged_trash() {
 
     http.update_folder(
         child,
-        masscode_core::HttpFolderPatch {
+        scripta_core::HttpFolderPatch {
             name: Some("Renamed child".into()),
-            ..masscode_core::HttpFolderPatch::default()
+            ..scripta_core::HttpFolderPatch::default()
         },
     )
     .unwrap();
@@ -691,9 +691,9 @@ fn http_folders_move_subtrees_and_delete_into_flagged_trash() {
     assert!(
         http.update_folder(
             parent,
-            masscode_core::HttpFolderPatch {
+            scripta_core::HttpFolderPatch {
                 parent_id: Some(Some(child)),
-                ..masscode_core::HttpFolderPatch::default()
+                ..scripta_core::HttpFolderPatch::default()
             },
         )
         .is_err(),
@@ -739,19 +739,19 @@ assertions:
 "#,
     )
     .unwrap();
-    let response = masscode_core::HttpResponseSnapshot {
+    let response = scripta_core::HttpResponseSnapshot {
         status: Some(200),
-        headers: vec![masscode_core::HttpKeyValue {
+        headers: vec![scripta_core::HttpKeyValue {
             key: "X-Request-Id".into(),
             value: "req-1".into(),
-            ..masscode_core::HttpKeyValue::default()
+            ..scripta_core::HttpKeyValue::default()
         }],
         body: r#"{"data":{"token":"secret-token","items":[1,2]}}"#.into(),
         body_kind: "json".into(),
         truncated: false,
         error: None,
     };
-    let evaluated = masscode_core::evaluate_http_runtime(Some(&runtime), &response, 42);
+    let evaluated = scripta_core::evaluate_http_runtime(Some(&runtime), &response, 42);
     assert_eq!(evaluated.values["token"], "secret-token");
     assert_eq!(evaluated.values["requestId"], "req-1");
     assert!(evaluated.extractions.iter().all(|result| result.ok));
@@ -799,7 +799,7 @@ fn http_transport_runtime_caps_response_and_redirects() {
         }
     });
     let temp = tempfile::tempdir().unwrap();
-    let mut vault = masscode_core::HttpVault::open(temp.path()).unwrap();
+    let mut vault = scripta_core::HttpVault::open(temp.path()).unwrap();
     let id = vault.create_request("Transport", None).unwrap();
     let mut request = vault.request(id).unwrap().clone();
     request.method = "GET".into();
@@ -814,7 +814,7 @@ transport:
 "#,
     )
     .ok();
-    let (response, _, _) = masscode_core::execute_http_request(&request, &Default::default());
+    let (response, _, _) = scripta_core::execute_http_request(&request, &Default::default());
     assert_eq!(response.status, Some(200));
     assert_eq!(response.body, "abcdefgh");
     assert!(response.truncated);
@@ -823,10 +823,10 @@ transport:
 #[test]
 fn http_runtime_scripts_roundtrip_and_session_unset() {
     let dir = tempfile::tempdir().unwrap();
-    let mut vault = masscode_core::HttpVault::open(dir.path()).unwrap();
+    let mut vault = scripta_core::HttpVault::open(dir.path()).unwrap();
     let id = vault.create_request("Scripted", None).unwrap();
     let request = vault.request(id).unwrap().clone();
-    let runtime = masscode_core::write_http_runtime_scripts(
+    let runtime = scripta_core::write_http_runtime_scripts(
         request.runtime.as_ref(),
         "mc.variables.set('token', 'one');",
         "mc.test('ok', () => true);",
@@ -834,15 +834,15 @@ fn http_runtime_scripts_roundtrip_and_session_unset() {
     vault
         .update_request(
             id,
-            masscode_core::HttpRequestPatch {
+            scripta_core::HttpRequestPatch {
                 runtime: Some(Some(runtime)),
-                ..masscode_core::HttpRequestPatch::default()
+                ..scripta_core::HttpRequestPatch::default()
             },
         )
         .unwrap();
     let request = vault.request(id).unwrap();
     assert_eq!(
-        masscode_core::read_http_runtime_scripts(request.runtime.as_ref()),
+        scripta_core::read_http_runtime_scripts(request.runtime.as_ref()),
         (
             "mc.variables.set('token', 'one');".to_string(),
             "mc.test('ok', () => true);".to_string()
@@ -865,7 +865,7 @@ fn http_runtime_scripts_roundtrip_and_session_unset() {
 #[test]
 fn http_environment_update_strips_secret_keys() {
     let dir = tempfile::tempdir().unwrap();
-    let mut vault = masscode_core::HttpVault::open(dir.path()).unwrap();
+    let mut vault = scripta_core::HttpVault::open(dir.path()).unwrap();
     let id = vault
         .create_environment("Demo", std::collections::BTreeMap::new())
         .unwrap();
@@ -886,7 +886,7 @@ fn http_environment_update_strips_secret_keys() {
         ),
     )
     .unwrap();
-    let mut vault = masscode_core::HttpVault::open(dir.path()).unwrap();
+    let mut vault = scripta_core::HttpVault::open(dir.path()).unwrap();
     let index = vault
         .environments()
         .iter()
@@ -931,7 +931,7 @@ fn http_environment_update_strips_secret_keys() {
 #[test]
 fn http_curl_preview_interpolates_and_quotes() {
     let dir = tempfile::tempdir().unwrap();
-    let mut vault = masscode_core::HttpVault::open(dir.path()).unwrap();
+    let mut vault = scripta_core::HttpVault::open(dir.path()).unwrap();
     let id = vault.create_request("Preview", None).unwrap();
     let mut variables = std::collections::BTreeMap::new();
     variables.insert("base".to_string(), "https://api.example.com".to_string());
@@ -940,16 +940,16 @@ fn http_curl_preview_interpolates_and_quotes() {
     vault
         .update_request(
             id,
-            masscode_core::HttpRequestPatch {
+            scripta_core::HttpRequestPatch {
                 method: Some("POST".into()),
                 url: Some("{{base}}/users".into()),
-                query: Some(vec![masscode_core::HttpKeyValue {
+                query: Some(vec![scripta_core::HttpKeyValue {
                     key: "name".into(),
                     value: "Anton".into(),
                     description: None,
                     enabled: Some(true),
                 }]),
-                headers: Some(vec![masscode_core::HttpKeyValue {
+                headers: Some(vec![scripta_core::HttpKeyValue {
                     key: "x-token".into(),
                     value: "{{token}}".into(),
                     description: None,
@@ -957,13 +957,13 @@ fn http_curl_preview_interpolates_and_quotes() {
                 }]),
                 body_type: Some("json".into()),
                 body: Some(Some("{\"name\":\"Anton\"}".into())),
-                ..masscode_core::HttpRequestPatch::default()
+                ..scripta_core::HttpRequestPatch::default()
             },
         )
         .unwrap();
     drop(request);
     let request = vault.request(id).unwrap();
-    let preview = masscode_core::build_http_curl_preview(request, &variables).unwrap();
+    let preview = scripta_core::build_http_curl_preview(request, &variables).unwrap();
     assert!(preview.starts_with("curl -X \"POST\" \"https://api.example.com/users?name=Anton\""));
     assert!(preview.contains("-H 'x-token: a token'"));
     assert!(preview.contains("-H 'Content-Type: application/json'"));
@@ -973,7 +973,7 @@ fn http_curl_preview_interpolates_and_quotes() {
 #[test]
 fn http_collection_inheritance_merges_scopes() {
     let dir = tempfile::tempdir().unwrap();
-    let mut vault = masscode_core::HttpVault::open(dir.path()).unwrap();
+    let mut vault = scripta_core::HttpVault::open(dir.path()).unwrap();
     let root = vault.create_folder("Root", None).unwrap();
     let child = vault.create_folder("Child", Some(root)).unwrap();
     let root_config = serde_yaml::from_str::<serde_yaml::Value>(
@@ -1014,9 +1014,9 @@ runtime:
     vault
         .update_folder(
             root,
-            masscode_core::HttpFolderPatch {
+            scripta_core::HttpFolderPatch {
                 collection_config: Some(Some(root_config)),
-                ..masscode_core::HttpFolderPatch::default()
+                ..scripta_core::HttpFolderPatch::default()
             },
         )
         .unwrap();
@@ -1049,9 +1049,9 @@ runtime:
     vault
         .update_folder(
             child,
-            masscode_core::HttpFolderPatch {
+            scripta_core::HttpFolderPatch {
                 collection_config: Some(Some(child_config)),
-                ..masscode_core::HttpFolderPatch::default()
+                ..scripta_core::HttpFolderPatch::default()
             },
         )
         .unwrap();
@@ -1062,7 +1062,7 @@ runtime:
     assert_eq!(config.auth.token.as_deref(), Some("collection-token"));
     assert_eq!(config.headers.len(), 1);
     assert_eq!(config.headers[0].value, "inner");
-    let variables = masscode_core::http_collection_variables(Some(&config));
+    let variables = scripta_core::http_collection_variables(Some(&config));
     assert_eq!(variables.get("token"), Some(&"inner-token".to_string()));
     assert_eq!(variables.get("rootOnly"), Some(&"yes".to_string()));
     let runtime = config.runtime.unwrap();

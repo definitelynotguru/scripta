@@ -1,8 +1,8 @@
 [workspace]
 resolver = "3"
 members = [
-    "crates/masscode-core",
-    "crates/masscode-app",
+    "crates/scripta-core",
+    "crates/scripta",
 ]
 
 [workspace.package]

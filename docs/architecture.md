@@ -3,19 +3,19 @@
 ## Shape
 
 ```text
-masscode-rune/
+scripta/
   crates/
-    masscode-core/   domain records + Markdown Vault engine
-    masscode-app/    Rune desktop application shell
+    scripta-core/   domain records + Markdown Vault engine
+    scripta/    Rune desktop application shell
   fixtures/
     demo-vault/      generated massCode-compatible vault fixture
   docs/
     assets/          deterministic scene snapshot + accessibility tree
 ```
 
-`masscode-core` is the deep module. Its public interface exposes domain operations (`create_snippet`, `update_fragment`, `trash_snippet`, `search`, `reload`) while hiding frontmatter, file placement, id allocation, state reconciliation, validation, and atomic writes.
+`scripta-core` is the deep module. Its public interface exposes domain operations (`create_snippet`, `update_fragment`, `trash_snippet`, `search`, `reload`) while hiding frontmatter, file placement, id allocation, state reconciliation, validation, and atomic writes.
 
-`masscode-app` is intentionally thin. Rune handlers mutate `State` directly; `State` owns one `Vault` plus the visible query result, selection, search `TextEdit`, editor `TextEdit`, dirty flag, and status. There is no Electron-style renderer/main IPC split because Rune applications are single-process native Rust applications.
+`scripta` is intentionally thin. Rune handlers mutate `State` directly; `State` owns one `Vault` plus the visible query result, selection, search `TextEdit`, editor `TextEdit`, dirty flag, and status. There is no Electron-style renderer/main IPC split because Rune applications are single-process native Rust applications.
 
 ## Storage contract
 

@@ -15,11 +15,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets
-      - run: cargo test -p masscode-core
+      - run: cargo test -p scripta-core
       - name: Headless Rune scene
         run: |
-          rm -rf /tmp/masscode-rune-demo
-          MASSCODE_VAULT=/tmp/masscode-rune-demo cargo run -p masscode-app -- \
+          rm -rf /tmp/scripta-demo
+          MASSCODE_VAULT=/tmp/scripta-demo cargo run -p scripta -- \
             --scene demo \
             --snap target/masscode-demo.png \
             --tree target/masscode-tree.json

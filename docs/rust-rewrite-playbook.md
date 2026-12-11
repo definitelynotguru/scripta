@@ -1,6 +1,6 @@
 # Rust rewrite playbook
 
-This document distills the Rust replacement case studies that shaped the massCode Rune rewrite. The important pattern is not “Rust is faster”; it is that successful rewrites identify a user-visible invariant, isolate the part of the system that violates it, preserve compatibility through fixtures, and measure the result.
+This document distills the Rust replacement case studies that shaped the Scripta rewrite. The important pattern is not “Rust is faster”; it is that successful rewrites identify a user-visible invariant, isolate the part of the system that violates it, preserve compatibility through fixtures, and measure the result.
 
 ## Case studies
 
@@ -81,7 +81,7 @@ Applied here:
 - The Rust core is pure safe Rust (`unsafe_code` forbidden), avoiding an unsafe interop layer.
 - The vertical slice is deliberately runnable end-to-end so future feature work lands in one codebase, not parallel prototypes.
 
-## Rewrite rules adopted for massCode Rune
+## Rewrite rules adopted for Scripta
 
 1. **Preserve user data before features.** Markdown files, ids, folders, tags, inbox, trash, and names are compatibility surfaces.
 2. **Use the old implementation as an oracle.** massCode's TypeScript storage runtime defines expected behavior; deviations need a documented reason.

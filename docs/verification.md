@@ -7,7 +7,7 @@ Date: 2026-12-11. Platform: Linux x86_64, Rust/Cargo 1.100.0.
 Command:
 
 ```bash
-cargo test -p masscode-core --test behavior
+cargo test -p scripta-core --test behavior
 ```
 
 Result: 11 passed, 0 failed.
@@ -29,7 +29,7 @@ Covered behavior:
 Commands:
 
 ```bash
-cargo check -p masscode-app
+cargo check -p scripta
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets
 ```
@@ -42,7 +42,7 @@ Command:
 
 ```bash
 rm -rf /tmp/masscode-visual
-MASSCODE_VAULT=/tmp/masscode-visual cargo run -p masscode-app -- \
+MASSCODE_VAULT=/tmp/masscode-visual cargo run -p scripta -- \
   --scene demo \
   --snap docs/assets/masscode-demo.png
 ```
@@ -74,8 +74,8 @@ rune: animating frames 8 (cpu p50 59.354 p95 2746.731 ms), at-rest frames 11 (th
 Command:
 
 ```bash
-rm -rf /tmp/masscode-rune-e2e
-MASSCODE_VAULT=/tmp/masscode-rune-e2e cargo run -p masscode-app -- \
+rm -rf /tmp/scripta-e2e
+MASSCODE_VAULT=/tmp/scripta-e2e cargo run -p scripta -- \
   --scene demo \
   --script fixtures/scripts/edit-flow.json \
   --snap docs/assets/masscode-e2e.png \
