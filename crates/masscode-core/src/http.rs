@@ -1322,6 +1322,34 @@ impl HttpVault {
         self.persist()
     }
 
+    /// Mark or unmark an environment variable as secret. Marking strips its plain
+    /// value from `.state.yaml`; the actual secret value is owned by the local OS
+    /// secret store in the application layer.
+    ///
+    /// # Errors
+    /// Returns an error when the environment does not exist, the key is invalid,
+    /// or persistence fails.
+    pub fn set_environment_secret_key(&mut self, id: Id, key: &str, secret: bool) -> Result<()> {
+        let key = validate_name(key, "environment variable")?;
+        let index = self
+            .environments
+            .iter()
+            .position(|environment| environment.id == id)
+            .ok_or(CoreError::InvalidInput("environment not found"))?;
+        let environment = &mut self.environments[index];
+        if secret {
+            if !environment.secret_keys.iter().any(|item| item == &key) {
+                environment.secret_keys.push(key.clone());
+                environment.secret_keys.sort();
+            }
+            environment.variables.remove(&key);
+        } else {
+            environment.secret_keys.retain(|item| item != &key);
+        }
+        environment.updated_at = now_ms();
+        self.persist()
+    }
+
     /// Delete an environment and clear it as active when needed.
     ///
     /// Secret cleanup belongs to the local secret store and is intentionally not

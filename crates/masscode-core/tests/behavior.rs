@@ -907,6 +907,22 @@ fn http_environment_update_strips_secret_keys() {
         Some(&"http://localhost".to_string())
     );
     assert!(!vault.environments()[index].variables.contains_key(""));
+    vault
+        .set_environment_secret_key(id, "BASE_URL", true)
+        .unwrap();
+    assert!(
+        !vault.environments()[index]
+            .variables
+            .contains_key("BASE_URL")
+    );
+    assert_eq!(
+        vault.environments()[index].secret_keys,
+        ["API_KEY", "BASE_URL"]
+    );
+    vault
+        .set_environment_secret_key(id, "BASE_URL", false)
+        .unwrap();
+    assert_eq!(vault.environments()[index].secret_keys, ["API_KEY"]);
     vault.delete_environment(id).unwrap();
     assert!(vault.environments().is_empty());
     assert_eq!(vault.active_environment_id(), None);

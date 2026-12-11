@@ -173,3 +173,5 @@ The same run verifies real note-folder creation, massCode-compatible notes state
 `fixtures/scripts/http-history-flow.json` opens History and restores a persisted massCode snapshot; the tree then contains decoded response headers/body rather than the empty response state. `docs/assets/http-history.png` is the capture.
 
 `fixtures/scripts/http-environment-rename-flow.json` renames the active environment through the Variables tab and verifies `name: Renamed local` in `http/.state.yaml`. `docs/assets/http-environment-rename.png` is the capture.
+
+`fixtures/scripts/http-secrets-flow.json` seeds `secretKeys` in `.state.yaml`; the resulting accessibility tree shows the locked `API_KEY` row, a Rune `password-input`, protection/reveal controls, and no secret value in the vault. The app uses the OS keychain when available and redacts secret/session values before writing history snapshots. Headless Linux secret-service availability is platform-dependent, so keychain persistence itself is not proven in this VM. `docs/assets/http-secrets.png` is the capture.

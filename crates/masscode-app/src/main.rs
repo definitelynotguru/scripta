@@ -26,8 +26,8 @@ use rune::tok::type_;
 use rune::{
     AppSpec, Block, CodeBlockStyle, Color, Cursor, Cx, DragPayload, El, GrowthSpec, Icon, Key,
     KeyEvent, PayloadHoverPhase, Phase, PillStyle, PopupItem, PopupMenu, PopupMenuRequest,
-    RichStyle, ScrollSpec, Span, TextEdit, TextHighlight, Tx, col, icon, row, spacer, text,
-    text_input,
+    RichStyle, ScrollSpec, SecretInput, Span, TextEdit, TextHighlight, Tx, col, icon, row,
+    secret_input, spacer, text, text_input,
 };
 use rune_highlights::{Highlighter, Lang};
 use rune_kit::{InputEdit, InputTransform, Kit, Markdown, Menu};
@@ -173,6 +173,8 @@ struct State {
     http_env_name_edit: TextEdit,
     http_env_key_edits: Vec<TextEdit>,
     http_env_value_edits: Vec<TextEdit>,
+    http_env_secret: Vec<bool>,
+    http_env_secret_edits: Vec<SecretInput>,
     http_form_key_edits: Vec<TextEdit>,
     http_form_value_edits: Vec<TextEdit>,
     http_form_enabled: Vec<bool>,
@@ -336,6 +338,8 @@ impl State {
             http_env_name_edit: TextEdit::new(""),
             http_env_key_edits: Vec::new(),
             http_env_value_edits: Vec::new(),
+            http_env_secret: Vec::new(),
+            http_env_secret_edits: Vec::new(),
             http_form_key_edits: Vec::new(),
             http_form_value_edits: Vec::new(),
             http_form_enabled: Vec::new(),
@@ -1386,47 +1390,128 @@ runtime:
     }
 
     fn load_http_environment_editor(&mut self) {
-        let variables = self
+        let environment = self.http.active_environment_id().and_then(|id| {
+            self.http
+                .environments()
+                .iter()
+                .find(|environment| environment.id == id)
+                .cloned()
+        });
+        if let Some(environment) = environment {
+            self.http_env_name_edit
+                .replace_text(environment.name.clone());
+            let mut entries = environment
+                .variables
+                .iter()
+                .map(|(key, value)| (key.clone(), value.clone(), false))
+                .collect::<Vec<_>>();
+            for key in &environment.secret_keys {
+                if !entries.iter().any(|(existing, _, _)| existing == key) {
+                    entries.push((key.clone(), String::new(), true));
+                } else if let Some(entry) =
+                    entries.iter_mut().find(|(existing, _, _)| existing == key)
+                {
+                    entry.1.clear();
+                    entry.2 = true;
+                }
+            }
+            self.http_env_key_edits = entries
+                .iter()
+                .map(|(key, _, _)| TextEdit::new(key.clone()))
+                .collect();
+            self.http_env_value_edits = entries
+                .iter()
+                .map(|(_, value, _)| TextEdit::new(value.clone()))
+                .collect();
+            self.http_env_secret = entries.iter().map(|(_, _, secret)| *secret).collect();
+            self.http_env_secret_edits = entries.iter().map(|_| SecretInput::empty()).collect();
+        } else {
+            self.http_env_name_edit.replace_text("");
+            self.http_env_key_edits.clear();
+            self.http_env_value_edits.clear();
+            self.http_env_secret.clear();
+            self.http_env_secret_edits.clear();
+        }
+    }
+
+    fn http_secret_entry(&self, key: &str) -> std::result::Result<keyring::Entry, String> {
+        let id = self
             .http
             .active_environment_id()
-            .and_then(|id| {
-                self.http
-                    .environments()
-                    .iter()
-                    .find(|environment| environment.id == id)
-            })
-            .map(|environment| {
-                self.http_env_name_edit
-                    .replace_text(environment.name.clone());
-                environment.variables.clone()
-            })
-            .unwrap_or_default();
-        if self.http.active_environment_id().is_none() {
-            self.http_env_name_edit.replace_text("");
+            .ok_or_else(|| "no active environment".to_string())?;
+        let environment = self
+            .http
+            .environments()
+            .iter()
+            .find(|environment| environment.id == id)
+            .ok_or_else(|| "environment not found".to_string())?;
+        let root = self
+            .root
+            .canonicalize()
+            .unwrap_or_else(|_| self.root.clone());
+        let service = format!(
+            "masscode-rune-http-secrets-{}",
+            Self::sha256_text(&root.display().to_string())
+        );
+        let storage = environment
+            .secret_storage_id
+            .clone()
+            .unwrap_or_else(|| environment.id.to_string());
+        keyring::Entry::new(&service, &format!("{storage}/{key}"))
+            .map_err(|error| error.to_string())
+    }
+
+    fn read_http_secret(&self, key: &str) -> Option<String> {
+        self.http_secret_entry(key)
+            .and_then(|entry| entry.get_password().map_err(|error| error.to_string()))
+            .ok()
+    }
+
+    fn write_http_secret(&self, key: &str, value: &str) -> std::result::Result<(), String> {
+        self.http_secret_entry(key)?
+            .set_password(value)
+            .map_err(|error| error.to_string())
+    }
+
+    fn delete_http_secret(&self, key: &str) {
+        if let Ok(entry) = self.http_secret_entry(key) {
+            let _ = entry.delete_credential();
         }
-        self.http_env_key_edits = variables
-            .keys()
-            .map(|key| TextEdit::new(key.clone()))
-            .collect();
-        self.http_env_value_edits = variables
-            .values()
-            .map(|value| TextEdit::new(value.clone()))
-            .collect();
     }
 
     fn write_http_environment_editor(&mut self) {
         let Some(id) = self.http.active_environment_id() else {
             return;
         };
-        let variables = self
-            .http_env_key_edits
-            .iter()
-            .zip(&self.http_env_value_edits)
-            .filter_map(|(key, value)| {
-                let key = key.text.trim();
-                (!key.is_empty()).then(|| (key.to_string(), value.text.clone()))
-            })
-            .collect::<BTreeMap<_, _>>();
+        let mut variables = BTreeMap::new();
+        for index in 0..self.http_env_key_edits.len() {
+            let key = self.http_env_key_edits[index].text.trim();
+            if key.is_empty() {
+                continue;
+            }
+            if self.http_env_secret.get(index).copied().unwrap_or(false) {
+                if let Some(secret) = self.http_env_secret_edits.get(index) {
+                    let write = secret.expose_secret(|value| {
+                        if value.is_empty() {
+                            Ok(())
+                        } else {
+                            self.write_http_secret(key, value)
+                        }
+                    });
+                    if let Err(error) = write {
+                        self.status = format!("Secret save failed: {error}");
+                    }
+                }
+            } else {
+                variables.insert(
+                    key.to_string(),
+                    self.http_env_value_edits
+                        .get(index)
+                        .map(|value| value.text.clone())
+                        .unwrap_or_default(),
+                );
+            }
+        }
         let name = self.http_env_name_edit.text.trim();
         let name = (!name.is_empty()).then(|| name.to_string());
         if let Err(error) = self.http.update_environment(id, name, Some(variables)) {
@@ -1437,16 +1522,106 @@ runtime:
     fn add_http_environment_variable(&mut self) {
         self.http_env_key_edits.push(TextEdit::new(""));
         self.http_env_value_edits.push(TextEdit::new(""));
+        self.http_env_secret.push(false);
+        self.http_env_secret_edits.push(SecretInput::empty());
     }
 
     fn remove_http_environment_variable(&mut self, index: usize) {
+        let key = self
+            .http_env_key_edits
+            .get(index)
+            .map(|key| key.text.trim().to_string())
+            .unwrap_or_default();
+        let secret = self.http_env_secret.get(index).copied().unwrap_or(false);
+        if secret && !key.is_empty() {
+            self.delete_http_secret(&key);
+        }
         if index < self.http_env_key_edits.len() {
             self.http_env_key_edits.remove(index);
         }
         if index < self.http_env_value_edits.len() {
             self.http_env_value_edits.remove(index);
         }
+        if index < self.http_env_secret.len() {
+            self.http_env_secret.remove(index);
+        }
+        if index < self.http_env_secret_edits.len() {
+            self.http_env_secret_edits.remove(index);
+        }
         self.write_http_environment_editor();
+    }
+
+    fn toggle_http_environment_secret(&mut self, index: usize) {
+        let Some(id) = self.http.active_environment_id() else {
+            return;
+        };
+        let key = self
+            .http_env_key_edits
+            .get(index)
+            .map(|key| key.text.trim().to_string())
+            .unwrap_or_default();
+        if key.is_empty() {
+            self.status = "Enter a variable key before protecting it".into();
+            return;
+        }
+        let secret = self.http_env_secret.get(index).copied().unwrap_or(false);
+        if !secret {
+            if let Err(error) = keyring::Entry::store_status() {
+                self.status = format!("Secret storage unavailable: {error}");
+                return;
+            }
+            let value = self
+                .http_env_value_edits
+                .get(index)
+                .map(|value| value.text.clone())
+                .unwrap_or_default();
+            if !value.is_empty()
+                && let Err(error) = self.write_http_secret(&key, &value)
+            {
+                self.status = format!("Secret storage unavailable: {error}");
+                return;
+            }
+        } else {
+            self.delete_http_secret(&key);
+        }
+        match self.http.set_environment_secret_key(id, &key, !secret) {
+            Ok(()) => {
+                self.load_http_environment_editor();
+                self.status = if secret {
+                    "Variable unprotected".into()
+                } else {
+                    "Variable protected in the OS secret store".into()
+                };
+            }
+            Err(error) => self.status = format!("Secret update failed: {error}"),
+        }
+    }
+
+    fn toggle_http_environment_secret_reveal(&mut self, index: usize) {
+        let key = self
+            .http_env_key_edits
+            .get(index)
+            .map(|key| key.text.trim().to_string())
+            .unwrap_or_default();
+        let revealed = self
+            .http_env_secret_edits
+            .get(index)
+            .is_some_and(SecretInput::is_revealed);
+        if revealed {
+            if let Some(secret) = self.http_env_secret_edits.get_mut(index) {
+                secret.clear_and_hide();
+            }
+            return;
+        }
+        match self.read_http_secret(&key) {
+            Some(value) => {
+                if let Some(secret) = self.http_env_secret_edits.get_mut(index) {
+                    secret.replace_str(&value);
+                    secret.set_revealed(true);
+                }
+            }
+            None => self.status = "Secret is unavailable or empty".into(),
+        }
     }
 
     fn restore_http_history_entry(
@@ -1981,6 +2156,121 @@ runtime:
         }
     }
 
+    fn active_http_execution_variables(&self) -> BTreeMap<String, String> {
+        let active = self.http.active_environment_id().and_then(|id| {
+            self.http
+                .environments()
+                .iter()
+                .find(|environment| environment.id == id)
+        });
+        let mut variables = active
+            .map(|environment| environment.variables.clone())
+            .unwrap_or_default();
+        if let Some(environment) = active {
+            for key in &environment.secret_keys {
+                if let Some(value) = self.read_http_secret(key) {
+                    variables.insert(key.clone(), value);
+                }
+            }
+        }
+        variables.extend(self.http.session_variables().clone());
+        variables
+    }
+
+    fn active_http_secret_values(&self) -> Vec<String> {
+        let mut values = self
+            .http
+            .active_environment_id()
+            .and_then(|id| {
+                self.http
+                    .environments()
+                    .iter()
+                    .find(|environment| environment.id == id)
+            })
+            .map(|environment| {
+                environment
+                    .secret_keys
+                    .iter()
+                    .filter_map(|key| self.read_http_secret(key))
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        values.extend(self.http.session_variables().values().cloned());
+        values.retain(|value| !value.is_empty());
+        values.sort_by_key(|value| std::cmp::Reverse(value.len()));
+        values.dedup();
+        values
+    }
+
+    fn active_http_preview_variables(&self) -> BTreeMap<String, String> {
+        let active = self.http.active_environment_id().and_then(|id| {
+            self.http
+                .environments()
+                .iter()
+                .find(|environment| environment.id == id)
+        });
+        let mut variables = active
+            .map(|environment| environment.variables.clone())
+            .unwrap_or_default();
+        if let Some(environment) = active {
+            for key in &environment.secret_keys {
+                variables.insert(key.clone(), "••••••".into());
+            }
+        }
+        for key in self.http.session_variables().keys() {
+            variables.insert(key.clone(), "••••••".into());
+        }
+        variables
+    }
+
+    fn redact_http_text(text: &mut String, secrets: &[String]) {
+        for secret in secrets {
+            if !secret.is_empty() && text.contains(secret) {
+                *text = text.replace(secret, "••••••");
+            }
+        }
+    }
+
+    fn redact_http_request_snapshot(
+        request: &mut HttpRequest,
+        final_url: &mut String,
+        secrets: &[String],
+    ) {
+        Self::redact_http_text(&mut request.url, secrets);
+        Self::redact_http_text(final_url, secrets);
+        for entry in request.headers.iter_mut().chain(request.query.iter_mut()) {
+            Self::redact_http_text(&mut entry.key, secrets);
+            Self::redact_http_text(&mut entry.value, secrets);
+        }
+        if let Some(body) = &mut request.body {
+            Self::redact_http_text(body, secrets);
+        }
+        for entry in &mut request.form_data {
+            Self::redact_http_text(&mut entry.key, secrets);
+            Self::redact_http_text(&mut entry.value, secrets);
+        }
+        for value in [
+            request.auth.token.as_mut(),
+            request.auth.username.as_mut(),
+            request.auth.password.as_mut(),
+            request.auth.key.as_mut(),
+            request.auth.value.as_mut(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            Self::redact_http_text(value, secrets);
+        }
+    }
+
+    fn redact_http_response_snapshot(response: &mut HttpResponseSnapshot, secrets: &[String]) {
+        for header in &mut response.headers {
+            Self::redact_http_text(&mut header.key, secrets);
+            Self::redact_http_text(&mut header.value, secrets);
+        }
+        Self::redact_http_text(&mut response.body, secrets);
+    }
+
     fn send_http_request(&mut self) {
         if self.http_dirty {
             self.save_http_current();
@@ -2027,14 +2317,26 @@ runtime:
             .map(|(source, _, _, scripts)| (source, scripts))
             .collect::<Vec<_>>();
         let mut variables = collection_variables.clone();
-        variables.extend(self.http.active_environment_variables());
-        let environment = self
+        variables.extend(self.active_http_execution_variables());
+        let mut environment = self
             .http
             .environments()
             .iter()
             .find(|environment| Some(environment.id) == self.http.active_environment_id())
             .map(|environment| environment.variables.clone())
             .unwrap_or_default();
+        if let Some(active) = self.http.active_environment_id().and_then(|id| {
+            self.http
+                .environments()
+                .iter()
+                .find(|environment| environment.id == id)
+        }) {
+            for key in &active.secret_keys {
+                if let Some(value) = self.read_http_secret(key) {
+                    environment.insert(key.clone(), value);
+                }
+            }
+        }
         let (sender, receiver) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let request = effective_request;
@@ -5905,7 +6207,7 @@ fn http_request_sidebar_row(s: &State, request: &HttpRequest, depth: f32) -> El 
                         if let Some(request) = s.http.request(id) {
                             match masscode_core::build_http_curl_preview(
                                 request,
-                                &s.http.active_environment_variables(),
+                                &s.active_http_preview_variables(),
                             ) {
                                 Ok(command) => {
                                     tx.copy(command);
@@ -7323,6 +7625,7 @@ fn http_detail(s: &State) -> El {
                         ),
                 );
                 for index in 0..s.http_env_key_edits.len() {
+                    let is_secret = s.http_env_secret.get(index).copied().unwrap_or(false);
                     rows = rows.child(
                         row()
                             .key(format!("http-variable-row-{index}"))
@@ -7335,30 +7638,54 @@ fn http_detail(s: &State) -> El {
                             } else {
                                 Color::TRANSPARENT
                             })
-                            .child(
+                            .child(if is_secret {
+                                text(s.http_env_key_edits[index].text.clone())
+                                    .font(type_::BODY.mono())
+                                    .color(MC.muted)
+                                    .w(130.0)
+                                    .h(27.0)
+                                    .px(5.0)
+                                    .truncate()
+                            } else {
                                 text_input(&s.http_env_key_edits[index], type_::BODY.mono())
                                     .key(format!("http-env-key-{index}"))
                                     .label("Environment variable key")
                                     .placeholder("key", MC.faint)
                                     .single_line()
                                     .color(MC.text)
-                                    .w(178.0)
+                                    .w(130.0)
                                     .h(27.0)
                                     .px(5.0)
                                     .fill(Color::TRANSPARENT)
                                     .on_edit(move |s: &mut State| &mut s.http_env_key_edits[index])
                                     .on_input_change(|s: &mut State, _: &mut Tx| {
                                         s.write_http_environment_editor()
-                                    }),
-                            )
-                            .child(
+                                    })
+                            })
+                            .child(if is_secret {
+                                secret_input(&s.http_env_secret_edits[index], type_::BODY.mono())
+                                    .key(format!("http-env-secret-{index}"))
+                                    .label("Secret environment variable value")
+                                    .placeholder("stored secret", MC.faint)
+                                    .color(MC.text)
+                                    .w(172.0)
+                                    .h(27.0)
+                                    .px(5.0)
+                                    .fill(Color::TRANSPARENT)
+                                    .on_secret_edit(move |s: &mut State| {
+                                        &mut s.http_env_secret_edits[index]
+                                    })
+                                    .on_input_change(|s: &mut State, _: &mut Tx| {
+                                        s.write_http_environment_editor()
+                                    })
+                            } else {
                                 text_input(&s.http_env_value_edits[index], type_::BODY.mono())
                                     .key(format!("http-env-value-{index}"))
                                     .label("Environment variable value")
                                     .placeholder("value", MC.faint)
                                     .single_line()
                                     .color(MC.text)
-                                    .w(250.0)
+                                    .w(172.0)
                                     .h(27.0)
                                     .px(5.0)
                                     .fill(Color::TRANSPARENT)
@@ -7367,7 +7694,54 @@ fn http_detail(s: &State) -> El {
                                     })
                                     .on_input_change(|s: &mut State, _: &mut Tx| {
                                         s.write_http_environment_editor()
-                                    }),
+                                    })
+                            })
+                            .child(
+                                row()
+                                    .key(format!("http-env-protect-{index}"))
+                                    .role("button")
+                                    .label("Toggle secret protection")
+                                    .focusable(true)
+                                    .w(48.0)
+                                    .h(24.0)
+                                    .center()
+                                    .radius(4.0)
+                                    .fill(if is_secret {
+                                        MC.accent.alpha(0.18)
+                                    } else {
+                                        Color::TRANSPARENT
+                                    })
+                                    .hover(MC.hover)
+                                    .on_press(move |s: &mut State, _: &mut Tx| {
+                                        s.toggle_http_environment_secret(index)
+                                    })
+                                    .child(
+                                        text(if is_secret { "secret" } else { "plain" })
+                                            .font(type_::LABEL)
+                                            .color(if is_secret { MC.accent } else { MC.faint }),
+                                    ),
+                            )
+                            .child(
+                                row()
+                                    .key(format!("http-env-reveal-{index}"))
+                                    .role("button")
+                                    .label("Reveal secret")
+                                    .focusable(true)
+                                    .w(38.0)
+                                    .h(24.0)
+                                    .center()
+                                    .radius(4.0)
+                                    .hover(MC.hover)
+                                    .on_press(move |s: &mut State, _: &mut Tx| {
+                                        if is_secret {
+                                            s.toggle_http_environment_secret_reveal(index)
+                                        }
+                                    })
+                                    .child(
+                                        text(if is_secret { "eye" } else { "" })
+                                            .font(type_::LABEL)
+                                            .color(MC.faint),
+                                    ),
                             )
                             .child(
                                 row()
@@ -9069,16 +9443,24 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         .http_response_receiver
         .as_ref()
         .and_then(|receiver| receiver.try_recv().ok());
-    if let Some((id, mut request, (response, final_url, duration_ms), evaluation, script_runs)) =
+    if let Some((id, request, (response, final_url, duration_ms), evaluation, script_runs)) =
         received
     {
         s.http_response_receiver = None;
-        request.url = final_url;
+        let secret_values = s.active_http_secret_values();
+        let mut history_request = request.clone();
+        let mut history_url = final_url.clone();
+        State::redact_http_request_snapshot(&mut history_request, &mut history_url, &secret_values);
+        history_request.url = history_url;
+        let mut history_response = response.clone();
+        State::redact_http_response_snapshot(&mut history_response, &secret_values);
         let error = response.error.clone();
-        if let Err(history_error) =
-            s.http
-                .record_history(&request, &response, duration_ms, error.clone())
-        {
+        if let Err(history_error) = s.http.record_history(
+            &history_request,
+            &history_response,
+            duration_ms,
+            error.clone(),
+        ) {
             s.status = format!("History write failed: {history_error}");
         } else if let Some(message) = error {
             s.status = format!("Request failed: {message}");
