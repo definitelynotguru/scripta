@@ -821,6 +821,214 @@ transport:
 }
 
 #[test]
+fn http_redirect_hops_merge_automatic_and_manual_cookies_once() {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let server = std::thread::spawn(move || {
+        for count in 1..=2 {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buffer = [0u8; 8192];
+            let read = stream.read(&mut buffer).unwrap();
+            let incoming = String::from_utf8_lossy(&buffer[..read]).into_owned();
+            if count == 1 {
+                let response = "HTTP/1.1 302 Found\r\nlocation: /next\r\nset-cookie: session=abc; Path=/\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
+                stream.write_all(response.as_bytes()).unwrap();
+            } else {
+                let second_cookie_lines = incoming
+                    .lines()
+                    .filter(|line| line.to_ascii_lowercase().starts_with("cookie:"))
+                    .map(|line| line.trim_end().to_string())
+                    .collect::<Vec<_>>()
+                    .join("|");
+                let response = format!(
+                    "HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
+                    second_cookie_lines.len(),
+                    second_cookie_lines
+                );
+                stream.write_all(response.as_bytes()).unwrap();
+            }
+        }
+    });
+
+    let temp = tempfile::tempdir().unwrap();
+    let mut vault = scripta_core::HttpVault::open(temp.path()).unwrap();
+    let id = vault.create_request("Cookie redirect", None).unwrap();
+    let mut request = vault.request(id).unwrap().clone();
+    request.method = "GET".into();
+    request.url = format!("http://127.0.0.1:{port}/start");
+    request.headers.push(scripta_core::HttpKeyValue {
+        key: "Cookie".into(),
+        value: "manual=1".into(),
+        ..scripta_core::HttpKeyValue::default()
+    });
+    request.runtime = serde_yaml::from_str(
+        r#"
+version: 2
+transport:
+  followRedirects: true
+  maxRedirects: 2
+"#,
+    )
+    .ok();
+    let scope = format!("test-cookie-merge-{port}");
+    scripta_core::clear_http_cookies(&scope);
+    let (response, final_url, _) = scripta_core::execute_http_request_with_cookie_control(
+        &request,
+        &Default::default(),
+        &scope,
+        true,
+    );
+    server.join().unwrap();
+    assert_eq!(response.status, Some(200));
+    assert!(final_url.ends_with("/next"));
+    assert_eq!(response.body, "cookie: session=abc; manual=1");
+    assert_eq!(response.body.matches("cookie:").count(), 1);
+}
+
+#[test]
+fn http_redirect_rewrites_303_and_strips_referer() {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let server = std::thread::spawn(move || {
+        for count in 1..=2 {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buffer = [0u8; 8192];
+            let read = stream.read(&mut buffer).unwrap();
+            let incoming = String::from_utf8_lossy(&buffer[..read]).into_owned();
+            if count == 1 {
+                assert!(incoming.starts_with("POST /start "));
+                let response = "HTTP/1.1 303 See Other\r\nlocation: /next\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
+                stream.write_all(response.as_bytes()).unwrap();
+            } else {
+                assert!(incoming.starts_with("GET /next "));
+                assert!(!incoming.to_ascii_lowercase().contains("referer:"));
+                assert!(!incoming.to_ascii_lowercase().contains("content-type:"));
+                assert!(
+                    incoming
+                        .to_ascii_lowercase()
+                        .contains("authorization: bearer token")
+                );
+                let response = "HTTP/1.1 200 OK\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
+                stream.write_all(response.as_bytes()).unwrap();
+            }
+        }
+    });
+
+    let temp = tempfile::tempdir().unwrap();
+    let mut vault = scripta_core::HttpVault::open(temp.path()).unwrap();
+    let id = vault.create_request("Redirect settings", None).unwrap();
+    let mut request = vault.request(id).unwrap().clone();
+    request.method = "POST".into();
+    request.url = format!("http://127.0.0.1:{port}/start");
+    request.body_type = "json".into();
+    request.body = Some("{}".into());
+    request.headers.extend([
+        scripta_core::HttpKeyValue {
+            key: "Authorization".into(),
+            value: "Bearer token".into(),
+            ..scripta_core::HttpKeyValue::default()
+        },
+        scripta_core::HttpKeyValue {
+            key: "Referer".into(),
+            value: "https://example.test/form".into(),
+            ..scripta_core::HttpKeyValue::default()
+        },
+    ]);
+    request.runtime = serde_yaml::from_str(
+        r#"
+version: 2
+transport:
+  followRedirects: true
+  maxRedirects: 2
+  removeRefererHeaderOnRedirect: true
+"#,
+    )
+    .ok();
+    let (response, _, _) = scripta_core::execute_http_request(&request, &Default::default());
+    server.join().unwrap();
+    assert_eq!(response.status, Some(200));
+}
+
+#[test]
+fn http_cross_origin_redirect_strips_sensitive_headers() {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    let first = TcpListener::bind("127.0.0.1:0").unwrap();
+    let second = TcpListener::bind("127.0.0.1:0").unwrap();
+    let first_port = first.local_addr().unwrap().port();
+    let second_port = second.local_addr().unwrap().port();
+    let second_server = std::thread::spawn(move || {
+        let (mut stream, _) = second.accept().unwrap();
+        let mut buffer = [0u8; 8192];
+        let read = stream.read(&mut buffer).unwrap();
+        let incoming = String::from_utf8_lossy(&buffer[..read]).to_lowercase();
+        assert!(incoming.starts_with("get /next "));
+        assert!(!incoming.contains("authorization:"));
+        assert!(!incoming.contains("proxy-authorization:"));
+        assert!(!incoming.contains("cookie:"));
+        stream
+            .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 0\r\nconnection: close\r\n\r\n")
+            .unwrap();
+    });
+    let first_server = std::thread::spawn(move || {
+        let (mut stream, _) = first.accept().unwrap();
+        let mut buffer = [0u8; 8192];
+        let _ = stream.read(&mut buffer).unwrap();
+        let response = format!(
+            "HTTP/1.1 302 Found\r\nlocation: http://127.0.0.1:{second_port}/next\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
+        );
+        stream.write_all(response.as_bytes()).unwrap();
+    });
+
+    let temp = tempfile::tempdir().unwrap();
+    let mut vault = scripta_core::HttpVault::open(temp.path()).unwrap();
+    let id = vault.create_request("Cross origin redirect", None).unwrap();
+    let mut request = vault.request(id).unwrap().clone();
+    request.method = "GET".into();
+    request.url = format!("http://127.0.0.1:{first_port}/start");
+    request.headers.extend([
+        scripta_core::HttpKeyValue {
+            key: "Authorization".into(),
+            value: "Bearer token".into(),
+            ..scripta_core::HttpKeyValue::default()
+        },
+        scripta_core::HttpKeyValue {
+            key: "Proxy-Authorization".into(),
+            value: "Basic proxy".into(),
+            ..scripta_core::HttpKeyValue::default()
+        },
+        scripta_core::HttpKeyValue {
+            key: "Cookie".into(),
+            value: "manual=1".into(),
+            ..scripta_core::HttpKeyValue::default()
+        },
+    ]);
+    request.runtime = serde_yaml::from_str(
+        r#"
+version: 2
+transport:
+  followRedirects: true
+  maxRedirects: 2
+  followAuthorizationHeader: false
+"#,
+    )
+    .ok();
+    let (response, final_url, _) =
+        scripta_core::execute_http_request(&request, &Default::default());
+    first_server.join().unwrap();
+    second_server.join().unwrap();
+    assert_eq!(response.status, Some(200));
+    assert!(final_url.contains(&second_port.to_string()));
+}
+
+#[test]
 fn http_runtime_scripts_roundtrip_and_session_unset() {
     let dir = tempfile::tempdir().unwrap();
     let mut vault = scripta_core::HttpVault::open(dir.path()).unwrap();

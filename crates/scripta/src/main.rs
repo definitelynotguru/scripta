@@ -372,6 +372,9 @@ struct State {
     http_transport_max_response_edit: TextEdit,
     http_transport_max_redirects_edit: TextEdit,
     http_transport_follow_redirects: u8,
+    http_transport_follow_original_method: u8,
+    http_transport_follow_authorization_header: u8,
+    http_transport_remove_referer_header: u8,
     http_env_name_edit: TextEdit,
     http_env_key_edits: Vec<TextEdit>,
     http_env_value_edits: Vec<TextEdit>,
@@ -582,6 +585,9 @@ impl State {
             http_transport_max_response_edit: TextEdit::new(""),
             http_transport_max_redirects_edit: TextEdit::new(""),
             http_transport_follow_redirects: 0,
+            http_transport_follow_original_method: 0,
+            http_transport_follow_authorization_header: 0,
+            http_transport_remove_referer_header: 0,
             http_env_name_edit: TextEdit::new(""),
             http_env_key_edits: Vec::new(),
             http_env_value_edits: Vec::new(),
@@ -1200,6 +1206,18 @@ impl State {
                 .and_then(|transport| transport.get("followRedirects"))
                 .and_then(serde_yaml::Value::as_bool)
                 .map_or(0, |value| if value { 1 } else { 2 });
+            self.http_transport_follow_original_method = transport
+                .and_then(|transport| transport.get("followOriginalHttpMethod"))
+                .and_then(serde_yaml::Value::as_bool)
+                .map_or(0, |value| if value { 1 } else { 2 });
+            self.http_transport_follow_authorization_header = transport
+                .and_then(|transport| transport.get("followAuthorizationHeader"))
+                .and_then(serde_yaml::Value::as_bool)
+                .map_or(0, |value| if value { 1 } else { 2 });
+            self.http_transport_remove_referer_header = transport
+                .and_then(|transport| transport.get("removeRefererHeaderOnRedirect"))
+                .and_then(serde_yaml::Value::as_bool)
+                .map_or(0, |value| if value { 1 } else { 2 });
             self.http_form_key_edits = request
                 .form_data
                 .iter()
@@ -1307,6 +1325,9 @@ impl State {
             self.http_transport_max_response_edit.replace_text("");
             self.http_transport_max_redirects_edit.replace_text("");
             self.http_transport_follow_redirects = 0;
+            self.http_transport_follow_original_method = 0;
+            self.http_transport_follow_authorization_header = 0;
+            self.http_transport_remove_referer_header = 0;
             self.http_form_key_edits.clear();
             self.http_form_value_edits.clear();
             self.http_form_enabled.clear();
@@ -2921,6 +2942,21 @@ runtime:
             2 => transport.insert("followRedirects".into(), false.into()),
             _ => transport.remove("followRedirects"),
         };
+        match self.http_transport_follow_original_method {
+            1 => transport.insert("followOriginalHttpMethod".into(), true.into()),
+            2 => transport.insert("followOriginalHttpMethod".into(), false.into()),
+            _ => transport.remove("followOriginalHttpMethod"),
+        };
+        match self.http_transport_follow_authorization_header {
+            1 => transport.insert("followAuthorizationHeader".into(), true.into()),
+            2 => transport.insert("followAuthorizationHeader".into(), false.into()),
+            _ => transport.remove("followAuthorizationHeader"),
+        };
+        match self.http_transport_remove_referer_header {
+            1 => transport.insert("removeRefererHeaderOnRedirect".into(), true.into()),
+            2 => transport.insert("removeRefererHeaderOnRedirect".into(), false.into()),
+            _ => transport.remove("removeRefererHeaderOnRedirect"),
+        };
         if transport.is_empty() {
             mapping.remove("transport");
         } else {
@@ -2929,9 +2965,8 @@ runtime:
         Ok(serde_yaml::Value::Mapping(mapping))
     }
 
-    fn cycle_http_follow_redirects(&mut self, tx: &mut Tx) {
-        self.http_transport_follow_redirects = (self.http_transport_follow_redirects + 1) % 3;
-        self.mark_http_dirty(tx);
+    fn cycle_http_transport_option(value: &mut u8) {
+        *value = (*value + 1) % 3;
     }
 
     fn save_http_current(&mut self) {
@@ -9280,13 +9315,68 @@ fn http_detail(s: &State) -> El {
                     )
                     .child(text(unit).font(type_::LABEL).color(MC.faint))
             };
+            let transport_bool_row = |key: &'static str,
+                                      label: &'static str,
+                                      value: u8,
+                                      hint: &'static str| {
+                row()
+                    .key(format!("{key}-row"))
+                    .h(28.0)
+                    .center_y()
+                    .gap(7.0)
+                    .child(text(label).font(type_::BODY).color(MC.text).w(112.0))
+                    .child(
+                        row()
+                            .key(key)
+                            .role("button")
+                            .label(format!("Change {label}"))
+                            .focusable(true)
+                            .h(24.0)
+                            .px(8.0)
+                            .center()
+                            .radius(4.0)
+                            .fill(MC.hover)
+                            .hover(MC.selected)
+                            .on_press(move |s: &mut State, tx: &mut Tx| {
+                                match key {
+                                    "http-transport-follow" => State::cycle_http_transport_option(
+                                        &mut s.http_transport_follow_redirects,
+                                    ),
+                                    "http-transport-original-method" => {
+                                        State::cycle_http_transport_option(
+                                            &mut s.http_transport_follow_original_method,
+                                        );
+                                    }
+                                    "http-transport-authorization" => {
+                                        State::cycle_http_transport_option(
+                                            &mut s.http_transport_follow_authorization_header,
+                                        );
+                                    }
+                                    _ => State::cycle_http_transport_option(
+                                        &mut s.http_transport_remove_referer_header,
+                                    ),
+                                }
+                                s.mark_http_dirty(tx);
+                            })
+                            .child(
+                                text(match value {
+                                    1 => "true",
+                                    2 => "false",
+                                    _ => "inherit",
+                                })
+                                .font(type_::LABEL)
+                                .color(MC.text),
+                            ),
+                    )
+                    .child(text(hint).font(type_::LABEL).color(MC.faint))
+            };
             let cookie_scope = s.root.to_string_lossy().into_owned();
             let cookies_enabled =
                 scripta_core::http_cookies_enabled(&cookie_scope, &id.to_string());
             col()
                 .key("http-settings-panel")
                 .w_full()
-                .h(216.0)
+                .h(314.0)
                 .px(10.0)
                 .py(8.0)
                 .gap(5.0)
@@ -9316,53 +9406,30 @@ fn http_detail(s: &State) -> El {
                     "hops",
                     62.0,
                 ))
-                .child(
-                    row()
-                        .key("http-transport-follow-row")
-                        .h(32.0)
-                        .center_y()
-                        .gap(7.0)
-                        .child(
-                            text("Follow redirects")
-                                .font(type_::BODY)
-                                .color(MC.text)
-                                .w(112.0),
-                        )
-                        .child(
-                            row()
-                                .key("http-transport-follow")
-                                .role("button")
-                                .label("Change redirect behavior")
-                                .focusable(true)
-                                .h(25.0)
-                                .px(8.0)
-                                .center()
-                                .radius(4.0)
-                                .fill(MC.hover)
-                                .hover(MC.selected)
-                                .on_press(|s: &mut State, tx: &mut Tx| {
-                                    s.cycle_http_follow_redirects(tx)
-                                })
-                                .child(
-                                    text(match s.http_transport_follow_redirects {
-                                        1 => "true",
-                                        2 => "false",
-                                        _ => "inherit",
-                                    })
-                                    .font(type_::LABEL)
-                                    .color(MC.text),
-                                ),
-                        )
-                        .child(
-                            text(if s.http_transport_follow_redirects == 2 {
-                                "Redirects will not be followed"
-                            } else {
-                                "Runtime transport is persisted in request frontmatter"
-                            })
-                            .font(type_::LABEL)
-                            .color(MC.faint),
-                        ),
-                )
+                .child(transport_bool_row(
+                    "http-transport-follow",
+                    "Follow redirects",
+                    s.http_transport_follow_redirects,
+                    "Redirect behavior is persisted in frontmatter",
+                ))
+                .child(transport_bool_row(
+                    "http-transport-original-method",
+                    "Original method",
+                    s.http_transport_follow_original_method,
+                    "Preserve POST on 301/302 when enabled",
+                ))
+                .child(transport_bool_row(
+                    "http-transport-authorization",
+                    "Forward auth",
+                    s.http_transport_follow_authorization_header,
+                    "Authorization across cross-origin redirects",
+                ))
+                .child(transport_bool_row(
+                    "http-transport-referer",
+                    "Remove referer",
+                    s.http_transport_remove_referer_header,
+                    "Strip Referer after every redirect",
+                ))
                 .child(
                     row()
                         .key("http-cookies-enabled-row")

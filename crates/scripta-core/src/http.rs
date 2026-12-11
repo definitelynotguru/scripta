@@ -481,6 +481,9 @@ struct HttpTransportOptions {
     max_response_bytes: Option<u64>,
     follow_redirects: Option<bool>,
     max_redirects: Option<u32>,
+    follow_original_http_method: Option<bool>,
+    follow_authorization_header: Option<bool>,
+    remove_referer_header_on_redirect: Option<bool>,
 }
 
 fn transport_options(runtime: Option<&serde_yaml::Value>) -> HttpTransportOptions {
@@ -492,6 +495,9 @@ fn transport_options(runtime: Option<&serde_yaml::Value>) -> HttpTransportOption
             max_response_bytes: None,
             follow_redirects: None,
             max_redirects: None,
+            follow_original_http_method: None,
+            follow_authorization_header: None,
+            remove_referer_header_on_redirect: None,
         })
 }
 
@@ -528,9 +534,9 @@ fn execute_http_request_inner(
     variables: &BTreeMap<String, String>,
     cookie_scope: Option<&str>,
 ) -> (HttpResponseSnapshot, String, u64) {
-    let url = interpolate(&request.url, variables);
+    let initial_url = interpolate(&request.url, variables);
     let started = Instant::now();
-    if url.trim().is_empty() {
+    if initial_url.trim().is_empty() {
         return (
             HttpResponseSnapshot {
                 status: None,
@@ -540,14 +546,14 @@ fn execute_http_request_inner(
                 truncated: false,
                 error: Some("request URL is empty".into()),
             },
-            url,
+            initial_url,
             0,
         );
     }
-    let method = normalize_method(&request.method);
-    let (body_bytes, content_type) = match build_http_body(request, variables) {
+    let initial_method = normalize_method(&request.method);
+    let (initial_body, content_type) = match build_http_body(request, variables) {
         Ok(body) => body,
-        Err(message) => return (transport_error_snapshot(message), url, 0),
+        Err(message) => return (transport_error_snapshot(message), initial_url, 0),
     };
     let transport = transport_options(request.runtime.as_ref());
     let timeout_ms = transport.timeout_ms.unwrap_or(30_000);
@@ -557,120 +563,190 @@ fn execute_http_request_inner(
     } else {
         0
     };
-    macro_rules! configure {
-        ($builder:expr) => {{
-            let mut builder = $builder;
-            for header in &request.headers {
-                if header.enabled.unwrap_or(true) && !header.key.trim().is_empty() {
-                    builder =
-                        builder.header(header.key.clone(), interpolate(&header.value, variables));
-                }
-            }
-            for entry in &request.query {
-                if entry.enabled.unwrap_or(true) && !entry.key.trim().is_empty() {
-                    builder =
-                        builder.query(entry.key.clone(), interpolate(&entry.value, variables));
-                }
-            }
-            match request.auth.kind.as_str() {
-                "bearer" => {
-                    if let Some(token) = &request.auth.token {
-                        builder = builder.header(
-                            "authorization",
-                            format!("Bearer {}", interpolate(token, variables)),
-                        );
-                    }
-                }
-                "basic" => {
-                    let username = interpolate(
-                        request.auth.username.as_deref().unwrap_or_default(),
-                        variables,
-                    );
-                    let password = interpolate(
-                        request.auth.password.as_deref().unwrap_or_default(),
-                        variables,
-                    );
-                    builder = builder.header(
-                        "authorization",
-                        format!(
-                            "Basic {}",
-                            base64_encode(format!("{username}:{password}").as_bytes())
-                        ),
-                    );
-                }
-                "apikey" => {
-                    let key =
-                        interpolate(request.auth.key.as_deref().unwrap_or_default(), variables);
-                    let value =
-                        interpolate(request.auth.value.as_deref().unwrap_or_default(), variables);
-                    if !key.is_empty() {
-                        if request.auth.location.as_deref() == Some("query") {
-                            builder = builder.query(key, value);
-                        } else {
-                            builder = builder.header(key, value);
-                        }
-                    }
-                }
-                _ => {}
-            }
-            if let Some(content_type) = &content_type
-                && !request
-                    .headers
-                    .iter()
-                    .any(|header| header.key.eq_ignore_ascii_case("content-type"))
-            {
-                builder = builder.header("content-type", content_type);
-            }
-            if cookie_scope.is_some() {
-                builder
-                    .config()
-                    .timeout_global(Some(Duration::from_millis(timeout_ms)))
-                    .max_redirects(max_redirects)
-                    .build()
-            } else {
-                builder
-            }
-        }};
+
+    let mut initial_headers = Vec::<(String, String)>::new();
+    for header in &request.headers {
+        if header.enabled.unwrap_or(true) && !header.key.trim().is_empty() {
+            initial_headers.push((header.key.clone(), interpolate(&header.value, variables)));
+        }
     }
+    match request.auth.kind.as_str() {
+        "bearer" => {
+            if let Some(token) = &request.auth.token {
+                initial_headers.push((
+                    "authorization".into(),
+                    format!("Bearer {}", interpolate(token, variables)),
+                ));
+            }
+        }
+        "basic" => {
+            let username = interpolate(
+                request.auth.username.as_deref().unwrap_or_default(),
+                variables,
+            );
+            let password = interpolate(
+                request.auth.password.as_deref().unwrap_or_default(),
+                variables,
+            );
+            initial_headers.push((
+                "authorization".into(),
+                format!(
+                    "Basic {}",
+                    base64_encode(format!("{username}:{password}").as_bytes())
+                ),
+            ));
+        }
+        "apikey" if request.auth.location.as_deref() != Some("query") => {
+            let key = interpolate(request.auth.key.as_deref().unwrap_or_default(), variables);
+            let value = interpolate(request.auth.value.as_deref().unwrap_or_default(), variables);
+            if !key.is_empty() {
+                initial_headers.push((key, value));
+            }
+        }
+        _ => {}
+    }
+    if let Some(content_type) = &content_type
+        && !initial_headers
+            .iter()
+            .any(|(key, _)| key.eq_ignore_ascii_case("content-type"))
+    {
+        initial_headers.push(("content-type".into(), content_type.clone()));
+    }
+
     let agent = cookie_scope.map_or_else(
         || {
             ureq::Agent::config_builder()
                 .timeout_global(Some(Duration::from_millis(timeout_ms)))
-                .max_redirects(max_redirects)
+                .max_redirects(0)
                 .build()
                 .into()
         },
         cookie_agent_for_scope,
     );
-    let result = match method.as_str() {
-        "POST" => configure!(agent.post(&url)).send(body_bytes.as_slice()),
-        "PUT" => configure!(agent.put(&url)).send(body_bytes.as_slice()),
-        "PATCH" => configure!(agent.patch(&url)).send(body_bytes.as_slice()),
-        "DELETE" if request.body_type != "none" => configure!(agent.delete(&url))
-            .force_send_body()
-            .send(body_bytes.as_slice()),
-        "DELETE" => configure!(agent.delete(&url)).call(),
-        "HEAD" => configure!(agent.head(&url)).call(),
-        "OPTIONS" => configure!(agent.options(&url)).call(),
-        _ if request.body_type != "none" => configure!(agent.get(&url))
-            .force_send_body()
-            .send(body_bytes.as_slice()),
-        _ => configure!(agent.get(&url)).call(),
-    };
-    let duration_ms = started.elapsed().as_millis() as u64;
-    let snapshot = match result {
-        Ok(mut response) => {
-            let status = response.status().as_u16();
-            let headers = response
-                .headers()
-                .iter()
-                .map(|(name, value)| HttpKeyValue {
-                    key: name.to_string(),
-                    value: value.to_str().unwrap_or_default().to_string(),
-                    ..HttpKeyValue::default()
-                })
-                .collect::<Vec<_>>();
-            let content_type = headers
+
+    let mut target = initial_url.clone();
+    let mut method = initial_method;
+    let mut body = initial_body;
+    let mut send_body = request.body_type != "none";
+    let mut headers = initial_headers;
+    let mut redirects = 0_u32;
+    let mut first_hop = true;
+    let final_response_url;
+
+    loop {
+        let automatic_cookie = cookie_scope
+            .map(|scope| http_cookie_header_for_url(scope, &target))
+            .unwrap_or_default();
+        let manual_cookies = headers
+            .iter()
+            .filter(|(key, _)| key.eq_ignore_ascii_case("cookie"))
+            .map(|(_, value)| value.clone())
+            .collect::<Vec<_>>();
+        let mut hop_headers = headers
+            .iter()
+            .filter(|(key, _)| !key.eq_ignore_ascii_case("cookie"))
+            .cloned()
+            .collect::<Vec<_>>();
+        let cookie_header = std::iter::once(automatic_cookie)
+            .chain(manual_cookies)
+            .filter(|value| !value.is_empty())
+            .collect::<Vec<_>>()
+            .join("; ");
+        if !cookie_header.is_empty() {
+            hop_headers.push(("Cookie".into(), cookie_header));
+        }
+
+        macro_rules! prepare {
+            ($builder:expr) => {{
+                let mut builder = $builder
+                    .config()
+                    .timeout_global(Some(Duration::from_millis(timeout_ms)))
+                    .max_redirects(0)
+                    .build();
+                for (key, value) in &hop_headers {
+                    builder = builder.header(key.clone(), value.clone());
+                }
+                if first_hop {
+                    for entry in &request.query {
+                        if entry.enabled.unwrap_or(true) && !entry.key.trim().is_empty() {
+                            builder = builder
+                                .query(entry.key.clone(), interpolate(&entry.value, variables));
+                        }
+                    }
+                    if request.auth.kind == "apikey"
+                        && request.auth.location.as_deref() == Some("query")
+                    {
+                        let key =
+                            interpolate(request.auth.key.as_deref().unwrap_or_default(), variables);
+                        let value = interpolate(
+                            request.auth.value.as_deref().unwrap_or_default(),
+                            variables,
+                        );
+                        if !key.is_empty() {
+                            builder = builder.query(key, value);
+                        }
+                    }
+                }
+                builder
+            }};
+        }
+        let has_body =
+            !matches!(method.as_str(), "HEAD" | "OPTIONS") && (!body.is_empty() || send_body);
+        let result = match method.as_str() {
+            "POST" => prepare!(agent.post(&target)).send(body.as_slice()),
+            "PUT" => prepare!(agent.put(&target)).send(body.as_slice()),
+            "PATCH" => prepare!(agent.patch(&target)).send(body.as_slice()),
+            "DELETE" if has_body => prepare!(agent.delete(&target))
+                .force_send_body()
+                .send(body.as_slice()),
+            "DELETE" => prepare!(agent.delete(&target)).call(),
+            "HEAD" => prepare!(agent.head(&target)).call(),
+            "OPTIONS" => prepare!(agent.options(&target)).call(),
+            _ if has_body => prepare!(agent.get(&target))
+                .force_send_body()
+                .send(body.as_slice()),
+            _ => prepare!(agent.get(&target)).call(),
+        };
+
+        let mut response = match result {
+            Ok(response) => response,
+            Err(error) => {
+                return (
+                    HttpResponseSnapshot {
+                        status: None,
+                        headers: Vec::new(),
+                        body: String::new(),
+                        body_kind: "text".into(),
+                        truncated: false,
+                        error: Some(error.to_string()),
+                    },
+                    target,
+                    started.elapsed().as_millis() as u64,
+                );
+            }
+        };
+        let status = response.status().as_u16();
+        let response_headers = response
+            .headers()
+            .iter()
+            .map(|(name, value)| HttpKeyValue {
+                key: name.to_string(),
+                value: value.to_str().unwrap_or_default().to_string(),
+                ..HttpKeyValue::default()
+            })
+            .collect::<Vec<_>>();
+        if let Some(scope) = cookie_scope {
+            persist_cookie_records(scope, &target, &response_headers);
+        }
+
+        let location = response_headers
+            .iter()
+            .find(|header| header.key.eq_ignore_ascii_case("location"))
+            .map(|header| header.value.clone());
+        let is_redirect = matches!(status, 300 | 301 | 302 | 303 | 307 | 308);
+        if !is_redirect || location.is_none() || max_redirects == 0 {
+            final_response_url = target;
+            let content_type = response_headers
                 .iter()
                 .find(|header| header.key.eq_ignore_ascii_case("content-type"))
                 .map(|header| header.value.clone());
@@ -684,33 +760,91 @@ fn execute_http_request_inner(
                 .read_to_end(&mut bytes);
             let truncated = bytes.len() as u64 > max_response_bytes;
             bytes.truncate(max_response_bytes as usize);
-            let body = if body_kind == "binary" {
+            let response_body = if body_kind == "binary" {
                 String::new()
             } else {
                 String::from_utf8_lossy(&bytes).into_owned()
             };
-            HttpResponseSnapshot {
-                status: Some(status),
-                headers,
-                body_kind: body_kind.into(),
-                body,
-                truncated,
-                error: read_result.err().map(|error| error.to_string()),
-            }
+            return (
+                HttpResponseSnapshot {
+                    status: Some(status),
+                    headers: response_headers,
+                    body_kind: body_kind.into(),
+                    body: response_body,
+                    truncated,
+                    error: read_result.err().map(|error| error.to_string()),
+                },
+                final_response_url,
+                started.elapsed().as_millis() as u64,
+            );
         }
-        Err(error) => HttpResponseSnapshot {
-            status: None,
-            headers: Vec::new(),
-            body: String::new(),
-            body_kind: "text".into(),
-            truncated: false,
-            error: Some(error.to_string()),
-        },
-    };
-    if let Some(scope) = cookie_scope {
-        persist_cookie_records(scope, &url, &snapshot.headers);
+        if redirects >= max_redirects {
+            let _ = response.body_mut().as_reader().read_to_end(&mut Vec::new());
+            return (
+                transport_error_snapshot("HTTP_REDIRECT_LIMIT".to_string()),
+                target,
+                started.elapsed().as_millis() as u64,
+            );
+        }
+        let Some(location) = location else {
+            unreachable!()
+        };
+        let Ok(base) = target.parse::<url::Url>() else {
+            return (
+                transport_error_snapshot("HTTP_REDIRECT_URL".to_string()),
+                target,
+                started.elapsed().as_millis() as u64,
+            );
+        };
+        let Ok(next) = base.join(&location) else {
+            return (
+                transport_error_snapshot("HTTP_REDIRECT_URL".to_string()),
+                target,
+                started.elapsed().as_millis() as u64,
+            );
+        };
+        if !matches!(next.scheme(), "http" | "https") {
+            return (
+                transport_error_snapshot("HTTP_REDIRECT_PROTOCOL".to_string()),
+                target,
+                started.elapsed().as_millis() as u64,
+            );
+        }
+
+        let _ = response.body_mut().as_reader().read_to_end(&mut Vec::new());
+        redirects = redirects.saturating_add(1);
+        let rewrite = transport.follow_original_http_method != Some(true)
+            && ((status == 303 && method != "HEAD")
+                || (transport.follow_original_http_method == Some(false)
+                    && matches!(status, 301 | 302)
+                    && method == "POST"));
+        let same_origin = base.origin() == next.origin();
+        headers.retain(|(key, _)| {
+            let lower = key.to_ascii_lowercase();
+            if lower == "host" || (rewrite && lower.starts_with("content-")) {
+                return false;
+            }
+            if transport.remove_referer_header_on_redirect == Some(true) && lower == "referer" {
+                return false;
+            }
+            if !same_origin {
+                if lower == "cookie" || lower == "proxy-authorization" {
+                    return false;
+                }
+                if lower == "authorization" && transport.follow_authorization_header != Some(true) {
+                    return false;
+                }
+            }
+            true
+        });
+        if rewrite {
+            method = "GET".into();
+            body.clear();
+            send_body = false;
+        }
+        target = next.to_string();
+        first_hop = false;
     }
-    (snapshot, url, duration_ms)
 }
 
 /// One persisted cookie receipt used to rebuild a vault cookie jar.
@@ -760,17 +894,6 @@ fn cookie_agent_for_scope(scope: &str) -> ureq::Agent {
         .unwrap_or_default();
     let records = file.cookies;
     let disabled_requests = file.disabled_requests;
-    if !records.is_empty() {
-        let mut jar = agent.cookie_jar_lock();
-        for record in &records {
-            if let Ok(uri) = record.url.parse::<ureq::http::Uri>()
-                && let Ok(cookie) = ureq::Cookie::parse(record.cookie.clone(), &uri)
-            {
-                let _ = jar.insert(cookie, &uri);
-            }
-        }
-        jar.release();
-    }
     agents
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -814,19 +937,6 @@ fn persist_cookie_records(scope: &str, url: &str, headers: &[HttpKeyValue]) {
     let disabled_requests = entry.disabled_requests.clone();
     drop(agents);
     write_cookie_records(scope, &records, &disabled_requests);
-}
-
-fn rebuild_cookie_jar(entry: &HttpCookieAgent) {
-    let mut jar = entry.agent.cookie_jar_lock();
-    jar.clear();
-    for record in &entry.records {
-        if let Ok(uri) = record.url.parse::<ureq::http::Uri>()
-            && let Ok(cookie) = ureq::Cookie::parse(record.cookie.clone(), &uri)
-        {
-            let _ = jar.insert(cookie, &uri);
-        }
-    }
-    jar.release();
 }
 
 fn write_cookie_records(scope: &str, records: &[HttpCookieRecord], disabled_requests: &[String]) {
@@ -906,7 +1016,6 @@ pub fn delete_http_cookie_record(scope: &str, index: usize) -> bool {
         return false;
     }
     entry.records.remove(index);
-    rebuild_cookie_jar(entry);
     let records = entry.records.clone();
     let disabled_requests = entry.disabled_requests.clone();
     drop(agents);
@@ -925,7 +1034,6 @@ pub fn clear_http_cookies(scope: &str) -> bool {
         return false;
     };
     entry.records.clear();
-    rebuild_cookie_jar(entry);
     let disabled_requests = entry.disabled_requests.clone();
     drop(agents);
     write_cookie_records(scope, &[], &disabled_requests);

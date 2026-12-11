@@ -6,6 +6,10 @@
   {"t":1.35,"type":"tap","key":"http-transport-redirects-input"},
   {"t":1.5,"type":"type","text":"2","every":0.02},
   {"t":1.9,"type":"tap","key":"http-transport-follow"},
-  {"t":2.2,"type":"tap","key":"http-transport-follow"},
-  {"t":3.1,"type":"mark","name":"done"}
+  {"t":2.15,"type":"tap","key":"http-transport-follow"},
+  {"t":2.45,"type":"tap","key":"http-transport-original-method"},
+  {"t":2.75,"type":"tap","key":"http-transport-authorization"},
+  {"t":3.05,"type":"tap","key":"http-transport-authorization"},
+  {"t":3.35,"type":"tap","key":"http-transport-referer"},
+  {"t":4.4,"type":"mark","name":"done"}
 ]
