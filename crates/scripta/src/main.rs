@@ -455,6 +455,12 @@ struct State {
     notes_graph_hover: Option<Id>,
     notes_dashboard_settings_open: bool,
     note_edit_mode: bool,
+    note_mindmap_open: bool,
+    note_mindmap_zoom: f32,
+    note_presentation_open: bool,
+    note_presentation_zoom: f32,
+    note_presentation_laser: bool,
+    note_presentation_pointer: [f32; 2],
     note_inspector_open: bool,
     note_properties_edit: TextEdit,
     note_dirty: bool,
@@ -678,6 +684,12 @@ impl State {
             notes_graph_hover: None,
             notes_dashboard_settings_open: false,
             note_edit_mode: false,
+            note_mindmap_open: false,
+            note_mindmap_zoom: 1.0,
+            note_presentation_open: false,
+            note_presentation_zoom: 1.2,
+            note_presentation_laser: false,
+            note_presentation_pointer: [0.0, 0.0],
             note_inspector_open: true,
             note_properties_edit: TextEdit::new(""),
             note_dirty: false,
@@ -965,6 +977,24 @@ impl State {
         }
         self.note_dirty = false;
         self.note_dirty_deadline = None;
+    }
+
+    fn presentation_step(&mut self, direction: i32) {
+        let ids = self
+            .note_visible
+            .iter()
+            .map(|note| note.id)
+            .collect::<Vec<_>>();
+        let Some(current) = self
+            .selected_note
+            .and_then(|id| ids.iter().position(|candidate| *candidate == id))
+        else {
+            return;
+        };
+        let next = current as i32 + direction;
+        if next >= 0 && (next as usize) < ids.len() {
+            self.select_note(ids[next as usize]);
+        }
     }
 
     fn select_note(&mut self, id: Id) {
@@ -7070,6 +7100,269 @@ fn note_inspector(s: &State, note: &Note) -> El {
         )
 }
 
+fn mindmap_node_text(markdown: &str) -> String {
+    static LINK: LazyLock<regex::Regex> =
+        LazyLock::new(|| regex::Regex::new(r"!?\[([^\]]*)\]\([^\)]*\)").expect("link regex"));
+    static MARKUP: LazyLock<regex::Regex> =
+        LazyLock::new(|| regex::Regex::new(r"[`*_~]").expect("markup regex"));
+    let linked = LINK.replace_all(markdown, "$1");
+    let plain = MARKUP.replace_all(&linked, "");
+    plain
+        .chars()
+        .map(|ch| {
+            if matches!(ch, '[' | ']' | '(' | ')' | '{' | '}' | '\n' | '\r') {
+                ' '
+            } else {
+                ch
+            }
+        })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn markdown_to_mindmap(markdown: &str, fallback_root: &str) -> String {
+    let mut entries: Vec<(usize, String)> = Vec::new();
+    let mut in_fence = false;
+    let mut heading_depth = 0_usize;
+    for line in markdown.lines() {
+        let trimmed = line.trim_start();
+        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
+            in_fence = !in_fence;
+            continue;
+        }
+        if in_fence || trimmed.is_empty() {
+            continue;
+        }
+        let heading = trimmed.chars().take_while(|ch| *ch == '#').count();
+        if (1..=6).contains(&heading) && trimmed.chars().nth(heading) == Some(' ') {
+            let depth = heading - 1;
+            let text = mindmap_node_text(trimmed[heading..].trim());
+            if !text.is_empty() {
+                entries.push((depth, text));
+                heading_depth = heading;
+            }
+            continue;
+        }
+        let indent = line.chars().take_while(|ch| *ch == ' ').count() / 2;
+        let marker_len = if trimmed.starts_with("- ") || trimmed.starts_with("* ") {
+            Some(2)
+        } else if trimmed.starts_with("+ ") {
+            Some(2)
+        } else {
+            trimmed
+                .find(". ")
+                .filter(|index| trimmed[..*index].chars().all(|ch| ch.is_ascii_digit()))
+                .map(|index| index + 2)
+        };
+        if let Some(marker_len) = marker_len {
+            let mut item = trimmed[marker_len..].trim().to_string();
+            for checkbox in ["[ ] ", "[x] ", "[X] "] {
+                if let Some(rest) = item.strip_prefix(checkbox) {
+                    item = rest.to_string();
+                    break;
+                }
+            }
+            let text = mindmap_node_text(&item);
+            if !text.is_empty() {
+                entries.push((heading_depth + indent + 1, text));
+            }
+        }
+    }
+    if entries.is_empty() {
+        entries.push((0, mindmap_node_text(fallback_root)));
+    }
+    let minimum = entries.iter().map(|(depth, _)| *depth).min().unwrap_or(0);
+    if minimum > 0 {
+        for (depth, _) in &mut entries {
+            *depth -= minimum;
+        }
+    }
+    if entries.first().is_none_or(|(depth, _)| *depth != 0) {
+        entries.insert(0, (0, mindmap_node_text(fallback_root)));
+    }
+    let mut source = String::from("mindmap\n");
+    for (depth, text) in entries.into_iter().take(180) {
+        source.push_str(&"  ".repeat(depth + 1));
+        source.push_str(&text);
+        source.push('\n');
+    }
+    source
+}
+
+fn mindmap_svg_to_png(svg: &str) -> Result<Vec<u8>, String> {
+    let mut options = resvg::usvg::Options::default();
+    options.fontdb_mut().load_system_fonts();
+    let tree = resvg::usvg::Tree::from_data(svg.as_bytes(), &options)
+        .map_err(|error| format!("SVG parse failed: {error}"))?;
+    let scale = 2.0;
+    let size = tree.size().to_int_size();
+    let width = ((size.width() as f32) * scale).ceil() as u32;
+    let height = ((size.height() as f32) * scale).ceil() as u32;
+    let mut pixmap = resvg::tiny_skia::Pixmap::new(width.max(1), height.max(1))
+        .ok_or_else(|| "PNG surface allocation failed".to_string())?;
+    resvg::render(
+        &tree,
+        resvg::tiny_skia::Transform::from_scale(scale, scale),
+        &mut pixmap.as_mut(),
+    );
+    pixmap
+        .encode_png()
+        .map_err(|error| format!("PNG encoding failed: {error}"))
+}
+
+fn note_mindmap(s: &State, note: &Note) -> El {
+    let source = markdown_to_mindmap(&s.note_editor.text, &note.name);
+    let mut style = rune_mermaid::DiagramStyle::neutral(true).min_scale(0.0);
+    style.max_width = 860.0;
+    let mut toolbar = row()
+        .key("note-mindmap-toolbar")
+        .h(34.0)
+        .px(8.0)
+        .center_y()
+        .gap(5.0)
+        .fill(MC.sidebar)
+        .child(small_icon_button(
+            "note-mindmap-zoom-in".into(),
+            &icons::PLUS,
+            "Zoom in",
+            |s: &mut State, _: &mut Tx| {
+                s.note_mindmap_zoom = (s.note_mindmap_zoom * 1.25).min(4.0);
+            },
+        ))
+        .child(small_icon_button(
+            "note-mindmap-zoom-out".into(),
+            &icons::MINUS,
+            "Zoom out",
+            |s: &mut State, _: &mut Tx| {
+                s.note_mindmap_zoom = (s.note_mindmap_zoom * 0.8).max(0.35);
+            },
+        ))
+        .child(small_icon_button(
+            "note-mindmap-fit".into(),
+            &icons::MAXIMIZE,
+            "Fit mindmap",
+            |s: &mut State, _: &mut Tx| s.note_mindmap_zoom = 1.0,
+        ))
+        .child(spacer());
+    let export_source = source.clone();
+    let export_name = note.name.clone();
+    toolbar = toolbar.child(
+        row()
+            .key("note-mindmap-export-svg")
+            .role("button")
+            .label("Save mindmap as SVG")
+            .help("Save mindmap as SVG")
+            .focusable(true)
+            .h(24.0)
+            .px(8.0)
+            .center_y()
+            .gap(4.0)
+            .radius(5.0)
+            .hover(MC.hover)
+            .press(MC.selected)
+            .on_press(move |s: &mut State, tx: &mut Tx| {
+                let Ok(svg) = rune_mermaid::try_render_svg(&export_source, &style) else {
+                    s.status = "Mindmap export failed: unable to render SVG".into();
+                    return;
+                };
+                let mut options = FileDialogOptions::default().filter("SVG", &["svg"]);
+                options.title = "Save mindmap as SVG".into();
+                options.file_name = Some(format!("{export_name}.svg"));
+                tx.save_file(options, move |s: &mut State, result, _| match result {
+                    Ok(Some(path)) => match std::fs::write(&path, svg.as_bytes()) {
+                        Ok(()) => s.status = format!("Saved mindmap SVG to {}", path.display()),
+                        Err(error) => s.status = format!("Mindmap export failed: {error}"),
+                    },
+                    Ok(None) => {}
+                    Err(error) => s.status = format!("Mindmap export failed: {error}"),
+                });
+            })
+            .child(text("SVG").font(type_::LABEL).color(MC.text))
+            .child(icon(&icons::DOWNLOAD, 12.0).color(MC.muted)),
+    );
+    let export_png_source = source.clone();
+    let export_png_name = note.name.clone();
+    toolbar = toolbar.child(
+        row()
+            .key("note-mindmap-export-png")
+            .role("button")
+            .label("Save mindmap as PNG")
+            .help("Save mindmap as PNG")
+            .focusable(true)
+            .h(24.0)
+            .px(8.0)
+            .center_y()
+            .gap(4.0)
+            .radius(5.0)
+            .hover(MC.hover)
+            .press(MC.selected)
+            .on_press(move |s: &mut State, tx: &mut Tx| {
+                let Ok(svg) = rune_mermaid::try_render_svg(&export_png_source, &style) else {
+                    s.status = "Mindmap export failed: unable to render SVG".into();
+                    return;
+                };
+                let png = match mindmap_svg_to_png(&svg) {
+                    Ok(png) => png,
+                    Err(error) => {
+                        s.status = format!("Mindmap export failed: {error}");
+                        return;
+                    }
+                };
+                let mut options = FileDialogOptions::default().filter("PNG", &["png"]);
+                options.title = "Save mindmap as PNG".into();
+                options.file_name = Some(format!("{export_png_name}.png"));
+                tx.save_file(options, move |s: &mut State, result, _| match result {
+                    Ok(Some(path)) => match std::fs::write(&path, png) {
+                        Ok(()) => s.status = format!("Saved mindmap PNG to {}", path.display()),
+                        Err(error) => s.status = format!("Mindmap export failed: {error}"),
+                    },
+                    Ok(None) => {}
+                    Err(error) => s.status = format!("Mindmap export failed: {error}"),
+                });
+            })
+            .child(text("PNG").font(type_::LABEL).color(MC.text))
+            .child(icon(&icons::DOWNLOAD, 12.0).color(MC.muted)),
+    );
+    let diagram = rune_mermaid::try_render(&source, &style).unwrap_or_else(|error| {
+        col()
+            .key("note-mindmap-error")
+            .center()
+            .child(
+                text(format!("Unable to render mindmap: {error}"))
+                    .font(type_::LABEL)
+                    .color(MC.muted),
+            )
+            .into()
+    });
+    col()
+        .key("note-mindmap")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .fill(MC.editor)
+        .child(toolbar)
+        .child(divider_horizontal("note-mindmap-toolbar-divider"))
+        .child(
+            col()
+                .key("note-mindmap-scroll")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .scroll(ScrollSpec::default())
+                .center()
+                .py(20.0)
+                .child(
+                    row()
+                        .key("note-mindmap-content")
+                        .scale(s.note_mindmap_zoom)
+                        .child(diagram),
+                ),
+        )
+        .into()
+}
+
 #[derive(Clone, Debug)]
 struct NotesGraphNode {
     id: Id,
@@ -8137,6 +8430,22 @@ fn note_detail(s: &State) -> El {
             move |s: &mut State, _: &mut Tx| s.toggle_note_favorite(id),
         ))
         .child(small_icon_button(
+            "note-mindmap-toggle".into(),
+            &icons::NETWORK,
+            if s.note_mindmap_open {
+                "Close mindmap"
+            } else {
+                "Open mindmap"
+            },
+            |s: &mut State, _: &mut Tx| s.note_mindmap_open = !s.note_mindmap_open,
+        ))
+        .child(small_icon_button(
+            "note-presentation-toggle".into(),
+            &icons::PRESENTATION,
+            "Open presentation",
+            |s: &mut State, _: &mut Tx| s.note_presentation_open = true,
+        ))
+        .child(small_icon_button(
             "note-inspector-toggle".into(),
             &icons::PANEL_RIGHT,
             "Toggle note inspector",
@@ -8170,7 +8479,9 @@ fn note_detail(s: &State) -> El {
 
     static KIT: LazyLock<Kit> = LazyLock::new(|| Kit::neutral(true));
     let (link_transform, link_key) = note_link_transform(s);
-    let body = if s.note_edit_mode {
+    let body = if s.note_mindmap_open {
+        note_mindmap(s, &note)
+    } else if s.note_edit_mode {
         text_input(&s.note_editor, type_::BODY.mono().lh(20.0))
             .key("note-editor")
             .label("Markdown note editor")
@@ -8327,7 +8638,184 @@ fn note_detail(s: &State) -> El {
         )
 }
 
+fn laser_points(radius: f32) -> Vec<[f32; 2]> {
+    (0..20)
+        .map(|index| {
+            let angle = index as f32 / 20.0 * std::f32::consts::TAU;
+            [radius + angle.cos() * radius, radius + angle.sin() * radius]
+        })
+        .collect()
+}
+
+fn note_presentation(s: &State) -> El {
+    static KIT: LazyLock<Kit> = LazyLock::new(|| Kit::neutral(true));
+    let Some(note) = s.selected_note_obj() else {
+        return col()
+            .key("notes-presentation-empty")
+            .w_full()
+            .grow(1.0)
+            .center()
+            .fill(MC.editor)
+            .child(text("No note selected").font(type_::BODY).color(MC.muted))
+            .into();
+    };
+    let ids = s
+        .note_visible
+        .iter()
+        .map(|note| note.id)
+        .collect::<Vec<_>>();
+    let index = ids
+        .iter()
+        .position(|id| Some(*id) == s.selected_note)
+        .unwrap_or(0);
+    let (link_transform, link_key) = note_link_transform(s);
+    let content = col()
+        .key("notes-presentation-scroll")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .scroll(ScrollSpec::default())
+        .center()
+        .py(28.0)
+        .child(
+            col()
+                .key("notes-presentation-content")
+                .w(760.0)
+                .scale(s.note_presentation_zoom)
+                .child(
+                    Markdown::new(s.note_editor.text.clone())
+                        .input_transform(link_transform)
+                        .link_pill(|url| {
+                            url.starts_with("masscode-note:").then(|| {
+                                (
+                                    PillStyle::new()
+                                        .bg(MC.accent.alpha(0.22))
+                                        .ring(MC.accent.alpha(0.45), 1.0)
+                                        .radius(999.0),
+                                    None,
+                                )
+                            })
+                        })
+                        .link_pill_key(link_key)
+                        .selectable(true)
+                        .on_link(|s: &mut State, url| {
+                            if let Some(id) = url
+                                .strip_prefix("masscode-note:")
+                                .and_then(|id| id.parse::<Id>().ok())
+                            {
+                                s.select_note(id);
+                            }
+                        })
+                        .build(&KIT),
+                ),
+        );
+    let mut root = col()
+        .key("notes-presentation")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .fill(MC.editor)
+        .on_pointer_move_local(|s: &mut State, pointer, tx: &mut Tx| {
+            s.note_presentation_pointer = [pointer.x, pointer.y];
+            if s.note_presentation_laser {
+                tx.instant();
+            }
+        })
+        .child(content)
+        .child(
+            row()
+                .key("notes-presentation-controls")
+                .h(40.0)
+                .px(24.0)
+                .center_y()
+                .gap(5.0)
+                .fill(MC.sidebar)
+                .child(small_icon_button(
+                    "notes-presentation-fullscreen".into(),
+                    &icons::MAXIMIZE,
+                    "Toggle fullscreen",
+                    |_: &mut State, tx: &mut Tx| tx.toggle_full_screen(),
+                ))
+                .child(small_icon_button(
+                    "notes-presentation-prev".into(),
+                    &icons::ARROW_LEFT,
+                    "Previous note",
+                    |s: &mut State, _: &mut Tx| s.presentation_step(-1),
+                ))
+                .child(small_icon_button(
+                    "notes-presentation-next".into(),
+                    &icons::ARROW_RIGHT,
+                    "Next note",
+                    |s: &mut State, _: &mut Tx| s.presentation_step(1),
+                ))
+                .child(small_icon_button(
+                    "notes-presentation-laser".into(),
+                    &icons::ZAP,
+                    "Toggle laser pointer",
+                    |s: &mut State, _: &mut Tx| {
+                        s.note_presentation_laser = !s.note_presentation_laser;
+                    },
+                ))
+                .child(small_icon_button(
+                    "notes-presentation-zoom-out".into(),
+                    &icons::MINUS,
+                    "Zoom out",
+                    |s: &mut State, _: &mut Tx| {
+                        s.note_presentation_zoom = (s.note_presentation_zoom - 0.1).max(0.6);
+                    },
+                ))
+                .child(
+                    text(format!("{:.0}%", s.note_presentation_zoom * 100.0))
+                        .font(type_::LABEL)
+                        .color(MC.muted),
+                )
+                .child(small_icon_button(
+                    "notes-presentation-zoom-in".into(),
+                    &icons::PLUS,
+                    "Zoom in",
+                    |s: &mut State, _: &mut Tx| {
+                        s.note_presentation_zoom = (s.note_presentation_zoom + 0.1).min(2.5);
+                    },
+                ))
+                .child(spacer())
+                .child(
+                    text(format!("{} / {}", index + 1, ids.len().max(1)))
+                        .font(type_::LABEL)
+                        .color(MC.muted),
+                ),
+        );
+    root = root.child(
+        small_icon_button(
+            "notes-presentation-close".into(),
+            &icons::X,
+            "Close presentation",
+            |s: &mut State, _: &mut Tx| s.note_presentation_open = false,
+        )
+        .absolute(8.0, 8.0),
+    );
+    if s.note_presentation_laser {
+        let [x, y] = s.note_presentation_pointer;
+        root = root.child(
+            canvas(Shape::new().fill(laser_points(7.0), MC.accent.alpha(0.22)))
+                .key("notes-presentation-laser-dot")
+                .absolute((x - 7.0).max(0.0), (y - 7.0).max(0.0))
+                .size(14.0, 14.0),
+        );
+        root = root.child(
+            canvas(Shape::new().fill(laser_points(3.0), rgb(255, 70, 70)))
+                .key("notes-presentation-laser-core")
+                .absolute((x - 3.0).max(0.0), (y - 3.0).max(0.0))
+                .size(6.0, 6.0),
+        );
+    }
+    let _ = note;
+    root.into()
+}
+
 fn notes_space(s: &State) -> El {
+    if s.note_presentation_open {
+        return note_presentation(s);
+    }
     let content: El = match s.notes_view {
         NotesView::Workspace => row()
             .key("notes-workspace-columns")
@@ -13839,6 +14327,27 @@ fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 return true;
             }
             _ => return true,
+        }
+    }
+    if s.note_presentation_open && s.active_space == Space::Notes {
+        match ev.key {
+            Key::Left => {
+                s.presentation_step(-1);
+                return true;
+            }
+            Key::Right => {
+                s.presentation_step(1);
+                return true;
+            }
+            Key::Escape => {
+                s.note_presentation_open = false;
+                return true;
+            }
+            Key::Command('l') => {
+                s.note_presentation_laser = !s.note_presentation_laser;
+                return true;
+            }
+            _ => {}
         }
     }
     match ev.key {

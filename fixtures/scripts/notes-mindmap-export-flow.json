@@ -1,0 +1,7 @@
+[
+  {"t":0.1,"type":"tap","key":"space-notes"},
+  {"t":0.5,"type":"tap","key":"note-mindmap-toggle"},
+  {"t":1.0,"type":"tap","key":"note-mindmap-export-png"},
+  {"t":1.5,"type":"file-dialog","path":"/tmp/note-mindmap-export.png"},
+  {"t":2.3,"type":"mark","name":"done"}
+]

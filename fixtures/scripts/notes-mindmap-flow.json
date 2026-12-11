@@ -1,0 +1,6 @@
+[
+  {"t":0.1,"type":"tap","key":"space-notes"},
+  {"t":0.5,"type":"tap","key":"note-mindmap-toggle"},
+  {"t":1.0,"type":"move","x":1000,"y":600},
+  {"t":2.2,"type":"mark","name":"done"}
+]

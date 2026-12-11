@@ -102,3 +102,36 @@ pub static CHEVRON_DOWN: Icon = stroke(
     "chevron-down",
     r#"<path d="M6 9L12 15L18 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
 );
+
+pub static NETWORK: Icon = stroke(
+    "network",
+    r#"<circle cx="6" cy="6" r="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="18" cy="6" r="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="18" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.5 8L10.3 15.2M15.5 8L13.7 15.2M9 6H15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>"#,
+);
+pub static PRESENTATION: Icon = stroke(
+    "presentation",
+    r#"<path d="M2 3H22M4 3V15A2 2 0 0 0 6 17H18A2 2 0 0 0 20 15V3M12 17V21M8 21L12 17L16 21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+);
+pub static MINUS: Icon = stroke(
+    "minus",
+    r#"<path d="M5 12H19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>"#,
+);
+pub static MAXIMIZE: Icon = stroke(
+    "maximize",
+    r#"<path d="M8 3H5A2 2 0 0 0 3 5V8M16 3H19A2 2 0 0 1 21 5V8M16 21H19A2 2 0 0 0 21 19V16M8 21H5A2 2 0 0 1 3 19V16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>"#,
+);
+pub static DOWNLOAD: Icon = stroke(
+    "download",
+    r#"<path d="M21 15V19A2 2 0 0 1 19 21H5A2 2 0 0 1 3 19V15M7 10L12 15L17 10M12 15V3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+);
+pub static ARROW_LEFT: Icon = stroke(
+    "arrow-left",
+    r#"<path d="M19 12H5M12 19L5 12L12 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+);
+pub static ARROW_RIGHT: Icon = stroke(
+    "arrow-right",
+    r#"<path d="M5 12H19M12 5L19 12L12 19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+);
+pub static ZAP: Icon = stroke(
+    "zap",
+    r#"<path d="M13 2L3 14H12L11 22L21 10H12L13 2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+);
