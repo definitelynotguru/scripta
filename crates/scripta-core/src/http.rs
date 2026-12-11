@@ -706,37 +706,102 @@ fn execute_http_request_inner(
         },
     };
     if let Some(scope) = cookie_scope {
-        persist_cookie_agent(&agent, scope);
+        persist_cookie_records(scope, &url, &snapshot.headers);
     }
     (snapshot, url, duration_ms)
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct HttpCookieRecord {
+    url: String,
+    cookie: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+struct HttpCookieStoreFile {
+    #[serde(default)]
+    cookies: Vec<HttpCookieRecord>,
+}
+
+struct HttpCookieAgent {
+    agent: ureq::Agent,
+    records: Vec<HttpCookieRecord>,
+}
+
+static HTTP_COOKIE_AGENTS: OnceLock<Mutex<HashMap<String, HttpCookieAgent>>> = OnceLock::new();
+
+fn http_cookie_agents() -> &'static Mutex<HashMap<String, HttpCookieAgent>> {
+    HTTP_COOKIE_AGENTS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
 fn cookie_agent_for_scope(scope: &str) -> ureq::Agent {
-    static AGENTS: OnceLock<Mutex<HashMap<String, ureq::Agent>>> = OnceLock::new();
-    let agents = AGENTS.get_or_init(|| Mutex::new(HashMap::new()));
+    let agents = http_cookie_agents();
     if let Some(agent) = agents
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .get(scope)
-        .cloned()
+        .map(|entry| entry.agent.clone())
     {
         return agent;
     }
     let agent: ureq::Agent = ureq::Agent::config_builder().build().into();
     let path = cookie_store_path(scope);
-    if let Ok(file) = fs::File::open(&path) {
+    let records = fs::read_to_string(&path)
+        .ok()
+        .and_then(|source| serde_json::from_str::<HttpCookieStoreFile>(&source).ok())
+        .map(|file| file.cookies)
+        .unwrap_or_default();
+    if !records.is_empty() {
         let mut jar = agent.cookie_jar_lock();
-        let _ = jar.load_json(std::io::BufReader::new(file));
+        for record in &records {
+            if let Ok(uri) = record.url.parse::<ureq::http::Uri>()
+                && let Ok(cookie) = ureq::Cookie::parse(record.cookie.clone(), &uri)
+            {
+                let _ = jar.insert(cookie, &uri);
+            }
+        }
         jar.release();
     }
     agents
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .insert(scope.to_string(), agent.clone());
+        .insert(
+            scope.to_string(),
+            HttpCookieAgent {
+                agent: agent.clone(),
+                records,
+            },
+        );
     agent
 }
 
-fn persist_cookie_agent(agent: &ureq::Agent, scope: &str) {
+fn persist_cookie_records(scope: &str, url: &str, headers: &[HttpKeyValue]) {
+    let received = headers
+        .iter()
+        .filter(|header| header.key.eq_ignore_ascii_case("set-cookie"))
+        .map(|header| HttpCookieRecord {
+            url: url.to_string(),
+            cookie: header.value.clone(),
+        })
+        .collect::<Vec<_>>();
+    let agents = http_cookie_agents();
+    let mut agents = agents
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Some(entry) = agents.get_mut(scope) else {
+        return;
+    };
+    for record in received {
+        if !entry
+            .records
+            .iter()
+            .any(|existing| existing.url == record.url && existing.cookie == record.cookie)
+        {
+            entry.records.push(record);
+        }
+    }
+    let records = entry.records.clone();
+    drop(agents);
     let path = cookie_store_path(scope);
     let Some(parent) = path.parent() else {
         return;
@@ -745,22 +810,10 @@ fn persist_cookie_agent(agent: &ureq::Agent, scope: &str) {
         return;
     }
     let temporary = path.with_extension("json.tmp");
-    let jar = agent.cookie_jar_lock();
-    let empty = jar.iter().next().is_none();
-    if empty {
-        jar.release();
-        return;
-    }
-    if let Ok(mut file) = fs::File::create(&temporary) {
-        let saved = jar.save_json(&mut file);
-        jar.release();
-        if saved.is_ok() {
-            let _ = fs::rename(&temporary, &path);
-        } else {
-            let _ = fs::remove_file(&temporary);
-        }
-    } else {
-        jar.release();
+    if let Ok(json) = serde_json::to_string_pretty(&HttpCookieStoreFile { cookies: records })
+        && fs::write(&temporary, json).is_ok()
+    {
+        let _ = fs::rename(&temporary, &path);
     }
 }
 
