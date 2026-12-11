@@ -1,0 +1,7 @@
+[
+ {"t":0.1,"type":"tap","key":"space-notes"},
+ {"t":0.4,"type":"tap","key":"note-library-all"},
+ {"t":0.8,"type":"drag","key":"note-1","to":"note-folder-2","dur":0.45},
+ {"t":1.7,"type":"drag","key":"note-folder-1","to":"note-folder-2","dur":0.45},
+ {"t":2.6,"type":"mark","name":"done"}
+]

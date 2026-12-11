@@ -100,6 +100,12 @@ struct FolderDrag(Vec<Id>);
 
 struct HttpRequestDrag(Id);
 
+#[derive(Clone, Debug)]
+struct NoteDrag(Vec<Id>);
+
+#[derive(Clone, Debug)]
+struct NoteFolderDrag(Vec<Id>);
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum FolderDropPosition {
     Before,
@@ -503,6 +509,7 @@ struct State {
     tag_backspace_armed: bool,
     editing_folder: Option<Id>,
     payload_hover_folder: Option<Id>,
+    payload_hover_note_folder: Option<Id>,
     folder_expand_deadline: Option<(Id, f64)>,
     show_description: bool,
     language_picker_open: bool,
@@ -736,6 +743,7 @@ impl State {
             tag_backspace_armed: false,
             editing_folder: None,
             payload_hover_folder: None,
+            payload_hover_note_folder: None,
             folder_expand_deadline: None,
             show_description: preference_snapshot.show_snippet_descriptions,
             language_picker_open: false,
@@ -1032,6 +1040,110 @@ impl State {
         self.selected_note_tag = None;
         self.note_library_mode = LibraryMode::All;
         self.refresh_note_visible();
+    }
+
+    fn move_note_to_folder(&mut self, note_id: Id, folder_id: Option<Id>) {
+        match self.notes.update_note(
+            note_id,
+            NotePatch {
+                folder_id: Some(folder_id),
+                ..NotePatch::default()
+            },
+        ) {
+            Ok(()) => {
+                self.status = "Note moved".into();
+                self.refresh_note_visible();
+            }
+            Err(error) => self.status = format!("Note move failed: {error}"),
+        }
+    }
+
+    fn move_note_folders_relative(&mut self, ids: &[Id], target_id: Id, position: FolderDropPosition) {
+        let Some(target) = self
+            .notes
+            .folders()
+            .iter()
+            .find(|folder| folder.id == target_id)
+            .cloned()
+        else {
+            return;
+        };
+        let moving = ids
+            .iter()
+            .copied()
+            .filter(|id| *id != target_id)
+            .collect::<Vec<_>>();
+        if moving.is_empty() {
+            return;
+        }
+        let destination_parent = match position {
+            FolderDropPosition::Center => Some(target_id),
+            FolderDropPosition::Before | FolderDropPosition::After => target.parent_id,
+        };
+        let mut ordered = self
+            .notes
+            .folders()
+            .iter()
+            .filter(|folder| folder.parent_id == destination_parent && !moving.contains(&folder.id))
+            .cloned()
+            .collect::<Vec<_>>();
+        ordered.sort_by_key(|folder| folder.order_index);
+        let insert_at = match position {
+            FolderDropPosition::Center => ordered.len(),
+            FolderDropPosition::Before | FolderDropPosition::After => {
+                let target_position = ordered
+                    .iter()
+                    .position(|folder| folder.id == target_id)
+                    .unwrap_or(ordered.len());
+                if position == FolderDropPosition::Before {
+                    target_position
+                } else {
+                    target_position + 1
+                }
+            }
+        };
+        for (offset, id) in moving.iter().enumerate() {
+            ordered.insert(
+                (insert_at + offset).min(ordered.len()),
+                self.notes
+                    .folders()
+                    .iter()
+                    .find(|folder| folder.id == *id)
+                    .expect("dragged note folder exists")
+                    .clone(),
+            );
+        }
+
+        let mut moved = 0_usize;
+        for (order_index, folder) in ordered.iter().enumerate() {
+            let is_moving = moving.contains(&folder.id);
+            if !is_moving && folder.order_index == order_index as u64 {
+                continue;
+            }
+            match self.notes.update_folder(
+                folder.id,
+                FolderPatch {
+                    parent_id: is_moving.then_some(destination_parent),
+                    order_index: Some(order_index as u64),
+                    ..FolderPatch::default()
+                },
+            ) {
+                Ok(()) => {
+                    if is_moving {
+                        moved += 1;
+                    }
+                }
+                Err(error) => self.status = format!("Note folder move failed: {error}"),
+            }
+        }
+        if moved > 0 {
+            self.status = if moved == 1 {
+                "Note folder moved".into()
+            } else {
+                format!("{moved} note folders moved")
+            };
+            self.refresh_note_visible();
+        }
     }
 
     fn rename_note_folder(&mut self, id: Id) {
@@ -7125,9 +7237,52 @@ fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32)
         .center_y()
         .gap(8.0)
         .radius(6.0)
-        .fill(if selected { MC.selected } else { Color::TRANSPARENT })
+        .fill(if selected || s.payload_hover_note_folder == Some(id) {
+            MC.selected
+        } else {
+            Color::TRANSPARENT
+        })
         .hover(if selected { MC.selected } else { MC.hover })
         .press(MC.selected)
+        .accepts_payload(|_: &State, payload: &DragPayload| {
+            payload.is::<NoteDrag>() || payload.is::<NoteFolderDrag>()
+        })
+        .on_payload_hover(move |s: &mut State, hover, _: &mut Tx| match hover.phase() {
+            PayloadHoverPhase::Enter | PayloadHoverPhase::Over => {
+                s.payload_hover_note_folder = Some(id);
+            }
+            PayloadHoverPhase::Leave => {
+                if s.payload_hover_note_folder == Some(id) {
+                    s.payload_hover_note_folder = None;
+                }
+            }
+        })
+        .on_payload_drop(
+            move |s: &mut State, payload: &DragPayload, point, _: &mut Tx| {
+                if let Some(drag) = payload.downcast_ref::<NoteDrag>() {
+                    for note_id in &drag.0 {
+                        s.move_note_to_folder(*note_id, Some(id));
+                    }
+                } else if let Some(drag) = payload.downcast_ref::<NoteFolderDrag>() {
+                    let position = if point.y < point.h * 0.25 {
+                        FolderDropPosition::Before
+                    } else if point.y > point.h * 0.75 {
+                        FolderDropPosition::After
+                    } else {
+                        FolderDropPosition::Center
+                    };
+                    s.move_note_folders_relative(&drag.0, id, position);
+                }
+                s.payload_hover_note_folder = None;
+            },
+        )
+        .on_drag_payload(move |_: &State| {
+            Some(DragPayload::tagged(
+                "masscode/note-folders",
+                NoteFolderDrag(vec![id]),
+            ))
+        })
+        .drag_preview_label(name.clone())
         .on_press(move |s: &mut State, _: &mut Tx| s.select_note_folder(id))
         .on_double_press(move |s: &mut State, tx: &mut Tx| {
             if let Some(folder) = s.notes.folders().iter().find(|folder| folder.id == id).cloned() {
@@ -7482,6 +7637,10 @@ fn note_row(s: &State, note: &Note) -> El {
         })
         .hover(if selected { MC.selected } else { MC.hover })
         .press(MC.selected)
+        .on_drag_payload(move |_: &State| {
+            Some(DragPayload::tagged("masscode/notes", NoteDrag(vec![id])))
+        })
+        .drag_preview_label(note.name.clone())
         .on_press(move |s: &mut State, _: &mut Tx| s.select_note(id))
         .on_secondary_press(move |s: &mut State, press, tx: &mut Tx| {
             s.select_note(id);
