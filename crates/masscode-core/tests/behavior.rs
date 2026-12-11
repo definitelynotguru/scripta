@@ -815,7 +815,6 @@ transport:
     assert!(response.truncated);
 }
 
-
 #[test]
 fn http_runtime_scripts_roundtrip_and_session_unset() {
     let dir = tempfile::tempdir().unwrap();
@@ -856,4 +855,96 @@ fn http_runtime_scripts_roundtrip_and_session_unset() {
         Some(&"one".to_string())
     );
     assert!(!vault.session_variables().contains_key("remove"));
+}
+
+#[test]
+fn http_environment_update_strips_secret_keys() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut vault = masscode_core::HttpVault::open(dir.path()).unwrap();
+    let id = vault
+        .create_environment("Demo", std::collections::BTreeMap::new())
+        .unwrap();
+    let index = vault
+        .environments()
+        .iter()
+        .position(|environment| environment.id == id)
+        .unwrap();
+    assert!(vault.environments()[index].secret_keys.is_empty());
+    let state_path = dir.path().join("http/.state.yaml");
+    let state = std::fs::read_to_string(&state_path).unwrap();
+    std::fs::write(
+        &state_path,
+        state.replace(
+            "secretKeys: []",
+            "secretKeys:
+    - API_KEY",
+        ),
+    )
+    .unwrap();
+    let mut vault = masscode_core::HttpVault::open(dir.path()).unwrap();
+    let index = vault
+        .environments()
+        .iter()
+        .position(|environment| environment.id == id)
+        .unwrap();
+    let mut variables = std::collections::BTreeMap::new();
+    variables.insert("API_KEY".to_string(), "must-not-persist".to_string());
+    variables.insert("BASE_URL".to_string(), "http://localhost".to_string());
+    variables.insert("".to_string(), "ignored".to_string());
+    vault.update_environment(id, None, Some(variables)).unwrap();
+    assert!(
+        !vault.environments()[index]
+            .variables
+            .contains_key("API_KEY")
+    );
+    assert_eq!(
+        vault.environments()[index].variables.get("BASE_URL"),
+        Some(&"http://localhost".to_string())
+    );
+    assert!(!vault.environments()[index].variables.contains_key(""));
+    vault.delete_environment(id).unwrap();
+    assert!(vault.environments().is_empty());
+    assert_eq!(vault.active_environment_id(), None);
+}
+
+#[test]
+fn http_curl_preview_interpolates_and_quotes() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut vault = masscode_core::HttpVault::open(dir.path()).unwrap();
+    let id = vault.create_request("Preview", None).unwrap();
+    let mut variables = std::collections::BTreeMap::new();
+    variables.insert("base".to_string(), "https://api.example.com".to_string());
+    variables.insert("token".to_string(), "a token".to_string());
+    let request = vault.request(id).unwrap().clone();
+    vault
+        .update_request(
+            id,
+            masscode_core::HttpRequestPatch {
+                method: Some("POST".into()),
+                url: Some("{{base}}/users".into()),
+                query: Some(vec![masscode_core::HttpKeyValue {
+                    key: "name".into(),
+                    value: "Anton".into(),
+                    description: None,
+                    enabled: Some(true),
+                }]),
+                headers: Some(vec![masscode_core::HttpKeyValue {
+                    key: "x-token".into(),
+                    value: "{{token}}".into(),
+                    description: None,
+                    enabled: Some(true),
+                }]),
+                body_type: Some("json".into()),
+                body: Some(Some("{\"name\":\"Anton\"}".into())),
+                ..masscode_core::HttpRequestPatch::default()
+            },
+        )
+        .unwrap();
+    drop(request);
+    let request = vault.request(id).unwrap();
+    let preview = masscode_core::build_http_curl_preview(request, &variables).unwrap();
+    assert!(preview.starts_with("curl -X \"POST\" \"https://api.example.com/users?name=Anton\""));
+    assert!(preview.contains("-H 'x-token: a token'"));
+    assert!(preview.contains("-H 'Content-Type: application/json'"));
+    assert!(preview.contains("--data-raw $'{\"name\":\"Anton\"}'"));
 }

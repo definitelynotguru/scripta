@@ -161,6 +161,8 @@ struct State {
     http_script_post_phase: bool,
     http_script_trusted: bool,
     http_script_results: Vec<(String, http_scripts::HttpScriptExecution)>,
+    http_env_key_edits: Vec<TextEdit>,
+    http_env_value_edits: Vec<TextEdit>,
     http_form_key_edits: Vec<TextEdit>,
     http_form_value_edits: Vec<TextEdit>,
     http_form_enabled: Vec<bool>,
@@ -313,6 +315,8 @@ impl State {
             http_script_post_phase: false,
             http_script_trusted: false,
             http_script_results: Vec::new(),
+            http_env_key_edits: Vec::new(),
+            http_env_value_edits: Vec::new(),
             http_form_key_edits: Vec::new(),
             http_form_value_edits: Vec::new(),
             http_form_enabled: Vec::new(),
@@ -449,6 +453,7 @@ impl State {
                 .any(|request| request.id == *id)
         });
         state.load_http_editor();
+        state.load_http_environment_editor();
         state.refresh_visible();
         state.refresh_note_visible();
         state.load_editor_from_selection();
@@ -1198,6 +1203,75 @@ impl State {
                 };
             }
             Err(error) => self.status = format!("Trust update failed: {error}"),
+        }
+    }
+
+    fn load_http_environment_editor(&mut self) {
+        let variables = self
+            .http
+            .active_environment_id()
+            .and_then(|id| {
+                self.http
+                    .environments()
+                    .iter()
+                    .find(|environment| environment.id == id)
+            })
+            .map(|environment| environment.variables.clone())
+            .unwrap_or_default();
+        self.http_env_key_edits = variables
+            .keys()
+            .map(|key| TextEdit::new(key.clone()))
+            .collect();
+        self.http_env_value_edits = variables
+            .values()
+            .map(|value| TextEdit::new(value.clone()))
+            .collect();
+    }
+
+    fn write_http_environment_editor(&mut self) {
+        let Some(id) = self.http.active_environment_id() else {
+            return;
+        };
+        let variables = self
+            .http_env_key_edits
+            .iter()
+            .zip(&self.http_env_value_edits)
+            .filter_map(|(key, value)| {
+                let key = key.text.trim();
+                (!key.is_empty()).then(|| (key.to_string(), value.text.clone()))
+            })
+            .collect::<BTreeMap<_, _>>();
+        if let Err(error) = self.http.update_environment(id, None, Some(variables)) {
+            self.status = format!("Environment save failed: {error}");
+        }
+    }
+
+    fn add_http_environment_variable(&mut self) {
+        self.http_env_key_edits.push(TextEdit::new(""));
+        self.http_env_value_edits.push(TextEdit::new(""));
+    }
+
+    fn remove_http_environment_variable(&mut self, index: usize) {
+        if index < self.http_env_key_edits.len() {
+            self.http_env_key_edits.remove(index);
+        }
+        if index < self.http_env_value_edits.len() {
+            self.http_env_value_edits.remove(index);
+        }
+        self.write_http_environment_editor();
+    }
+
+    fn create_http_environment(&mut self) {
+        match self
+            .http
+            .create_environment("New environment", BTreeMap::new())
+        {
+            Ok(id) => {
+                let _ = self.http.select_environment(Some(id));
+                self.load_http_environment_editor();
+                self.status = "Environment created".into();
+            }
+            Err(error) => self.status = format!("Environment create failed: {error}"),
         }
     }
 
@@ -5442,14 +5516,27 @@ fn http_request_sidebar_row(s: &State, request: &HttpRequest, depth: f32) -> El 
             tx.popup_menu(
                 menu,
                 press,
-                move |s: &mut State, picked, _: &mut Tx| match picked.as_deref() {
+                move |s: &mut State, picked, tx: &mut Tx| match picked.as_deref() {
                     Some("favorite") => s.toggle_http_favorite(id),
                     Some("reveal") => s.reveal_http_request_in_file_manager(id),
                     Some("copy-request") => {
-                        s.status = "cURL preview/copy is not ported yet".into();
+                        if let Some(request) = s.http.request(id) {
+                            match masscode_core::build_http_curl_preview(
+                                request,
+                                &s.http.active_environment_variables(),
+                            ) {
+                                Ok(command) => {
+                                    tx.copy(command);
+                                    s.status = "cURL command copied".into();
+                                }
+                                Err(error) => s.status = format!("cURL preview failed: {error}"),
+                            }
+                        }
                     }
                     Some("copy-link") => {
-                        s.status = format!("masscode://goto?httpRequestId={id}");
+                        let link = format!("masscode://goto?httpRequestId={id}");
+                        tx.copy(link);
+                        s.status = "Request link copied".into();
                     }
                     Some("duplicate") => s.duplicate_http_request(id),
                     Some("restore") => s.trash_or_restore_http_request(id, false),
@@ -5711,6 +5798,8 @@ fn http_sidebar(s: &State) -> El {
                 .on_press(move |s: &mut State, _: &mut Tx| {
                     if let Err(error) = s.http.select_environment(Some(id)) {
                         s.status = format!("Environment failed: {error}");
+                    } else {
+                        s.load_http_environment_editor();
                     }
                 })
                 .child(text("●").font(type_::LABEL).color(if active {
@@ -5843,11 +5932,33 @@ fn http_sidebar(s: &State) -> El {
                         .w_full()
                         .gap(1.0)
                         .child(
-                            text("ENVIRONMENTS")
-                                .font(type_::SECTION)
-                                .color(MC.faint)
+                            row()
+                                .key("http-environments-heading")
+                                .h(22.0)
                                 .px(8.0)
-                                .h(22.0),
+                                .center_y()
+                                .child(
+                                    text("ENVIRONMENTS")
+                                        .font(type_::SECTION)
+                                        .color(MC.faint)
+                                        .grow(1.0),
+                                )
+                                .child(
+                                    row()
+                                        .key("http-environment-add")
+                                        .role("button")
+                                        .label("Create HTTP environment")
+                                        .focusable(true)
+                                        .w(20.0)
+                                        .h(20.0)
+                                        .center()
+                                        .radius(4.0)
+                                        .hover(MC.hover)
+                                        .on_press(|s: &mut State, _: &mut Tx| {
+                                            s.create_http_environment()
+                                        })
+                                        .child(text("+").font(type_::LABEL).color(MC.muted)),
+                                ),
                         )
                         .child(environment_rows),
                 ),
@@ -6781,29 +6892,102 @@ fn http_detail(s: &State) -> El {
                     .px(8.0),
             );
             if let Some(environment) = active {
-                for (key, value) in &environment.variables {
+                rows = rows.child(
+                    row()
+                        .key("http-environment-name-row")
+                        .h(24.0)
+                        .px(10.0)
+                        .center_y()
+                        .child(
+                            text(format!("{} variables", environment.name))
+                                .font(type_::LABEL)
+                                .color(MC.muted),
+                        ),
+                );
+                for index in 0..s.http_env_key_edits.len() {
                     rows = rows.child(
                         row()
-                            .key(format!("http-variable-{key}"))
-                            .h(28.0)
-                            .px(10.0)
+                            .key(format!("http-variable-row-{index}"))
+                            .h(32.0)
+                            .px(8.0)
                             .center_y()
-                            .gap(8.0)
+                            .gap(6.0)
+                            .fill(if index % 2 == 0 {
+                                MC.hover.alpha(0.35)
+                            } else {
+                                Color::TRANSPARENT
+                            })
                             .child(
-                                text(key.clone())
-                                    .font(type_::BODY.mono())
+                                text_input(&s.http_env_key_edits[index], type_::BODY.mono())
+                                    .key(format!("http-env-key-{index}"))
+                                    .label("Environment variable key")
+                                    .placeholder("key", MC.faint)
+                                    .single_line()
                                     .color(MC.text)
-                                    .w(180.0),
+                                    .w(178.0)
+                                    .h(27.0)
+                                    .px(5.0)
+                                    .fill(Color::TRANSPARENT)
+                                    .on_edit(move |s: &mut State| &mut s.http_env_key_edits[index])
+                                    .on_input_change(|s: &mut State, _: &mut Tx| {
+                                        s.write_http_environment_editor()
+                                    }),
                             )
                             .child(
-                                text(value.clone())
-                                    .font(type_::BODY.mono())
-                                    .color(MC.muted)
-                                    .grow(1.0)
-                                    .truncate(),
+                                text_input(&s.http_env_value_edits[index], type_::BODY.mono())
+                                    .key(format!("http-env-value-{index}"))
+                                    .label("Environment variable value")
+                                    .placeholder("value", MC.faint)
+                                    .single_line()
+                                    .color(MC.text)
+                                    .w(250.0)
+                                    .h(27.0)
+                                    .px(5.0)
+                                    .fill(Color::TRANSPARENT)
+                                    .on_edit(move |s: &mut State| {
+                                        &mut s.http_env_value_edits[index]
+                                    })
+                                    .on_input_change(|s: &mut State, _: &mut Tx| {
+                                        s.write_http_environment_editor()
+                                    }),
+                            )
+                            .child(
+                                row()
+                                    .key(format!("http-env-remove-{index}"))
+                                    .role("button")
+                                    .label("Remove environment variable")
+                                    .focusable(true)
+                                    .w(24.0)
+                                    .h(24.0)
+                                    .center()
+                                    .radius(4.0)
+                                    .hover(MC.hover)
+                                    .on_press(move |s: &mut State, _: &mut Tx| {
+                                        s.remove_http_environment_variable(index)
+                                    })
+                                    .child(text("×").font(type_::LABEL).color(MC.faint)),
                             ),
                     );
                 }
+                rows = rows.child(
+                    row()
+                        .key("http-env-variable-add")
+                        .role("button")
+                        .label("Add environment variable")
+                        .focusable(true)
+                        .h(28.0)
+                        .px(10.0)
+                        .center_y()
+                        .gap(6.0)
+                        .hover(MC.hover)
+                        .on_press(|s: &mut State, _: &mut Tx| s.add_http_environment_variable())
+                        .child(text("+").font(type_::LABEL).color(MC.accent))
+                        .child(
+                            text("Add environment variable")
+                                .font(type_::BODY)
+                                .color(MC.muted),
+                        ),
+                );
                 for (key, value) in s.http.session_variables() {
                     rows = rows.child(
                         row()

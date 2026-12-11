@@ -1193,6 +1193,66 @@ impl HttpVault {
         Ok(id)
     }
 
+    /// Update a nonsecret environment's name or plain variables. Keys listed in
+    /// `secret_keys` are always stripped so secret values cannot enter `.state.yaml`.
+    ///
+    /// # Errors
+    /// Returns an error for missing environments, invalid/conflicting names, or persistence failures.
+    pub fn update_environment(
+        &mut self,
+        id: Id,
+        name: Option<String>,
+        variables: Option<BTreeMap<String, String>>,
+    ) -> Result<()> {
+        let index = self
+            .environments
+            .iter()
+            .position(|environment| environment.id == id)
+            .ok_or(CoreError::InvalidInput("environment not found"))?;
+        if let Some(name) = name {
+            let name = validate_name(&name, "environment")?;
+            if self.environments.iter().any(|environment| {
+                environment.id != id && environment.name.to_lowercase() == name.to_lowercase()
+            }) {
+                return Err(CoreError::NameConflict(format!(
+                    "environment named {name} already exists"
+                )));
+            }
+            self.environments[index].name = name;
+        }
+        if let Some(variables) = variables {
+            let secret_keys = self.environments[index]
+                .secret_keys
+                .iter()
+                .cloned()
+                .collect::<std::collections::BTreeSet<_>>();
+            self.environments[index].variables = variables
+                .into_iter()
+                .filter(|(key, _)| !key.trim().is_empty() && !secret_keys.contains(key))
+                .collect();
+        }
+        self.environments[index].updated_at = now_ms();
+        self.persist()
+    }
+
+    /// Delete an environment and clear it as active when needed.
+    ///
+    /// Secret cleanup belongs to the local secret store and is intentionally not
+    /// attempted here because secret values must never pass through vault storage.
+    pub fn delete_environment(&mut self, id: Id) -> Result<()> {
+        let before = self.environments.len();
+        self.environments.retain(|environment| environment.id != id);
+        if self.environments.len() == before {
+            return Err(CoreError::InvalidInput("environment not found"));
+        }
+        if self.active_environment_id == Some(id) {
+            self.active_environment_id = None;
+            self.session_variables.clear();
+            self.session_environment_id = None;
+        }
+        self.persist()
+    }
+
     /// Select the active environment.
     ///
     /// # Errors
@@ -1708,6 +1768,179 @@ fn percent_encode(input: &str) -> String {
 
 fn interpolate_form(input: &str, variables: &BTreeMap<String, String>) -> String {
     interpolate_with(input, variables, true)
+}
+
+fn shell_double_quote(value: &str) -> String {
+    format!(
+        "\"{}\"",
+        value
+            .replace('\\', "\\\\")
+            .replace('"', "\\\"")
+            .replace('$', "\\$")
+            .replace('`', "\\`")
+    )
+}
+
+fn shell_single_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\\''"))
+}
+
+fn shell_ansi_c_quote(value: &str) -> String {
+    format!("$'{}'", value.replace('\\', "\\\\").replace('\'', "\\'"))
+}
+
+fn append_query_entries(
+    url: &str,
+    query: &[HttpKeyValue],
+    variables: &BTreeMap<String, String>,
+) -> String {
+    let entries = query
+        .iter()
+        .filter(|entry| entry.enabled.unwrap_or(true) && !entry.key.trim().is_empty())
+        .map(|entry| {
+            format!(
+                "{}={}",
+                percent_encode(&interpolate(&entry.key, variables)),
+                percent_encode(&interpolate(&entry.value, variables))
+            )
+        })
+        .collect::<Vec<_>>();
+    if entries.is_empty() {
+        return interpolate(url, variables);
+    }
+    let (without_fragment, fragment) = interpolate(url, variables).split_once('#').map_or(
+        (interpolate(url, variables), String::new()),
+        |(path, fragment)| (path.to_string(), format!("#{fragment}")),
+    );
+    let path = without_fragment
+        .split_once('?')
+        .map_or(without_fragment.as_str(), |(path, _)| path);
+    format!("{}?{}{}", path, entries.join("&"), fragment)
+}
+
+/// Build massCode's Paw-style cURL preview for a request. Binary bodies are
+/// intentionally unsupported, matching the upstream preview contract.
+pub fn build_http_curl_preview(
+    request: &HttpRequest,
+    variables: &BTreeMap<String, String>,
+) -> std::result::Result<String, String> {
+    if request.body_type == "binary" {
+        return Err("HTTP_PREVIEW_BINARY_UNSUPPORTED".into());
+    }
+    let (body_bytes, content_type) = build_http_body(request, variables)?;
+    let method = normalize_method(&request.method);
+    let mut query = request.query.clone();
+    if request.auth.kind == "apikey" && request.auth.location.as_deref() == Some("query") {
+        query.push(HttpKeyValue {
+            key: request.auth.key.clone().unwrap_or_default(),
+            value: request.auth.value.clone().unwrap_or_default(),
+            description: None,
+            enabled: Some(true),
+        });
+    }
+    let url = append_query_entries(&request.url, &query, variables);
+    let mut lines = vec![format!(
+        "curl -X {} {}",
+        shell_double_quote(&method),
+        shell_double_quote(&url)
+    )];
+    let mut headers = request
+        .headers
+        .iter()
+        .filter(|header| header.enabled.unwrap_or(true) && !header.key.trim().is_empty())
+        .map(|header| {
+            (
+                interpolate(&header.key, variables),
+                interpolate(&header.value, variables),
+            )
+        })
+        .collect::<Vec<_>>();
+    match request.auth.kind.as_str() {
+        "bearer" => {
+            if let Some(token) = &request.auth.token {
+                headers.push((
+                    "Authorization".into(),
+                    format!("Bearer {}", interpolate(token, variables)),
+                ));
+            }
+        }
+        "basic" => {
+            let username = interpolate(
+                request.auth.username.as_deref().unwrap_or_default(),
+                variables,
+            );
+            let password = interpolate(
+                request.auth.password.as_deref().unwrap_or_default(),
+                variables,
+            );
+            headers.push((
+                "Authorization".into(),
+                format!(
+                    "Basic {}",
+                    base64_encode(format!("{username}:{password}").as_bytes())
+                ),
+            ));
+        }
+        "apikey" if request.auth.location.as_deref() != Some("query") => {
+            let key = interpolate(request.auth.key.as_deref().unwrap_or_default(), variables);
+            let value = interpolate(request.auth.value.as_deref().unwrap_or_default(), variables);
+            if !key.is_empty() {
+                headers.push((key, value));
+            }
+        }
+        _ => {}
+    }
+    if let Some(content_type) = content_type
+        && request.body_type != "multipart"
+        && !headers
+            .iter()
+            .any(|(key, _)| key.eq_ignore_ascii_case("content-type"))
+    {
+        headers.push(("Content-Type".into(), content_type));
+    }
+    for (key, value) in headers {
+        lines.push(format!(
+            "     -H {}",
+            shell_single_quote(&format!("{key}: {value}"))
+        ));
+    }
+    if request.body_type == "multipart" {
+        for entry in request
+            .form_data
+            .iter()
+            .filter(|entry| entry.enabled.unwrap_or(true) && !entry.key.trim().is_empty())
+        {
+            let key = interpolate(&entry.key, variables);
+            let value = interpolate(&entry.value, variables);
+            if entry.kind.as_deref() == Some("file") {
+                let path = value.replace('\\', "\\\\").replace('"', "\\\"");
+                lines.push(format!(
+                    "     -F {}",
+                    shell_single_quote(&format!("{key}=@\"{path}\""))
+                ));
+            } else {
+                lines.push(format!(
+                    "     --form-string {}",
+                    shell_single_quote(&format!("{key}={value}"))
+                ));
+            }
+        }
+    } else if request.body_type != "none" && !body_bytes.is_empty() {
+        let body = String::from_utf8_lossy(&body_bytes);
+        lines.push(format!("     --data-raw {}", shell_ansi_c_quote(&body)));
+    }
+    Ok(lines
+        .iter()
+        .enumerate()
+        .map(|(index, line)| {
+            if index + 1 == lines.len() {
+                line.clone()
+            } else {
+                format!("{line} \\")
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n"))
 }
 
 fn validate_name(name: &str, kind: &str) -> Result<String> {
