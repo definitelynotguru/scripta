@@ -1367,3 +1367,39 @@ fn bruno_opencollection_import_preserves_hierarchy_requests_and_runtime() {
         Some("demo-token")
     );
 }
+
+#[test]
+fn http_response_without_content_type_is_preserved_as_text() {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut buffer = [0_u8; 8192];
+        let _ = stream.read(&mut buffer).unwrap();
+        stream
+            .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}")
+            .unwrap();
+    });
+
+    let temp = tempfile::tempdir().unwrap();
+    let mut http = scripta_core::HttpVault::open(temp.path()).unwrap();
+    let id = http.create_request("No content type", None).unwrap();
+    http.update_request(
+        id,
+        scripta_core::HttpRequestPatch {
+            url: Some(format!("http://127.0.0.1:{port}/")),
+            ..scripta_core::HttpRequestPatch::default()
+        },
+    )
+    .unwrap();
+    let request = http.request(id).unwrap().clone();
+    let variables = std::collections::BTreeMap::new();
+    let (response, _, _) = scripta_core::execute_http_request(&request, &variables);
+    server.join().unwrap();
+    assert_eq!(response.status, Some(200));
+    assert_eq!(response.body_kind, "text");
+    assert_eq!(response.body, "{}");
+}

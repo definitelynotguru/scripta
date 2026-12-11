@@ -399,6 +399,8 @@ struct State {
     http_editor_tab: HttpEditorTab,
     http_response_tab: HttpResponseTab,
     http_response: Option<HttpResponseSnapshot>,
+    http_response_duration_ms: Option<u64>,
+    http_response_size_bytes: Option<u64>,
     http_runtime_evaluation: Option<HttpRuntimeEvaluation>,
     http_response_receiver: Option<std::sync::mpsc::Receiver<HttpJobResult>>,
     http_runner_receiver: Option<std::sync::mpsc::Receiver<HttpRunnerResult>>,
@@ -606,6 +608,8 @@ impl State {
             http_editor_tab: HttpEditorTab::Params,
             http_response_tab: HttpResponseTab::Preview,
             http_response: None,
+            http_response_duration_ms: None,
+            http_response_size_bytes: None,
             http_runtime_evaluation: None,
             http_response_receiver: None,
             http_runner_receiver: None,
@@ -2647,7 +2651,9 @@ runtime:
         }
         match self.http.history_snapshot(&entry) {
             Ok(snapshot) => {
+                self.http_response_size_bytes = Some(snapshot.body.len() as u64);
                 self.http_response = Some(snapshot);
+                self.http_response_duration_ms = Some(entry.duration_ms);
                 self.http_response_tab = HttpResponseTab::Response;
                 self.status = format!(
                     "History snapshot restored ({})",
@@ -7252,6 +7258,16 @@ fn http_editor_tab_button(
         )
 }
 
+fn format_http_size(bytes: u64) -> String {
+    if bytes < 1024 {
+        format!("{bytes} B")
+    } else if bytes < 1024 * 1024 {
+        format!("{:.1} KB", bytes as f32 / 1024.0)
+    } else {
+        format!("{:.2} MB", bytes as f32 / (1024.0 * 1024.0))
+    }
+}
+
 fn http_response_tab_button(
     key: &'static str,
     label: &'static str,
@@ -9618,6 +9634,19 @@ fn http_detail(s: &State) -> El {
                                                 rgb(215, 91, 91)
                                             },
                                         ),
+                                    )
+                                    .child(
+                                        text(format!(
+                                            "{} · {}",
+                                            s.http_response_duration_ms
+                                                .map(|duration| format!("{duration} ms"))
+                                                .unwrap_or_else(|| "—".into()),
+                                            s.http_response_size_bytes
+                                                .map(format_http_size)
+                                                .unwrap_or_else(|| "—".into())
+                                        ))
+                                        .font(type_::LABEL)
+                                        .color(MC.faint),
                                     )
                                     .child(
                                         text(if response.truncated { "truncated" } else { "" })
@@ -12421,6 +12450,8 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             } else {
                 HttpResponseTab::Response
             };
+            s.http_response_size_bytes = Some(response.body.len() as u64);
+            s.http_response_duration_ms = Some(duration_ms);
             s.http_response = Some(response);
             s.http_runtime_evaluation = Some(evaluation);
         }

@@ -497,7 +497,9 @@ fn transport_options(runtime: Option<&serde_yaml::Value>) -> HttpTransportOption
 
 fn response_body_kind(content_type: Option<&str>) -> &'static str {
     let content_type = content_type.unwrap_or_default().to_lowercase();
-    if content_type.contains("json") {
+    if content_type.is_empty() {
+        "text"
+    } else if content_type.contains("json") {
         "json"
     } else if content_type.starts_with("text/")
         || content_type.contains("xml")
