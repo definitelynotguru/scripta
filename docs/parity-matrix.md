@@ -30,7 +30,7 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 | Space rail | 54 px left rail with Code, Notes, HTTP, Math, Drawings, Tools; settings at bottom; active icon tile; cloud/semantic/support status affordances | **missing** |
 | Route preservation | Active space and notes subroute persist in `store.app`; restored on launch | **missing** |
 | Layout modes | `all-panels`, `list-editor`, `editor-only`; panel widths/heights persisted | **missing** |
-| Resizable panels | Sidebar/list/editor drag handles with minimum widths and persisted dimensions | **missing** |
+| Resizable panels | Sidebar/list/editor drag handles with minimum widths and persisted dimensions | **partial**: drag/double-click reset exists; dimensions are not persisted |
 | Native menus | Electron application/context menus, edit roles, platform shortcuts | **missing** |
 | Deep links | `masscode://goto?snippetId=...` and related navigation | **missing** |
 | Tray/dock/window state | Window bounds, devtools state, dock badge sources | **missing** |
@@ -47,9 +47,9 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 
 | Feature | massCode behavior | Rust + Rune status |
 | --- | --- | --- |
-| Library rows | Inbox, Favorites, All Snippets, Trash with counts and icons | **partial**: inbox/trash exist; no favorites/all rows as first-class library modes |
-| Folder tree | nested folders, expansion state, custom icons/emoji/uploaded icons, drag/drop, context menus, create/rename/delete | **partial**: flat top-level folder rows only |
-| Tags | tag rows, counts, selection, context operations | **partial**: flat tag rows only |
+| Library rows | Inbox, Favorites, All Snippets, Trash with counts and icons | **partial**: all modes exist; counts are missing; trash emptying exists without confirmation parity |
+| Folder tree | nested folders, expansion state, custom icons/emoji/uploaded icons, drag/drop, context menus, create/rename/delete | **partial**: nested tree/expansion/create/rename/delete/default-language context actions exist; icons and drag/drop are missing |
+| Tags | tag rows, counts, selection, context operations | **partial**: selection and delete context action exist; counts are missing |
 | Sorting | created/updated/name with ASC/DESC per content type | **missing** |
 | Content counts | library counts endpoint behavior and trash/inbox/favorites semantics | **partial** in core queries, not full UI parity |
 | Import dialog | VS Code/snippets import preview/apply | **missing** |
@@ -63,7 +63,7 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 | Virtual list | normal rows 61 px and compact rows 37 px, virtual scrolling, stable selected scroll restoration | **partial**: virtual rows exist, one row shape only |
 | Row content | name, language, folder context, formatted date, cloud icon, selected/multi-selected/highlighted/focused states | **partial** |
 | Multi-select | shift/cmd selection, bulk favorite/delete/restore/drag | **missing** |
-| Context menu | favorite/unfavorite, duplicate, copy content/link, reveal in file manager, delete/restore | **missing** |
+| Context menu | favorite/unfavorite, duplicate, copy content/link, reveal in file manager, delete/restore | **partial**: all except reveal exist; permanent delete currently lacks upstream confirmation dialog |
 | Drag/drop | drag one or multiple snippets into folder tree rows | **missing** |
 | Keyboard deletion | platform delete shortcut only when list item focused | **missing** |
 
@@ -71,16 +71,16 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 
 | Feature | massCode behavior | Rust + Rune status |
 | --- | --- | --- |
-| Editor header | snippet title inline rename, tags, description, fragment tabs and tools | **partial**: plain title input and fragment labels/languages only |
-| Fragments | multiple fragments, create/delete/reorder, labels, languages, active fragment persistence | **partial**: create/edit/select exists; no delete/reorder/persistence of active index |
-| Code editor | CodeMirror 6 with line numbers, syntax highlighting, bracket matching/close, history, multiple selections, tab indentation, search, wrap, active line, font settings | **partial**: plain multiline `TextEdit`; no line numbers or syntax highlighting |
-| Autosave | debounced content queue with stale-update protection and flush lifecycle | **partial**: explicit save only |
+| Editor header | snippet title inline rename, tags, description, fragment tabs and tools | **partial**: rename, tags/chips/suggestions, description, fragment rename/delete and tools exist; multi-select and previews are missing |
+| Fragments | multiple fragments, create/delete/reorder, labels, languages, active fragment persistence | **partial**: create/edit/select/delete/rename exist; drag reorder and active-index persistence are missing |
+| Code editor | CodeMirror 6 with line numbers, syntax highlighting, bracket matching/close, history, multiple selections, tab indentation, search, wrap, active line, font settings | **partial**: multiline `TextEdit` with line numbers and Rune syntax highlighting; advanced editing/search/font settings are missing |
+| Autosave | debounced content queue with stale-update protection and flush lifecycle | **partial**: 500 ms debounce exists; retry/backoff, per-snippet queues and close-flush lifecycle are missing |
 | Content search | Cmd/Ctrl+F panel, match count/index, next/previous, editor highlighting and scrolling | **missing** |
 | Markdown preview | split/resizable rendered preview for markdown fragments | **missing** |
 | Code image | configurable rendered code image export/copy | **missing** |
 | JSON visualizer | object/array graph visualization with node layout/dialog info | **missing** |
 | Image drop | drop image into markdown fragment, copy asset into vault, insert Markdown link | **missing** |
-| Editor footer | language, cursor line/column, selection and formatting controls | **missing** |
+| Editor footer | language, cursor line/column, selection and formatting controls | **partial**: full language picker and cursor position exist; selection/formatting controls are missing |
 | Formatting | Prettier-powered formatting where supported | **missing** |
 | AI integration | composer/context/diff/edit review/actions | **missing** |
 
@@ -89,8 +89,8 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 | Feature | massCode behavior | Rust + Rune status |
 | --- | --- | --- |
 | Snippet files | `.md` frontmatter plus `## Fragment:` sections in real folders | **verified** for core fixture behavior |
-| State metadata | `.masscode/state.json` ids/counters/folder UI/index metadata | **partial** compatible shape, not full upstream scanner/cache semantics |
-| Folder metadata | `.meta.yaml` with display metadata | **partial** |
+| State metadata | `.masscode/state.json` ids/counters/folder UI/index metadata | **partial** compatible shape, including folder expansion/default language; not full upstream scanner/cache semantics |
+| Folder metadata | `.meta.yaml` with display metadata | **partial**: rename/open/default-language persist; custom icons are missing |
 | Inbox/trash | hidden `.masscode/inbox` and `.masscode/trash` | **verified** |
 | External changes | watcher-driven incremental reload and conflict handling | **partial**: manual reload only |
 | Vault doctor | duplicate ids, merge markers, invalid frontmatter scan/preview/apply safe fixes | **missing** |

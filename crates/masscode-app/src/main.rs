@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 mod icons;
+mod languages;
 
 use std::cell::RefCell;
 use std::collections::hash_map::DefaultHasher;
@@ -12,14 +13,17 @@ use std::path::PathBuf;
 use std::sync::LazyLock;
 
 use chrono::{Local, NaiveDate, TimeZone};
-use masscode_core::{FragmentPatch, Id, NewFragment, Snippet, SnippetPatch, SnippetQuery, Vault};
+use masscode_core::{
+    FolderPatch, FragmentPatch, Id, NewFragment, Snippet, SnippetPatch, SnippetQuery, Vault,
+};
 use rune::tok::type_;
 use rune::{
     AppSpec, Block, CodeBlockStyle, Color, Cursor, Cx, El, GrowthSpec, Icon, Key, KeyEvent, Phase,
-    PopupItem, PopupMenu, RichStyle, ScrollSpec, Span, TextEdit, Tx, col, icon, row, spacer, text,
-    text_input,
+    PopupItem, PopupMenu, PopupMenuRequest, RichStyle, ScrollSpec, Span, TextEdit, Tx, col, icon,
+    row, spacer, text, text_input,
 };
 use rune_highlights::{Highlighter, Lang};
+use rune_kit::{Kit, Menu};
 
 const APP_ID: &str = "dev.masscode.rune";
 
@@ -49,6 +53,9 @@ struct State {
     name_edit: TextEdit,
     fragment_label_edit: TextEdit,
     fragment_language_edit: TextEdit,
+    tag_edit: TextEdit,
+    description_edit: TextEdit,
+    folder_name_edit: TextEdit,
     active_space: Space,
     library_mode: LibraryMode,
     sidebar_hidden: bool,
@@ -58,7 +65,13 @@ struct State {
     selected_tag: Option<Id>,
     selected_snippet: Option<Id>,
     selected_fragment: Option<Id>,
+    editing_fragment: Option<Id>,
+    popup_menu: Option<PopupMenuRequest>,
+    tag_input_focused: bool,
+    editing_folder: Option<Id>,
+    show_description: bool,
     dirty: bool,
+    dirty_deadline: Option<f64>,
     status: String,
 }
 
@@ -90,6 +103,9 @@ impl State {
             name_edit: TextEdit::new(""),
             fragment_label_edit: TextEdit::new(""),
             fragment_language_edit: TextEdit::new(""),
+            tag_edit: TextEdit::new(""),
+            description_edit: TextEdit::new(""),
+            folder_name_edit: TextEdit::new(""),
             active_space: Space::Code,
             library_mode: LibraryMode::Inbox,
             sidebar_hidden: false,
@@ -99,7 +115,13 @@ impl State {
             selected_tag: None,
             selected_snippet: None,
             selected_fragment: None,
+            editing_fragment: None,
+            popup_menu: None,
+            tag_input_focused: false,
+            editing_folder: None,
+            show_description: false,
             dirty: false,
+            dirty_deadline: None,
             status: "Ready".into(),
         };
         state.refresh_visible();
@@ -198,17 +220,24 @@ impl State {
         if let Some(snippet) = selected {
             let fragment = snippet.fragments.first();
             self.selected_fragment = fragment.map(|fragment| fragment.id);
+            self.editing_fragment = None;
             self.replace_editor_text(fragment.map_or_default(|fragment| fragment.value.as_str()));
             self.name_edit.replace_text(snippet.name.clone());
             self.fragment_label_edit
                 .replace_text(fragment.map_or_default(|fragment| fragment.label.as_str()));
             self.fragment_language_edit
                 .replace_text(fragment.map_or_default(|fragment| fragment.language.as_str()));
+            self.tag_edit.replace_text("");
+            self.description_edit
+                .replace_text(snippet.description.clone().unwrap_or_default());
+            self.show_description = false;
             self.dirty = false;
+            self.dirty_deadline = None;
         } else {
             self.selected_fragment = None;
             self.replace_editor_text("");
             self.dirty = false;
+            self.dirty_deadline = None;
         }
     }
 
@@ -257,6 +286,25 @@ impl State {
         let Some(snippet_id) = self.selected_snippet else {
             return;
         };
+        let description = self.description_edit.text.clone();
+        if let Some(snippet) = self.vault.snippet(snippet_id)
+            && snippet.description.as_deref().unwrap_or_default() != description
+        {
+            if let Err(error) = self.vault.update_snippet(
+                snippet_id,
+                SnippetPatch {
+                    description: if description.trim().is_empty() {
+                        Some(None)
+                    } else {
+                        Some(Some(description.clone()))
+                    },
+                    ..SnippetPatch::default()
+                },
+            ) {
+                self.status = format!("Description save failed: {error}");
+                return;
+            }
+        }
         let value = self.editor.text.clone();
         let result = if let Some(fragment_id) = self.selected_fragment {
             self.vault.update_fragment(
@@ -282,6 +330,7 @@ impl State {
         match result {
             Ok(()) => {
                 self.dirty = false;
+                self.dirty_deadline = None;
                 self.status = "Saved".into();
                 if self.selected_fragment.is_none()
                     && let Some(snippet) = self.vault.snippet(snippet_id)
@@ -353,6 +402,7 @@ impl State {
                 self.selected_fragment = Some(fragment_id);
                 self.replace_editor_text("");
                 self.dirty = false;
+                self.dirty_deadline = None;
                 self.status = "Fragment added".into();
                 self.refresh_visible();
                 self.selected_snippet = Some(snippet_id);
@@ -369,6 +419,7 @@ impl State {
             self.save_current();
         }
         self.selected_fragment = Some(fragment_id);
+        self.editing_fragment = None;
         let fragment_state = self.selected().and_then(|snippet| {
             snippet
                 .fragments
@@ -388,6 +439,7 @@ impl State {
             self.fragment_language_edit.replace_text(language);
         }
         self.dirty = false;
+        self.dirty_deadline = None;
     }
 
     fn apply_fragment_meta(&mut self) {
@@ -412,11 +464,291 @@ impl State {
             },
         ) {
             Ok(()) => {
+                self.editing_fragment = None;
                 self.status = "Fragment metadata saved".into();
                 self.refresh_visible();
                 self.selected_snippet = Some(snippet_id);
             }
             Err(error) => self.status = format!("Fragment metadata failed: {error}"),
+        }
+    }
+
+    fn duplicate_current(&mut self) {
+        if !self.save_dirty_before_metadata() {
+            return;
+        }
+        let Some(snippet_id) = self.selected_snippet else {
+            return;
+        };
+        match self.vault.duplicate_snippet(snippet_id) {
+            Ok(copy_id) => {
+                self.refresh_visible();
+                self.selected_snippet = Some(copy_id);
+                self.load_editor_from_selection();
+                self.status = "Snippet duplicated".into();
+            }
+            Err(error) => self.status = format!("Duplicate failed: {error}"),
+        }
+    }
+
+    fn delete_tag(&mut self, id: Id) {
+        match self.vault.delete_tag(id) {
+            Ok(()) => {
+                if self.selected_tag == Some(id) {
+                    self.selected_tag = None;
+                    self.library_mode = LibraryMode::All;
+                }
+                self.status = "Tag deleted".into();
+                self.refresh_visible();
+            }
+            Err(error) => self.status = format!("Delete tag failed: {error}"),
+        }
+    }
+
+    fn create_folder_and_edit(&mut self, parent_id: Option<Id>) -> Option<Id> {
+        let base = "Untitled folder";
+        let mut max_index = 0_u64;
+        for folder in self
+            .vault
+            .folders()
+            .iter()
+            .filter(|folder| folder.parent_id == parent_id)
+        {
+            let lower = folder.name.trim().to_lowercase();
+            if lower == base.to_lowercase() {
+                max_index = max_index.max(0);
+            } else if let Some(number) = lower
+                .strip_prefix(&format!("{} ", base.to_lowercase()))
+                .and_then(|number| number.parse::<u64>().ok())
+            {
+                max_index = max_index.max(number);
+            }
+        }
+        let name = format!("{base} {}", max_index + 1);
+        match self.vault.create_folder(&name, parent_id) {
+            Ok(id) => {
+                if let Some(parent_id) = parent_id
+                    && self
+                        .vault
+                        .folders()
+                        .iter()
+                        .any(|folder| folder.id == parent_id)
+                {
+                    let _ = self.vault.update_folder(
+                        parent_id,
+                        FolderPatch {
+                            is_open: Some(1),
+                            ..FolderPatch::default()
+                        },
+                    );
+                }
+                self.editing_folder = Some(id);
+                self.folder_name_edit.replace_text(name);
+                self.select_folder(id);
+                self.status = "Folder created".into();
+                Some(id)
+            }
+            Err(error) => {
+                self.status = format!("Create folder failed: {error}");
+                None
+            }
+        }
+    }
+
+    fn rename_folder(&mut self, id: Id) {
+        let name = self.folder_name_edit.text.trim().to_string();
+        if name.is_empty() {
+            self.editing_folder = None;
+            return;
+        }
+        match self.vault.update_folder(
+            id,
+            FolderPatch {
+                name: Some(name.clone()),
+                ..FolderPatch::default()
+            },
+        ) {
+            Ok(()) => {
+                self.editing_folder = None;
+                self.status = format!("Renamed folder to {name}");
+                self.refresh_visible();
+            }
+            Err(error) => self.status = format!("Rename folder failed: {error}"),
+        }
+    }
+
+    fn delete_folder(&mut self, id: Id) {
+        match self.vault.delete_folder(id) {
+            Ok(()) => {
+                if self.selected_folder == Some(id) {
+                    self.selected_folder = None;
+                    self.library_mode = LibraryMode::All;
+                }
+                self.status = "Folder deleted".into();
+                self.refresh_visible();
+            }
+            Err(error) => self.status = format!("Delete folder failed: {error}"),
+        }
+    }
+
+    fn toggle_folder_open(&mut self, id: Id) {
+        let Some(folder) = self
+            .vault
+            .folders()
+            .iter()
+            .find(|folder| folder.id == id)
+            .cloned()
+        else {
+            return;
+        };
+        let next = u8::from(folder.is_open == 0);
+        if let Err(error) = self.vault.update_folder(
+            id,
+            FolderPatch {
+                is_open: Some(next),
+                ..FolderPatch::default()
+            },
+        ) {
+            self.status = format!("Folder toggle failed: {error}");
+        }
+    }
+
+    fn set_folder_default_language(&mut self, id: Id, language: &str) {
+        match self.vault.update_folder(
+            id,
+            FolderPatch {
+                default_language: Some(language.into()),
+                ..FolderPatch::default()
+            },
+        ) {
+            Ok(()) => self.status = "Folder default language updated".into(),
+            Err(error) => self.status = format!("Folder language failed: {error}"),
+        }
+    }
+
+    fn add_tag_to_current(&mut self, tag_id: Id) {
+        if !self.save_dirty_before_metadata() {
+            return;
+        }
+        let Some(snippet_id) = self.selected_snippet else {
+            return;
+        };
+        match self.vault.add_tag_to_snippet(snippet_id, tag_id) {
+            Ok(()) => {
+                self.tag_edit.replace_text("");
+                self.status = "Tag added".into();
+                self.refresh_visible();
+                self.selected_snippet = Some(snippet_id);
+            }
+            Err(error) => self.status = format!("Add tag failed: {error}"),
+        }
+    }
+
+    fn submit_tag(&mut self) {
+        let name = self.tag_edit.text.trim().to_string();
+        if name.is_empty() {
+            return;
+        }
+        if let Some(tag) = self
+            .vault
+            .tags()
+            .iter()
+            .find(|tag| tag.name.eq_ignore_ascii_case(&name))
+            .map(|tag| tag.id)
+        {
+            self.add_tag_to_current(tag);
+            return;
+        }
+        if !self.save_dirty_before_metadata() {
+            return;
+        }
+        let Some(snippet_id) = self.selected_snippet else {
+            return;
+        };
+        match self.vault.create_tag(&name) {
+            Ok(tag_id) => match self.vault.add_tag_to_snippet(snippet_id, tag_id) {
+                Ok(()) => {
+                    self.tag_edit.replace_text("");
+                    self.status = format!("Created tag {name}");
+                    self.refresh_visible();
+                    self.selected_snippet = Some(snippet_id);
+                }
+                Err(error) => self.status = format!("Add tag failed: {error}"),
+            },
+            Err(error) => self.status = format!("Create tag failed: {error}"),
+        }
+    }
+
+    fn remove_tag_from_current(&mut self, tag_id: Id) {
+        if !self.save_dirty_before_metadata() {
+            return;
+        }
+        let Some(snippet_id) = self.selected_snippet else {
+            return;
+        };
+        match self.vault.remove_tag_from_snippet(snippet_id, tag_id) {
+            Ok(()) => {
+                self.status = "Tag removed".into();
+                self.refresh_visible();
+                self.selected_snippet = Some(snippet_id);
+            }
+            Err(error) => self.status = format!("Remove tag failed: {error}"),
+        }
+    }
+
+    fn set_fragment_language(&mut self, language: &str) {
+        if !self.save_dirty_before_metadata() {
+            return;
+        }
+        let Some(snippet_id) = self.selected_snippet else {
+            return;
+        };
+        let Some(fragment_id) = self.selected_fragment else {
+            return;
+        };
+        match self.vault.update_fragment(
+            snippet_id,
+            fragment_id,
+            FragmentPatch {
+                language: Some(language.into()),
+                ..FragmentPatch::default()
+            },
+        ) {
+            Ok(()) => {
+                self.fragment_language_edit.replace_text(language);
+                self.status = "Language updated".into();
+                self.refresh_visible();
+                self.selected_snippet = Some(snippet_id);
+            }
+            Err(error) => self.status = format!("Language update failed: {error}"),
+        }
+    }
+
+    fn delete_selected_fragment(&mut self) {
+        if !self.save_dirty_before_metadata() {
+            return;
+        }
+        let Some(snippet_id) = self.selected_snippet else {
+            return;
+        };
+        let Some(fragment_id) = self.selected_fragment else {
+            return;
+        };
+        if self
+            .selected()
+            .is_some_and(|snippet| snippet.fragments.len() <= 1)
+        {
+            self.status = "The last fragment cannot be deleted".into();
+            return;
+        }
+        match self.vault.delete_fragment(snippet_id, fragment_id) {
+            Ok(()) => {
+                self.status = "Fragment deleted".into();
+                self.refresh_visible();
+                self.selected_snippet = Some(snippet_id);
+                self.load_editor_from_selection();
+            }
+            Err(error) => self.status = format!("Delete fragment failed: {error}"),
         }
     }
 
@@ -472,6 +804,35 @@ impl State {
                 self.refresh_visible();
             }
             Err(error) => self.status = format!("Trash operation failed: {error}"),
+        }
+    }
+
+    fn delete_current_permanently(&mut self) {
+        let Some(snippet) = self.selected().cloned() else {
+            return;
+        };
+        match self.vault.delete_snippet_permanently(snippet.id) {
+            Ok(()) => {
+                self.status = "Snippet permanently deleted".into();
+                self.selected_snippet = None;
+                self.editor.replace_text("");
+                self.name_edit.replace_text("");
+                self.refresh_visible();
+            }
+            Err(error) => self.status = format!("Permanent delete failed: {error}"),
+        }
+    }
+
+    fn empty_trash(&mut self) {
+        match self.vault.empty_trash() {
+            Ok(()) => {
+                self.status = "Trash emptied".into();
+                self.selected_snippet = None;
+                self.editor.replace_text("");
+                self.name_edit.replace_text("");
+                self.refresh_visible();
+            }
+            Err(error) => self.status = format!("Empty trash failed: {error}"),
         }
     }
 
@@ -760,6 +1121,45 @@ fn sidebar_row(
         )
 }
 
+fn trash_sidebar_row(s: &State) -> El {
+    let selected = s.library_mode == LibraryMode::Trash;
+    row()
+        .key("library-trash")
+        .role("listitem")
+        .label("Trash")
+        .focusable(true)
+        .w_full()
+        .h(24.0)
+        .px(8.0)
+        .center_y()
+        .gap(5.0)
+        .radius(5.0)
+        .fill(if selected {
+            MC.selected
+        } else {
+            Color::TRANSPARENT
+        })
+        .hover(if selected { MC.selected } else { MC.hover })
+        .on_press(|s: &mut State, _: &mut Tx| s.select_library(LibraryMode::Trash))
+        .on_secondary_press(|_: &mut State, press, tx: &mut Tx| {
+            let menu = PopupMenu::new().item(PopupItem::new("empty-trash", "Empty Trash"));
+            tx.popup_menu(menu, press, |s: &mut State, picked, _: &mut Tx| {
+                if picked.as_deref() == Some("empty-trash") {
+                    s.empty_trash();
+                }
+            });
+        })
+        .child(icon(&icons::TRASH, 13.0).color(MC.muted))
+        .child(
+            text("Trash")
+                .font(type_::BODY)
+                .color(if selected { MC.text_strong } else { MC.text })
+                .grow(1.0)
+                .shrink()
+                .truncate(),
+        )
+}
+
 fn sidebar_heading(label: &'static str, action_key: &'static str) -> El {
     row()
         .key(format!("heading-{label}"))
@@ -772,8 +1172,10 @@ fn sidebar_heading(label: &'static str, action_key: &'static str) -> El {
             action_key.into(),
             &icons::PLUS,
             "Add",
-            |s: &mut State, _: &mut Tx| {
-                s.status = "Creation dialogs are not ported yet".into();
+            move |s: &mut State, tx: &mut Tx| {
+                if let Some(id) = s.create_folder_and_edit(None) {
+                    tx.focus(format!("folder-rename-{id}"), true);
+                }
             },
         ))
 }
@@ -799,6 +1201,218 @@ fn folder_color(name: &str) -> Color {
     }
 }
 
+fn tag_sidebar_row(s: &State, tag: &masscode_core::Tag) -> El {
+    let id = tag.id;
+    let name = tag.name.clone();
+    let selected = s.selected_tag == Some(id);
+    row()
+        .key(format!("tag-{id}"))
+        .role("listitem")
+        .label(format!("Tag {name}"))
+        .focusable(true)
+        .w_full()
+        .h(24.0)
+        .px(8.0)
+        .center_y()
+        .gap(5.0)
+        .radius(5.0)
+        .fill(if selected {
+            MC.selected
+        } else {
+            Color::TRANSPARENT
+        })
+        .hover(if selected { MC.selected } else { MC.hover })
+        .on_press(move |s: &mut State, _: &mut Tx| s.select_tag(id))
+        .on_secondary_press(move |s: &mut State, press, tx: &mut Tx| {
+            s.select_tag(id);
+            let menu = PopupMenu::new().item(PopupItem::new("delete", "Delete"));
+            tx.popup_menu(menu, press, move |s: &mut State, picked, _: &mut Tx| {
+                if picked.as_deref() == Some("delete") {
+                    s.delete_tag(id);
+                }
+            });
+        })
+        .child(icon(&icons::TAG, 12.0).color(MC.muted))
+        .child(
+            text(name.clone())
+                .font(type_::BODY)
+                .color(if selected { MC.text_strong } else { MC.text })
+                .grow(1.0)
+                .shrink()
+                .truncate(),
+        )
+}
+
+fn folder_context_menu(name: &str, default_language: &str, has_custom_icon: bool) -> PopupMenu {
+    let language_picker = PopupMenu::picker(
+        languages::LANGUAGES
+            .iter()
+            .map(|(display, value)| (*value, *display)),
+        default_language,
+    );
+    PopupMenu::new()
+        .item(PopupItem::new("new-folder", "New Folder"))
+        .separator()
+        .item(PopupItem::new("rename", format!("Rename \"{name}\"")))
+        .item(PopupItem::new("delete", format!("Delete \"{name}\"")))
+        .separator()
+        .item(PopupItem::new("set-custom-icon", "Set Custom Icon").enabled(false))
+        .item(PopupItem::new("remove-custom-icon", "Remove Custom Icon").enabled(has_custom_icon))
+        .separator()
+        .submenu("Default Language", language_picker)
+}
+
+fn folder_sidebar_row(s: &State, folder: &masscode_core::Folder, depth: f32) -> El {
+    let id = folder.id;
+    let name = folder.name.clone();
+    let selected = s.selected_folder == Some(id);
+    let color = folder_color(&name);
+    let editing = s.editing_folder == Some(id);
+    let has_children = s
+        .vault
+        .folders()
+        .iter()
+        .any(|candidate| candidate.parent_id == Some(id));
+    let menu_name = name.clone();
+    let default_language = folder.default_language.clone();
+    let has_custom_icon = folder.icon.is_some();
+    let is_open = folder.is_open == 1;
+
+    let content = if editing {
+        text_input(&s.folder_name_edit, type_::BODY)
+            .key(format!("folder-rename-{id}"))
+            .label(format!("Rename folder {name}"))
+            .single_line()
+            .color(MC.text_strong)
+            .grow(1.0)
+            .h(18.0)
+            .fill(Color::TRANSPARENT)
+            .on_edit(|s: &mut State| &mut s.folder_name_edit)
+            .on_submit(move |s: &mut State, _: &mut Tx| s.rename_folder(id))
+    } else {
+        text(name.clone())
+            .font(type_::BODY)
+            .color(if selected { MC.text_strong } else { MC.text })
+            .grow(1.0)
+            .shrink()
+            .truncate()
+            .into()
+    };
+
+    let mut content_row = row()
+        .w_full()
+        .h_full()
+        .center_y()
+        .gap(4.0)
+        .child(icon(&icons::FOLDER, 13.0).color(color))
+        .child(content.clone());
+
+    if has_children {
+        content_row = row()
+            .w_full()
+            .h_full()
+            .center_y()
+            .gap(3.0)
+            .child(
+                row()
+                    .key(format!("folder-disclosure-{id}"))
+                    .role("button")
+                    .label(if is_open {
+                        "Collapse folder"
+                    } else {
+                        "Expand folder"
+                    })
+                    .focusable(true)
+                    .size(13.0, 13.0)
+                    .center()
+                    .on_press(move |s: &mut State, _: &mut Tx| s.toggle_folder_open(id))
+                    .child(
+                        text(if is_open { "⌄" } else { "›" })
+                            .font(type_::LABEL)
+                            .color(MC.faint),
+                    ),
+            )
+            .child(icon(&icons::FOLDER, 13.0).color(color))
+            .child(content);
+    }
+
+    row()
+        .key(format!("folder-{id}"))
+        .role("treeitem")
+        .label(format!("Folder {name}"))
+        .focusable(true)
+        .w_full()
+        .h(24.0)
+        .px(8.0)
+        .pl(8.0 + depth * 13.0)
+        .center_y()
+        .radius(5.0)
+        .fill(if selected {
+            MC.selected
+        } else {
+            Color::TRANSPARENT
+        })
+        .hover(if selected { MC.selected } else { MC.hover })
+        .on_press(move |s: &mut State, _: &mut Tx| s.select_folder(id))
+        .on_double_press(move |s: &mut State, tx: &mut Tx| {
+            if let Some(folder) = s
+                .vault
+                .folders()
+                .iter()
+                .find(|folder| folder.id == id)
+                .cloned()
+            {
+                s.editing_folder = Some(id);
+                s.folder_name_edit.replace_text(folder.name);
+                tx.focus(format!("folder-rename-{id}"), true);
+            }
+        })
+        .on_secondary_press(move |s: &mut State, press, tx: &mut Tx| {
+            s.select_folder(id);
+            tx.popup_menu(
+                folder_context_menu(&menu_name, &default_language, has_custom_icon),
+                press,
+                move |s: &mut State, picked, tx: &mut Tx| match picked.as_deref() {
+                    Some("new-folder") => {
+                        if let Some(child) = s.create_folder_and_edit(Some(id)) {
+                            tx.focus(format!("folder-rename-{child}"), true);
+                        }
+                    }
+                    Some("rename") => {
+                        if let Some(folder) = s
+                            .vault
+                            .folders()
+                            .iter()
+                            .find(|folder| folder.id == id)
+                            .cloned()
+                        {
+                            s.editing_folder = Some(id);
+                            s.folder_name_edit.replace_text(folder.name);
+                            tx.focus(format!("folder-rename-{id}"), true);
+                        }
+                    }
+                    Some("delete") => s.delete_folder(id),
+                    Some("remove-custom-icon") => {
+                        if let Err(error) = s.vault.update_folder(
+                            id,
+                            FolderPatch {
+                                icon: Some(None),
+                                ..FolderPatch::default()
+                            },
+                        ) {
+                            s.status = format!("Remove folder icon failed: {error}");
+                        }
+                    }
+                    Some(language) if languages::display_name(language).is_some() => {
+                        s.set_folder_default_language(id, language);
+                    }
+                    _ => {}
+                },
+            );
+        })
+        .child(content_row)
+}
+
 fn folder_rows(s: &State, parent: Option<Id>, depth: f32) -> Vec<El> {
     let mut folders = s
         .vault
@@ -811,17 +1425,7 @@ fn folder_rows(s: &State, parent: Option<Id>, depth: f32) -> Vec<El> {
     let mut rows = Vec::new();
     for folder in folders {
         let id = folder.id;
-        let name = folder.name.clone();
-        let color = folder_color(&name);
-        rows.push(sidebar_row(
-            format!("folder-{id}"),
-            &icons::FOLDER,
-            name,
-            s.selected_folder == Some(id),
-            depth * 13.0,
-            color,
-            move |s: &mut State, _: &mut Tx| s.select_folder(id),
-        ));
+        rows.push(folder_sidebar_row(s, &folder, depth));
         if folder.is_open == 1 {
             rows.extend(folder_rows(s, Some(id), depth + 1.0));
         }
@@ -875,15 +1479,7 @@ fn sidebar(s: &State) -> El {
             MC.muted,
             |s: &mut State, _: &mut Tx| s.select_library(LibraryMode::All),
         ))
-        .child(sidebar_row(
-            "library-trash".into(),
-            &icons::TRASH,
-            "Trash".into(),
-            s.library_mode == LibraryMode::Trash,
-            0.0,
-            MC.muted,
-            |s: &mut State, _: &mut Tx| s.select_library(LibraryMode::Trash),
-        ));
+        .child(trash_sidebar_row(s));
 
     let mut folder_col = col().key("folder-rows").w_full().gap(1.0);
     for row_el in folder_rows(s, None, 0.0) {
@@ -892,16 +1488,7 @@ fn sidebar(s: &State) -> El {
 
     let mut tag_col = col().key("tag-rows").w_full().gap(1.0);
     for tag in s.vault.tags() {
-        let id = tag.id;
-        tag_col = tag_col.child(sidebar_row(
-            format!("tag-{id}"),
-            &icons::TAG,
-            tag.name.clone(),
-            s.selected_tag == Some(id),
-            0.0,
-            MC.muted,
-            move |s: &mut State, _: &mut Tx| s.select_tag(id),
-        ));
+        tag_col = tag_col.child(tag_sidebar_row(s, tag));
     }
 
     col()
@@ -974,7 +1561,13 @@ fn sidebar(s: &State) -> El {
                 .h(180.0)
                 .gap(1.0)
                 .py(4.0)
-                .child(sidebar_heading("TAGS", "add-tag"))
+                .child(
+                    text("TAGS")
+                        .font(type_::SECTION)
+                        .color(MC.faint)
+                        .px(8.0)
+                        .h(24.0),
+                )
                 .child(
                     col()
                         .w_full()
@@ -1014,15 +1607,15 @@ fn snippet_context_menu(favorited: bool, in_trash: bool) -> PopupMenu {
             ))
             .separator()
             .item(PopupItem::new("reveal", "Reveal in File Manager").enabled(false))
-            .item(PopupItem::new("copy", "Copy Snippet").enabled(false))
-            .item(PopupItem::new("copy-link", "Copy Snippet Link").enabled(false))
+            .item(PopupItem::new("copy", "Copy Snippet"))
+            .item(PopupItem::new("copy-link", "Copy Snippet Link"))
             .separator()
-            .item(PopupItem::new("duplicate", "Duplicate").enabled(false));
+            .item(PopupItem::new("duplicate", "Duplicate"));
     }
-    menu = menu.item(
-        PopupItem::new("trash", if in_trash { "Delete" } else { "Move to Trash" })
-            .enabled(!in_trash),
-    );
+    menu = menu.item(PopupItem::new(
+        "trash",
+        if in_trash { "Delete" } else { "Move to Trash" },
+    ));
     if in_trash {
         menu = menu.item(PopupItem::new("restore", "Restore"));
     }
@@ -1076,9 +1669,28 @@ fn snippet_row(s: &State, index: usize) -> El {
             tx.popup_menu(
                 snippet_context_menu(favorited, in_trash),
                 press,
-                move |s: &mut State, picked, _: &mut Tx| match picked {
+                move |s: &mut State, picked, tx: &mut Tx| match picked {
                     Some("favorite") => s.toggle_favorite(),
+                    Some("trash") if in_trash => s.delete_current_permanently(),
                     Some("trash") | Some("restore") => s.toggle_trash(),
+                    Some("duplicate") => {
+                        s.duplicate_current();
+                        tx.focus("snippet-name", true);
+                    }
+                    Some("copy") => {
+                        if let Some(snippet) = s.selected()
+                            && let Some(fragment) = snippet.fragments.first()
+                        {
+                            tx.copy(fragment.value.clone());
+                            s.status = "Snippet copied".into();
+                        }
+                    }
+                    Some("copy-link") => {
+                        if let Some(snippet) = s.selected() {
+                            tx.copy(format!("masscode://goto?snippetId={}", snippet.id));
+                            s.status = "Snippet link copied".into();
+                        }
+                    }
                     _ => {}
                 },
             );
@@ -1198,7 +1810,10 @@ fn snippet_list(s: &State) -> El {
                     "new-snippet".into(),
                     &icons::PLUS,
                     "New snippet",
-                    |s: &mut State, _: &mut Tx| s.new_snippet(),
+                    |s: &mut State, tx: &mut Tx| {
+                        s.new_snippet();
+                        tx.focus("snippet-name", true);
+                    },
                 )),
         )
         .child(divider_horizontal("list-header-divider"))
@@ -1302,9 +1917,19 @@ fn line_col(source: &str, position: usize) -> (usize, usize) {
     (line, column)
 }
 
-fn fragment_tab(label: String, id: Id, selected: bool) -> El {
-    row()
-        .key(format!("fragment-tab-{id}"))
+fn fragment_tab(
+    s: &State,
+    fragment: &masscode_core::Fragment,
+    selected: bool,
+    can_delete: bool,
+) -> El {
+    let id = fragment.id;
+    let label = fragment.label.clone();
+    let menu_label = label.clone();
+    let editing = s.editing_fragment == Some(id);
+    let key = format!("fragment-tab-{id}");
+    let base = row()
+        .key(key)
         .role("tab")
         .label(label.clone())
         .focusable(true)
@@ -1320,21 +1945,185 @@ fn fragment_tab(label: String, id: Id, selected: bool) -> El {
         })
         .hover(MC.hover)
         .on_press(move |s: &mut State, _: &mut Tx| s.select_fragment(id))
-        .child(text(label).font(type_::BODY).color(if selected {
+        .on_double_press(move |s: &mut State, tx: &mut Tx| {
+            let label = s.selected().and_then(|snippet| {
+                snippet
+                    .fragments
+                    .iter()
+                    .find(|fragment| fragment.id == id)
+                    .map(|fragment| fragment.label.clone())
+            });
+            if let Some(label) = label {
+                s.fragment_label_edit.replace_text(label);
+                s.editing_fragment = Some(id);
+                tx.focus(format!("fragment-rename-{id}"), true);
+            }
+        })
+        .on_secondary_press(move |s: &mut State, press, tx: &mut Tx| {
+            s.select_fragment(id);
+            let menu = PopupMenu::new()
+                .item(PopupItem::new("rename", format!("Rename \"{menu_label}\"")))
+                .separator()
+                .item(
+                    PopupItem::new("delete", format!("Delete \"{menu_label}\""))
+                        .enabled(can_delete),
+                );
+            tx.popup_menu(
+                menu,
+                press,
+                move |s: &mut State, picked, tx: &mut Tx| match picked {
+                    Some("rename") => {
+                        let meta = s.selected().and_then(|snippet| {
+                            snippet
+                                .fragments
+                                .iter()
+                                .find(|fragment| fragment.id == id)
+                                .map(|fragment| (fragment.label.clone(), fragment.language.clone()))
+                        });
+                        if let Some((label, language)) = meta {
+                            s.fragment_label_edit.replace_text(label);
+                            s.fragment_language_edit.replace_text(language);
+                            s.editing_fragment = Some(id);
+                            tx.focus(format!("fragment-rename-{id}"), true);
+                        }
+                    }
+                    Some("delete") => s.delete_selected_fragment(),
+                    _ => {}
+                },
+            );
+        });
+
+    if editing {
+        base.child(
+            text_input(&s.fragment_label_edit, type_::BODY)
+                .key(format!("fragment-rename-{id}"))
+                .label("Fragment name")
+                .single_line()
+                .color(MC.text_strong)
+                .w((label.chars().count().max(4) as f32 * 8.0).clamp(48.0, 180.0))
+                .h(18.0)
+                .fill(Color::TRANSPARENT)
+                .on_edit(|s: &mut State| &mut s.fragment_label_edit)
+                .on_submit(|s: &mut State, _: &mut Tx| s.apply_fragment_meta()),
+        )
+    } else {
+        base.child(text(label).font(type_::BODY).color(if selected {
             MC.text_strong
         } else {
             MC.muted
         }))
         .child(icon(&icons::X, 10.0).color(MC.faint))
+    }
+}
+
+fn editor_description(s: &State, snippet: &Snippet) -> El {
+    let visible = s.show_description || snippet.description.is_some();
+    if !visible {
+        return col().key("editor-description-empty").h(0.0);
+    }
+    col()
+        .key("editor-description")
+        .w_full()
+        .px(8.0)
+        .py(3.0)
+        .child(
+            text_input(&s.description_edit, type_::BODY)
+                .key("snippet-description")
+                .label("Snippet description")
+                .placeholder("Description", MC.faint)
+                .color(MC.muted)
+                .w_full()
+                .min_h(24.0)
+                .max_h(90.0)
+                .fill(Color::TRANSPARENT)
+                .on_edit(|s: &mut State| &mut s.description_edit)
+                .on_input_change(|s: &mut State, tx: &mut Tx| {
+                    s.dirty = true;
+                    let deadline = tx.clock() + 0.5;
+                    s.dirty_deadline = Some(deadline);
+                    tx.wake_at(deadline);
+                    s.status = "Unsaved changes".into();
+                }),
+        )
+        .child(row().h(1.0).w_full().fill(MC.border))
+}
+
+fn editor_tags(s: &State, snippet: &Snippet) -> El {
+    let mut chips = row().key("snippet-tag-chips").center_y().gap(4.0);
+    for tag_id in &snippet.tags {
+        let Some(tag) = s.vault.tags().iter().find(|tag| tag.id == *tag_id) else {
+            continue;
+        };
+        let tag_id = tag.id;
+        chips = chips.child(
+            row()
+                .key(format!("snippet-tag-{tag_id}"))
+                .h(18.0)
+                .px(6.0)
+                .center_y()
+                .gap(4.0)
+                .radius(3.0)
+                .fill(MC.selected)
+                .child(text(tag.name.clone()).font(type_::LABEL).color(MC.text))
+                .child(
+                    row()
+                        .key(format!("remove-tag-{tag_id}"))
+                        .role("button")
+                        .label(format!("Remove tag {}", tag.name))
+                        .focusable(true)
+                        .size(12.0, 12.0)
+                        .center()
+                        .on_press(move |s: &mut State, _: &mut Tx| {
+                            s.remove_tag_from_current(tag_id);
+                        })
+                        .child(icon(&icons::X, 9.0).color(MC.muted)),
+                ),
+        );
+    }
+
+    let input = text_input(&s.tag_edit, type_::LABEL)
+        .key("snippet-tags-input")
+        .label("Add tag")
+        .placeholder(
+            if snippet.tags.is_empty() {
+                "Add tag..."
+            } else {
+                ""
+            },
+            MC.faint,
+        )
+        .single_line()
+        .color(MC.text)
+        .w(0.0)
+        .grow(1.0)
+        .min_w(90.0)
+        .h(20.0)
+        .fill(Color::TRANSPARENT)
+        .on_edit(|s: &mut State| &mut s.tag_edit)
+        .on_focus_change(|s: &mut State, focused, _: &mut Tx| {
+            s.tag_input_focused = focused;
+        })
+        .on_submit(|s: &mut State, _: &mut Tx| s.submit_tag());
+
+    row()
+        .key("editor-tags")
+        .w_full()
+        .h(30.0)
+        .px(10.0)
+        .center_y()
+        .gap(4.0)
+        .child(chips)
+        .child(input)
 }
 
 fn editor_header(s: &State, snippet: &Snippet) -> El {
     let mut tabs = row().key("fragment-tabs").center_y().gap(2.0);
     for fragment in &snippet.fragments {
         tabs = tabs.child(fragment_tab(
-            fragment.label.clone(),
-            fragment.id,
+            s,
+            fragment,
             s.selected_fragment == Some(fragment.id),
+            snippet.fragments.len() > 1,
         ));
     }
     tabs = tabs.child(small_icon_button(
@@ -1381,7 +2170,7 @@ fn editor_header(s: &State, snippet: &Snippet) -> El {
                     "editor-description".into(),
                     &icons::TEXT,
                     "Add description",
-                    |s: &mut State, _: &mut Tx| s.status = "Descriptions are not ported yet".into(),
+                    |s: &mut State, _: &mut Tx| s.show_description = !s.show_description,
                 ))
                 .child(small_icon_button(
                     "toggle-sidebar".into(),
@@ -1414,6 +2203,8 @@ fn editor_header(s: &State, snippet: &Snippet) -> El {
                 ),
         )
         .child(divider_horizontal("editor-tabs-divider"))
+        .child(editor_description(s, snippet))
+        .child(editor_tags(s, snippet))
 }
 
 fn editor_footer(s: &State, snippet: &Snippet) -> El {
@@ -1422,13 +2213,19 @@ fn editor_footer(s: &State, snippet: &Snippet) -> El {
         .iter()
         .find(|fragment| s.selected_fragment == Some(fragment.id))
         .or_else(|| snippet.fragments.first());
-    let language = fragment.map_or("Plain Text".into(), |fragment| {
-        let lower = fragment.language.replace('_', " ");
-        let mut chars = lower.chars();
-        chars.next().map_or_else(String::new, |first| {
-            first.to_uppercase().collect::<String>() + chars.as_str()
-        })
-    });
+    let language_value = fragment
+        .map_or("plain_text", |fragment| fragment.language.as_str())
+        .to_string();
+    let language = languages::display_name(&language_value).map_or_else(
+        || {
+            let lower = language_value.replace('_', " ");
+            let mut chars = lower.chars();
+            chars.next().map_or_else(String::new, |first| {
+                first.to_uppercase().collect::<String>() + chars.as_str()
+            })
+        },
+        str::to_string,
+    );
     let (line, column) = line_col(&s.editor.text, s.editor.focus);
     col()
         .key("editor-footer")
@@ -1440,7 +2237,35 @@ fn editor_footer(s: &State, snippet: &Snippet) -> El {
                 .h(22.0)
                 .px(12.0)
                 .center_y()
-                .child(text(language).font(type_::LABEL).color(MC.faint).grow(1.0))
+                .child(
+                    row()
+                        .key("language-picker")
+                        .role("button")
+                        .label(format!("Select language, current {language}"))
+                        .focusable(true)
+                        .h(20.0)
+                        .px(4.0)
+                        .center_y()
+                        .radius(3.0)
+                        .hover(MC.hover)
+                        .on_press(move |_: &mut State, tx: &mut Tx| {
+                            let options = languages::LANGUAGES
+                                .iter()
+                                .map(|(name, value)| (*value, *name));
+                            let menu = PopupMenu::picker(options, &language_value);
+                            tx.popup_menu(
+                                menu,
+                                "language-picker",
+                                move |s: &mut State, picked, _: &mut Tx| {
+                                    if let Some(language) = picked {
+                                        s.set_fragment_language(language);
+                                    }
+                                },
+                            );
+                        })
+                        .child(text(language).font(type_::LABEL).color(MC.faint).grow(1.0)),
+                )
+                .child(spacer())
                 .child(
                     text(format!("Ln {line}, Col {column}"))
                         .font(type_::LABEL)
@@ -1505,8 +2330,11 @@ fn detail(s: &State) -> El {
                 .gutter_divider(Color::TRANSPARENT),
         )
         .on_edit(|s: &mut State| &mut s.editor)
-        .on_input_change(|s: &mut State, _: &mut Tx| {
+        .on_input_change(|s: &mut State, tx: &mut Tx| {
             s.dirty = true;
+            let deadline = tx.clock() + 0.5;
+            s.dirty_deadline = Some(deadline);
+            tx.wake_at(deadline);
             s.status = "Unsaved changes".into();
         });
 
@@ -1547,6 +2375,74 @@ fn space_placeholder(space: Space) -> El {
         )
 }
 
+fn tag_suggestions_overlay(s: &State) -> Option<El> {
+    if !s.tag_input_focused {
+        return None;
+    }
+    let query = s.tag_edit.text.trim().to_lowercase();
+    if query.is_empty() {
+        return None;
+    }
+    let snippet = s.selected()?;
+    let suggestions = s
+        .vault
+        .tags()
+        .iter()
+        .filter(|tag| !snippet.tags.contains(&tag.id))
+        .filter(|tag| tag.name.to_lowercase().contains(&query))
+        .map(|tag| (tag.id, tag.name.clone()))
+        .collect::<Vec<_>>();
+    if suggestions.is_empty() {
+        return None;
+    }
+
+    let mut rows = col().key("tag-suggestion-rows").w_full().gap(1.0);
+    for (id, name) in suggestions.iter().take(10) {
+        let id = *id;
+        rows = rows.child(
+            row()
+                .key(format!("tag-suggestion-{id}"))
+                .role("option")
+                .label(format!("Add tag {name}"))
+                .focusable(true)
+                .w_full()
+                .h(24.0)
+                .px(8.0)
+                .center_y()
+                .radius(3.0)
+                .hover(MC.hover)
+                .on_press(move |s: &mut State, tx: &mut Tx| {
+                    s.add_tag_to_current(id);
+                    tx.focus("snippet-tags-input", false);
+                })
+                .child(text(name.clone()).font(type_::BODY).color(MC.text)),
+        );
+    }
+
+    let sidebar_width = if s.sidebar_hidden {
+        0.0
+    } else {
+        s.sidebar_width
+    };
+    let x = 72.0 + 1.0 + sidebar_width + 7.0 + s.list_width + 7.0 + 10.0;
+    Some(
+        col()
+            .key("tag-suggestions")
+            .role("listbox")
+            .label("Tag suggestions")
+            .absolute(x, 101.0)
+            .w(320.0)
+            .max_h(244.0)
+            .py(4.0)
+            .px(4.0)
+            .radius(6.0)
+            .fill(MC.list)
+            .border(1.0, MC.border)
+            .scroll(ScrollSpec::default())
+            .child(rows),
+    )
+}
+
 fn view(s: &State, _cx: &mut Cx<State>) -> El {
     let content = if s.active_space == Space::Code {
         row()
@@ -1568,14 +2464,32 @@ fn view(s: &State, _cx: &mut Cx<State>) -> El {
             .child(space_placeholder(s.active_space))
     };
 
-    row()
+    let frame = row()
         .key("app")
         .w_full()
         .h_full()
         .fill(MC.app_bg)
         .child(space_rail(s))
         .child(divider_vertical("rail-divider"))
-        .child(content)
+        .child(content);
+
+    static KIT: LazyLock<Kit> = LazyLock::new(|| Kit::neutral(true));
+    let mut overlays = Vec::new();
+    if let Some(suggestions) = tag_suggestions_overlay(s) {
+        overlays.push(suggestions);
+    }
+    if let Some(request) = &s.popup_menu {
+        let _ = Menu::from_popup_menu(
+            "masscode-popup-menu",
+            request,
+            |s: &mut State, picked, tx: &mut Tx| {
+                s.popup_menu = None;
+                tx.resolve_popup_menu(picked);
+            },
+        )
+        .build(&KIT, &mut overlays);
+    }
+    rune_kit::root(frame, overlays)
 }
 
 fn seed_snippet(
@@ -1803,7 +2717,15 @@ fn seed_demo(s: &mut State) {
     s.status = "Demo vault seeded".into();
 }
 
-fn on_key(s: &mut State, ev: &KeyEvent, _: &mut Tx) -> bool {
+fn poll(s: &mut State, clock: f64, _: &mut Tx) -> bool {
+    if s.dirty && s.dirty_deadline.is_some_and(|deadline| clock >= deadline) {
+        s.save_current();
+        return true;
+    }
+    false
+}
+
+fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     match ev.key {
         Key::Command('s') => {
             s.save_current();
@@ -1811,6 +2733,7 @@ fn on_key(s: &mut State, ev: &KeyEvent, _: &mut Tx) -> bool {
         }
         Key::Command('n') => {
             s.new_snippet();
+            tx.focus("snippet-name", true);
             true
         }
         Key::Command('r') => {
@@ -1831,9 +2754,14 @@ fn on_key(s: &mut State, ev: &KeyEvent, _: &mut Tx) -> bool {
 
 fn main() {
     rune::set_app_id(APP_ID);
-    rune::run(AppSpec::<State> {
+    rune::App::new(AppSpec::<State> {
         scenes: &[("demo", seed_demo)],
+        poll: Some(poll),
         on_key: Some(on_key),
         ..AppSpec::new("massCode", (1180.0, 760.0), State::open, view)
-    });
+    })
+    .on_popup_menu(|s: &mut State, request, _: &mut Tx| {
+        s.popup_menu = Some(request);
+    })
+    .run();
 }

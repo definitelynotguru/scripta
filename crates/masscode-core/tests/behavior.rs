@@ -211,3 +211,119 @@ fn trash_restore_and_external_edits_survive_reload() {
     vault.reload().unwrap();
     assert_eq!(vault.snippet(id).unwrap().name, "Edited outside");
 }
+
+#[test]
+fn duplicate_reorder_and_delete_fragments_follow_masscode_rules() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut vault = Vault::open(temp.path()).unwrap();
+    let folder = vault.create_folder("Rust", None).unwrap();
+    let tag = vault.create_tag("backend").unwrap();
+    let id = vault
+        .create_snippet("Workflow", Some(folder), Some(tag))
+        .unwrap();
+    let first = vault
+        .create_fragment(
+            id,
+            masscode_core::NewFragment {
+                label: "first".into(),
+                language: "rust".into(),
+                value: "one".into(),
+            },
+        )
+        .unwrap();
+    let second = vault
+        .create_fragment(
+            id,
+            masscode_core::NewFragment {
+                label: "second".into(),
+                language: "rust".into(),
+                value: "two".into(),
+            },
+        )
+        .unwrap();
+
+    vault.reorder_fragments(id, &[second, first]).unwrap();
+    assert_eq!(
+        vault
+            .snippet(id)
+            .unwrap()
+            .fragments
+            .iter()
+            .map(|f| f.id)
+            .collect::<Vec<_>>(),
+        vec![second, first]
+    );
+    assert!(vault.reorder_fragments(id, &[second]).is_err());
+    assert!(vault.reorder_fragments(id, &[second, second]).is_err());
+
+    let copy = vault.duplicate_snippet(id).unwrap();
+    let copy_snippet = vault.snippet(copy).unwrap();
+    assert_eq!(copy_snippet.name, "Workflow - copy");
+    assert_eq!(copy_snippet.folder_id, Some(folder));
+    assert_eq!(copy_snippet.tags, vec![tag]);
+    assert_eq!(copy_snippet.fragments.len(), 2);
+    assert!(
+        copy_snippet
+            .fragments
+            .iter()
+            .all(|fragment| fragment.id != first && fragment.id != second)
+    );
+    assert!(temp.path().join("code/Rust/Workflow - copy.md").exists());
+
+    vault.delete_fragment(id, first).unwrap();
+    assert_eq!(vault.snippet(id).unwrap().fragments.len(), 1);
+    assert_eq!(vault.snippet(id).unwrap().fragments[0].id, second);
+    assert!(vault.delete_fragment(id, first).is_err());
+}
+
+#[test]
+fn folder_rename_delete_and_tag_delete_keep_markdown_layout_consistent() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut vault = Vault::open(temp.path()).unwrap();
+    let parent = vault.create_folder("Parent", None).unwrap();
+    let child = vault.create_folder("Child", Some(parent)).unwrap();
+    let tag = vault.create_tag("backend").unwrap();
+    let snippet = vault
+        .create_snippet("Nested", Some(child), Some(tag))
+        .unwrap();
+    vault
+        .create_fragment(
+            snippet,
+            masscode_core::NewFragment {
+                label: "main".into(),
+                language: "rust".into(),
+                value: "fn main() {}".into(),
+            },
+        )
+        .unwrap();
+
+    vault
+        .update_folder(
+            parent,
+            masscode_core::FolderPatch {
+                name: Some("Renamed".into()),
+                ..masscode_core::FolderPatch::default()
+            },
+        )
+        .unwrap();
+    assert!(temp.path().join("code/Renamed/Child/Nested.md").exists());
+    assert!(!temp.path().join("code/Parent").exists());
+    assert_eq!(
+        vault.snippet(snippet).unwrap().path,
+        std::path::PathBuf::from("Renamed/Child/Nested.md")
+    );
+
+    vault.delete_tag(tag).unwrap();
+    assert!(vault.tags().is_empty());
+    assert!(vault.snippet(snippet).unwrap().tags.is_empty());
+    let markdown = fs::read_to_string(temp.path().join("code/Renamed/Child/Nested.md")).unwrap();
+    assert!(!markdown.contains("  - 1"));
+
+    vault.delete_folder(parent).unwrap();
+    assert!(vault.folders().is_empty());
+    assert!(!temp.path().join("code/Renamed").exists());
+    let deleted = vault.snippet(snippet).unwrap();
+    assert_eq!(deleted.is_deleted, 1);
+    assert_eq!(deleted.folder_id, None);
+    assert!(temp.path().join("code/.masscode/trash/Nested.md").exists());
+}

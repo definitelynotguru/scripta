@@ -8,6 +8,7 @@ license.workspace = true
 masscode-core = { path = "../masscode-core" }
 rune = { git = "https://github.com/anomalyco/rune", rev = "effca9a59271a841da54942a379b76ccaeb616ae" }
 rune-highlights = { git = "https://github.com/anomalyco/rune", rev = "effca9a59271a841da54942a379b76ccaeb616ae" }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "effca9a59271a841da54942a379b76ccaeb616ae" }
 chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
 
 [lints]

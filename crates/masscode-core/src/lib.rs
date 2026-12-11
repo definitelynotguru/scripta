@@ -14,6 +14,7 @@ mod vault;
 pub use error::{CoreError, Result};
 pub use markdown::{parse_snippet_markdown, serialize_snippet_markdown};
 pub use model::{
-    Folder, Fragment, FragmentPatch, Id, NewFragment, Snippet, SnippetPatch, SnippetQuery, Tag,
+    Folder, FolderPatch, Fragment, FragmentPatch, Id, NewFragment, Snippet, SnippetPatch,
+    SnippetQuery, Tag,
 };
 pub use vault::Vault;

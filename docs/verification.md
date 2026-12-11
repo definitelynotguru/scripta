@@ -10,7 +10,7 @@ Command:
 cargo test -p masscode-core --test behavior
 ```
 
-Result: 7 passed, 0 failed.
+Result: 9 passed, 0 failed.
 
 Covered behavior:
 
@@ -20,7 +20,9 @@ Covered behavior:
 - searches content case-insensitively and without diacritics, with folder/tag filters;
 - inbox filtering excludes folder snippets;
 - trash/restore moves files and external edits survive reload;
-- reserved-name validation and Unicode case-insensitive name conflicts match massCode.
+- reserved-name validation and Unicode case-insensitive name conflicts match massCode;
+- fragment duplicate/reorder/delete invariants;
+- folder rename/delete path rewriting and tag deletion/frontmatter cleanup.
 
 ## Compile checks
 
@@ -48,8 +50,8 @@ MASSCODE_VAULT=/tmp/masscode-visual cargo run -p masscode-app -- \
 Latest observed output:
 
 ```text
-rune: 1 frames at 60 fps, gpu init 218.2 ms, first frame 731.09 ms, frame cpu mean 731.090 ms p50 731.090 p95 731.090 max 731.090, 1537 instances
-rune: animating frames 0 (cpu p50 0.000 p95 0.000 ms), at-rest frames 0 (the window draws none; forced cpu p50 0.000 p95 0.000 ms), layout nodes 253, glyphs 1381
+rune: frame cpu p99 1015.247 ms, over budget 0 of 0 frames after the first (16.67 ms a frame at 60 fps)
+rune: animating frames 0 (cpu p50 0.000 p95 0.000 ms), at-rest frames 0 (the window draws none; forced cpu p50 0.000 p95 0.000 ms), layout nodes 263, glyphs 1333
 ```
 
 Artifact: [rendered code-space PNG](assets/masscode-demo.png).
@@ -74,9 +76,9 @@ The script searches `Plugin`, selects the virtualized `Plugin System` row, moves
 Latest observed output:
 
 ```text
-rune: 241 frames at 60 fps, gpu init 218.7 ms, first frame 260.32 ms, frame cpu mean 46.993 ms p50 16.952 p95 36.854 max 1298.176, 1105 instances
-rune: frame cpu p99 872.218 ms, over budget 204 of 240 frames after the first (16.67 ms a frame at 60 fps)
-rune: animating frames 48 (cpu p50 17.027 p95 33.071 ms), at-rest frames 192 (the window draws none; forced cpu p50 16.931 p95 36.854 ms), layout nodes 146, glyphs 973
+rune: 241 frames at 60 fps, gpu init 227.6 ms, first frame 280.32 ms, frame cpu mean 106.536 ms p50 18.032 p95 704.791 max 2597.600, 1059 instances
+rune: frame cpu p99 1342.094 ms, over budget 238 of 240 frames after the first (16.67 ms a frame at 60 fps)
+rune: animating frames 48 (cpu p50 18.420 p95 744.916 ms), at-rest frames 192 (the window draws none; forced cpu p50 17.955 p95 678.305 ms), layout nodes 161, glyphs 925
 ```
 
 Filesystem assertions after the run:
@@ -114,3 +116,5 @@ This proves the application is not using a private database snapshot as its sour
 - Windows and macOS rendering/packaging;
 - installer smoke tests;
 - accessibility tree completeness beyond static export;
+- destructive-action confirmation dialogs;
+- release-build frame-time measurement (current evidence is forced headless debug rendering);

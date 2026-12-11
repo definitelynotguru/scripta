@@ -13,7 +13,8 @@ use crate::markdown::{
     serialize_snippet_markdown,
 };
 use crate::model::{
-    Folder, Fragment, FragmentPatch, Id, NewFragment, Snippet, SnippetPatch, SnippetQuery, Tag,
+    Folder, FolderPatch, Fragment, FragmentPatch, Id, NewFragment, Snippet, SnippetPatch,
+    SnippetQuery, Tag,
 };
 
 const CODE_SPACE: &str = "code";
@@ -229,6 +230,177 @@ impl Vault {
         self.folders.push(folder);
         self.persist()?;
         Ok(id)
+    }
+
+    /// Update folder metadata and rename its real directory when `name` changes.
+    /// Descendant folder and snippet paths are rewritten with the directory move so the
+    /// hierarchy on disk remains the authoritative user-visible layout.
+    ///
+    /// # Errors
+    /// Returns an error for invalid/conflicting names, missing folders, or filesystem failures.
+    pub fn update_folder(&mut self, id: Id, patch: FolderPatch) -> Result<()> {
+        if patch == FolderPatch::default() {
+            return Err(CoreError::InvalidInput("need at least one field to update"));
+        }
+        let index = self
+            .folders
+            .iter()
+            .position(|folder| folder.id == id)
+            .ok_or(CoreError::FolderNotFound(id))?;
+        let current = self.folders[index].clone();
+        let next_name = patch.name.as_deref().unwrap_or(&current.name);
+        let next_name = validate_entry_name(next_name, "folder")?;
+        assert_unique_folder_name(&self.folders, current.parent_id, &next_name, Some(id))?;
+
+        let renaming = next_name != current.name;
+        let new_path = if renaming {
+            current
+                .parent_id
+                .and_then(|parent_id| self.folders.iter().find(|folder| folder.id == parent_id))
+                .map_or_default(|folder| folder.path.clone())
+                .join(&next_name)
+        } else {
+            current.path.clone()
+        };
+
+        if renaming {
+            let old_absolute = self.code_root.join(&current.path);
+            let new_absolute = self.code_root.join(&new_path);
+            if new_absolute.exists() {
+                return Err(CoreError::NameConflict(
+                    "folder directory already exists".into(),
+                ));
+            }
+            fs::rename(&old_absolute, &new_absolute)
+                .map_err(|error| CoreError::io(&old_absolute, error))?;
+
+            let old_path = current.path.clone();
+            let descendant_ids = self
+                .folders
+                .iter()
+                .filter(|folder| {
+                    folder.id == id || {
+                        let mut parent = folder.parent_id;
+                        let mut descendant = false;
+                        while let Some(parent_id) = parent {
+                            if parent_id == id {
+                                descendant = true;
+                                break;
+                            }
+                            parent = self
+                                .folders
+                                .iter()
+                                .find(|candidate| candidate.id == parent_id)
+                                .and_then(|candidate| candidate.parent_id);
+                        }
+                        descendant
+                    }
+                })
+                .map(|folder| folder.id)
+                .collect::<Vec<_>>();
+            for folder in &mut self.folders {
+                if descendant_ids.contains(&folder.id) {
+                    folder.path = replace_path_prefix(&folder.path, &old_path, &new_path);
+                }
+            }
+            for snippet in &mut self.snippets {
+                snippet.path = replace_path_prefix(&snippet.path, &old_path, &new_path);
+            }
+        }
+
+        let index = self
+            .folders
+            .iter()
+            .position(|folder| folder.id == id)
+            .expect("folder index after path update");
+        {
+            let folder = &mut self.folders[index];
+            folder.name = next_name;
+            folder.path = new_path;
+            if let Some(icon) = patch.icon {
+                folder.icon = icon;
+            }
+            if let Some(is_open) = patch.is_open {
+                folder.is_open = is_open;
+            }
+            if let Some(default_language) = patch.default_language {
+                folder.default_language = default_language;
+            }
+            folder.updated_at = now_ms();
+        }
+
+        let folders = self.folders.clone();
+        for folder in folders {
+            write_atomic(
+                self.code_root.join(&folder.path).join(FOLDER_META_FILE),
+                serialize_folder_metadata(&folder)?,
+            )?;
+        }
+        self.persist()
+    }
+
+    /// Delete a folder subtree in massCode's safe-deletion shape: known snippets are first
+    /// moved to trash and detached from the folder, then the now-managed directory tree is removed.
+    ///
+    /// # Errors
+    /// Returns an error when the folder is missing or filesystem operations fail.
+    pub fn delete_folder(&mut self, id: Id) -> Result<()> {
+        if !self.folders.iter().any(|folder| folder.id == id) {
+            return Err(CoreError::FolderNotFound(id));
+        }
+        let mut removed_ids = vec![id];
+        let mut cursor = 0;
+        while cursor < removed_ids.len() {
+            let parent = removed_ids[cursor];
+            for folder in self.folders.clone() {
+                if folder.parent_id == Some(parent) && !removed_ids.contains(&folder.id) {
+                    removed_ids.push(folder.id);
+                }
+            }
+            cursor += 1;
+        }
+
+        let snippet_ids = self
+            .snippets
+            .iter()
+            .filter(|snippet| {
+                snippet
+                    .folder_id
+                    .is_some_and(|folder_id| removed_ids.contains(&folder_id))
+            })
+            .map(|snippet| snippet.id)
+            .collect::<Vec<_>>();
+        for snippet_id in snippet_ids {
+            if self
+                .snippet(snippet_id)
+                .is_some_and(|snippet| snippet.is_deleted == 0)
+            {
+                self.trash_snippet(snippet_id)?;
+            }
+            let index = self
+                .snippets
+                .iter()
+                .position(|snippet| snippet.id == snippet_id)
+                .expect("snippet index");
+            self.snippets[index].folder_id = None;
+            let snippet = self.snippets[index].clone();
+            self.write_snippet_file(&snippet)?;
+        }
+
+        let root_path = self
+            .folders
+            .iter()
+            .find(|folder| folder.id == id)
+            .expect("folder exists")
+            .path
+            .clone();
+        self.folders
+            .retain(|folder| !removed_ids.contains(&folder.id));
+        let absolute = self.code_root.join(root_path);
+        if absolute.exists() {
+            fs::remove_dir_all(&absolute).map_err(|error| CoreError::io(&absolute, error))?;
+        }
+        self.persist()
     }
 
     /// # Errors
@@ -460,6 +632,106 @@ impl Vault {
         Ok(())
     }
 
+    /// Delete one fragment and rewrite the snippet Markdown. The storage layer permits
+    /// deleting the final fragment; massCode's UI prevents that case because a snippet
+    /// without an editor tab is not meaningful.
+    ///
+    /// # Errors
+    /// Returns an error when the snippet/fragment is missing or the Markdown file cannot be written.
+    pub fn delete_fragment(&mut self, snippet_id: Id, fragment_id: Id) -> Result<()> {
+        let snippet_index = self
+            .snippets
+            .iter()
+            .position(|snippet| snippet.id == snippet_id)
+            .ok_or(CoreError::SnippetNotFound(snippet_id))?;
+        {
+            let snippet = &mut self.snippets[snippet_index];
+            let index = snippet
+                .fragments
+                .iter()
+                .position(|fragment| fragment.id == fragment_id)
+                .ok_or(CoreError::FragmentNotFound(fragment_id))?;
+            snippet.fragments.remove(index);
+            snippet.updated_at = now_ms();
+        }
+        let snippet = self.snippets[snippet_index].clone();
+        self.write_snippet_file(&snippet)?;
+        self.persist()
+    }
+
+    /// Reorder fragments. `fragment_ids` must contain every existing fragment id exactly once;
+    /// accepting a partial order would silently drop user content when the Markdown is rewritten.
+    ///
+    /// # Errors
+    /// Returns an error when the snippet is missing, the id list is invalid, or writing fails.
+    pub fn reorder_fragments(&mut self, snippet_id: Id, fragment_ids: &[Id]) -> Result<()> {
+        let snippet_index = self
+            .snippets
+            .iter()
+            .position(|snippet| snippet.id == snippet_id)
+            .ok_or(CoreError::SnippetNotFound(snippet_id))?;
+        {
+            let snippet = &mut self.snippets[snippet_index];
+            if fragment_ids.len() != snippet.fragments.len()
+                || fragment_ids
+                    .iter()
+                    .collect::<std::collections::HashSet<_>>()
+                    .len()
+                    != fragment_ids.len()
+                || fragment_ids
+                    .iter()
+                    .any(|id| !snippet.fragments.iter().any(|fragment| fragment.id == *id))
+            {
+                return Err(CoreError::InvalidInput(
+                    "expected all snippet fragment ids exactly once".into(),
+                ));
+            }
+            let mut reordered = Vec::with_capacity(fragment_ids.len());
+            for id in fragment_ids {
+                let index = snippet
+                    .fragments
+                    .iter()
+                    .position(|fragment| fragment.id == *id)
+                    .expect("validated fragment id");
+                reordered.push(snippet.fragments[index].clone());
+            }
+            snippet.fragments = reordered;
+            snippet.updated_at = now_ms();
+        }
+        let snippet = self.snippets[snippet_index].clone();
+        self.write_snippet_file(&snippet)?;
+        self.persist()
+    }
+
+    /// Duplicate a snippet using massCode's `<name> - copy` convention, copying fragments and tags.
+    ///
+    /// # Errors
+    /// Returns an error when the source is missing, the copy name conflicts, or writing fails.
+    pub fn duplicate_snippet(&mut self, source_id: Id) -> Result<Id> {
+        let source = self
+            .snippets
+            .iter()
+            .find(|snippet| snippet.id == source_id)
+            .cloned()
+            .ok_or(CoreError::SnippetNotFound(source_id))?;
+        let copy_id =
+            self.create_snippet(&format!("{} - copy", source.name), source.folder_id, None)?;
+        for fragment in &source.fragments {
+            self.create_fragment(
+                copy_id,
+                NewFragment {
+                    label: fragment.label.clone(),
+                    language: fragment.language.clone(),
+                    value: fragment.value.clone(),
+                },
+            )?;
+        }
+        for tag_id in source.tags.clone() {
+            self.add_tag_to_snippet(copy_id, tag_id)?;
+        }
+        Ok(copy_id)
+    }
+
     /// # Errors
     /// Returns an error when the snippet/tag is missing or state cannot be persisted.
     pub fn add_tag_to_snippet(&mut self, snippet_id: Id, tag_id: Id) -> Result<()> {
@@ -481,6 +753,92 @@ impl Vault {
         let snippet = self.snippets[index].clone();
         self.write_snippet_file(&snippet)?;
         self.persist()
+    }
+
+    /// Remove a tag assignment from one snippet. Missing assignments are a no-op because
+    /// the user's goal state is already reached; unknown tag/snippet ids remain errors.
+    ///
+    /// # Errors
+    /// Returns an error when the snippet/tag is missing or state cannot be persisted.
+    pub fn remove_tag_from_snippet(&mut self, snippet_id: Id, tag_id: Id) -> Result<()> {
+        if !self.tags.iter().any(|tag| tag.id == tag_id) {
+            return Err(CoreError::TagNotFound(tag_id));
+        }
+        let index = self
+            .snippets
+            .iter()
+            .position(|snippet| snippet.id == snippet_id)
+            .ok_or(CoreError::SnippetNotFound(snippet_id))?;
+        {
+            let snippet = &mut self.snippets[index];
+            let before = snippet.tags.len();
+            snippet.tags.retain(|id| *id != tag_id);
+            if snippet.tags.len() != before {
+                snippet.updated_at = now_ms();
+            }
+        }
+        let snippet = self.snippets[index].clone();
+        self.write_snippet_file(&snippet)?;
+        self.persist()
+    }
+
+    /// Delete a tag globally and remove it from every snippet's frontmatter.
+    ///
+    /// # Errors
+    /// Returns an error when the tag is missing or a snippet/state write fails.
+    pub fn delete_tag(&mut self, id: Id) -> Result<()> {
+        if !self.tags.iter().any(|tag| tag.id == id) {
+            return Err(CoreError::TagNotFound(id));
+        }
+        self.tags.retain(|tag| tag.id != id);
+        let mut affected = Vec::new();
+        for snippet in &mut self.snippets {
+            let before = snippet.tags.len();
+            snippet.tags.retain(|tag_id| *tag_id != id);
+            if snippet.tags.len() != before {
+                snippet.updated_at = now_ms();
+                affected.push(snippet.clone());
+            }
+        }
+        for snippet in affected {
+            self.write_snippet_file(&snippet)?;
+        }
+        self.persist()
+    }
+
+    /// Permanently delete a snippet file and its state entry.
+    ///
+    /// # Errors
+    /// Returns an error when the snippet is missing or removing/persisting state fails.
+    pub fn delete_snippet_permanently(&mut self, id: Id) -> Result<()> {
+        let index = self
+            .snippets
+            .iter()
+            .position(|snippet| snippet.id == id)
+            .ok_or(CoreError::SnippetNotFound(id))?;
+        let snippet = self.snippets.remove(index);
+        let absolute = self.code_root.join(&snippet.path);
+        if absolute.exists() {
+            fs::remove_file(&absolute).map_err(|error| CoreError::io(&absolute, error))?;
+        }
+        self.persist()
+    }
+
+    /// Permanently delete every snippet currently in trash.
+    ///
+    /// # Errors
+    /// Returns an error when any file or the final state cannot be written.
+    pub fn empty_trash(&mut self) -> Result<()> {
+        let ids = self
+            .snippets
+            .iter()
+            .filter(|snippet| snippet.is_deleted == 1)
+            .map(|snippet| snippet.id)
+            .collect::<Vec<_>>();
+        for id in ids {
+            self.delete_snippet_permanently(id)?;
+        }
+        Ok(())
     }
 
     /// # Errors
@@ -570,6 +928,9 @@ impl Vault {
         }
         snippet.path = target;
         snippet.is_deleted = u8::from(trash);
+        if trash {
+            snippet.folder_id = None;
+        }
         snippet.updated_at = now_ms();
         self.write_snippet_file(&snippet)?;
         self.snippets[index] = snippet;
@@ -986,6 +1347,14 @@ fn write_atomic(path: impl AsRef<Path>, contents: String) -> Result<()> {
     fs::write(&temporary, contents).map_err(|error| CoreError::io(&temporary, error))?;
     fs::rename(&temporary, path).map_err(|error| CoreError::io(path, error))?;
     Ok(())
+}
+
+fn replace_path_prefix(path: &Path, old_prefix: &Path, new_prefix: &Path) -> PathBuf {
+    if path == old_prefix {
+        return new_prefix.to_path_buf();
+    }
+    path.strip_prefix(old_prefix)
+        .map_or_else(|_| path.to_path_buf(), |suffix| new_prefix.join(suffix))
 }
 
 fn unique_destination(code_root: &Path, desired: &Path) -> PathBuf {

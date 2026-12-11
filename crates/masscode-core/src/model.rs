@@ -56,6 +56,14 @@ pub struct Tag {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FolderPatch {
+    pub name: Option<String>,
+    pub icon: Option<Option<String>>,
+    pub is_open: Option<u8>,
+    pub default_language: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SnippetPatch {
     pub name: Option<String>,
     pub folder_id: Option<Option<Id>>,

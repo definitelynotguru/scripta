@@ -19,781 +19,959 @@
             "bounds": [
               0.0,
               0.0,
-              72.0,
+              1180.0,
               760.0
             ],
             "children": [
               {
-                "actions": [
-                  "click",
-                  "focus"
-                ],
                 "bounds": [
                   0.0,
-                  8.0,
-                  42.0,
-                  42.0
+                  0.0,
+                  72.0,
+                  760.0
                 ],
-                "key": "space-code",
-                "name": "Code snippets",
-                "role": "button"
+                "children": [
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      8.0,
+                      42.0,
+                      42.0
+                    ],
+                    "key": "space-code",
+                    "name": "Code snippets",
+                    "role": "button"
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      52.0,
+                      42.0,
+                      42.0
+                    ],
+                    "key": "space-notes",
+                    "name": "Notes",
+                    "role": "button"
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      96.0,
+                      42.0,
+                      42.0
+                    ],
+                    "key": "space-http",
+                    "name": "HTTP client",
+                    "role": "button"
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      140.0,
+                      42.0,
+                      42.0
+                    ],
+                    "key": "space-math",
+                    "name": "Math",
+                    "role": "button"
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      184.0,
+                      42.0,
+                      42.0
+                    ],
+                    "key": "space-drawings",
+                    "name": "Drawings",
+                    "role": "button"
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      228.0,
+                      42.0,
+                      42.0
+                    ],
+                    "key": "space-tools",
+                    "name": "Tools",
+                    "role": "button"
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      710.0,
+                      42.0,
+                      42.0
+                    ],
+                    "key": "open-preferences",
+                    "name": "Preferences",
+                    "role": "button"
+                  }
+                ],
+                "key": "space-rail",
+                "role": "group"
               },
               {
-                "actions": [
-                  "click",
-                  "focus"
-                ],
                 "bounds": [
+                  72.0,
                   0.0,
-                  52.0,
-                  42.0,
-                  42.0
+                  1.0,
+                  760.0
                 ],
-                "key": "space-notes",
-                "name": "Notes",
-                "role": "button"
+                "key": "rail-divider",
+                "role": "group"
               },
-              {
-                "actions": [
-                  "click",
-                  "focus"
-                ],
-                "bounds": [
-                  0.0,
-                  96.0,
-                  42.0,
-                  42.0
-                ],
-                "key": "space-http",
-                "name": "HTTP client",
-                "role": "button"
-              },
-              {
-                "actions": [
-                  "click",
-                  "focus"
-                ],
-                "bounds": [
-                  0.0,
-                  140.0,
-                  42.0,
-                  42.0
-                ],
-                "key": "space-math",
-                "name": "Math",
-                "role": "button"
-              },
-              {
-                "actions": [
-                  "click",
-                  "focus"
-                ],
-                "bounds": [
-                  0.0,
-                  184.0,
-                  42.0,
-                  42.0
-                ],
-                "key": "space-drawings",
-                "name": "Drawings",
-                "role": "button"
-              },
-              {
-                "actions": [
-                  "click",
-                  "focus"
-                ],
-                "bounds": [
-                  0.0,
-                  228.0,
-                  42.0,
-                  42.0
-                ],
-                "key": "space-tools",
-                "name": "Tools",
-                "role": "button"
-              },
-              {
-                "actions": [
-                  "click",
-                  "focus"
-                ],
-                "bounds": [
-                  0.0,
-                  710.0,
-                  42.0,
-                  42.0
-                ],
-                "key": "open-preferences",
-                "name": "Preferences",
-                "role": "button"
-              }
-            ],
-            "key": "space-rail",
-            "role": "group"
-          },
-          {
-            "bounds": [
-              72.0,
-              0.0,
-              1.0,
-              760.0
-            ],
-            "key": "rail-divider",
-            "role": "group"
-          },
-          {
-            "bounds": [
-              73.0,
-              0.0,
-              1107.0,
-              760.0
-            ],
-            "children": [
               {
                 "bounds": [
                   73.0,
                   0.0,
-                  200.0,
+                  1107.0,
                   760.0
                 ],
                 "children": [
                   {
                     "bounds": [
-                      78.0,
-                      8.0,
-                      190.0,
-                      28.0
+                      73.0,
+                      0.0,
+                      200.0,
+                      760.0
                     ],
                     "children": [
                       {
                         "bounds": [
-                          86.0,
-                          13.9,
-                          150.0,
-                          16.3
+                          78.0,
+                          8.0,
+                          190.0,
+                          28.0
                         ],
-                        "name": "Code Snippets",
-                        "role": "label"
+                        "children": [
+                          {
+                            "bounds": [
+                              86.0,
+                              13.9,
+                              150.0,
+                              16.3
+                            ],
+                            "name": "Code Snippets",
+                            "role": "label"
+                          },
+                          {
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              236.0,
+                              10.0,
+                              24.0,
+                              24.0
+                            ],
+                            "key": "import-vault",
+                            "name": "Import",
+                            "role": "button"
+                          }
+                        ],
+                        "key": "sidebar-title",
+                        "role": "group"
                       },
                       {
                         "actions": [
-                          "click",
-                          "focus"
-                        ],
-                        "bounds": [
-                          236.0,
-                          10.0,
-                          24.0,
-                          24.0
-                        ],
-                        "key": "import-vault",
-                        "name": "Import",
-                        "role": "button"
-                      }
-                    ],
-                    "key": "sidebar-title",
-                    "role": "group"
-                  },
-                  {
-                    "actions": [
-                      "scroll-up",
-                      "scroll-down",
-                      "set-scroll-offset"
-                    ],
-                    "bounds": [
-                      78.0,
-                      38.0,
-                      190.0,
-                      509.0
-                    ],
-                    "children": [
-                      {
-                        "actions": [
-                          "scroll-into-view"
+                          "scroll-up",
+                          "scroll-down",
+                          "set-scroll-offset"
                         ],
                         "bounds": [
                           78.0,
                           38.0,
                           190.0,
-                          22.0
-                        ],
-                        "name": "LIBRARY",
-                        "role": "label"
-                      },
-                      {
-                        "actions": [
-                          "scroll-into-view"
-                        ],
-                        "bounds": [
-                          78.0,
-                          61.0,
-                          190.0,
-                          115.0
+                          509.0
                         ],
                         "children": [
                           {
                             "actions": [
-                              "click",
-                              "focus",
+                              "scroll-into-view"
+                            ],
+                            "bounds": [
+                              78.0,
+                              38.0,
+                              190.0,
+                              22.0
+                            ],
+                            "name": "LIBRARY",
+                            "role": "label"
+                          },
+                          {
+                            "actions": [
                               "scroll-into-view"
                             ],
                             "bounds": [
                               78.0,
                               61.0,
                               190.0,
-                              28.0
+                              111.0
                             ],
-                            "key": "library-inbox",
-                            "name": "Inbox",
-                            "role": "button"
+                            "children": [
+                              {
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  61.0,
+                                  190.0,
+                                  28.0
+                                ],
+                                "key": "library-inbox",
+                                "name": "Inbox",
+                                "role": "button"
+                              },
+                              {
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  90.0,
+                                  190.0,
+                                  28.0
+                                ],
+                                "key": "library-favorites",
+                                "name": "Favorites",
+                                "role": "button"
+                              },
+                              {
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  119.0,
+                                  190.0,
+                                  28.0
+                                ],
+                                "key": "library-all",
+                                "name": "All Snippets",
+                                "role": "button"
+                              },
+                              {
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "context-menu",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  148.0,
+                                  190.0,
+                                  24.0
+                                ],
+                                "children": [
+                                  {
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      104.0,
+                                      151.9,
+                                      156.0,
+                                      16.3
+                                    ],
+                                    "name": "Trash",
+                                    "role": "label"
+                                  }
+                                ],
+                                "key": "library-trash",
+                                "name": "Trash",
+                                "role": "list-item"
+                              }
+                            ],
+                            "key": "library-rows",
+                            "role": "group"
                           },
                           {
                             "actions": [
-                              "click",
-                              "focus",
                               "scroll-into-view"
                             ],
                             "bounds": [
                               78.0,
-                              90.0,
+                              180.0,
                               190.0,
-                              28.0
-                            ],
-                            "key": "library-favorites",
-                            "name": "Favorites",
-                            "role": "button"
-                          },
-                          {
-                            "actions": [
-                              "click",
-                              "focus",
-                              "scroll-into-view"
-                            ],
-                            "bounds": [
-                              78.0,
-                              119.0,
-                              190.0,
-                              28.0
-                            ],
-                            "key": "library-all",
-                            "name": "All Snippets",
-                            "role": "button"
-                          },
-                          {
-                            "actions": [
-                              "click",
-                              "focus",
-                              "scroll-into-view"
-                            ],
-                            "bounds": [
-                              78.0,
-                              148.0,
-                              190.0,
-                              28.0
-                            ],
-                            "key": "library-trash",
-                            "name": "Trash",
-                            "role": "button"
-                          }
-                        ],
-                        "key": "library-rows",
-                        "role": "group"
-                      },
-                      {
-                        "actions": [
-                          "scroll-into-view"
-                        ],
-                        "bounds": [
-                          78.0,
-                          184.0,
-                          190.0,
-                          24.0
-                        ],
-                        "children": [
-                          {
-                            "actions": [
-                              "scroll-into-view"
-                            ],
-                            "bounds": [
-                              86.0,
-                              188.8,
-                              150.0,
-                              14.4
-                            ],
-                            "name": "FOLDERS",
-                            "role": "label"
-                          },
-                          {
-                            "actions": [
-                              "click",
-                              "focus",
-                              "scroll-into-view"
-                            ],
-                            "bounds": [
-                              236.0,
-                              184.0,
-                              24.0,
                               24.0
                             ],
-                            "key": "add-folder",
-                            "name": "Add",
-                            "role": "button"
+                            "children": [
+                              {
+                                "actions": [
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  86.0,
+                                  184.8,
+                                  150.0,
+                                  14.4
+                                ],
+                                "name": "FOLDERS",
+                                "role": "label"
+                              },
+                              {
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  236.0,
+                                  180.0,
+                                  24.0,
+                                  24.0
+                                ],
+                                "key": "add-folder",
+                                "name": "Add",
+                                "role": "button"
+                              }
+                            ],
+                            "key": "heading-FOLDERS",
+                            "role": "group"
+                          },
+                          {
+                            "actions": [
+                              "scroll-into-view"
+                            ],
+                            "bounds": [
+                              78.0,
+                              205.0,
+                              190.0,
+                              174.0
+                            ],
+                            "children": [
+                              {
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "context-menu",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  205.0,
+                                  190.0,
+                                  24.0
+                                ],
+                                "children": [
+                                  {
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      103.0,
+                                      208.9,
+                                      157.0,
+                                      16.3
+                                    ],
+                                    "name": "JavaScript",
+                                    "role": "label"
+                                  }
+                                ],
+                                "key": "folder-1",
+                                "name": "Folder JavaScript",
+                                "role": "tree-item"
+                              },
+                              {
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "context-menu",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  230.0,
+                                  190.0,
+                                  24.0
+                                ],
+                                "children": [
+                                  {
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      103.0,
+                                      233.9,
+                                      157.0,
+                                      16.3
+                                    ],
+                                    "name": "TypeScript",
+                                    "role": "label"
+                                  }
+                                ],
+                                "key": "folder-2",
+                                "name": "Folder TypeScript",
+                                "role": "tree-item"
+                              },
+                              {
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "context-menu",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  255.0,
+                                  190.0,
+                                  24.0
+                                ],
+                                "children": [
+                                  {
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      103.0,
+                                      258.9,
+                                      157.0,
+                                      16.3
+                                    ],
+                                    "name": "Python",
+                                    "role": "label"
+                                  }
+                                ],
+                                "key": "folder-3",
+                                "name": "Folder Python",
+                                "role": "tree-item"
+                              },
+                              {
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "context-menu",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  280.0,
+                                  190.0,
+                                  24.0
+                                ],
+                                "children": [
+                                  {
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      103.0,
+                                      283.9,
+                                      157.0,
+                                      16.3
+                                    ],
+                                    "name": "CSS & HTML",
+                                    "role": "label"
+                                  }
+                                ],
+                                "key": "folder-4",
+                                "name": "Folder CSS & HTML",
+                                "role": "tree-item"
+                              },
+                              {
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "context-menu",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  305.0,
+                                  190.0,
+                                  24.0
+                                ],
+                                "children": [
+                                  {
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      103.0,
+                                      308.9,
+                                      157.0,
+                                      16.3
+                                    ],
+                                    "name": "Go",
+                                    "role": "label"
+                                  }
+                                ],
+                                "key": "folder-5",
+                                "name": "Folder Go",
+                                "role": "tree-item"
+                              },
+                              {
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "context-menu",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  330.0,
+                                  190.0,
+                                  24.0
+                                ],
+                                "children": [
+                                  {
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      103.0,
+                                      333.9,
+                                      157.0,
+                                      16.3
+                                    ],
+                                    "name": "Shell",
+                                    "role": "label"
+                                  }
+                                ],
+                                "key": "folder-6",
+                                "name": "Folder Shell",
+                                "role": "tree-item"
+                              },
+                              {
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "context-menu",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  355.0,
+                                  190.0,
+                                  24.0
+                                ],
+                                "children": [
+                                  {
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      103.0,
+                                      358.9,
+                                      157.0,
+                                      16.3
+                                    ],
+                                    "name": "Blog API",
+                                    "role": "label"
+                                  }
+                                ],
+                                "key": "folder-7",
+                                "name": "Folder Blog API",
+                                "role": "tree-item"
+                              }
+                            ],
+                            "key": "folder-rows",
+                            "role": "group"
                           }
                         ],
-                        "key": "heading-FOLDERS",
+                        "role": "scroll-view",
+                        "scroll": [
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "states": [
+                          "clips"
+                        ]
+                      },
+                      {
+                        "bounds": [
+                          78.0,
+                          549.0,
+                          190.0,
+                          1.0
+                        ],
+                        "key": "sidebar-tags-divider",
                         "role": "group"
                       },
                       {
-                        "actions": [
-                          "scroll-into-view"
-                        ],
                         "bounds": [
                           78.0,
-                          209.0,
+                          556.0,
                           190.0,
-                          202.0
-                        ],
-                        "children": [
-                          {
-                            "actions": [
-                              "click",
-                              "focus",
-                              "scroll-into-view"
-                            ],
-                            "bounds": [
-                              78.0,
-                              209.0,
-                              190.0,
-                              28.0
-                            ],
-                            "key": "folder-1",
-                            "name": "JavaScript",
-                            "role": "button"
-                          },
-                          {
-                            "actions": [
-                              "click",
-                              "focus",
-                              "scroll-into-view"
-                            ],
-                            "bounds": [
-                              78.0,
-                              238.0,
-                              190.0,
-                              28.0
-                            ],
-                            "key": "folder-2",
-                            "name": "TypeScript",
-                            "role": "button"
-                          },
-                          {
-                            "actions": [
-                              "click",
-                              "focus",
-                              "scroll-into-view"
-                            ],
-                            "bounds": [
-                              78.0,
-                              267.0,
-                              190.0,
-                              28.0
-                            ],
-                            "key": "folder-3",
-                            "name": "Python",
-                            "role": "button"
-                          },
-                          {
-                            "actions": [
-                              "click",
-                              "focus",
-                              "scroll-into-view"
-                            ],
-                            "bounds": [
-                              78.0,
-                              296.0,
-                              190.0,
-                              28.0
-                            ],
-                            "key": "folder-4",
-                            "name": "CSS & HTML",
-                            "role": "button"
-                          },
-                          {
-                            "actions": [
-                              "click",
-                              "focus",
-                              "scroll-into-view"
-                            ],
-                            "bounds": [
-                              78.0,
-                              325.0,
-                              190.0,
-                              28.0
-                            ],
-                            "key": "folder-5",
-                            "name": "Go",
-                            "role": "button"
-                          },
-                          {
-                            "actions": [
-                              "click",
-                              "focus",
-                              "scroll-into-view"
-                            ],
-                            "bounds": [
-                              78.0,
-                              354.0,
-                              190.0,
-                              28.0
-                            ],
-                            "key": "folder-6",
-                            "name": "Shell",
-                            "role": "button"
-                          },
-                          {
-                            "actions": [
-                              "click",
-                              "focus",
-                              "scroll-into-view"
-                            ],
-                            "bounds": [
-                              78.0,
-                              383.0,
-                              190.0,
-                              28.0
-                            ],
-                            "key": "folder-7",
-                            "name": "Blog API",
-                            "role": "button"
-                          }
-                        ],
-                        "key": "folder-rows",
-                        "role": "group"
-                      }
-                    ],
-                    "role": "scroll-view",
-                    "scroll": [
-                      0.0,
-                      0.0,
-                      0.0
-                    ],
-                    "states": [
-                      "clips"
-                    ]
-                  },
-                  {
-                    "bounds": [
-                      78.0,
-                      549.0,
-                      190.0,
-                      1.0
-                    ],
-                    "key": "sidebar-tags-divider",
-                    "role": "group"
-                  },
-                  {
-                    "bounds": [
-                      78.0,
-                      556.0,
-                      190.0,
-                      24.0
-                    ],
-                    "children": [
-                      {
-                        "bounds": [
-                          86.0,
-                          560.8,
-                          150.0,
-                          14.4
+                          24.0
                         ],
                         "name": "TAGS",
                         "role": "label"
                       },
                       {
                         "actions": [
-                          "click",
-                          "focus"
-                        ],
-                        "bounds": [
-                          236.0,
-                          556.0,
-                          24.0,
-                          24.0
-                        ],
-                        "key": "add-tag",
-                        "name": "Add",
-                        "role": "button"
-                      }
-                    ],
-                    "key": "heading-TAGS",
-                    "role": "group"
-                  },
-                  {
-                    "actions": [
-                      "scroll-up",
-                      "scroll-down",
-                      "set-scroll-offset"
-                    ],
-                    "bounds": [
-                      78.0,
-                      581.0,
-                      190.0,
-                      147.0
-                    ],
-                    "children": [
-                      {
-                        "actions": [
-                          "scroll-into-view"
+                          "scroll-up",
+                          "scroll-down",
+                          "set-scroll-offset"
                         ],
                         "bounds": [
                           78.0,
                           581.0,
                           190.0,
-                          144.0
+                          147.0
                         ],
                         "children": [
                           {
                             "actions": [
-                              "click",
-                              "focus",
                               "scroll-into-view"
                             ],
                             "bounds": [
                               78.0,
                               581.0,
                               190.0,
-                              28.0
+                              124.0
                             ],
-                            "key": "tag-1",
-                            "name": "api",
-                            "role": "button"
-                          },
-                          {
-                            "actions": [
-                              "click",
-                              "focus",
-                              "scroll-into-view"
+                            "children": [
+                              {
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "context-menu",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  581.0,
+                                  190.0,
+                                  24.0
+                                ],
+                                "children": [
+                                  {
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      103.0,
+                                      584.9,
+                                      157.0,
+                                      16.3
+                                    ],
+                                    "name": "api",
+                                    "role": "label"
+                                  }
+                                ],
+                                "key": "tag-1",
+                                "name": "Tag api",
+                                "role": "list-item"
+                              },
+                              {
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "context-menu",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  606.0,
+                                  190.0,
+                                  24.0
+                                ],
+                                "children": [
+                                  {
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      103.0,
+                                      609.9,
+                                      157.0,
+                                      16.3
+                                    ],
+                                    "name": "async",
+                                    "role": "label"
+                                  }
+                                ],
+                                "key": "tag-2",
+                                "name": "Tag async",
+                                "role": "list-item"
+                              },
+                              {
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "context-menu",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  631.0,
+                                  190.0,
+                                  24.0
+                                ],
+                                "children": [
+                                  {
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      103.0,
+                                      634.9,
+                                      157.0,
+                                      16.3
+                                    ],
+                                    "name": "concurrency",
+                                    "role": "label"
+                                  }
+                                ],
+                                "key": "tag-3",
+                                "name": "Tag concurrency",
+                                "role": "list-item"
+                              },
+                              {
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "context-menu",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  656.0,
+                                  190.0,
+                                  24.0
+                                ],
+                                "children": [
+                                  {
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      103.0,
+                                      659.9,
+                                      157.0,
+                                      16.3
+                                    ],
+                                    "name": "devops",
+                                    "role": "label"
+                                  }
+                                ],
+                                "key": "tag-4",
+                                "name": "Tag devops",
+                                "role": "list-item"
+                              },
+                              {
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "context-menu",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  681.0,
+                                  190.0,
+                                  24.0
+                                ],
+                                "children": [
+                                  {
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      103.0,
+                                      684.9,
+                                      157.0,
+                                      16.3
+                                    ],
+                                    "name": "pattern",
+                                    "role": "label"
+                                  }
+                                ],
+                                "key": "tag-5",
+                                "name": "Tag pattern",
+                                "role": "list-item"
+                              }
                             ],
-                            "bounds": [
-                              78.0,
-                              610.0,
-                              190.0,
-                              28.0
-                            ],
-                            "key": "tag-2",
-                            "name": "async",
-                            "role": "button"
-                          },
-                          {
-                            "actions": [
-                              "click",
-                              "focus",
-                              "scroll-into-view"
-                            ],
-                            "bounds": [
-                              78.0,
-                              639.0,
-                              190.0,
-                              28.0
-                            ],
-                            "key": "tag-3",
-                            "name": "concurrency",
-                            "role": "button"
-                          },
-                          {
-                            "actions": [
-                              "click",
-                              "focus",
-                              "scroll-into-view"
-                            ],
-                            "bounds": [
-                              78.0,
-                              668.0,
-                              190.0,
-                              28.0
-                            ],
-                            "key": "tag-4",
-                            "name": "devops",
-                            "role": "button"
-                          },
-                          {
-                            "actions": [
-                              "click",
-                              "focus",
-                              "scroll-into-view"
-                            ],
-                            "bounds": [
-                              78.0,
-                              697.0,
-                              190.0,
-                              28.0
-                            ],
-                            "key": "tag-5",
-                            "name": "pattern",
-                            "role": "button"
+                            "key": "tag-rows",
+                            "role": "group"
                           }
                         ],
-                        "key": "tag-rows",
+                        "role": "scroll-view",
+                        "scroll": [
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "states": [
+                          "clips"
+                        ]
+                      },
+                      {
+                        "bounds": [
+                          78.0,
+                          734.0,
+                          190.0,
+                          18.0
+                        ],
+                        "children": [
+                          {
+                            "bounds": [
+                              86.0,
+                              734.0,
+                              36.3,
+                              18.0
+                            ],
+                            "name": "v6.4.0",
+                            "role": "label"
+                          }
+                        ],
+                        "key": "sidebar-version",
                         "role": "group"
                       }
                     ],
-                    "role": "scroll-view",
-                    "scroll": [
-                      0.0,
-                      0.0,
-                      0.0
-                    ],
-                    "states": [
-                      "clips"
-                    ]
+                    "key": "sidebar",
+                    "role": "group"
                   },
                   {
                     "bounds": [
-                      78.0,
-                      734.0,
-                      190.0,
-                      18.0
+                      273.0,
+                      0.0,
+                      7.0,
+                      760.0
                     ],
-                    "children": [
-                      {
-                        "bounds": [
-                          86.0,
-                          734.0,
-                          36.3,
-                          18.0
-                        ],
-                        "name": "v6.4.0",
-                        "role": "label"
-                      }
-                    ],
-                    "key": "sidebar-version",
-                    "role": "group"
-                  }
-                ],
-                "key": "sidebar",
-                "role": "group"
-              },
-              {
-                "bounds": [
-                  273.0,
-                  0.0,
-                  7.0,
-                  760.0
-                ],
-                "description": "Drag to resize; double-click for the default width",
-                "key": "sidebar-resize",
-                "name": "Resize sidebar",
-                "role": "splitter"
-              },
-              {
-                "bounds": [
-                  280.0,
-                  0.0,
-                  300.0,
-                  760.0
-                ],
-                "children": [
+                    "description": "Drag to resize; double-click for the default width",
+                    "key": "sidebar-resize",
+                    "name": "Resize sidebar",
+                    "role": "splitter"
+                  },
                   {
                     "bounds": [
                       280.0,
                       0.0,
                       300.0,
-                      37.0
+                      760.0
                     ],
                     "children": [
                       {
-                        "actions": [
-                          "click",
-                          "focus",
-                          "set-value",
-                          "replace-selected-text",
-                          "set-text-selection"
-                        ],
                         "bounds": [
-                          311.0,
-                          5.5,
-                          197.0,
-                          26.0
+                          280.0,
+                          0.0,
+                          300.0,
+                          37.0
                         ],
-                        "key": "search",
-                        "name": "Search snippets",
-                        "placeholder": "Search in TypeScript",
-                        "role": "text-input",
-                        "selection": [
-                          1,
-                          6,
-                          1,
-                          6
+                        "children": [
+                          {
+                            "actions": [
+                              "click",
+                              "focus",
+                              "set-value",
+                              "replace-selected-text",
+                              "set-text-selection"
+                            ],
+                            "bounds": [
+                              311.0,
+                              5.5,
+                              197.0,
+                              26.0
+                            ],
+                            "key": "search",
+                            "name": "Search snippets",
+                            "placeholder": "Search in TypeScript",
+                            "role": "text-input",
+                            "selection": [
+                              1,
+                              6,
+                              1,
+                              6
+                            ],
+                            "value": "Plugin"
+                          },
+                          {
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              515.0,
+                              6.5,
+                              24.0,
+                              24.0
+                            ],
+                            "key": "clear-search",
+                            "name": "Clear search",
+                            "role": "button"
+                          },
+                          {
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              546.0,
+                              6.5,
+                              24.0,
+                              24.0
+                            ],
+                            "key": "new-snippet",
+                            "name": "New snippet",
+                            "role": "button"
+                          }
                         ],
-                        "value": "Plugin"
+                        "key": "snippet-list-search",
+                        "role": "group"
+                      },
+                      {
+                        "bounds": [
+                          280.0,
+                          37.0,
+                          300.0,
+                          1.0
+                        ],
+                        "key": "list-header-divider",
+                        "role": "group"
                       },
                       {
                         "actions": [
-                          "click",
-                          "focus"
-                        ],
-                        "bounds": [
-                          515.0,
-                          6.5,
-                          24.0,
-                          24.0
-                        ],
-                        "key": "clear-search",
-                        "name": "Clear search",
-                        "role": "button"
-                      },
-                      {
-                        "actions": [
-                          "click",
-                          "focus"
-                        ],
-                        "bounds": [
-                          546.0,
-                          6.5,
-                          24.0,
-                          24.0
-                        ],
-                        "key": "new-snippet",
-                        "name": "New snippet",
-                        "role": "button"
-                      }
-                    ],
-                    "key": "snippet-list-search",
-                    "role": "group"
-                  },
-                  {
-                    "bounds": [
-                      280.0,
-                      37.0,
-                      300.0,
-                      1.0
-                    ],
-                    "key": "list-header-divider",
-                    "role": "group"
-                  },
-                  {
-                    "actions": [
-                      "scroll-up",
-                      "scroll-down",
-                      "set-scroll-offset"
-                    ],
-                    "bounds": [
-                      280.0,
-                      38.0,
-                      300.0,
-                      722.0
-                    ],
-                    "children": [
-                      {
-                        "actions": [
-                          "scroll-into-view"
+                          "scroll-up",
+                          "scroll-down",
+                          "set-scroll-offset"
                         ],
                         "bounds": [
                           280.0,
                           38.0,
                           300.0,
-                          61.0
+                          722.0
                         ],
                         "children": [
                           {
@@ -809,114 +987,381 @@
                             "children": [
                               {
                                 "actions": [
-                                  "click",
-                                  "focus",
-                                  "context-menu",
                                   "scroll-into-view"
                                 ],
                                 "bounds": [
-                                  288.0,
+                                  280.0,
                                   38.0,
-                                  284.0,
-                                  60.0
+                                  300.0,
+                                  61.0
                                 ],
                                 "children": [
                                   {
                                     "actions": [
+                                      "click",
+                                      "focus",
+                                      "context-menu",
                                       "scroll-into-view"
                                     ],
                                     "bounds": [
-                                      298.0,
-                                      45.0,
-                                      246.0,
-                                      16.3
+                                      288.0,
+                                      38.0,
+                                      284.0,
+                                      60.0
                                     ],
+                                    "children": [
+                                      {
+                                        "actions": [
+                                          "scroll-into-view"
+                                        ],
+                                        "bounds": [
+                                          298.0,
+                                          45.0,
+                                          246.0,
+                                          16.3
+                                        ],
+                                        "name": "Plugin System scripted",
+                                        "role": "label"
+                                      },
+                                      {
+                                        "actions": [
+                                          "scroll-into-view"
+                                        ],
+                                        "bounds": [
+                                          298.0,
+                                          67.3,
+                                          197.1,
+                                          15.0
+                                        ],
+                                        "name": "TypeScript",
+                                        "role": "label"
+                                      },
+                                      {
+                                        "actions": [
+                                          "scroll-into-view"
+                                        ],
+                                        "bounds": [
+                                          495.1,
+                                          67.3,
+                                          66.9,
+                                          15.0
+                                        ],
+                                        "name": "20.03.2026",
+                                        "role": "label"
+                                      }
+                                    ],
+                                    "key": "snippet-card-6",
                                     "name": "Plugin System scripted",
-                                    "role": "label"
-                                  },
-                                  {
-                                    "actions": [
-                                      "scroll-into-view"
-                                    ],
-                                    "bounds": [
-                                      298.0,
-                                      67.3,
-                                      197.1,
-                                      15.0
-                                    ],
-                                    "name": "TypeScript",
-                                    "role": "label"
-                                  },
-                                  {
-                                    "actions": [
-                                      "scroll-into-view"
-                                    ],
-                                    "bounds": [
-                                      495.1,
-                                      67.3,
-                                      66.9,
-                                      15.0
-                                    ],
-                                    "name": "20.03.2026",
-                                    "role": "label"
+                                    "role": "list-item"
                                   }
                                 ],
-                                "key": "snippet-card-6",
-                                "name": "Plugin System scripted",
-                                "role": "list-item"
+                                "key": "snippet-6",
+                                "role": "group"
                               }
                             ],
-                            "key": "snippet-6",
-                            "role": "group"
+                            "key": "snippet-rows",
+                            "role": "group",
+                            "setSize": 1
                           }
                         ],
-                        "key": "snippet-rows",
-                        "role": "group",
-                        "setSize": 1
+                        "role": "scroll-view",
+                        "scroll": [
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "states": [
+                          "clips"
+                        ]
                       }
                     ],
-                    "role": "scroll-view",
-                    "scroll": [
+                    "key": "snippet-list",
+                    "role": "group"
+                  },
+                  {
+                    "bounds": [
+                      580.0,
                       0.0,
-                      0.0,
-                      0.0
+                      7.0,
+                      760.0
                     ],
-                    "states": [
-                      "clips"
-                    ]
-                  }
-                ],
-                "key": "snippet-list",
-                "role": "group"
-              },
-              {
-                "bounds": [
-                  580.0,
-                  0.0,
-                  7.0,
-                  760.0
-                ],
-                "description": "Drag to resize; double-click for the default width",
-                "key": "list-resize",
-                "name": "Resize snippet list",
-                "role": "splitter"
-              },
-              {
-                "bounds": [
-                  587.0,
-                  0.0,
-                  593.0,
-                  760.0
-                ],
-                "children": [
+                    "description": "Drag to resize; double-click for the default width",
+                    "key": "list-resize",
+                    "name": "Resize snippet list",
+                    "role": "splitter"
+                  },
                   {
                     "bounds": [
                       587.0,
                       0.0,
                       593.0,
-                      70.0
+                      760.0
                     ],
                     "children": [
+                      {
+                        "bounds": [
+                          587.0,
+                          0.0,
+                          593.0,
+                          100.0
+                        ],
+                        "children": [
+                          {
+                            "actions": [
+                              "click",
+                              "focus",
+                              "set-value",
+                              "replace-selected-text",
+                              "set-text-selection"
+                            ],
+                            "bounds": [
+                              599.0,
+                              5.0,
+                              340.0,
+                              26.0
+                            ],
+                            "key": "snippet-name",
+                            "name": "Snippet name",
+                            "placeholder": "Untitled snippet",
+                            "role": "text-input",
+                            "selection": [
+                              1,
+                              22,
+                              1,
+                              22
+                            ],
+                            "states": [
+                              "focused"
+                            ],
+                            "value": "Plugin System scripted"
+                          },
+                          {
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              1060.0,
+                              6.0,
+                              24.0,
+                              24.0
+                            ],
+                            "key": "editor-image",
+                            "name": "Screenshot preview",
+                            "role": "button"
+                          },
+                          {
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              1088.0,
+                              6.0,
+                              24.0,
+                              24.0
+                            ],
+                            "key": "editor-description",
+                            "name": "Add description",
+                            "role": "button"
+                          },
+                          {
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              1116.0,
+                              6.0,
+                              24.0,
+                              24.0
+                            ],
+                            "key": "toggle-sidebar",
+                            "name": "Hide sidebar",
+                            "role": "button"
+                          },
+                          {
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              1144.0,
+                              6.0,
+                              24.0,
+                              24.0
+                            ],
+                            "key": "toggle-secondary",
+                            "name": "Secondary sidebar",
+                            "role": "button"
+                          },
+                          {
+                            "bounds": [
+                              587.0,
+                              36.0,
+                              593.0,
+                              1.0
+                            ],
+                            "key": "editor-title-divider",
+                            "role": "group"
+                          },
+                          {
+                            "bounds": [
+                              595.0,
+                              41.0,
+                              102.1,
+                              24.0
+                            ],
+                            "children": [
+                              {
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "context-menu"
+                                ],
+                                "bounds": [
+                                  595.0,
+                                  41.0,
+                                  76.1,
+                                  24.0
+                                ],
+                                "key": "fragment-tab-6",
+                                "name": "pattern",
+                                "role": "tab"
+                              },
+                              {
+                                "actions": [
+                                  "click",
+                                  "focus"
+                                ],
+                                "bounds": [
+                                  673.1,
+                                  41.0,
+                                  24.0,
+                                  24.0
+                                ],
+                                "key": "add-fragment",
+                                "name": "Add fragment",
+                                "role": "button"
+                              }
+                            ],
+                            "key": "fragment-tabs",
+                            "role": "group"
+                          },
+                          {
+                            "bounds": [
+                              1168.8,
+                              45.5,
+                              3.2,
+                              15.0
+                            ],
+                            "name": "",
+                            "role": "label"
+                          },
+                          {
+                            "bounds": [
+                              587.0,
+                              69.0,
+                              593.0,
+                              1.0
+                            ],
+                            "key": "editor-tabs-divider",
+                            "role": "group"
+                          },
+                          {
+                            "bounds": [
+                              587.0,
+                              70.0,
+                              593.0,
+                              0.0
+                            ],
+                            "key": "editor-description-empty",
+                            "role": "group"
+                          },
+                          {
+                            "bounds": [
+                              587.0,
+                              70.0,
+                              593.0,
+                              30.0
+                            ],
+                            "children": [
+                              {
+                                "bounds": [
+                                  597.0,
+                                  76.0,
+                                  69.4,
+                                  18.0
+                                ],
+                                "children": [
+                                  {
+                                    "bounds": [
+                                      597.0,
+                                      76.0,
+                                      69.4,
+                                      18.0
+                                    ],
+                                    "children": [
+                                      {
+                                        "bounds": [
+                                          603.0,
+                                          77.5,
+                                          41.4,
+                                          15.0
+                                        ],
+                                        "name": "pattern",
+                                        "role": "label"
+                                      },
+                                      {
+                                        "actions": [
+                                          "click",
+                                          "focus"
+                                        ],
+                                        "bounds": [
+                                          648.4,
+                                          79.0,
+                                          12.0,
+                                          12.0
+                                        ],
+                                        "key": "remove-tag-5",
+                                        "name": "Remove tag pattern",
+                                        "role": "button"
+                                      }
+                                    ],
+                                    "key": "snippet-tag-5",
+                                    "role": "group"
+                                  }
+                                ],
+                                "key": "snippet-tag-chips",
+                                "role": "group"
+                              },
+                              {
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "set-value",
+                                  "replace-selected-text",
+                                  "set-text-selection"
+                                ],
+                                "bounds": [
+                                  670.4,
+                                  75.0,
+                                  499.6,
+                                  20.0
+                                ],
+                                "key": "snippet-tags-input",
+                                "name": "Add tag",
+                                "role": "text-input",
+                                "value": ""
+                              }
+                            ],
+                            "key": "editor-tags",
+                            "role": "group"
+                          }
+                        ],
+                        "key": "editor-header",
+                        "role": "group"
+                      },
                       {
                         "actions": [
                           "click",
@@ -926,118 +1371,39 @@
                           "set-text-selection"
                         ],
                         "bounds": [
-                          599.0,
-                          5.0,
-                          340.0,
-                          26.0
+                          587.0,
+                          100.0,
+                          593.0,
+                          637.0
                         ],
-                        "key": "snippet-name",
-                        "name": "Snippet name",
-                        "placeholder": "Untitled snippet",
-                        "role": "text-input",
+                        "key": "snippet-editor",
+                        "name": "Snippet editor",
+                        "role": "multiline-text-input",
                         "selection": [
-                          1,
-                          22,
-                          1,
-                          22
+                          43,
+                          16,
+                          43,
+                          16
                         ],
-                        "states": [
-                          "focused"
-                        ],
-                        "value": "Plugin System scripted"
-                      },
-                      {
-                        "actions": [
-                          "click",
-                          "focus"
-                        ],
-                        "bounds": [
-                          1060.0,
-                          6.0,
-                          24.0,
-                          24.0
-                        ],
-                        "key": "editor-image",
-                        "name": "Screenshot preview",
-                        "role": "button"
-                      },
-                      {
-                        "actions": [
-                          "click",
-                          "focus"
-                        ],
-                        "bounds": [
-                          1088.0,
-                          6.0,
-                          24.0,
-                          24.0
-                        ],
-                        "key": "editor-description",
-                        "name": "Add description",
-                        "role": "button"
-                      },
-                      {
-                        "actions": [
-                          "click",
-                          "focus"
-                        ],
-                        "bounds": [
-                          1116.0,
-                          6.0,
-                          24.0,
-                          24.0
-                        ],
-                        "key": "toggle-sidebar",
-                        "name": "Hide sidebar",
-                        "role": "button"
-                      },
-                      {
-                        "actions": [
-                          "click",
-                          "focus"
-                        ],
-                        "bounds": [
-                          1144.0,
-                          6.0,
-                          24.0,
-                          24.0
-                        ],
-                        "key": "toggle-secondary",
-                        "name": "Secondary sidebar",
-                        "role": "button"
+                        "value": "interface PluginContext {\n  config: Record<string, unknown>\n  hooks: HookRegistry\n  logger: Logger\n}\n\ninterface Plugin {\n  name: string\n  version: string\n  setup(ctx: PluginContext): void | Promise<void>\n  teardown?(): void | Promise<void>\n}\n\ntype HookCallback = (...args: any[]) => any | Promise<any>\n\nclass HookRegistry {\n  private hooks = new Map<string, HookCallback[]>()\n\n  register(name: string, callback: HookCallback) {\n    if (!this.hooks.has(name)) {\n      this.hooks.set(name, [])\n    }\n    this.hooks.get(name)!.push(callback)\n  }\n\n  async call<T = void>(name: string, ...args: any[]): Promise<T[]> {\n    const callbacks = this.hooks.get(name) ?? []\n    const results: T[] = []\n    for (const cb of callbacks) {\n      results.push(await cb(...args))\n    }\n    return results\n  }\n\n  async waterfall<T>(name: string, initial: T): Promise<T> {\n    let value = initial\n    for (const cb of this.hooks.get(name) ?? []) {\n      value = await cb(value)\n    }\n    return value\n  }\n}\n// scripted edit"
                       },
                       {
                         "bounds": [
                           587.0,
-                          36.0,
+                          737.0,
                           593.0,
-                          1.0
-                        ],
-                        "key": "editor-title-divider",
-                        "role": "group"
-                      },
-                      {
-                        "bounds": [
-                          595.0,
-                          41.0,
-                          102.1,
-                          24.0
+                          23.0
                         ],
                         "children": [
                           {
-                            "actions": [
-                              "click",
-                              "focus"
-                            ],
                             "bounds": [
-                              595.0,
-                              41.0,
-                              76.1,
-                              24.0
+                              587.0,
+                              737.0,
+                              593.0,
+                              1.0
                             ],
-                            "key": "fragment-tab-6",
-                            "name": "pattern",
-                            "role": "tab"
+                            "key": "editor-footer-divider",
+                            "role": "group"
                           },
                           {
                             "actions": [
@@ -1045,120 +1411,43 @@
                               "focus"
                             ],
                             "bounds": [
-                              673.1,
-                              41.0,
-                              24.0,
-                              24.0
+                              599.0,
+                              739.0,
+                              70.4,
+                              20.0
                             ],
-                            "key": "add-fragment",
-                            "name": "Add fragment",
+                            "key": "language-picker",
+                            "name": "Select language, current TypeScript",
                             "role": "button"
+                          },
+                          {
+                            "bounds": [
+                              1094.8,
+                              741.5,
+                              73.2,
+                              15.0
+                            ],
+                            "name": "Ln 43, Col 17",
+                            "role": "label"
                           }
                         ],
-                        "key": "fragment-tabs",
-                        "role": "group"
-                      },
-                      {
-                        "bounds": [
-                          1168.8,
-                          45.5,
-                          3.2,
-                          15.0
-                        ],
-                        "name": "",
-                        "role": "label"
-                      },
-                      {
-                        "bounds": [
-                          587.0,
-                          69.0,
-                          593.0,
-                          1.0
-                        ],
-                        "key": "editor-tabs-divider",
+                        "key": "editor-footer",
                         "role": "group"
                       }
                     ],
-                    "key": "editor-header",
-                    "role": "group"
-                  },
-                  {
-                    "actions": [
-                      "click",
-                      "focus",
-                      "set-value",
-                      "replace-selected-text",
-                      "set-text-selection"
-                    ],
-                    "bounds": [
-                      587.0,
-                      70.0,
-                      593.0,
-                      667.0
-                    ],
-                    "key": "snippet-editor",
-                    "name": "Snippet editor",
-                    "role": "multiline-text-input",
-                    "selection": [
-                      43,
-                      16,
-                      43,
-                      16
-                    ],
-                    "value": "interface PluginContext {\n  config: Record<string, unknown>\n  hooks: HookRegistry\n  logger: Logger\n}\n\ninterface Plugin {\n  name: string\n  version: string\n  setup(ctx: PluginContext): void | Promise<void>\n  teardown?(): void | Promise<void>\n}\n\ntype HookCallback = (...args: any[]) => any | Promise<any>\n\nclass HookRegistry {\n  private hooks = new Map<string, HookCallback[]>()\n\n  register(name: string, callback: HookCallback) {\n    if (!this.hooks.has(name)) {\n      this.hooks.set(name, [])\n    }\n    this.hooks.get(name)!.push(callback)\n  }\n\n  async call<T = void>(name: string, ...args: any[]): Promise<T[]> {\n    const callbacks = this.hooks.get(name) ?? []\n    const results: T[] = []\n    for (const cb of callbacks) {\n      results.push(await cb(...args))\n    }\n    return results\n  }\n\n  async waterfall<T>(name: string, initial: T): Promise<T> {\n    let value = initial\n    for (const cb of this.hooks.get(name) ?? []) {\n      value = await cb(value)\n    }\n    return value\n  }\n}\n// scripted edit"
-                  },
-                  {
-                    "bounds": [
-                      587.0,
-                      737.0,
-                      593.0,
-                      23.0
-                    ],
-                    "children": [
-                      {
-                        "bounds": [
-                          587.0,
-                          737.0,
-                          593.0,
-                          1.0
-                        ],
-                        "key": "editor-footer-divider",
-                        "role": "group"
-                      },
-                      {
-                        "bounds": [
-                          599.0,
-                          741.5,
-                          495.8,
-                          15.0
-                        ],
-                        "name": "Typescript",
-                        "role": "label"
-                      },
-                      {
-                        "bounds": [
-                          1094.8,
-                          741.5,
-                          73.2,
-                          15.0
-                        ],
-                        "name": "Ln 43, Col 17",
-                        "role": "label"
-                      }
-                    ],
-                    "key": "editor-footer",
+                    "key": "detail",
                     "role": "group"
                   }
                 ],
-                "key": "detail",
+                "key": "code-space",
                 "role": "group"
               }
             ],
-            "key": "code-space",
+            "key": "app",
             "role": "group"
           }
         ],
-        "key": "app",
+        "key": "kit-root",
         "role": "group"
       },
       {
@@ -1185,6 +1474,30 @@
       "backdropBlur": 0.0,
       "baseline": 39.5,
       "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "kit-root",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root",
+      "radius": 0.0,
+      "rect": [
+        0.0,
+        0.0,
+        1180.0,
+        760.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 39.5,
+      "blur": 0.0,
       "fill": "#212121ff",
       "focusVisible": false,
       "focusable": false,
@@ -1194,7 +1507,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app",
+      "path": "kit-root/app",
       "radius": 0.0,
       "rect": [
         0.0,
@@ -1218,7 +1531,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/space-rail",
+      "path": "kit-root/app/space-rail",
       "radius": 0.0,
       "rect": [
         0.0,
@@ -1244,7 +1557,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/space-rail/space-code",
+      "path": "kit-root/app/space-rail/space-code",
       "radius": 10.0,
       "rect": [
         0.0,
@@ -1267,7 +1580,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/space-rail/space-code/#0",
+      "path": "kit-root/app/space-rail/space-code/#0",
       "radius": 0.0,
       "rect": [
         10.5,
@@ -1293,7 +1606,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/space-rail/space-notes",
+      "path": "kit-root/app/space-rail/space-notes",
       "radius": 10.0,
       "rect": [
         0.0,
@@ -1316,7 +1629,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/space-rail/space-notes/#0",
+      "path": "kit-root/app/space-rail/space-notes/#0",
       "radius": 0.0,
       "rect": [
         10.5,
@@ -1342,7 +1655,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/space-rail/space-http",
+      "path": "kit-root/app/space-rail/space-http",
       "radius": 10.0,
       "rect": [
         0.0,
@@ -1365,7 +1678,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/space-rail/space-http/#0",
+      "path": "kit-root/app/space-rail/space-http/#0",
       "radius": 0.0,
       "rect": [
         10.5,
@@ -1391,7 +1704,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/space-rail/space-math",
+      "path": "kit-root/app/space-rail/space-math",
       "radius": 10.0,
       "rect": [
         0.0,
@@ -1414,7 +1727,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/space-rail/space-math/#0",
+      "path": "kit-root/app/space-rail/space-math/#0",
       "radius": 0.0,
       "rect": [
         10.5,
@@ -1440,7 +1753,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/space-rail/space-drawings",
+      "path": "kit-root/app/space-rail/space-drawings",
       "radius": 10.0,
       "rect": [
         0.0,
@@ -1463,7 +1776,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/space-rail/space-drawings/#0",
+      "path": "kit-root/app/space-rail/space-drawings/#0",
       "radius": 0.0,
       "rect": [
         10.5,
@@ -1489,7 +1802,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/space-rail/space-tools",
+      "path": "kit-root/app/space-rail/space-tools",
       "radius": 10.0,
       "rect": [
         0.0,
@@ -1512,7 +1825,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/space-rail/space-tools/#0",
+      "path": "kit-root/app/space-rail/space-tools/#0",
       "radius": 0.0,
       "rect": [
         10.5,
@@ -1534,7 +1847,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/space-rail/#6",
+      "path": "kit-root/app/space-rail/#6",
       "radius": 0.0,
       "rect": [
         0.0,
@@ -1560,7 +1873,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/space-rail/open-preferences",
+      "path": "kit-root/app/space-rail/open-preferences",
       "radius": 10.0,
       "rect": [
         0.0,
@@ -1583,7 +1896,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/space-rail/open-preferences/#0",
+      "path": "kit-root/app/space-rail/open-preferences/#0",
       "radius": 0.0,
       "rect": [
         10.5,
@@ -1606,7 +1919,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/rail-divider",
+      "path": "kit-root/app/rail-divider",
       "radius": 0.0,
       "rect": [
         72.0,
@@ -1630,7 +1943,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space",
+      "path": "kit-root/app/code-space",
       "radius": 0.0,
       "rect": [
         73.0,
@@ -1654,7 +1967,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar",
+      "path": "kit-root/app/code-space/sidebar",
       "radius": 0.0,
       "rect": [
         73.0,
@@ -1678,7 +1991,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/sidebar-title",
+      "path": "kit-root/app/code-space/sidebar/sidebar-title",
       "radius": 0.0,
       "rect": [
         78.0,
@@ -1702,7 +2015,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/sidebar-title/#0",
+      "path": "kit-root/app/code-space/sidebar/sidebar-title/#0",
       "radius": 0.0,
       "rect": [
         86.0,
@@ -1741,7 +2054,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/sidebar-title/import-vault",
+      "path": "kit-root/app/code-space/sidebar/sidebar-title/import-vault",
       "radius": 5.0,
       "rect": [
         236.0,
@@ -1764,7 +2077,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/sidebar-title/import-vault/#0",
+      "path": "kit-root/app/code-space/sidebar/sidebar-title/import-vault/#0",
       "radius": 0.0,
       "rect": [
         241.0,
@@ -1788,7 +2101,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#1",
+      "path": "kit-root/app/code-space/sidebar/#1",
       "radius": 0.0,
       "rect": [
         78.0,
@@ -1811,13 +2124,13 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#1/#0",
+      "path": "kit-root/app/code-space/sidebar/#1/#0",
       "radius": 0.0,
       "rect": [
         78.0,
         38.0,
         190.0,
-        138.0
+        134.0
       ],
       "role": "group",
       "scale": 1.0
@@ -1835,7 +2148,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#1/#0/#0",
+      "path": "kit-root/app/code-space/sidebar/#1/#0/#0",
       "radius": 0.0,
       "rect": [
         78.0,
@@ -1872,13 +2185,13 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#1/#0/library-rows",
+      "path": "kit-root/app/code-space/sidebar/#1/#0/library-rows",
       "radius": 0.0,
       "rect": [
         78.0,
         61.0,
         190.0,
-        115.0
+        111.0
       ],
       "role": "group",
       "scale": 1.0
@@ -1897,7 +2210,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#1/#0/library-rows/library-inbox",
+      "path": "kit-root/app/code-space/sidebar/#1/#0/library-rows/library-inbox",
       "radius": 6.0,
       "rect": [
         78.0,
@@ -1920,7 +2233,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#1/#0/library-rows/library-inbox/#0",
+      "path": "kit-root/app/code-space/sidebar/#1/#0/library-rows/library-inbox/#0",
       "radius": 0.0,
       "rect": [
         86.0,
@@ -1944,7 +2257,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#1/#0/library-rows/library-inbox/#1",
+      "path": "kit-root/app/code-space/sidebar/#1/#0/library-rows/library-inbox/#1",
       "radius": 0.0,
       "rect": [
         109.0,
@@ -1983,7 +2296,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#1/#0/library-rows/library-favorites",
+      "path": "kit-root/app/code-space/sidebar/#1/#0/library-rows/library-favorites",
       "radius": 6.0,
       "rect": [
         78.0,
@@ -2006,7 +2319,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#1/#0/library-rows/library-favorites/#0",
+      "path": "kit-root/app/code-space/sidebar/#1/#0/library-rows/library-favorites/#0",
       "radius": 0.0,
       "rect": [
         86.0,
@@ -2030,7 +2343,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#1/#0/library-rows/library-favorites/#1",
+      "path": "kit-root/app/code-space/sidebar/#1/#0/library-rows/library-favorites/#1",
       "radius": 0.0,
       "rect": [
         109.0,
@@ -2069,7 +2382,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#1/#0/library-rows/library-all",
+      "path": "kit-root/app/code-space/sidebar/#1/#0/library-rows/library-all",
       "radius": 6.0,
       "rect": [
         78.0,
@@ -2092,7 +2405,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#1/#0/library-rows/library-all/#0",
+      "path": "kit-root/app/code-space/sidebar/#1/#0/library-rows/library-all/#0",
       "radius": 0.0,
       "rect": [
         86.0,
@@ -2116,7 +2429,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#1/#0/library-rows/library-all/#1",
+      "path": "kit-root/app/code-space/sidebar/#1/#0/library-rows/library-all/#1",
       "radius": 0.0,
       "rect": [
         109.0,
@@ -2143,7 +2456,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 169.5,
+      "baseline": 166.5,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -2155,15 +2468,15 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#1/#0/library-rows/library-trash",
-      "radius": 6.0,
+      "path": "kit-root/app/code-space/sidebar/#1/#0/library-rows/library-trash",
+      "radius": 5.0,
       "rect": [
         78.0,
         148.0,
         190.0,
-        28.0
+        24.0
       ],
-      "role": "button",
+      "role": "listitem",
       "scale": 1.0
     },
     {
@@ -2178,20 +2491,20 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#1/#0/library-rows/library-trash/#0",
+      "path": "kit-root/app/code-space/sidebar/#1/#0/library-rows/library-trash/#0",
       "radius": 0.0,
       "rect": [
         86.0,
-        154.5,
-        15.0,
-        15.0
+        153.5,
+        13.0,
+        13.0
       ],
       "role": "icon",
       "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 166.38,
+      "baseline": 164.38,
       "blur": 0.0,
       "color": "#bebebeff",
       "fill": "#00000000",
@@ -2202,12 +2515,12 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#1/#0/library-rows/library-trash/#1",
+      "path": "kit-root/app/code-space/sidebar/#1/#0/library-rows/library-trash/#1",
       "radius": 0.0,
       "rect": [
-        109.0,
-        153.88,
-        151.0,
+        104.0,
+        151.88,
+        156.0,
         16.25
       ],
       "role": "text",
@@ -2229,7 +2542,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 199.81,
+      "baseline": 195.81,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -2239,20 +2552,20 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#1/#1",
+      "path": "kit-root/app/code-space/sidebar/#1/#1",
       "radius": 0.0,
       "rect": [
         78.0,
-        184.0,
+        180.0,
         190.0,
-        227.0
+        199.0
       ],
       "role": "group",
       "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 199.81,
+      "baseline": 195.81,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -2263,11 +2576,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#1/#1/heading-FOLDERS",
+      "path": "kit-root/app/code-space/sidebar/#1/#1/heading-FOLDERS",
       "radius": 0.0,
       "rect": [
         78.0,
-        184.0,
+        180.0,
         190.0,
         24.0
       ],
@@ -2276,7 +2589,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 199.81,
+      "baseline": 195.81,
       "blur": 0.0,
       "color": "#696969ff",
       "fill": "#00000000",
@@ -2287,11 +2600,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#1/#1/heading-FOLDERS/#0",
+      "path": "kit-root/app/code-space/sidebar/#1/#1/heading-FOLDERS/#0",
       "radius": 0.0,
       "rect": [
         86.0,
-        188.81,
+        184.81,
         150.0,
         14.38
       ],
@@ -2313,7 +2626,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 203.0,
+      "baseline": 199.0,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -2326,11 +2639,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#1/#1/heading-FOLDERS/add-folder",
+      "path": "kit-root/app/code-space/sidebar/#1/#1/heading-FOLDERS/add-folder",
       "radius": 5.0,
       "rect": [
         236.0,
-        184.0,
+        180.0,
         24.0,
         24.0
       ],
@@ -2349,11 +2662,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#1/#1/heading-FOLDERS/add-folder/#0",
+      "path": "kit-root/app/code-space/sidebar/#1/#1/heading-FOLDERS/add-folder/#0",
       "radius": 0.0,
       "rect": [
         241.0,
-        189.0,
+        185.0,
         14.0,
         14.0
       ],
@@ -2362,7 +2675,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 230.5,
+      "baseline": 223.5,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -2373,20 +2686,20 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#1/#1/folder-rows",
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows",
       "radius": 0.0,
       "rect": [
         78.0,
-        209.0,
+        205.0,
         190.0,
-        202.0
+        174.0
       ],
       "role": "group",
       "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 230.5,
+      "baseline": 223.5,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -2394,19 +2707,42 @@
       "focused": false,
       "inert": false,
       "key": "folder-1",
-      "label": "JavaScript",
+      "label": "Folder JavaScript",
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#1/#1/folder-rows/folder-1",
-      "radius": 6.0,
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-1",
+      "radius": 5.0,
       "rect": [
         78.0,
-        209.0,
+        205.0,
         190.0,
-        28.0
+        24.0
       ],
-      "role": "button",
+      "role": "treeitem",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 223.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-1/#0",
+      "radius": 0.0,
+      "rect": [
+        86.0,
+        205.0,
+        174.0,
+        24.0
+      ],
+      "role": "group",
       "scale": 1.0
     },
     {
@@ -2421,20 +2757,20 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#1/#1/folder-rows/folder-1/#0",
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-1/#0/#0",
       "radius": 0.0,
       "rect": [
         86.0,
-        215.5,
-        15.0,
-        15.0
+        210.5,
+        13.0,
+        13.0
       ],
       "role": "icon",
       "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 227.38,
+      "baseline": 221.38,
       "blur": 0.0,
       "color": "#bebebeff",
       "fill": "#00000000",
@@ -2445,12 +2781,12 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#1/#1/folder-rows/folder-1/#1",
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-1/#0/#1",
       "radius": 0.0,
       "rect": [
-        109.0,
-        214.88,
-        151.0,
+        103.0,
+        208.88,
+        157.0,
         16.25
       ],
       "role": "text",
@@ -2472,7 +2808,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 259.5,
+      "baseline": 248.5,
       "blur": 0.0,
       "fill": "#3c3c3cff",
       "focusVisible": false,
@@ -2480,19 +2816,42 @@
       "focused": false,
       "inert": false,
       "key": "folder-2",
-      "label": "TypeScript",
+      "label": "Folder TypeScript",
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#1/#1/folder-rows/folder-2",
-      "radius": 6.0,
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-2",
+      "radius": 5.0,
       "rect": [
         78.0,
-        238.0,
+        230.0,
         190.0,
-        28.0
+        24.0
       ],
-      "role": "button",
+      "role": "treeitem",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 248.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-2/#0",
+      "radius": 0.0,
+      "rect": [
+        86.0,
+        230.0,
+        174.0,
+        24.0
+      ],
+      "role": "group",
       "scale": 1.0
     },
     {
@@ -2507,20 +2866,20 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#1/#1/folder-rows/folder-2/#0",
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-2/#0/#0",
       "radius": 0.0,
       "rect": [
         86.0,
-        244.5,
-        15.0,
-        15.0
+        235.5,
+        13.0,
+        13.0
       ],
       "role": "icon",
       "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 256.38,
+      "baseline": 246.38,
       "blur": 0.0,
       "color": "#e1e1e1ff",
       "fill": "#00000000",
@@ -2531,12 +2890,12 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#1/#1/folder-rows/folder-2/#1",
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-2/#0/#1",
       "radius": 0.0,
       "rect": [
-        109.0,
-        243.88,
-        151.0,
+        103.0,
+        233.88,
+        157.0,
         16.25
       ],
       "role": "text",
@@ -2558,7 +2917,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 288.5,
+      "baseline": 273.5,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -2566,19 +2925,42 @@
       "focused": false,
       "inert": false,
       "key": "folder-3",
-      "label": "Python",
+      "label": "Folder Python",
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#1/#1/folder-rows/folder-3",
-      "radius": 6.0,
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-3",
+      "radius": 5.0,
       "rect": [
         78.0,
-        267.0,
+        255.0,
         190.0,
-        28.0
+        24.0
       ],
-      "role": "button",
+      "role": "treeitem",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 273.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-3/#0",
+      "radius": 0.0,
+      "rect": [
+        86.0,
+        255.0,
+        174.0,
+        24.0
+      ],
+      "role": "group",
       "scale": 1.0
     },
     {
@@ -2593,20 +2975,20 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#1/#1/folder-rows/folder-3/#0",
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-3/#0/#0",
       "radius": 0.0,
       "rect": [
         86.0,
-        273.5,
-        15.0,
-        15.0
+        260.5,
+        13.0,
+        13.0
       ],
       "role": "icon",
       "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 285.38,
+      "baseline": 271.38,
       "blur": 0.0,
       "color": "#bebebeff",
       "fill": "#00000000",
@@ -2617,12 +2999,12 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#1/#1/folder-rows/folder-3/#1",
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-3/#0/#1",
       "radius": 0.0,
       "rect": [
-        109.0,
-        272.88,
-        151.0,
+        103.0,
+        258.88,
+        157.0,
         16.25
       ],
       "role": "text",
@@ -2644,7 +3026,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 317.5,
+      "baseline": 298.5,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -2652,19 +3034,42 @@
       "focused": false,
       "inert": false,
       "key": "folder-4",
-      "label": "CSS & HTML",
+      "label": "Folder CSS & HTML",
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#1/#1/folder-rows/folder-4",
-      "radius": 6.0,
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-4",
+      "radius": 5.0,
       "rect": [
         78.0,
-        296.0,
+        280.0,
         190.0,
-        28.0
+        24.0
       ],
-      "role": "button",
+      "role": "treeitem",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 298.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-4/#0",
+      "radius": 0.0,
+      "rect": [
+        86.0,
+        280.0,
+        174.0,
+        24.0
+      ],
+      "role": "group",
       "scale": 1.0
     },
     {
@@ -2679,20 +3084,20 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#1/#1/folder-rows/folder-4/#0",
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-4/#0/#0",
       "radius": 0.0,
       "rect": [
         86.0,
-        302.5,
-        15.0,
-        15.0
+        285.5,
+        13.0,
+        13.0
       ],
       "role": "icon",
       "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 314.38,
+      "baseline": 296.38,
       "blur": 0.0,
       "color": "#bebebeff",
       "fill": "#00000000",
@@ -2703,12 +3108,12 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#1/#1/folder-rows/folder-4/#1",
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-4/#0/#1",
       "radius": 0.0,
       "rect": [
-        109.0,
-        301.88,
-        151.0,
+        103.0,
+        283.88,
+        157.0,
         16.25
       ],
       "role": "text",
@@ -2730,7 +3135,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 346.5,
+      "baseline": 323.5,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -2738,19 +3143,42 @@
       "focused": false,
       "inert": false,
       "key": "folder-5",
-      "label": "Go",
+      "label": "Folder Go",
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#1/#1/folder-rows/folder-5",
-      "radius": 6.0,
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-5",
+      "radius": 5.0,
       "rect": [
         78.0,
-        325.0,
+        305.0,
         190.0,
-        28.0
+        24.0
       ],
-      "role": "button",
+      "role": "treeitem",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 323.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-5/#0",
+      "radius": 0.0,
+      "rect": [
+        86.0,
+        305.0,
+        174.0,
+        24.0
+      ],
+      "role": "group",
       "scale": 1.0
     },
     {
@@ -2765,20 +3193,20 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#1/#1/folder-rows/folder-5/#0",
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-5/#0/#0",
       "radius": 0.0,
       "rect": [
         86.0,
-        331.5,
-        15.0,
-        15.0
+        310.5,
+        13.0,
+        13.0
       ],
       "role": "icon",
       "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 343.38,
+      "baseline": 321.38,
       "blur": 0.0,
       "color": "#bebebeff",
       "fill": "#00000000",
@@ -2789,12 +3217,12 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#1/#1/folder-rows/folder-5/#1",
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-5/#0/#1",
       "radius": 0.0,
       "rect": [
-        109.0,
-        330.88,
-        151.0,
+        103.0,
+        308.88,
+        157.0,
         16.25
       ],
       "role": "text",
@@ -2816,7 +3244,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 375.5,
+      "baseline": 348.5,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -2824,19 +3252,42 @@
       "focused": false,
       "inert": false,
       "key": "folder-6",
-      "label": "Shell",
+      "label": "Folder Shell",
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#1/#1/folder-rows/folder-6",
-      "radius": 6.0,
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-6",
+      "radius": 5.0,
       "rect": [
         78.0,
-        354.0,
+        330.0,
         190.0,
-        28.0
+        24.0
       ],
-      "role": "button",
+      "role": "treeitem",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 348.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-6/#0",
+      "radius": 0.0,
+      "rect": [
+        86.0,
+        330.0,
+        174.0,
+        24.0
+      ],
+      "role": "group",
       "scale": 1.0
     },
     {
@@ -2851,20 +3302,20 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#1/#1/folder-rows/folder-6/#0",
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-6/#0/#0",
       "radius": 0.0,
       "rect": [
         86.0,
-        360.5,
-        15.0,
-        15.0
+        335.5,
+        13.0,
+        13.0
       ],
       "role": "icon",
       "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 372.38,
+      "baseline": 346.38,
       "blur": 0.0,
       "color": "#bebebeff",
       "fill": "#00000000",
@@ -2875,12 +3326,12 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#1/#1/folder-rows/folder-6/#1",
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-6/#0/#1",
       "radius": 0.0,
       "rect": [
-        109.0,
-        359.88,
-        151.0,
+        103.0,
+        333.88,
+        157.0,
         16.25
       ],
       "role": "text",
@@ -2902,7 +3353,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 404.5,
+      "baseline": 373.5,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -2910,19 +3361,42 @@
       "focused": false,
       "inert": false,
       "key": "folder-7",
-      "label": "Blog API",
+      "label": "Folder Blog API",
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#1/#1/folder-rows/folder-7",
-      "radius": 6.0,
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-7",
+      "radius": 5.0,
       "rect": [
         78.0,
-        383.0,
+        355.0,
         190.0,
-        28.0
+        24.0
       ],
-      "role": "button",
+      "role": "treeitem",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 373.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-7/#0",
+      "radius": 0.0,
+      "rect": [
+        86.0,
+        355.0,
+        174.0,
+        24.0
+      ],
+      "role": "group",
       "scale": 1.0
     },
     {
@@ -2937,20 +3411,20 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#1/#1/folder-rows/folder-7/#0",
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-7/#0/#0",
       "radius": 0.0,
       "rect": [
         86.0,
-        389.5,
-        15.0,
-        15.0
+        360.5,
+        13.0,
+        13.0
       ],
       "role": "icon",
       "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 401.38,
+      "baseline": 371.38,
       "blur": 0.0,
       "color": "#bebebeff",
       "fill": "#00000000",
@@ -2961,12 +3435,12 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#1/#1/folder-rows/folder-7/#1",
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-7/#0/#1",
       "radius": 0.0,
       "rect": [
-        109.0,
-        388.88,
-        151.0,
+        103.0,
+        358.88,
+        157.0,
         16.25
       ],
       "role": "text",
@@ -2998,7 +3472,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/sidebar-tags-divider",
+      "path": "kit-root/app/code-space/sidebar/sidebar-tags-divider",
       "radius": 0.0,
       "rect": [
         78.0,
@@ -3011,7 +3485,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 571.81,
+      "baseline": 567.0,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -3021,7 +3495,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#3",
+      "path": "kit-root/app/code-space/sidebar/#3",
       "radius": 0.0,
       "rect": [
         78.0,
@@ -3034,31 +3508,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 571.81,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "key": "heading-TAGS",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "app/code-space/sidebar/#3/heading-TAGS",
-      "radius": 0.0,
-      "rect": [
-        78.0,
-        556.0,
-        190.0,
-        24.0
-      ],
-      "role": "group",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 571.81,
+      "baseline": 567.0,
       "blur": 0.0,
       "color": "#696969ff",
       "fill": "#00000000",
@@ -3069,13 +3519,13 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#3/heading-TAGS/#0",
+      "path": "kit-root/app/code-space/sidebar/#3/#0",
       "radius": 0.0,
       "rect": [
-        86.0,
-        560.81,
-        150.0,
-        14.38
+        78.0,
+        556.0,
+        190.0,
+        24.0
       ],
       "role": "text",
       "scale": 1.0,
@@ -3095,56 +3545,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 575.0,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "help": "Add",
-      "inert": false,
-      "key": "add-tag",
-      "label": "Add",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "app/code-space/sidebar/#3/heading-TAGS/add-tag",
-      "radius": 5.0,
-      "rect": [
-        236.0,
-        556.0,
-        24.0,
-        24.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "blur": 0.0,
-      "color": "#8b8b8bff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "app/code-space/sidebar/#3/heading-TAGS/add-tag/#0",
-      "radius": 0.0,
-      "rect": [
-        241.0,
-        561.0,
-        14.0,
-        14.0
-      ],
-      "role": "icon",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 602.5,
+      "baseline": 599.0,
       "blur": 0.0,
       "clips": true,
       "fill": "#00000000",
@@ -3155,7 +3556,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#3/#1",
+      "path": "kit-root/app/code-space/sidebar/#3/#1",
       "radius": 0.0,
       "rect": [
         78.0,
@@ -3168,7 +3569,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 602.5,
+      "baseline": 599.0,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -3179,20 +3580,20 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#3/#1/tag-rows",
+      "path": "kit-root/app/code-space/sidebar/#3/#1/tag-rows",
       "radius": 0.0,
       "rect": [
         78.0,
         581.0,
         190.0,
-        144.0
+        124.0
       ],
       "role": "group",
       "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 602.5,
+      "baseline": 599.0,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -3200,19 +3601,19 @@
       "focused": false,
       "inert": false,
       "key": "tag-1",
-      "label": "api",
+      "label": "Tag api",
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#3/#1/tag-rows/tag-1",
-      "radius": 6.0,
+      "path": "kit-root/app/code-space/sidebar/#3/#1/tag-rows/tag-1",
+      "radius": 5.0,
       "rect": [
         78.0,
         581.0,
         190.0,
-        28.0
+        24.0
       ],
-      "role": "button",
+      "role": "listitem",
       "scale": 1.0
     },
     {
@@ -3227,20 +3628,20 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#3/#1/tag-rows/tag-1/#0",
+      "path": "kit-root/app/code-space/sidebar/#3/#1/tag-rows/tag-1/#0",
       "radius": 0.0,
       "rect": [
         86.0,
-        587.5,
-        15.0,
-        15.0
+        587.0,
+        12.0,
+        12.0
       ],
       "role": "icon",
       "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 599.38,
+      "baseline": 597.38,
       "blur": 0.0,
       "color": "#bebebeff",
       "fill": "#00000000",
@@ -3251,12 +3652,12 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#3/#1/tag-rows/tag-1/#1",
+      "path": "kit-root/app/code-space/sidebar/#3/#1/tag-rows/tag-1/#1",
       "radius": 0.0,
       "rect": [
-        109.0,
-        586.88,
-        151.0,
+        103.0,
+        584.88,
+        157.0,
         16.25
       ],
       "role": "text",
@@ -3278,7 +3679,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 631.5,
+      "baseline": 624.0,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -3286,19 +3687,19 @@
       "focused": false,
       "inert": false,
       "key": "tag-2",
-      "label": "async",
+      "label": "Tag async",
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#3/#1/tag-rows/tag-2",
-      "radius": 6.0,
+      "path": "kit-root/app/code-space/sidebar/#3/#1/tag-rows/tag-2",
+      "radius": 5.0,
       "rect": [
         78.0,
-        610.0,
+        606.0,
         190.0,
-        28.0
+        24.0
       ],
-      "role": "button",
+      "role": "listitem",
       "scale": 1.0
     },
     {
@@ -3313,20 +3714,20 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#3/#1/tag-rows/tag-2/#0",
+      "path": "kit-root/app/code-space/sidebar/#3/#1/tag-rows/tag-2/#0",
       "radius": 0.0,
       "rect": [
         86.0,
-        616.5,
-        15.0,
-        15.0
+        612.0,
+        12.0,
+        12.0
       ],
       "role": "icon",
       "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 628.38,
+      "baseline": 622.38,
       "blur": 0.0,
       "color": "#bebebeff",
       "fill": "#00000000",
@@ -3337,12 +3738,12 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#3/#1/tag-rows/tag-2/#1",
+      "path": "kit-root/app/code-space/sidebar/#3/#1/tag-rows/tag-2/#1",
       "radius": 0.0,
       "rect": [
-        109.0,
-        615.88,
-        151.0,
+        103.0,
+        609.88,
+        157.0,
         16.25
       ],
       "role": "text",
@@ -3364,7 +3765,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 660.5,
+      "baseline": 649.0,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -3372,19 +3773,19 @@
       "focused": false,
       "inert": false,
       "key": "tag-3",
-      "label": "concurrency",
+      "label": "Tag concurrency",
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#3/#1/tag-rows/tag-3",
-      "radius": 6.0,
+      "path": "kit-root/app/code-space/sidebar/#3/#1/tag-rows/tag-3",
+      "radius": 5.0,
       "rect": [
         78.0,
-        639.0,
+        631.0,
         190.0,
-        28.0
+        24.0
       ],
-      "role": "button",
+      "role": "listitem",
       "scale": 1.0
     },
     {
@@ -3399,20 +3800,20 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#3/#1/tag-rows/tag-3/#0",
+      "path": "kit-root/app/code-space/sidebar/#3/#1/tag-rows/tag-3/#0",
       "radius": 0.0,
       "rect": [
         86.0,
-        645.5,
-        15.0,
-        15.0
+        637.0,
+        12.0,
+        12.0
       ],
       "role": "icon",
       "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 657.38,
+      "baseline": 647.38,
       "blur": 0.0,
       "color": "#bebebeff",
       "fill": "#00000000",
@@ -3423,12 +3824,12 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#3/#1/tag-rows/tag-3/#1",
+      "path": "kit-root/app/code-space/sidebar/#3/#1/tag-rows/tag-3/#1",
       "radius": 0.0,
       "rect": [
-        109.0,
-        644.88,
-        151.0,
+        103.0,
+        634.88,
+        157.0,
         16.25
       ],
       "role": "text",
@@ -3450,7 +3851,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 689.5,
+      "baseline": 674.0,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -3458,19 +3859,19 @@
       "focused": false,
       "inert": false,
       "key": "tag-4",
-      "label": "devops",
+      "label": "Tag devops",
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#3/#1/tag-rows/tag-4",
-      "radius": 6.0,
+      "path": "kit-root/app/code-space/sidebar/#3/#1/tag-rows/tag-4",
+      "radius": 5.0,
       "rect": [
         78.0,
-        668.0,
+        656.0,
         190.0,
-        28.0
+        24.0
       ],
-      "role": "button",
+      "role": "listitem",
       "scale": 1.0
     },
     {
@@ -3485,20 +3886,20 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#3/#1/tag-rows/tag-4/#0",
+      "path": "kit-root/app/code-space/sidebar/#3/#1/tag-rows/tag-4/#0",
       "radius": 0.0,
       "rect": [
         86.0,
-        674.5,
-        15.0,
-        15.0
+        662.0,
+        12.0,
+        12.0
       ],
       "role": "icon",
       "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 686.38,
+      "baseline": 672.38,
       "blur": 0.0,
       "color": "#bebebeff",
       "fill": "#00000000",
@@ -3509,12 +3910,12 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#3/#1/tag-rows/tag-4/#1",
+      "path": "kit-root/app/code-space/sidebar/#3/#1/tag-rows/tag-4/#1",
       "radius": 0.0,
       "rect": [
-        109.0,
-        673.88,
-        151.0,
+        103.0,
+        659.88,
+        157.0,
         16.25
       ],
       "role": "text",
@@ -3536,7 +3937,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 718.5,
+      "baseline": 699.0,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -3544,19 +3945,19 @@
       "focused": false,
       "inert": false,
       "key": "tag-5",
-      "label": "pattern",
+      "label": "Tag pattern",
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#3/#1/tag-rows/tag-5",
-      "radius": 6.0,
+      "path": "kit-root/app/code-space/sidebar/#3/#1/tag-rows/tag-5",
+      "radius": 5.0,
       "rect": [
         78.0,
-        697.0,
+        681.0,
         190.0,
-        28.0
+        24.0
       ],
-      "role": "button",
+      "role": "listitem",
       "scale": 1.0
     },
     {
@@ -3571,20 +3972,20 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#3/#1/tag-rows/tag-5/#0",
+      "path": "kit-root/app/code-space/sidebar/#3/#1/tag-rows/tag-5/#0",
       "radius": 0.0,
       "rect": [
         86.0,
-        703.5,
-        15.0,
-        15.0
+        687.0,
+        12.0,
+        12.0
       ],
       "role": "icon",
       "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 715.38,
+      "baseline": 697.38,
       "blur": 0.0,
       "color": "#bebebeff",
       "fill": "#00000000",
@@ -3595,12 +3996,12 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/#3/#1/tag-rows/tag-5/#1",
+      "path": "kit-root/app/code-space/sidebar/#3/#1/tag-rows/tag-5/#1",
       "radius": 0.0,
       "rect": [
-        109.0,
-        702.88,
-        151.0,
+        103.0,
+        684.88,
+        157.0,
         16.25
       ],
       "role": "text",
@@ -3633,7 +4034,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/sidebar-version",
+      "path": "kit-root/app/code-space/sidebar/sidebar-version",
       "radius": 0.0,
       "rect": [
         78.0,
@@ -3657,7 +4058,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar/sidebar-version/#0",
+      "path": "kit-root/app/code-space/sidebar/sidebar-version/#0",
       "radius": 0.0,
       "rect": [
         86.0,
@@ -3696,7 +4097,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar-resize",
+      "path": "kit-root/app/code-space/sidebar-resize",
       "radius": 0.0,
       "rect": [
         273.0,
@@ -3718,7 +4119,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/sidebar-resize/#0",
+      "path": "kit-root/app/code-space/sidebar-resize/#0",
       "radius": 0.0,
       "rect": [
         276.0,
@@ -3742,7 +4143,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/snippet-list",
+      "path": "kit-root/app/code-space/snippet-list",
       "radius": 0.0,
       "rect": [
         280.0,
@@ -3766,7 +4167,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/snippet-list/snippet-list-search",
+      "path": "kit-root/app/code-space/snippet-list/snippet-list-search",
       "radius": 0.0,
       "rect": [
         280.0,
@@ -3789,7 +4190,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/snippet-list/snippet-list-search/#0",
+      "path": "kit-root/app/code-space/snippet-list/snippet-list-search/#0",
       "radius": 0.0,
       "rect": [
         290.0,
@@ -3815,7 +4216,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/snippet-list/snippet-list-search/search",
+      "path": "kit-root/app/code-space/snippet-list/snippet-list-search/search",
       "radius": 0.0,
       "rect": [
         311.0,
@@ -3854,7 +4255,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/snippet-list/snippet-list-search/clear-search",
+      "path": "kit-root/app/code-space/snippet-list/snippet-list-search/clear-search",
       "radius": 5.0,
       "rect": [
         515.0,
@@ -3877,7 +4278,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/snippet-list/snippet-list-search/clear-search/#0",
+      "path": "kit-root/app/code-space/snippet-list/snippet-list-search/clear-search/#0",
       "radius": 0.0,
       "rect": [
         520.0,
@@ -3903,7 +4304,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/snippet-list/snippet-list-search/new-snippet",
+      "path": "kit-root/app/code-space/snippet-list/snippet-list-search/new-snippet",
       "radius": 5.0,
       "rect": [
         546.0,
@@ -3926,7 +4327,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/snippet-list/snippet-list-search/new-snippet/#0",
+      "path": "kit-root/app/code-space/snippet-list/snippet-list-search/new-snippet/#0",
       "radius": 0.0,
       "rect": [
         551.0,
@@ -3949,7 +4350,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/snippet-list/list-header-divider",
+      "path": "kit-root/app/code-space/snippet-list/list-header-divider",
       "radius": 0.0,
       "rect": [
         280.0,
@@ -3973,7 +4374,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/snippet-list/#2",
+      "path": "kit-root/app/code-space/snippet-list/#2",
       "radius": 0.0,
       "rect": [
         280.0,
@@ -3997,7 +4398,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/snippet-list/#2/snippet-rows",
+      "path": "kit-root/app/code-space/snippet-list/#2/snippet-rows",
       "radius": 0.0,
       "rect": [
         280.0,
@@ -4021,7 +4422,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/snippet-list/#2/snippet-rows/snippet-6",
+      "path": "kit-root/app/code-space/snippet-list/#2/snippet-rows/snippet-6",
       "radius": 0.0,
       "rect": [
         280.0,
@@ -4046,7 +4447,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/snippet-list/#2/snippet-rows/snippet-6/snippet-card-6",
+      "path": "kit-root/app/code-space/snippet-list/#2/snippet-rows/snippet-6/snippet-card-6",
       "radius": 6.0,
       "rect": [
         288.0,
@@ -4069,7 +4470,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/snippet-list/#2/snippet-rows/snippet-6/snippet-card-6/#0",
+      "path": "kit-root/app/code-space/snippet-list/#2/snippet-rows/snippet-6/snippet-card-6/#0",
       "radius": 0.0,
       "rect": [
         298.0,
@@ -4093,7 +4494,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/snippet-list/#2/snippet-rows/snippet-6/snippet-card-6/#0/#0",
+      "path": "kit-root/app/code-space/snippet-list/#2/snippet-rows/snippet-6/snippet-card-6/#0/#0",
       "radius": 0.0,
       "rect": [
         298.0,
@@ -4130,7 +4531,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/snippet-list/#2/snippet-rows/snippet-6/snippet-card-6/#0/#1",
+      "path": "kit-root/app/code-space/snippet-list/#2/snippet-rows/snippet-6/snippet-card-6/#0/#1",
       "radius": 0.0,
       "rect": [
         550.0,
@@ -4153,7 +4554,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/snippet-list/#2/snippet-rows/snippet-6/snippet-card-6/#1",
+      "path": "kit-root/app/code-space/snippet-list/#2/snippet-rows/snippet-6/snippet-card-6/#1",
       "radius": 0.0,
       "rect": [
         298.0,
@@ -4177,7 +4578,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/snippet-list/#2/snippet-rows/snippet-6/snippet-card-6/#1/#0",
+      "path": "kit-root/app/code-space/snippet-list/#2/snippet-rows/snippet-6/snippet-card-6/#1/#0",
       "radius": 0.0,
       "rect": [
         298.0,
@@ -4214,7 +4615,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/snippet-list/#2/snippet-rows/snippet-6/snippet-card-6/#1/#1",
+      "path": "kit-root/app/code-space/snippet-list/#2/snippet-rows/snippet-6/snippet-card-6/#1/#1",
       "radius": 0.0,
       "rect": [
         495.13,
@@ -4249,7 +4650,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/snippet-list/#2/snippet-rows/snippet-6/#1",
+      "path": "kit-root/app/code-space/snippet-list/#2/snippet-rows/snippet-6/#1",
       "radius": 0.0,
       "rect": [
         288.0,
@@ -4275,7 +4676,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/list-resize",
+      "path": "kit-root/app/code-space/list-resize",
       "radius": 0.0,
       "rect": [
         580.0,
@@ -4297,7 +4698,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/list-resize/#0",
+      "path": "kit-root/app/code-space/list-resize/#0",
       "radius": 0.0,
       "rect": [
         583.0,
@@ -4321,7 +4722,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/detail",
+      "path": "kit-root/app/code-space/detail",
       "radius": 0.0,
       "rect": [
         587.0,
@@ -4345,13 +4746,13 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/detail/editor-header",
+      "path": "kit-root/app/code-space/detail/editor-header",
       "radius": 0.0,
       "rect": [
         587.0,
         0.0,
         593.0,
-        70.0
+        100.0
       ],
       "role": "group",
       "scale": 1.0
@@ -4368,7 +4769,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/detail/editor-header/#0",
+      "path": "kit-root/app/code-space/detail/editor-header/#0",
       "radius": 0.0,
       "rect": [
         587.0,
@@ -4400,7 +4801,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/detail/editor-header/#0/snippet-name",
+      "path": "kit-root/app/code-space/detail/editor-header/#0/snippet-name",
       "radius": 0.0,
       "rect": [
         599.0,
@@ -4439,7 +4840,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/detail/editor-header/#0/#1",
+      "path": "kit-root/app/code-space/detail/editor-header/#0/#1",
       "radius": 0.0,
       "rect": [
         943.0,
@@ -4465,7 +4866,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/detail/editor-header/#0/editor-image",
+      "path": "kit-root/app/code-space/detail/editor-header/#0/editor-image",
       "radius": 5.0,
       "rect": [
         1060.0,
@@ -4488,7 +4889,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/detail/editor-header/#0/editor-image/#0",
+      "path": "kit-root/app/code-space/detail/editor-header/#0/editor-image/#0",
       "radius": 0.0,
       "rect": [
         1065.0,
@@ -4514,7 +4915,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/detail/editor-header/#0/editor-description",
+      "path": "kit-root/app/code-space/detail/editor-header/#0/editor-description",
       "radius": 5.0,
       "rect": [
         1088.0,
@@ -4537,7 +4938,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/detail/editor-header/#0/editor-description/#0",
+      "path": "kit-root/app/code-space/detail/editor-header/#0/editor-description/#0",
       "radius": 0.0,
       "rect": [
         1093.0,
@@ -4563,7 +4964,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/detail/editor-header/#0/toggle-sidebar",
+      "path": "kit-root/app/code-space/detail/editor-header/#0/toggle-sidebar",
       "radius": 5.0,
       "rect": [
         1116.0,
@@ -4586,7 +4987,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/detail/editor-header/#0/toggle-sidebar/#0",
+      "path": "kit-root/app/code-space/detail/editor-header/#0/toggle-sidebar/#0",
       "radius": 0.0,
       "rect": [
         1121.0,
@@ -4612,7 +5013,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/detail/editor-header/#0/toggle-secondary",
+      "path": "kit-root/app/code-space/detail/editor-header/#0/toggle-secondary",
       "radius": 5.0,
       "rect": [
         1144.0,
@@ -4635,7 +5036,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/detail/editor-header/#0/toggle-secondary/#0",
+      "path": "kit-root/app/code-space/detail/editor-header/#0/toggle-secondary/#0",
       "radius": 0.0,
       "rect": [
         1149.0,
@@ -4658,7 +5059,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/detail/editor-header/editor-title-divider",
+      "path": "kit-root/app/code-space/detail/editor-header/editor-title-divider",
       "radius": 0.0,
       "rect": [
         587.0,
@@ -4681,7 +5082,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/detail/editor-header/#2",
+      "path": "kit-root/app/code-space/detail/editor-header/#2",
       "radius": 0.0,
       "rect": [
         587.0,
@@ -4705,7 +5106,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/detail/editor-header/#2/fragment-tabs",
+      "path": "kit-root/app/code-space/detail/editor-header/#2/fragment-tabs",
       "radius": 0.0,
       "rect": [
         595.0,
@@ -4730,7 +5131,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/detail/editor-header/#2/fragment-tabs/fragment-tab-6",
+      "path": "kit-root/app/code-space/detail/editor-header/#2/fragment-tabs/fragment-tab-6",
       "radius": 5.0,
       "rect": [
         595.0,
@@ -4754,7 +5155,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/detail/editor-header/#2/fragment-tabs/fragment-tab-6/#0",
+      "path": "kit-root/app/code-space/detail/editor-header/#2/fragment-tabs/fragment-tab-6/#0",
       "radius": 0.0,
       "rect": [
         603.0,
@@ -4790,7 +5191,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/detail/editor-header/#2/fragment-tabs/fragment-tab-6/#1",
+      "path": "kit-root/app/code-space/detail/editor-header/#2/fragment-tabs/fragment-tab-6/#1",
       "radius": 0.0,
       "rect": [
         653.13,
@@ -4816,7 +5217,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/detail/editor-header/#2/fragment-tabs/add-fragment",
+      "path": "kit-root/app/code-space/detail/editor-header/#2/fragment-tabs/add-fragment",
       "radius": 5.0,
       "rect": [
         673.13,
@@ -4839,7 +5240,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/detail/editor-header/#2/fragment-tabs/add-fragment/#0",
+      "path": "kit-root/app/code-space/detail/editor-header/#2/fragment-tabs/add-fragment/#0",
       "radius": 0.0,
       "rect": [
         678.13,
@@ -4861,7 +5262,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/detail/editor-header/#2/#1",
+      "path": "kit-root/app/code-space/detail/editor-header/#2/#1",
       "radius": 0.0,
       "rect": [
         697.13,
@@ -4885,7 +5286,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/detail/editor-header/#2/#2",
+      "path": "kit-root/app/code-space/detail/editor-header/#2/#2",
       "radius": 0.0,
       "rect": [
         1168.8,
@@ -4921,7 +5322,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/detail/editor-header/editor-tabs-divider",
+      "path": "kit-root/app/code-space/detail/editor-header/editor-tabs-divider",
       "radius": 0.0,
       "rect": [
         587.0,
@@ -4934,7 +5335,226 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 92.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "editor-description-empty",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header/editor-description-empty",
+      "radius": 0.0,
+      "rect": [
+        587.0,
+        70.0,
+        593.0,
+        0.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 89.0,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "editor-tags",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header/editor-tags",
+      "radius": 0.0,
+      "rect": [
+        587.0,
+        70.0,
+        593.0,
+        30.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 89.0,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "snippet-tag-chips",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header/editor-tags/snippet-tag-chips",
+      "radius": 0.0,
+      "rect": [
+        597.0,
+        76.0,
+        69.42,
+        18.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 89.0,
+      "blur": 0.0,
+      "fill": "#3c3c3cff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "snippet-tag-5",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header/editor-tags/snippet-tag-chips/snippet-tag-5",
+      "radius": 3.0,
+      "rect": [
+        597.0,
+        76.0,
+        69.42,
+        18.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 89.0,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header/editor-tags/snippet-tag-chips/snippet-tag-5/#0",
+      "radius": 0.0,
+      "rect": [
+        603.0,
+        77.5,
+        41.42,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "pattern",
+      "textSize": [
+        41.42,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 89.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "remove-tag-5",
+      "label": "Remove tag pattern",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header/editor-tags/snippet-tag-chips/snippet-tag-5/remove-tag-5",
+      "radius": 0.0,
+      "rect": [
+        648.42,
+        79.0,
+        12.0,
+        12.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header/editor-tags/snippet-tag-chips/snippet-tag-5/remove-tag-5/#0",
+      "radius": 0.0,
+      "rect": [
+        649.92,
+        80.5,
+        9.0,
+        9.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 86.5,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "snippet-tags-input",
+      "label": "Add tag",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header/editor-tags/snippet-tags-input",
+      "radius": 0.0,
+      "rect": [
+        670.42,
+        75.0,
+        499.58,
+        20.0
+      ],
+      "role": "textbox",
+      "scale": 1.0,
+      "text": "",
+      "textSize": [
+        0.0,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 122.5,
       "blur": 0.0,
       "color": "#bebebeff",
       "fill": "#212121ff",
@@ -4947,13 +5567,13 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/detail/snippet-editor",
+      "path": "kit-root/app/code-space/detail/snippet-editor",
       "radius": 0.0,
       "rect": [
         587.0,
-        70.0,
+        100.0,
         593.0,
-        667.0
+        637.0
       ],
       "role": "textbox",
       "scale": 1.0,
@@ -4984,7 +5604,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/detail/editor-footer",
+      "path": "kit-root/app/code-space/detail/editor-footer",
       "radius": 0.0,
       "rect": [
         587.0,
@@ -5007,7 +5627,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/detail/editor-footer/editor-footer-divider",
+      "path": "kit-root/app/code-space/detail/editor-footer/editor-footer-divider",
       "radius": 0.0,
       "rect": [
         587.0,
@@ -5030,13 +5650,97 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/detail/editor-footer/#1",
+      "path": "kit-root/app/code-space/detail/editor-footer/#1",
       "radius": 0.0,
       "rect": [
         587.0,
         738.0,
         593.0,
         22.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 753.0,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "language-picker",
+      "label": "Select language, current TypeScript",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-footer/#1/language-picker",
+      "radius": 3.0,
+      "rect": [
+        599.0,
+        739.0,
+        70.39,
+        20.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 753.0,
+      "blur": 0.0,
+      "color": "#696969ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-footer/#1/language-picker/#0",
+      "radius": 0.0,
+      "rect": [
+        603.0,
+        741.5,
+        62.39,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "TypeScript",
+      "textSize": [
+        62.39,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-footer/#1/#1",
+      "radius": 0.0,
+      "rect": [
+        669.39,
+        749.0,
+        425.45,
+        0.0
       ],
       "role": "group",
       "scale": 1.0
@@ -5054,44 +5758,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/code-space/detail/editor-footer/#1/#0",
-      "radius": 0.0,
-      "rect": [
-        599.0,
-        741.5,
-        495.84,
-        15.0
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "Typescript",
-      "textSize": [
-        61.1,
-        15.0
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 15.0,
-        "size": 12.0,
-        "tracking": 0.0,
-        "weight": 500.0
-      }
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 753.0,
-      "blur": 0.0,
-      "color": "#696969ff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "app/code-space/detail/editor-footer/#1/#1",
+      "path": "kit-root/app/code-space/detail/editor-footer/#1/#2",
       "radius": 0.0,
       "rect": [
         1094.84,

@@ -47,7 +47,7 @@ cargo test -p masscode-core
 cargo check -p masscode-app
 ```
 
-Current verification: seven behavior tests pass; headless rendering exports the accessibility tree; scripted input automation verifies search → selection → editing → save shortcut → rename → favorite through to Markdown on disk. See [docs/verification.md](docs/verification.md).
+Current verification: nine behavior tests pass; headless rendering exports the accessibility tree; scripted input automation verifies search → selection → editing → save shortcut → rename → favorite through to Markdown on disk. See [docs/verification.md](docs/verification.md).
 
 ## Design documents
 
@@ -58,7 +58,7 @@ Current verification: seven behavior tests pass; headless rendering exports the 
 
 ## Scope
 
-This is a serious rewrite foundation, not yet feature parity with massCode v6. Missing pieces are explicit in [docs/architecture.md](docs/architecture.md#known-gaps): no description editing UI, no folder/tag creation UI, no syntax highlighting, no import/export, no preferences, no notes/math/tools spaces, and no packaged installers yet.
+This is a serious rewrite foundation, not yet feature parity with massCode v6. The code-space shell now includes syntax highlighting, autosave, folders/tags, descriptions, fragments, and snippet context workflows. Remaining gaps are explicit in [docs/parity-matrix.md](docs/parity-matrix.md): previews, import/export, preferences, notes/HTTP/math/drawings/tools spaces, system integrations, and packaged installers.
 
 ## License
 
