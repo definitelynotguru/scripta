@@ -87,6 +87,13 @@ enum HttpResponseTab {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum HttpResponseSection {
+    Tests,
+    Body,
+    Headers,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum HttpTableKind {
     Params,
     Headers,
@@ -428,8 +435,10 @@ struct State {
     http_editor_scratch: TextEdit,
     http_editor_tab: HttpEditorTab,
     http_response_tab: HttpResponseTab,
+    http_response_section: HttpResponseSection,
     http_preview_interpolate: bool,
     http_response: Option<HttpResponseSnapshot>,
+    http_response_body_edit: TextEdit,
     http_response_duration_ms: Option<u64>,
     http_response_size_bytes: Option<u64>,
     http_runtime_evaluation: Option<HttpRuntimeEvaluation>,
@@ -666,8 +675,10 @@ impl State {
             http_editor_scratch: TextEdit::new(""),
             http_editor_tab: HttpEditorTab::Params,
             http_response_tab: HttpResponseTab::Preview,
+            http_response_section: HttpResponseSection::Body,
             http_preview_interpolate: true,
             http_response: None,
+            http_response_body_edit: TextEdit::new(""),
             http_response_duration_ms: None,
             http_response_size_bytes: None,
             http_runtime_evaluation: None,
@@ -11024,6 +11035,331 @@ fn http_response_tab_button(
         )
 }
 
+fn response_meta_text(content: String, color: Color) -> El {
+    row()
+        .pl(12.0)
+        .center_y()
+        .child(text(content).font(type_::LABEL.mono()).color(color))
+        .into()
+}
+
+fn http_response_section_button(
+    key: String,
+    label: String,
+    section: HttpResponseSection,
+    active: bool,
+) -> El {
+    row()
+        .key(key)
+        .role("button")
+        .label(label.clone())
+        .focusable(true)
+        .h(26.0)
+        .px(8.0)
+        .center()
+        .fill(if active {
+            MC.editor
+        } else {
+            Color::TRANSPARENT
+        })
+        .hover(MC.hover)
+        .on_press(move |s: &mut State, _: &mut Tx| s.http_response_section = section)
+        .child(
+            text(label)
+                .font(type_::LABEL)
+                .color(if active { MC.text_strong } else { MC.muted }),
+        )
+}
+
+fn http_response_result_counts(s: &State) -> (usize, usize, usize, usize) {
+    let script_results = s
+        .http_script_results
+        .iter()
+        .map(|(_, execution)| {
+            usize::from(execution.error.is_none() && execution.tests.iter().all(|test| test.ok))
+        })
+        .sum::<usize>();
+    let runtime_total = s.http_script_results.len()
+        + s.http_runtime_evaluation
+            .as_ref()
+            .map(|evaluation| evaluation.extractions.len() + evaluation.assertions.len())
+            .unwrap_or_default();
+    let runtime_passed = script_results
+        + s.http_runtime_evaluation
+            .as_ref()
+            .map(|evaluation| {
+                evaluation
+                    .extractions
+                    .iter()
+                    .chain(evaluation.assertions.iter())
+                    .filter(|result| result.ok)
+                    .count()
+            })
+            .unwrap_or_default();
+    let assertion_total = s
+        .http_script_results
+        .iter()
+        .map(|(_, execution)| {
+            if execution.error.is_some() {
+                1
+            } else {
+                execution.tests.len()
+            }
+        })
+        .sum::<usize>()
+        + s.http_runtime_evaluation
+            .as_ref()
+            .map(|evaluation| evaluation.assertions.len())
+            .unwrap_or_default();
+    let assertion_passed = s
+        .http_script_results
+        .iter()
+        .flat_map(|(_, execution)| execution.tests.iter())
+        .filter(|test| test.ok)
+        .count()
+        + s.http_runtime_evaluation
+            .as_ref()
+            .map(|evaluation| {
+                evaluation
+                    .assertions
+                    .iter()
+                    .filter(|result| result.ok)
+                    .count()
+            })
+            .unwrap_or_default();
+    (
+        runtime_total,
+        runtime_passed,
+        assertion_total,
+        assertion_passed,
+    )
+}
+
+fn http_response_tests_view(s: &State) -> El {
+    let mut rows = col()
+        .key("http-response-test-rows")
+        .w_full()
+        .gap(4.0)
+        .py(6.0);
+    for (phase_index, (phase, execution)) in s.http_script_results.iter().enumerate() {
+        let mut card = col()
+            .key(format!("http-response-script-{phase_index}"))
+            .w_full()
+            .px(10.0)
+            .py(5.0)
+            .gap(3.0)
+            .fill(
+                if execution.error.is_some() || execution.tests.iter().any(|test| !test.ok) {
+                    rgb(82, 42, 42)
+                } else {
+                    MC.list
+                },
+            )
+            .child(
+                row()
+                    .h(20.0)
+                    .center_y()
+                    .gap(7.0)
+                    .child(
+                        text(if execution.error.is_some() {
+                            "✕"
+                        } else {
+                            "✓"
+                        })
+                        .font(type_::LABEL)
+                        .color(if execution.error.is_some() {
+                            rgb(215, 91, 91)
+                        } else {
+                            rgb(78, 178, 112)
+                        }),
+                    )
+                    .child(text(phase.clone()).font(type_::LABEL).color(MC.text)),
+            );
+        if let Some(error) = &execution.error {
+            card = card.child(
+                text(error.clone())
+                    .font(type_::LABEL.mono())
+                    .color(rgb(215, 91, 91))
+                    .wrap(),
+            );
+        }
+        for test in &execution.tests {
+            card = card.child(
+                row()
+                    .h(19.0)
+                    .center_y()
+                    .gap(7.0)
+                    .child(
+                        text(if test.ok { "✓" } else { "✕" })
+                            .font(type_::LABEL)
+                            .color(if test.ok {
+                                rgb(78, 178, 112)
+                            } else {
+                                rgb(215, 91, 91)
+                            }),
+                    )
+                    .child(text(test.name.clone()).font(type_::LABEL).color(MC.text)),
+            );
+        }
+        for log in execution.logs.iter().take(20) {
+            card = card.child(
+                text(log.clone())
+                    .font(type_::LABEL.mono())
+                    .color(MC.faint)
+                    .wrap(),
+            );
+        }
+        rows = rows.child(card);
+    }
+    if let Some(evaluation) = &s.http_runtime_evaluation {
+        for (kind, results) in [
+            ("extraction", &evaluation.extractions),
+            ("assertion", &evaluation.assertions),
+        ] {
+            for (index, result) in results.iter().enumerate() {
+                rows = rows.child(
+                    row()
+                        .key(format!("http-response-runtime-{kind}-{index}"))
+                        .w_full()
+                        .min_h(28.0)
+                        .px(10.0)
+                        .center_y()
+                        .gap(8.0)
+                        .fill(if result.ok { MC.list } else { rgb(82, 42, 42) })
+                        .child(
+                            text(if result.ok { "✓" } else { "✕" })
+                                .font(type_::LABEL)
+                                .color(if result.ok {
+                                    rgb(78, 178, 112)
+                                } else {
+                                    rgb(215, 91, 91)
+                                }),
+                        )
+                        .child(
+                            text(result.name.clone())
+                                .font(type_::BODY)
+                                .color(MC.text)
+                                .grow(1.0)
+                                .truncate(),
+                        )
+                        .child(
+                            text(result.error_code.clone().unwrap_or_else(|| kind.into()))
+                                .font(type_::LABEL)
+                                .color(MC.faint),
+                        ),
+                );
+            }
+        }
+    }
+    col()
+        .key("http-response-tests-scroll")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .scroll(ScrollSpec::default())
+        .child(rows)
+        .into()
+}
+
+fn formatted_http_response_body(response: &HttpResponseSnapshot) -> String {
+    if response.body_kind == "json" {
+        serde_json::from_str::<serde_json::Value>(&response.body)
+            .ok()
+            .and_then(|value| serde_json::to_string_pretty(&value).ok())
+            .unwrap_or_else(|| response.body.clone())
+    } else {
+        response.body.clone()
+    }
+}
+
+fn http_response_body_view(s: &State, response: &HttpResponseSnapshot) -> El {
+    if response.body_kind == "binary" {
+        return col()
+            .key("http-response-binary")
+            .w_full()
+            .grow(1.0)
+            .center()
+            .child(
+                text("Binary response body is not displayed")
+                    .font(type_::BODY)
+                    .color(MC.muted),
+            )
+            .into();
+    }
+    let language = if response.body_kind == "json" {
+        "json"
+    } else {
+        "text"
+    };
+    let spans = syntax_spans(&s.http_response_body_edit.text, language);
+    text_input(&s.http_response_body_edit, type_::BODY.mono().lh(20.0))
+        .key("http-response-body-viewer")
+        .label("HTTP response body")
+        .placeholder("", MC.faint)
+        .color(MC.text)
+        .caret(MC.text_strong, MC.accent.alpha(0.25))
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .px(8.0)
+        .py(6.0)
+        .fill(MC.editor)
+        .read_only(true)
+        .return_inserts_newline(true)
+        .spans(spans)
+        .rich_style(RichStyle {
+            code_bg: Color::TRANSPARENT,
+            code_block_bg: Color::TRANSPARENT,
+            ..RichStyle::default()
+        })
+        .code_block_style(
+            CodeBlockStyle::new()
+                .line_numbers(true)
+                .padding(0.0, 0.0)
+                .spacing(0.0)
+                .line_number_color(MC.faint)
+                .gutter_divider(Color::TRANSPARENT),
+        )
+        .on_edit(|s: &mut State| &mut s.http_response_body_edit)
+        .into()
+}
+
+fn http_response_headers_view(response: &HttpResponseSnapshot) -> El {
+    let mut rows = col().key("http-response-header-rows").w_full().gap(1.0);
+    for (index, header) in response.headers.iter().enumerate() {
+        rows = rows.child(
+            row()
+                .key(format!("response-header-{index}"))
+                .min_h(26.0)
+                .px(10.0)
+                .center_y()
+                .gap(8.0)
+                .child(
+                    text(header.key.clone())
+                        .font(type_::BODY.mono())
+                        .color(MC.faint)
+                        .w(190.0)
+                        .truncate(),
+                )
+                .child(
+                    text(header.value.clone())
+                        .font(type_::BODY.mono())
+                        .color(MC.text)
+                        .grow(1.0)
+                        .wrap(),
+                ),
+        );
+    }
+    col()
+        .key("http-response-headers-scroll")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .scroll(ScrollSpec::default())
+        .child(rows)
+        .into()
+}
+
 fn http_request_sidebar_row(s: &State, request: &HttpRequest, depth: f32) -> El {
     let id = request.id;
     let selected = s.http_selected == Some(id);
@@ -13475,6 +13811,48 @@ fn http_detail(s: &State) -> El {
                 s.http_response_tab == HttpResponseTab::History,
             ));
     }
+    if !is_websocket {
+        response_tabs = response_tabs.child(spacer());
+        if s.http_response_tab == HttpResponseTab::Response
+            && let Some(response) = &s.http_response
+        {
+            let status = response
+                .status
+                .map_or_else(|| "—".into(), |status| status.to_string());
+            let status_color = if response.status.is_some_and(|status| status < 400) {
+                rgb(78, 178, 112)
+            } else {
+                rgb(215, 91, 91)
+            };
+            response_tabs = response_tabs
+                .child(response_meta_text(
+                    format!("Status: {status}"),
+                    status_color,
+                ))
+                .child(response_meta_text(
+                    format!(
+                        "Time: {}",
+                        s.http_response_duration_ms
+                            .map(|duration| format!("{duration} ms"))
+                            .unwrap_or_else(|| "—".into())
+                    ),
+                    MC.faint,
+                ))
+                .child(response_meta_text(
+                    format!(
+                        "Size: {}",
+                        s.http_response_size_bytes
+                            .map(format_http_size)
+                            .unwrap_or_else(|| "—".into())
+                    ),
+                    MC.faint,
+                ));
+            if response.truncated {
+                response_tabs =
+                    response_tabs.child(text("truncated").font(type_::LABEL).color(MC.faint));
+            }
+        }
+    }
 
     static KIT: LazyLock<Kit> = LazyLock::new(|| Kit::neutral(true));
     let response_body: El = match s.http_response_tab {
@@ -13669,105 +14047,112 @@ fn http_detail(s: &State) -> El {
             if is_websocket {
                 http_websocket_panel(s)
             } else if let Some(response) = &s.http_response {
-                let mut rows = col().key("http-response-header-rows").w_full().gap(1.0);
-                for (index, header) in response.headers.iter().enumerate() {
-                    rows = rows.child(
+                let (runtime_total, _, assertion_total, assertion_passed) =
+                    http_response_result_counts(s);
+                let has_runtime_results = runtime_total > 0;
+                let section = if s.http_response_section == HttpResponseSection::Tests
+                    && !has_runtime_results
+                {
+                    HttpResponseSection::Body
+                } else {
+                    s.http_response_section
+                };
+                let mut section_tabs = row()
+                    .key("http-response-section-tabs")
+                    .h(31.0)
+                    .px(8.0)
+                    .center_y()
+                    .gap(4.0)
+                    .fill(MC.list);
+                if has_runtime_results {
+                    let label = if assertion_total > 0 {
+                        format!("Test Results ({assertion_passed}/{assertion_total})")
+                    } else {
+                        "Extraction Results".into()
+                    };
+                    section_tabs = section_tabs.child(http_response_section_button(
+                        "http-response-section-tests".into(),
+                        label,
+                        HttpResponseSection::Tests,
+                        section == HttpResponseSection::Tests,
+                    ));
+                }
+                section_tabs = section_tabs
+                    .child(http_response_section_button(
+                        "http-response-section-body".into(),
+                        "Body".into(),
+                        HttpResponseSection::Body,
+                        section == HttpResponseSection::Body,
+                    ))
+                    .child(http_response_section_button(
+                        "http-response-section-headers".into(),
+                        format!("Headers {}", response.headers.len()),
+                        HttpResponseSection::Headers,
+                        section == HttpResponseSection::Headers,
+                    ))
+                    .child(spacer());
+                let copy_text = match section {
+                    HttpResponseSection::Body if response.body_kind != "binary" => {
+                        response.body.clone()
+                    }
+                    HttpResponseSection::Headers => response
+                        .headers
+                        .iter()
+                        .map(|header| format!("{}: {}", header.key, header.value))
+                        .collect::<Vec<_>>()
+                        .join("\n"),
+                    _ => String::new(),
+                };
+                if !copy_text.is_empty() {
+                    let copied = copy_text.clone();
+                    section_tabs = section_tabs.child(
                         row()
-                            .key(format!("response-header-{index}"))
-                            .h(26.0)
-                            .px(10.0)
-                            .center_y()
-                            .gap(8.0)
-                            .child(
-                                text(header.key.clone())
-                                    .font(type_::BODY.mono())
-                                    .color(MC.text)
-                                    .w(190.0)
-                                    .truncate(),
-                            )
-                            .child(
-                                text(header.value.clone())
-                                    .font(type_::BODY.mono())
-                                    .color(MC.muted)
-                                    .grow(1.0)
-                                    .truncate(),
-                            ),
+                            .key("http-response-copy")
+                            .role("button")
+                            .label("Copy response section")
+                            .focusable(true)
+                            .h(24.0)
+                            .px(8.0)
+                            .center()
+                            .radius(4.0)
+                            .fill(MC.hover)
+                            .hover(MC.selected)
+                            .on_press(move |s: &mut State, tx: &mut Tx| {
+                                tx.copy(copied.clone());
+                                s.status = "Response copied".into();
+                            })
+                            .child(text("Copy").font(type_::LABEL).color(MC.text)),
                     );
                 }
-                col()
-                    .key("http-response-scroll")
+                let content: El = match section {
+                    HttpResponseSection::Tests => http_response_tests_view(s),
+                    HttpResponseSection::Body => http_response_body_view(s, response),
+                    HttpResponseSection::Headers => http_response_headers_view(response),
+                };
+                let mut panel = col()
+                    .key("http-response-panel")
                     .w_full()
                     .grow(1.0)
                     .min_h(0.0)
-                    .scroll(ScrollSpec::default())
-                    .child(
-                        col()
-                            .w_full()
-                            .gap(8.0)
-                            .py(6.0)
+                    .child(section_tabs)
+                    .child(content);
+                if let Some(error) = &response.error {
+                    panel = panel.child(
+                        row()
+                            .key("http-response-error")
+                            .min_h(27.0)
+                            .px(10.0)
+                            .center_y()
+                            .fill(rgb(82, 42, 42))
                             .child(
-                                row()
-                                    .h(24.0)
-                                    .px(10.0)
-                                    .center_y()
-                                    .gap(8.0)
-                                    .child(
-                                        text(format!(
-                                            "Status {}",
-                                            response.status.map_or_else(
-                                                || "error".into(),
-                                                |status| status.to_string()
-                                            )
-                                        ))
-                                        .font(type_::BODY)
-                                        .color(
-                                            if response.status.is_some_and(|status| status < 400) {
-                                                rgb(78, 178, 112)
-                                            } else {
-                                                rgb(215, 91, 91)
-                                            },
-                                        ),
-                                    )
-                                    .child(
-                                        text(format!(
-                                            "{} · {}",
-                                            s.http_response_duration_ms
-                                                .map(|duration| format!("{duration} ms"))
-                                                .unwrap_or_else(|| "—".into()),
-                                            s.http_response_size_bytes
-                                                .map(format_http_size)
-                                                .unwrap_or_else(|| "—".into())
-                                        ))
-                                        .font(type_::LABEL)
-                                        .color(MC.faint),
-                                    )
-                                    .child(
-                                        text(if response.truncated { "truncated" } else { "" })
-                                            .font(type_::LABEL)
-                                            .color(MC.faint),
-                                    ),
-                            )
-                            .child(text("Body").font(type_::LABEL).color(MC.faint).px(10.0))
-                            .child(
-                                col().key("http-response-body").w_full().px(10.0).child(
-                                    Markdown::new(format!(
-                                        "```{}
-{}
-```",
-                                        if response.body_kind == "json" {
-                                            "json"
-                                        } else {
-                                            "text"
-                                        },
-                                        response.body
-                                    ))
-                                    .build(&KIT),
-                                ),
-                            )
-                            .child(text("Headers").font(type_::LABEL).color(MC.faint).px(10.0))
-                            .child(rows),
-                    )
-                    .into()
+                                text(format!("Response error: {error}"))
+                                    .font(type_::LABEL)
+                                    .color(rgb(235, 145, 145))
+                                    .wrap(),
+                            ),
+                    );
+                }
+                panel.into()
             } else {
                 col()
                     .key("http-response-empty")
@@ -16675,6 +17060,11 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             };
             s.http_response_size_bytes = Some(response.body.len() as u64);
             s.http_response_duration_ms = Some(duration_ms);
+            let response_body = formatted_http_response_body(&response);
+            let response_lines = 1 + response_body.bytes().filter(|byte| *byte == b'\n').count();
+            s.http_response_body_edit.replace_text(response_body);
+            s.http_response_body_edit
+                .set_blocks(vec![Block::Code; response_lines]);
             s.http_response = Some(response);
             s.http_runtime_evaluation = Some(evaluation);
         }
