@@ -161,6 +161,10 @@ struct State {
     http_script_post_phase: bool,
     http_script_trusted: bool,
     http_script_results: Vec<(String, http_scripts::HttpScriptExecution)>,
+    http_transport_timeout_edit: TextEdit,
+    http_transport_max_response_edit: TextEdit,
+    http_transport_max_redirects_edit: TextEdit,
+    http_transport_follow_redirects: u8,
     http_env_key_edits: Vec<TextEdit>,
     http_env_value_edits: Vec<TextEdit>,
     http_form_key_edits: Vec<TextEdit>,
@@ -315,6 +319,10 @@ impl State {
             http_script_post_phase: false,
             http_script_trusted: false,
             http_script_results: Vec::new(),
+            http_transport_timeout_edit: TextEdit::new(""),
+            http_transport_max_response_edit: TextEdit::new(""),
+            http_transport_max_redirects_edit: TextEdit::new(""),
+            http_transport_follow_redirects: 0,
             http_env_key_edits: Vec::new(),
             http_env_value_edits: Vec::new(),
             http_form_key_edits: Vec::new(),
@@ -827,6 +835,34 @@ impl State {
             self.http_pre_script_edit.replace_text(pre_script);
             self.http_post_script_edit.replace_text(post_script);
             self.http_script_trusted = script_trusted;
+            let transport = request
+                .runtime
+                .as_ref()
+                .and_then(|runtime| runtime.get("transport"));
+            self.http_transport_timeout_edit.replace_text(
+                transport
+                    .and_then(|transport| transport.get("timeoutMs"))
+                    .and_then(serde_yaml::Value::as_u64)
+                    .map_or_else(String::new, |value| value.to_string()),
+            );
+            self.http_transport_max_response_edit.replace_text(
+                transport
+                    .and_then(|transport| transport.get("maxResponseBytes"))
+                    .and_then(serde_yaml::Value::as_u64)
+                    .map_or_else(String::new, |value| {
+                        format!("{}", value as f64 / 1024.0 / 1024.0)
+                    }),
+            );
+            self.http_transport_max_redirects_edit.replace_text(
+                transport
+                    .and_then(|transport| transport.get("maxRedirects"))
+                    .and_then(serde_yaml::Value::as_u64)
+                    .map_or_else(String::new, |value| value.to_string()),
+            );
+            self.http_transport_follow_redirects = transport
+                .and_then(|transport| transport.get("followRedirects"))
+                .and_then(serde_yaml::Value::as_bool)
+                .map_or(0, |value| if value { 1 } else { 2 });
             self.http_form_key_edits = request
                 .form_data
                 .iter()
@@ -930,6 +966,10 @@ impl State {
             self.http_post_script_edit.replace_text("");
             self.http_script_trusted = false;
             self.http_script_results.clear();
+            self.http_transport_timeout_edit.replace_text("");
+            self.http_transport_max_response_edit.replace_text("");
+            self.http_transport_max_redirects_edit.replace_text("");
+            self.http_transport_follow_redirects = 0;
             self.http_form_key_edits.clear();
             self.http_form_value_edits.clear();
             self.http_form_enabled.clear();
@@ -1500,6 +1540,72 @@ impl State {
         self.mark_http_dirty(tx);
     }
 
+    fn apply_http_transport_editor(
+        &self,
+        runtime: Option<&serde_yaml::Value>,
+    ) -> std::result::Result<serde_yaml::Value, String> {
+        let mut mapping = match runtime {
+            Some(serde_yaml::Value::Mapping(mapping)) => mapping.clone(),
+            _ => serde_yaml::Mapping::new(),
+        };
+        let mut transport = match mapping.get("transport") {
+            Some(serde_yaml::Value::Mapping(mapping)) => mapping.clone(),
+            _ => serde_yaml::Mapping::new(),
+        };
+        let timeout = self.http_transport_timeout_edit.text.trim();
+        if timeout.is_empty() {
+            transport.remove("timeoutMs");
+        } else {
+            let value = timeout
+                .parse::<u64>()
+                .map_err(|_| "timeout must be a positive integer".to_string())?;
+            transport.insert("timeoutMs".into(), value.into());
+        }
+        let max_response = self.http_transport_max_response_edit.text.trim();
+        if max_response.is_empty() {
+            transport.remove("maxResponseBytes");
+        } else {
+            let value = max_response
+                .parse::<f64>()
+                .map_err(|_| "maximum response size must be numeric".to_string())?;
+            if !(value >= 0.0 && value.is_finite()) {
+                return Err("maximum response size must be positive".into());
+            }
+            transport.insert(
+                "maxResponseBytes".into(),
+                ((value * 1024.0 * 1024.0).round().min(u64::MAX as f64) as u64).into(),
+            );
+        }
+        let max_redirects = self.http_transport_max_redirects_edit.text.trim();
+        if max_redirects.is_empty() {
+            transport.remove("maxRedirects");
+        } else {
+            let value = max_redirects
+                .parse::<u64>()
+                .map_err(|_| "maximum redirects must be a positive integer".to_string())?;
+            if value > 100 {
+                return Err("maximum redirects must be at most 100".into());
+            }
+            transport.insert("maxRedirects".into(), value.into());
+        }
+        match self.http_transport_follow_redirects {
+            1 => transport.insert("followRedirects".into(), true.into()),
+            2 => transport.insert("followRedirects".into(), false.into()),
+            _ => transport.remove("followRedirects"),
+        };
+        if transport.is_empty() {
+            mapping.remove("transport");
+        } else {
+            mapping.insert("transport".into(), serde_yaml::Value::Mapping(transport));
+        }
+        Ok(serde_yaml::Value::Mapping(mapping))
+    }
+
+    fn cycle_http_follow_redirects(&mut self, tx: &mut Tx) {
+        self.http_transport_follow_redirects = (self.http_transport_follow_redirects + 1) % 3;
+        self.mark_http_dirty(tx);
+    }
+
     fn save_http_current(&mut self) {
         let Some(id) = self.http_selected else {
             self.http_dirty = false;
@@ -1529,8 +1635,16 @@ impl State {
             .http
             .request(id)
             .and_then(|request| request.runtime.clone());
+        let runtime_with_transport =
+            match self.apply_http_transport_editor(current_runtime.as_ref()) {
+                Ok(runtime) => runtime,
+                Err(message) => {
+                    self.status = format!("Transport not saved: {message}");
+                    return;
+                }
+            };
         let runtime_with_scripts = masscode_core::write_http_runtime_scripts(
-            current_runtime.as_ref(),
+            Some(&runtime_with_transport),
             &self.http_pre_script_edit.text,
             &self.http_post_script_edit.text,
         );
@@ -7373,30 +7487,116 @@ fn http_detail(s: &State) -> El {
                 .into()
         }
         HttpEditorTab::Settings => {
-            let body = request
-                .runtime
-                .as_ref()
-                .and_then(|runtime| serde_yaml::to_string(runtime).ok())
-                .unwrap_or_else(|| "No runtime overrides stored".into());
+            let input_row = |key: &'static str,
+                             label: &'static str,
+                             edit: &TextEdit,
+                             unit: &'static str,
+                             width: f32| {
+                row()
+                    .key(key)
+                    .h(34.0)
+                    .center_y()
+                    .gap(6.0)
+                    .child(text(label).font(type_::BODY).color(MC.text).w(112.0))
+                    .child(
+                        text_input(edit, type_::BODY.mono())
+                            .key(format!("{key}-input"))
+                            .label(label)
+                            .placeholder("inherit", MC.faint)
+                            .single_line()
+                            .color(MC.text)
+                            .w(width)
+                            .h(27.0)
+                            .px(5.0)
+                            .fill(MC.editor)
+                            .on_edit(move |s: &mut State| match key {
+                                "http-transport-timeout" => &mut s.http_transport_timeout_edit,
+                                "http-transport-size" => &mut s.http_transport_max_response_edit,
+                                _ => &mut s.http_transport_max_redirects_edit,
+                            })
+                            .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx)),
+                    )
+                    .child(text(unit).font(type_::LABEL).color(MC.faint))
+            };
             col()
-                .key("http-runtime-view")
+                .key("http-settings-panel")
                 .w_full()
                 .h(176.0)
                 .px(10.0)
                 .py(8.0)
-                .gap(6.0)
+                .gap(5.0)
                 .child(
-                    text("Transport settings")
+                    text("Transport overrides; blank values inherit massCode defaults")
                         .font(type_::LABEL)
                         .color(MC.faint),
                 )
+                .child(input_row(
+                    "http-transport-timeout",
+                    "Timeout",
+                    &s.http_transport_timeout_edit,
+                    "ms",
+                    82.0,
+                ))
+                .child(input_row(
+                    "http-transport-size",
+                    "Max response",
+                    &s.http_transport_max_response_edit,
+                    "MiB",
+                    82.0,
+                ))
+                .child(input_row(
+                    "http-transport-redirects",
+                    "Max redirects",
+                    &s.http_transport_max_redirects_edit,
+                    "hops",
+                    62.0,
+                ))
                 .child(
-                    col()
-                        .key("http-runtime-view-scroll")
-                        .w_full()
-                        .grow(1.0)
-                        .scroll(ScrollSpec::default())
-                        .child(text(body).font(type_::BODY.mono().lh(17.0)).color(MC.text)),
+                    row()
+                        .key("http-transport-follow-row")
+                        .h(32.0)
+                        .center_y()
+                        .gap(7.0)
+                        .child(
+                            text("Follow redirects")
+                                .font(type_::BODY)
+                                .color(MC.text)
+                                .w(112.0),
+                        )
+                        .child(
+                            row()
+                                .key("http-transport-follow")
+                                .role("button")
+                                .label("Change redirect behavior")
+                                .focusable(true)
+                                .h(25.0)
+                                .px(8.0)
+                                .center()
+                                .radius(4.0)
+                                .fill(MC.hover)
+                                .hover(MC.selected)
+                                .on_press(|s: &mut State, tx: &mut Tx| {
+                                    s.cycle_http_follow_redirects(tx)
+                                })
+                                .child(
+                                    text(match s.http_transport_follow_redirects {
+                                        1 => "true",
+                                        2 => "false",
+                                        _ => "inherit",
+                                    })
+                                    .font(type_::LABEL)
+                                    .color(MC.text),
+                                ),
+                        )
+                        .child(
+                            text(if s.http_transport_follow_redirects == 2 {
+                                "Redirects will not be followed"
+                            } else {
+                                "Runtime transport is persisted in request frontmatter"
+                            })
+                            .font(type_::LABEL)
+                            .color(MC.faint),
+                        ),
                 )
                 .into()
         }

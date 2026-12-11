@@ -1,0 +1,11 @@
+[
+  {"t":0.1,"type":"tap","key":"space-http"},
+  {"t":0.45,"type":"tap","key":"http-tab-settings"},
+  {"t":0.8,"type":"tap","key":"http-transport-timeout-input"},
+  {"t":0.95,"type":"type","text":"1234","every":0.02},
+  {"t":1.35,"type":"tap","key":"http-transport-redirects-input"},
+  {"t":1.5,"type":"type","text":"2","every":0.02},
+  {"t":1.9,"type":"tap","key":"http-transport-follow"},
+  {"t":2.2,"type":"tap","key":"http-transport-follow"},
+  {"t":3.1,"type":"mark","name":"done"}
+]
