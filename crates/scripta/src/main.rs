@@ -483,6 +483,11 @@ struct State {
     http_console_filter: TextEdit,
     http_terminal: Option<HttpTerminalSession>,
     http_terminal_input: TextEdit,
+    http_cookie_dialog_open: bool,
+    http_cookie_query: TextEdit,
+    http_cookie_edit_index: Option<usize>,
+    http_cookie_raw_edit: TextEdit,
+    http_cookie_error: Option<String>,
     http_runner_cancel: Option<Arc<AtomicBool>>,
     http_runner_prepared_folder: Option<Id>,
     http_runner_prepared: Vec<HttpRequest>,
@@ -739,6 +744,11 @@ impl State {
             http_console_filter: TextEdit::new(""),
             http_terminal: None,
             http_terminal_input: TextEdit::new(""),
+            http_cookie_dialog_open: false,
+            http_cookie_query: TextEdit::new(""),
+            http_cookie_edit_index: None,
+            http_cookie_raw_edit: TextEdit::new(""),
+            http_cookie_error: None,
             http_runner_cancel: None,
             http_runner_prepared_folder: None,
             http_runner_prepared: Vec::new(),
@@ -4606,6 +4616,110 @@ log: {log}"
             }
         }
         received
+    }
+
+    fn open_http_cookie_dialog(&mut self) {
+        self.http_cookie_dialog_open = true;
+        self.http_cookie_query.replace_text("");
+        self.http_cookie_edit_index = None;
+        self.http_cookie_error = None;
+    }
+
+    fn add_http_cookie(&mut self) {
+        let scope = self.root.to_string_lossy().into_owned();
+        let domain = self
+            .selected_http_request()
+            .and_then(|request| request.url.parse::<url::Url>().ok())
+            .and_then(|url| url.host_str().map(str::to_owned))
+            .unwrap_or_else(|| "localhost".into());
+        let records = scripta_core::list_http_cookie_records(&scope);
+        let mut index = 1;
+        loop {
+            let name = format!("Cookie_{index}");
+            let exists = records.iter().any(|record| {
+                record
+                    .cookie
+                    .split_once('=')
+                    .is_some_and(|(key, _)| key.trim() == name)
+            });
+            if !exists {
+                break;
+            }
+            index += 1;
+        }
+        let raw = format!("Cookie_{index}=value; Path=/;");
+        if scripta_core::save_http_cookie_record(&scope, &domain, &raw, None) {
+            let records = scripta_core::list_http_cookie_records(&scope);
+            self.http_cookie_edit_index = records.iter().position(|record| record.cookie == raw);
+            self.http_cookie_raw_edit.replace_text(raw);
+            self.http_cookie_error = None;
+            self.status = "Cookie added".into();
+        } else {
+            self.http_cookie_error = Some("Could not add cookie".into());
+        }
+    }
+
+    fn edit_http_cookie(&mut self, index: usize) {
+        let scope = self.root.to_string_lossy().into_owned();
+        if let Some(record) = scripta_core::list_http_cookie_records(&scope).get(index) {
+            self.http_cookie_edit_index = Some(index);
+            self.http_cookie_raw_edit
+                .replace_text(record.cookie.clone());
+            self.http_cookie_error = None;
+        }
+    }
+
+    fn save_http_cookie_edit(&mut self) {
+        let Some(index) = self.http_cookie_edit_index else {
+            return;
+        };
+        let scope = self.root.to_string_lossy().into_owned();
+        let records = scripta_core::list_http_cookie_records(&scope);
+        let Some(record) = records.get(index) else {
+            self.http_cookie_error = Some("Cookie no longer exists".into());
+            return;
+        };
+        let domain = record
+            .url
+            .parse::<url::Url>()
+            .ok()
+            .and_then(|url| url.host_str().map(str::to_owned))
+            .unwrap_or_else(|| "localhost".into());
+        let raw = self.http_cookie_raw_edit.text.clone();
+        let raw_domain = raw.split(';').skip(1).find_map(|attribute| {
+            let (key, value) = attribute.split_once('=')?;
+            key.trim()
+                .eq_ignore_ascii_case("domain")
+                .then(|| value.trim().to_string())
+        });
+        let domain = raw_domain.unwrap_or(domain);
+        if scripta_core::save_http_cookie_record(&scope, &domain, &raw, Some(index)) {
+            self.http_cookie_edit_index = None;
+            self.http_cookie_error = None;
+            self.status = "Cookie saved".into();
+        } else {
+            self.http_cookie_error = Some("Invalid cookie string".into());
+        }
+    }
+
+    fn delete_http_cookie(&mut self, index: usize) {
+        let scope = self.root.to_string_lossy().into_owned();
+        if scripta_core::delete_http_cookie_record(&scope, index) {
+            if self.http_cookie_edit_index == Some(index) {
+                self.http_cookie_edit_index = None;
+            }
+            self.status = "Cookie deleted".into();
+        } else {
+            self.http_cookie_error = Some("Cookie was not found".into());
+        }
+    }
+
+    fn clear_http_cookie_dialog(&mut self) {
+        let scope = self.root.to_string_lossy().into_owned();
+        if scripta_core::clear_http_cookies(&scope) {
+            self.http_cookie_edit_index = None;
+            self.status = "Cookies cleared".into();
+        }
     }
 
     fn clear_http_console(&mut self) {
@@ -16077,10 +16191,7 @@ fn http_devtools_footer(s: &State) -> El {
                 .center()
                 .radius(4.0)
                 .hover(MC.hover)
-                .on_press(|s: &mut State, _: &mut Tx| {
-                    s.http_folder_panel_open = false;
-                    s.http_response_tab = HttpResponseTab::Cookies;
-                })
+                .on_press(|s: &mut State, _: &mut Tx| s.open_http_cookie_dialog())
                 .child(text("Cookies").font(type_::LABEL).color(MC.text)),
         )
         .into()
@@ -17544,6 +17655,412 @@ fn tag_suggestions_overlay(s: &State) -> Option<El> {
     )
 }
 
+fn cookie_display_fields(
+    record: &scripta_core::HttpCookieRecord,
+) -> (String, String, String, String, String, bool, bool) {
+    let mut parts = record.cookie.split(';').map(str::trim);
+    let pair = parts.next().unwrap_or_default();
+    let (name, value) = pair
+        .split_once('=')
+        .map_or((pair, ""), |(name, value)| (name.trim(), value.trim()));
+    let host = record
+        .url
+        .parse::<url::Url>()
+        .ok()
+        .and_then(|url| url.host_str().map(str::to_owned))
+        .unwrap_or_else(|| record.url.clone());
+    let mut domain = host;
+    let mut path = "/".to_string();
+    let mut expires = "Session".to_string();
+    let mut secure = false;
+    let mut http_only = false;
+    for attribute in parts {
+        let (key, attribute_value) = attribute
+            .split_once('=')
+            .map_or((attribute, ""), |(key, value)| (key.trim(), value.trim()));
+        match key.to_ascii_lowercase().as_str() {
+            "domain" if !attribute_value.is_empty() => {
+                domain = attribute_value.trim_start_matches('.').to_string();
+            }
+            "path" if !attribute_value.is_empty() => path = attribute_value.to_string(),
+            "expires" if !attribute_value.is_empty() => expires = attribute_value.to_string(),
+            "max-age" if !attribute_value.is_empty() => {
+                expires = format!("Max-Age {attribute_value}");
+            }
+            "secure" => secure = true,
+            "httponly" => http_only = true,
+            _ => {}
+        }
+    }
+    (
+        name.to_string(),
+        value.to_string(),
+        domain,
+        path,
+        expires,
+        secure,
+        http_only,
+    )
+}
+
+fn cookie_table_header() -> El {
+    row()
+        .key("http-cookie-table-header")
+        .w_full()
+        .h(25.0)
+        .px(8.0)
+        .center_y()
+        .gap(6.0)
+        .child(text("Name").font(type_::LABEL).color(MC.faint).w(108.0))
+        .child(text("Value").font(type_::LABEL).color(MC.faint).w(136.0))
+        .child(text("Domain").font(type_::LABEL).color(MC.faint).w(126.0))
+        .child(text("Path").font(type_::LABEL).color(MC.faint).w(52.0))
+        .child(text("Expires").font(type_::LABEL).color(MC.faint).w(122.0))
+        .child(text("Flags").font(type_::LABEL).color(MC.faint).w(64.0))
+        .child(spacer())
+        .into()
+}
+
+fn http_cookie_dialog_overlay(s: &State, window_width: f32, window_height: f32) -> Option<El> {
+    if !s.http_cookie_dialog_open {
+        return None;
+    }
+    let scope = s.root.to_string_lossy().into_owned();
+    let records = scripta_core::list_http_cookie_records(&scope);
+    let query = s.http_cookie_query.text.to_lowercase();
+    let visible = records
+        .iter()
+        .enumerate()
+        .filter(|(_, record)| {
+            let (name, value, domain, path, _, _, _) = cookie_display_fields(record);
+            query.is_empty()
+                || name.to_lowercase().contains(&query)
+                || value.to_lowercase().contains(&query)
+                || domain.to_lowercase().contains(&query)
+                || path.to_lowercase().contains(&query)
+        })
+        .collect::<Vec<_>>();
+
+    let mut rows = col().key("http-cookie-dialog-rows").w_full().gap(1.0);
+    if visible.is_empty() {
+        rows = rows.child(
+            row()
+                .key("http-cookie-dialog-empty")
+                .h(52.0)
+                .center()
+                .child(text("No cookies").font(type_::BODY).color(MC.faint)),
+        );
+    }
+    for (index, record) in visible {
+        let (name, value, domain, path, expires, secure, http_only) = cookie_display_fields(record);
+        if s.http_cookie_edit_index == Some(index) {
+            rows = rows.child(
+                col()
+                    .key(format!("http-cookie-editor-{index}"))
+                    .w_full()
+                    .px(8.0)
+                    .py(7.0)
+                    .gap(7.0)
+                    .fill(MC.selected)
+                    .child(
+                        text_input(&s.http_cookie_raw_edit, type_::LABEL)
+                            .key("http-cookie-raw-editor")
+                            .label("Raw cookie")
+                            .single_line()
+                            .color(MC.text)
+                            .w_full()
+                            .h(25.0)
+                            .px(6.0)
+                            .fill(MC.app_bg)
+                            .radius(4.0)
+                            .on_edit(|s: &mut State| &mut s.http_cookie_raw_edit),
+                    )
+                    .child(
+                        row()
+                            .key(format!("http-cookie-editor-actions-{index}"))
+                            .w_full()
+                            .gap(7.0)
+                            .child(spacer())
+                            .child(
+                                row()
+                                    .key("http-cookie-cancel-edit")
+                                    .role("button")
+                                    .label("Cancel cookie edit")
+                                    .focusable(true)
+                                    .h(25.0)
+                                    .px(9.0)
+                                    .center()
+                                    .radius(4.0)
+                                    .fill(MC.hover)
+                                    .hover(MC.border)
+                                    .on_press(|s: &mut State, _: &mut Tx| {
+                                        s.http_cookie_edit_index = None;
+                                        s.http_cookie_error = None;
+                                    })
+                                    .child(text("Cancel").font(type_::LABEL).color(MC.text)),
+                            )
+                            .child(
+                                row()
+                                    .key("http-cookie-save-raw")
+                                    .role("button")
+                                    .label("Save raw cookie")
+                                    .focusable(true)
+                                    .h(25.0)
+                                    .px(9.0)
+                                    .center()
+                                    .radius(4.0)
+                                    .fill(MC.accent)
+                                    .hover(MC.accent)
+                                    .on_press(|s: &mut State, _: &mut Tx| s.save_http_cookie_edit())
+                                    .child(
+                                        text("Save").font(type_::LABEL).color(rgb(255, 255, 255)),
+                                    ),
+                            ),
+                    ),
+            );
+        } else {
+            rows = rows.child(
+                row()
+                    .key(format!("http-cookie-row-{index}"))
+                    .w_full()
+                    .h(31.0)
+                    .px(8.0)
+                    .center_y()
+                    .gap(6.0)
+                    .fill(if index % 2 == 0 {
+                        Color::TRANSPARENT
+                    } else {
+                        MC.hover.alpha(0.35)
+                    })
+                    .child(
+                        text(name)
+                            .font(type_::LABEL)
+                            .color(MC.text)
+                            .w(108.0)
+                            .truncate(),
+                    )
+                    .child(
+                        text(value)
+                            .font(type_::LABEL)
+                            .color(MC.muted)
+                            .w(136.0)
+                            .truncate(),
+                    )
+                    .child(
+                        text(domain)
+                            .font(type_::LABEL)
+                            .color(MC.text)
+                            .w(126.0)
+                            .truncate(),
+                    )
+                    .child(
+                        text(path)
+                            .font(type_::LABEL)
+                            .color(MC.muted)
+                            .w(52.0)
+                            .truncate(),
+                    )
+                    .child(
+                        text(expires)
+                            .font(type_::LABEL)
+                            .color(MC.muted)
+                            .w(122.0)
+                            .truncate(),
+                    )
+                    .child(
+                        text(format!(
+                            "{}{}",
+                            if secure { "S" } else { "" },
+                            if http_only { " H" } else { "" }
+                        ))
+                        .font(type_::LABEL)
+                        .color(MC.muted)
+                        .w(64.0),
+                    )
+                    .child(spacer())
+                    .child(
+                        row()
+                            .key(format!("http-cookie-edit-{index}"))
+                            .role("button")
+                            .label("Edit raw cookie")
+                            .focusable(true)
+                            .w(27.0)
+                            .h(23.0)
+                            .center()
+                            .radius(4.0)
+                            .fill(MC.hover)
+                            .hover(MC.border)
+                            .on_press(move |s: &mut State, _: &mut Tx| s.edit_http_cookie(index))
+                            .child(text("</>").font(type_::LABEL).color(MC.text)),
+                    )
+                    .child(
+                        row()
+                            .key(format!("http-cookie-delete-{index}"))
+                            .role("button")
+                            .label("Delete cookie")
+                            .focusable(true)
+                            .w(27.0)
+                            .h(23.0)
+                            .center()
+                            .radius(4.0)
+                            .fill(MC.hover)
+                            .hover(MC.border)
+                            .on_press(move |s: &mut State, _: &mut Tx| s.delete_http_cookie(index))
+                            .child(text("×").font(type_::LABEL).color(MC.danger)),
+                    ),
+            );
+        }
+    }
+
+    let mut dialog = col()
+        .key("http-cookie-dialog")
+        .role("dialog")
+        .label("Cookies")
+        .w(790.0)
+        .h(480.0)
+        .px(13.0)
+        .py(11.0)
+        .gap(9.0)
+        .radius(7.0)
+        .fill(MC.list)
+        .border(1.0, MC.border)
+        .on_press(|_: &mut State, _: &mut Tx| {})
+        .child(
+            row()
+                .key("http-cookie-dialog-title-row")
+                .w_full()
+                .h(28.0)
+                .center_y()
+                .child(
+                    text("Cookies")
+                        .font(type_::TITLE)
+                        .color(MC.text_strong)
+                        .grow(1.0),
+                )
+                .child(
+                    row()
+                        .key("http-cookie-close")
+                        .role("button")
+                        .label("Close cookies")
+                        .focusable(true)
+                        .w(26.0)
+                        .h(24.0)
+                        .center()
+                        .radius(4.0)
+                        .fill(MC.hover)
+                        .hover(MC.border)
+                        .on_press(|s: &mut State, _: &mut Tx| s.http_cookie_dialog_open = false)
+                        .child(text("×").font(type_::BODY).color(MC.text)),
+                ),
+        )
+        .child(
+            text_input(&s.http_cookie_query, type_::BODY)
+                .key("http-cookie-search")
+                .label("Search cookies")
+                .single_line()
+                .color(MC.text)
+                .w_full()
+                .h(29.0)
+                .px(8.0)
+                .fill(MC.app_bg)
+                .radius(4.0)
+                .on_edit(|s: &mut State| &mut s.http_cookie_query),
+        );
+
+    if let Some(error) = &s.http_cookie_error {
+        dialog = dialog.child(
+            row()
+                .key("http-cookie-error")
+                .w_full()
+                .px(8.0)
+                .py(5.0)
+                .radius(4.0)
+                .fill(rgb(82, 42, 42))
+                .child(
+                    text(error.clone())
+                        .font(type_::LABEL)
+                        .color(rgb(235, 145, 145)),
+                ),
+        );
+    }
+
+    dialog = dialog
+        .child(
+            col()
+                .key("http-cookie-table")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .border(1.0, MC.border)
+                .radius(5.0)
+                .child(cookie_table_header())
+                .child(
+                    col()
+                        .key("http-cookie-table-scroll")
+                        .w_full()
+                        .grow(1.0)
+                        .min_h(0.0)
+                        .scroll(ScrollSpec::default())
+                        .child(rows),
+                ),
+        )
+        .child(
+            row()
+                .key("http-cookie-dialog-actions")
+                .w_full()
+                .h(29.0)
+                .center_y()
+                .gap(8.0)
+                .child(
+                    row()
+                        .key("http-cookie-add")
+                        .role("button")
+                        .label("Add cookie")
+                        .focusable(true)
+                        .h(27.0)
+                        .px(10.0)
+                        .center()
+                        .radius(4.0)
+                        .fill(MC.hover)
+                        .hover(MC.border)
+                        .on_press(|s: &mut State, _: &mut Tx| s.add_http_cookie())
+                        .child(text("+ Add cookie").font(type_::LABEL).color(MC.text)),
+                )
+                .child(spacer())
+                .child(
+                    row()
+                        .key("http-cookie-clear")
+                        .role("button")
+                        .label("Clear all cookies")
+                        .focusable(true)
+                        .h(27.0)
+                        .px(10.0)
+                        .center()
+                        .radius(4.0)
+                        .fill(rgb(82, 42, 42))
+                        .hover(rgb(103, 51, 51))
+                        .on_press(|s: &mut State, _: &mut Tx| s.clear_http_cookie_dialog())
+                        .child(
+                            text("Clear all")
+                                .font(type_::LABEL)
+                                .color(rgb(235, 145, 145)),
+                        ),
+                ),
+        );
+
+    Some(
+        row()
+            .key("http-cookie-backdrop")
+            .absolute(0.0, 0.0)
+            .w(window_width)
+            .h(window_height)
+            .fill(rgb(0, 0, 0).alpha(0.45))
+            .center()
+            .on_press(|s: &mut State, _: &mut Tx| s.http_cookie_dialog_open = false)
+            .child(dialog),
+    )
+}
+
 fn confirmation_overlay(s: &State, window_width: f32, window_height: f32) -> Option<El> {
     let action = s.confirm_action.as_ref()?;
     let (title, body) = s.confirm_copy(action);
@@ -17659,6 +18176,9 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     let (window_width, window_height) = cx.window_size();
     if let Some(picker) = language_picker_overlay(s, window_height) {
         overlays.push(picker);
+    }
+    if let Some(cookies) = http_cookie_dialog_overlay(s, window_width, window_height) {
+        overlays.push(cookies);
     }
     if let Some(confirmation) = confirmation_overlay(s, window_width, window_height) {
         overlays.push(confirmation);

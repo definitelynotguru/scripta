@@ -1124,6 +1124,89 @@ pub fn list_http_cookie_records(scope: &str) -> Vec<HttpCookieRecord> {
         .unwrap_or_default()
 }
 
+fn normalized_cookie_domain(input: &str) -> Option<String> {
+    let input = input.trim();
+    if input.is_empty() {
+        return None;
+    }
+    let candidate = if input.contains("://") {
+        input.to_string()
+    } else {
+        format!("http://{input}")
+    };
+    let url = candidate.parse::<url::Url>().ok()?;
+    if !matches!(url.scheme(), "http" | "https")
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
+        return None;
+    }
+    let host = url.host_str()?.trim_start_matches('.').to_ascii_lowercase();
+    (!host.is_empty()).then_some(host)
+}
+
+fn cookie_record_identity(record: &HttpCookieRecord) -> Option<(String, String, String)> {
+    let url = record.url.parse::<url::Url>().ok()?;
+    let cookie = cookie_store::Cookie::parse(record.cookie.clone(), &url).ok()?;
+    let domain = cookie.domain.as_cow()?.into_owned();
+    Some((domain, cookie.path.to_string(), cookie.name().to_string()))
+}
+
+/// Validate and save a raw cookie in one vault scope, replacing an existing record when given.
+///
+/// `domain` follows massCode's cookie editor semantics: either a bare host or an HTTP(S) URL.
+/// The raw value is a `Set-Cookie` string. Saving deduplicates cookies by domain/path/name so
+/// editing a cookie cannot leave the old value shadowing the new one.
+#[must_use]
+pub fn save_http_cookie_record(
+    scope: &str,
+    domain: &str,
+    raw: &str,
+    original_index: Option<usize>,
+) -> bool {
+    let _ = cookie_agent_for_scope(scope);
+    let Some(domain) = normalized_cookie_domain(domain) else {
+        return false;
+    };
+    let url = format!("https://{domain}/");
+    let Ok(parsed_url) = url.parse::<url::Url>() else {
+        return false;
+    };
+    if cookie_store::Cookie::parse(raw.to_string(), &parsed_url).is_err() {
+        return false;
+    }
+    let record = HttpCookieRecord {
+        url,
+        cookie: raw.trim().to_string(),
+    };
+    let Some(identity) = cookie_record_identity(&record) else {
+        return false;
+    };
+    let agents = http_cookie_agents();
+    let mut agents = agents
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Some(entry) = agents.get_mut(scope) else {
+        return false;
+    };
+    if let Some(index) = original_index {
+        if index >= entry.records.len() {
+            return false;
+        }
+        entry.records.remove(index);
+    }
+    entry.records.retain(|existing| {
+        cookie_record_identity(existing)
+            .is_none_or(|existing_identity| existing_identity != identity)
+    });
+    entry.records.push(record);
+    let records = entry.records.clone();
+    let disabled_requests = entry.disabled_requests.clone();
+    drop(agents);
+    write_cookie_records(scope, &records, &disabled_requests);
+    true
+}
+
 /// Delete one persisted cookie receipt and rebuild the live jar from the rest.
 pub fn delete_http_cookie_record(scope: &str, index: usize) -> bool {
     let _ = cookie_agent_for_scope(scope);

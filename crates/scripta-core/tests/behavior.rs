@@ -2300,3 +2300,49 @@ fn graphql_transport_builds_validated_envelopes_and_classifies_responses() {
         Some("GRAPHQL_SUBSCRIPTION")
     );
 }
+
+#[test]
+fn http_cookie_editor_saves_and_replaces_raw_cookies() {
+    let temp = tempfile::tempdir().unwrap();
+    let scope = temp.path().to_string_lossy().into_owned();
+
+    assert!(scripta_core::save_http_cookie_record(
+        &scope,
+        "example.com",
+        "session=abc; Path=/; HttpOnly",
+        None,
+    ));
+    assert_eq!(scripta_core::list_http_cookie_records(&scope).len(), 1);
+    assert_eq!(
+        scripta_core::http_cookie_header_for_url(&scope, "http://example.com/"),
+        "session=abc"
+    );
+
+    assert!(scripta_core::save_http_cookie_record(
+        &scope,
+        "https://example.com/account",
+        "session=def; Path=/; Secure; HttpOnly",
+        Some(0),
+    ));
+    assert_eq!(scripta_core::list_http_cookie_records(&scope).len(), 1);
+    assert_eq!(
+        scripta_core::http_cookie_header_for_url(&scope, "https://example.com/"),
+        "session=def"
+    );
+    assert_eq!(
+        scripta_core::http_cookie_header_for_url(&scope, "http://example.com/"),
+        ""
+    );
+
+    assert!(!scripta_core::save_http_cookie_record(
+        &scope,
+        "example.com",
+        "not a cookie",
+        Some(0),
+    ));
+    assert!(
+        scripta_core::list_http_cookie_records(&scope)[0]
+            .cookie
+            .contains("session=def")
+    );
+}
