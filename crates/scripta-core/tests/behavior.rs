@@ -1504,6 +1504,7 @@ fn preferences_store_round_trips_atomically() {
             preferences.http_max_redirects = 2;
             preferences.http_follow_redirects = false;
             preferences.show_snippet_descriptions = true;
+            preferences.notes_dashboard_graph_preview = false;
         })
         .unwrap();
     let reloaded = scripta_core::PreferencesStore::open_at(&path).unwrap();
@@ -1511,6 +1512,7 @@ fn preferences_store_round_trips_atomically() {
     assert_eq!(reloaded.preferences().http_max_redirects, 2);
     assert!(!reloaded.preferences().http_follow_redirects);
     assert!(reloaded.preferences().show_snippet_descriptions);
+    assert!(!reloaded.preferences().notes_dashboard_graph_preview);
     assert!(path.exists());
 }
 

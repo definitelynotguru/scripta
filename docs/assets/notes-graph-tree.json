@@ -659,10 +659,10 @@
                                       "scroll-into-view"
                                     ],
                                     "bounds": [
-                                      946.4,
-                                      278.1,
-                                      16.0,
-                                      16.0
+                                      942.4,
+                                      274.1,
+                                      24.0,
+                                      24.0
                                     ],
                                     "key": "notes-graph-full-node-hit-2",
                                     "name": "Open graph note API integration checklist",
@@ -675,26 +675,10 @@
                                       "scroll-into-view"
                                     ],
                                     "bounds": [
-                                      964.4,
-                                      278.1,
-                                      143.0,
-                                      17.0
-                                    ],
-                                    "key": "notes-graph-full-node-label-2",
-                                    "name": "Open note API integration checklist",
-                                    "role": "button"
-                                  },
-                                  {
-                                    "actions": [
-                                      "click",
-                                      "focus",
-                                      "scroll-into-view"
-                                    ],
-                                    "bounds": [
-                                      662.7,
-                                      444.3,
-                                      16.0,
-                                      16.0
+                                      658.7,
+                                      440.3,
+                                      24.0,
+                                      24.0
                                     ],
                                     "key": "notes-graph-full-node-hit-6",
                                     "name": "Open graph note Feature Rollout Timeline",
@@ -707,26 +691,10 @@
                                       "scroll-into-view"
                                     ],
                                     "bounds": [
-                                      680.7,
-                                      444.3,
-                                      142.1,
-                                      17.0
-                                    ],
-                                    "key": "notes-graph-full-node-label-6",
-                                    "name": "Open note Feature Rollout Timeline",
-                                    "role": "button"
-                                  },
-                                  {
-                                    "actions": [
-                                      "click",
-                                      "focus",
-                                      "scroll-into-view"
-                                    ],
-                                    "bounds": [
-                                      773.2,
-                                      195.3,
-                                      16.0,
-                                      16.0
+                                      769.2,
+                                      191.3,
+                                      24.0,
+                                      24.0
                                     ],
                                     "key": "notes-graph-full-node-hit-8",
                                     "name": "Open graph note Git Workflow Guide",
@@ -739,26 +707,10 @@
                                       "scroll-into-view"
                                     ],
                                     "bounds": [
-                                      791.2,
-                                      195.3,
-                                      115.0,
-                                      17.0
-                                    ],
-                                    "key": "notes-graph-full-node-label-8",
-                                    "name": "Open note Git Workflow Guide",
-                                    "role": "button"
-                                  },
-                                  {
-                                    "actions": [
-                                      "click",
-                                      "focus",
-                                      "scroll-into-view"
-                                    ],
-                                    "bounds": [
-                                      833.9,
-                                      491.5,
-                                      16.0,
-                                      16.0
+                                      829.9,
+                                      487.5,
+                                      24.0,
+                                      24.0
                                     ],
                                     "key": "notes-graph-full-node-hit-5",
                                     "name": "Open graph note QA Smoke Test Matrix",
@@ -771,26 +723,10 @@
                                       "scroll-into-view"
                                     ],
                                     "bounds": [
-                                      851.9,
-                                      491.5,
-                                      130.8,
-                                      17.0
-                                    ],
-                                    "key": "notes-graph-full-node-label-5",
-                                    "name": "Open note QA Smoke Test Matrix",
-                                    "role": "button"
-                                  },
-                                  {
-                                    "actions": [
-                                      "click",
-                                      "focus",
-                                      "scroll-into-view"
-                                    ],
-                                    "bounds": [
-                                      596.4,
-                                      330.8,
-                                      16.0,
-                                      16.0
+                                      592.4,
+                                      326.8,
+                                      24.0,
+                                      24.0
                                     ],
                                     "key": "notes-graph-full-node-hit-7",
                                     "name": "Open graph note Release Readiness Review",
@@ -803,26 +739,10 @@
                                       "scroll-into-view"
                                     ],
                                     "bounds": [
-                                      614.4,
-                                      330.8,
-                                      156.0,
-                                      17.0
-                                    ],
-                                    "key": "notes-graph-full-node-label-7",
-                                    "name": "Open note Release Readiness Review",
-                                    "role": "button"
-                                  },
-                                  {
-                                    "actions": [
-                                      "click",
-                                      "focus",
-                                      "scroll-into-view"
-                                    ],
-                                    "bounds": [
-                                      747.7,
-                                      345.8,
-                                      16.0,
-                                      16.0
+                                      743.7,
+                                      341.8,
+                                      24.0,
+                                      24.0
                                     ],
                                     "key": "notes-graph-full-node-hit-1",
                                     "name": "Open graph note Release Rollout Matrix",
@@ -835,26 +755,10 @@
                                       "scroll-into-view"
                                     ],
                                     "bounds": [
-                                      765.7,
-                                      345.8,
-                                      131.3,
-                                      17.0
-                                    ],
-                                    "key": "notes-graph-full-node-label-1",
-                                    "name": "Open note Release Rollout Matrix",
-                                    "role": "button"
-                                  },
-                                  {
-                                    "actions": [
-                                      "click",
-                                      "focus",
-                                      "scroll-into-view"
-                                    ],
-                                    "bounds": [
-                                      614.8,
-                                      592.4,
-                                      16.0,
-                                      16.0
+                                      610.8,
+                                      588.4,
+                                      24.0,
+                                      24.0
                                     ],
                                     "key": "notes-graph-full-node-hit-3",
                                     "name": "Open graph note Review onboarding checklist",
@@ -867,26 +771,10 @@
                                       "scroll-into-view"
                                     ],
                                     "bounds": [
-                                      632.8,
-                                      592.4,
-                                      168.6,
-                                      17.0
-                                    ],
-                                    "key": "notes-graph-full-node-label-3",
-                                    "name": "Open note Review onboarding checklist",
-                                    "role": "button"
-                                  },
-                                  {
-                                    "actions": [
-                                      "click",
-                                      "focus",
-                                      "scroll-into-view"
-                                    ],
-                                    "bounds": [
-                                      608.3,
-                                      185.4,
-                                      16.0,
-                                      16.0
+                                      604.3,
+                                      181.4,
+                                      24.0,
+                                      24.0
                                     ],
                                     "key": "notes-graph-full-node-hit-4",
                                     "name": "Open graph note Ship notes task properties",
@@ -899,45 +787,13 @@
                                       "scroll-into-view"
                                     ],
                                     "bounds": [
-                                      626.3,
-                                      185.4,
-                                      154.1,
-                                      17.0
-                                    ],
-                                    "key": "notes-graph-full-node-label-4",
-                                    "name": "Open note Ship notes task properties",
-                                    "role": "button"
-                                  },
-                                  {
-                                    "actions": [
-                                      "click",
-                                      "focus",
-                                      "scroll-into-view"
-                                    ],
-                                    "bounds": [
-                                      868.5,
-                                      389.3,
-                                      16.0,
-                                      16.0
+                                      864.5,
+                                      385.3,
+                                      24.0,
+                                      24.0
                                     ],
                                     "key": "notes-graph-full-node-hit-9",
                                     "name": "Open graph note Weekly Ops Review",
-                                    "role": "button"
-                                  },
-                                  {
-                                    "actions": [
-                                      "click",
-                                      "focus",
-                                      "scroll-into-view"
-                                    ],
-                                    "bounds": [
-                                      886.5,
-                                      389.3,
-                                      116.9,
-                                      17.0
-                                    ],
-                                    "key": "notes-graph-full-node-label-9",
-                                    "name": "Open note Weekly Ops Review",
                                     "role": "button"
                                   },
                                   {
@@ -1020,7 +876,7 @@
     "name": "Scripta",
     "role": "window"
   },
-  "anim_t": 2.500000000000001,
+  "anim_t": 3.4000000000000017,
   "animating": false,
   "dark_system": true,
   "elements": [
@@ -3133,6 +2989,7 @@
       "backdropBlur": 0.0,
       "blur": 0.0,
       "borderColor": "#333333ff",
+      "clips": true,
       "fill": "#1f2022ff",
       "focusVisible": false,
       "focusable": false,
@@ -3192,78 +3049,15 @@
       "loopPhase": null,
       "opacity": 1.0,
       "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-hit-2",
-      "radius": 8.0,
+      "radius": 12.0,
       "rect": [
-        946.41,
-        278.05,
-        16.0,
-        16.0
+        942.41,
+        274.05,
+        24.0,
+        24.0
       ],
       "role": "button",
       "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 290.55,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "inert": false,
-      "key": "notes-graph-full-node-label-2",
-      "label": "Open note API integration checklist",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-label-2",
-      "radius": 0.0,
-      "rect": [
-        964.41,
-        278.05,
-        142.97,
-        17.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 290.55,
-      "blur": 0.0,
-      "color": "#8b8b8bff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-label-2/#0",
-      "radius": 0.0,
-      "rect": [
-        966.41,
-        279.05,
-        138.97,
-        15.0
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "API integration checklist",
-      "textSize": [
-        138.97,
-        15.0
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 15.0,
-        "size": 12.0,
-        "tracking": 0.0,
-        "weight": 500.0
-      },
-      "truncate": true
     },
     {
       "backdropBlur": 0.0,
@@ -3279,78 +3073,15 @@
       "loopPhase": null,
       "opacity": 1.0,
       "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-hit-6",
-      "radius": 8.0,
+      "radius": 12.0,
       "rect": [
-        662.66,
-        444.34,
-        16.0,
-        16.0
+        658.66,
+        440.34,
+        24.0,
+        24.0
       ],
       "role": "button",
       "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 456.84,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "inert": false,
-      "key": "notes-graph-full-node-label-6",
-      "label": "Open note Feature Rollout Timeline",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-label-6",
-      "radius": 0.0,
-      "rect": [
-        680.66,
-        444.34,
-        142.12,
-        17.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 456.84,
-      "blur": 0.0,
-      "color": "#8b8b8bff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-label-6/#0",
-      "radius": 0.0,
-      "rect": [
-        682.66,
-        445.34,
-        138.12,
-        15.0
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "Feature Rollout Timeline",
-      "textSize": [
-        138.12,
-        15.0
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 15.0,
-        "size": 12.0,
-        "tracking": 0.0,
-        "weight": 500.0
-      },
-      "truncate": true
     },
     {
       "backdropBlur": 0.0,
@@ -3366,78 +3097,15 @@
       "loopPhase": null,
       "opacity": 1.0,
       "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-hit-8",
-      "radius": 8.0,
+      "radius": 12.0,
       "rect": [
-        773.2,
-        195.35,
-        16.0,
-        16.0
+        769.2,
+        191.35,
+        24.0,
+        24.0
       ],
       "role": "button",
       "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 207.85,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "inert": false,
-      "key": "notes-graph-full-node-label-8",
-      "label": "Open note Git Workflow Guide",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-label-8",
-      "radius": 0.0,
-      "rect": [
-        791.2,
-        195.35,
-        114.95,
-        17.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 207.85,
-      "blur": 0.0,
-      "color": "#8b8b8bff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-label-8/#0",
-      "radius": 0.0,
-      "rect": [
-        793.2,
-        196.35,
-        110.95,
-        15.0
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "Git Workflow Guide",
-      "textSize": [
-        110.95,
-        15.0
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 15.0,
-        "size": 12.0,
-        "tracking": 0.0,
-        "weight": 500.0
-      },
-      "truncate": true
     },
     {
       "backdropBlur": 0.0,
@@ -3453,78 +3121,15 @@
       "loopPhase": null,
       "opacity": 1.0,
       "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-hit-5",
-      "radius": 8.0,
+      "radius": 12.0,
       "rect": [
-        833.9,
-        491.49,
-        16.0,
-        16.0
+        829.9,
+        487.49,
+        24.0,
+        24.0
       ],
       "role": "button",
       "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 503.99,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "inert": false,
-      "key": "notes-graph-full-node-label-5",
-      "label": "Open note QA Smoke Test Matrix",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-label-5",
-      "radius": 0.0,
-      "rect": [
-        851.9,
-        491.49,
-        130.82,
-        17.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 503.99,
-      "blur": 0.0,
-      "color": "#8b8b8bff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-label-5/#0",
-      "radius": 0.0,
-      "rect": [
-        853.9,
-        492.49,
-        126.82,
-        15.0
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "QA Smoke Test Matrix",
-      "textSize": [
-        126.82,
-        15.0
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 15.0,
-        "size": 12.0,
-        "tracking": 0.0,
-        "weight": 500.0
-      },
-      "truncate": true
     },
     {
       "backdropBlur": 0.0,
@@ -3540,78 +3145,15 @@
       "loopPhase": null,
       "opacity": 1.0,
       "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-hit-7",
-      "radius": 8.0,
+      "radius": 12.0,
       "rect": [
-        596.45,
-        330.84,
-        16.0,
-        16.0
+        592.45,
+        326.84,
+        24.0,
+        24.0
       ],
       "role": "button",
       "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 343.34,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "inert": false,
-      "key": "notes-graph-full-node-label-7",
-      "label": "Open note Release Readiness Review",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-label-7",
-      "radius": 0.0,
-      "rect": [
-        614.45,
-        330.84,
-        155.95,
-        17.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 343.34,
-      "blur": 0.0,
-      "color": "#8b8b8bff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-label-7/#0",
-      "radius": 0.0,
-      "rect": [
-        616.45,
-        331.84,
-        151.95,
-        15.0
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "Release Readiness Review",
-      "textSize": [
-        151.95,
-        15.0
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 15.0,
-        "size": 12.0,
-        "tracking": 0.0,
-        "weight": 500.0
-      },
-      "truncate": true
     },
     {
       "backdropBlur": 0.0,
@@ -3627,78 +3169,15 @@
       "loopPhase": null,
       "opacity": 1.0,
       "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-hit-1",
-      "radius": 8.0,
+      "radius": 12.0,
       "rect": [
-        747.69,
-        345.73,
-        16.0,
-        16.0
+        743.69,
+        341.73,
+        24.0,
+        24.0
       ],
       "role": "button",
       "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 358.23,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "inert": false,
-      "key": "notes-graph-full-node-label-1",
-      "label": "Open note Release Rollout Matrix",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-label-1",
-      "radius": 0.0,
-      "rect": [
-        765.69,
-        345.73,
-        131.33,
-        17.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 358.23,
-      "blur": 0.0,
-      "color": "#e1e1e1ff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-label-1/#0",
-      "radius": 0.0,
-      "rect": [
-        767.69,
-        346.73,
-        127.33,
-        15.0
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "Release Rollout Matrix",
-      "textSize": [
-        127.33,
-        15.0
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 15.0,
-        "size": 12.0,
-        "tracking": 0.0,
-        "weight": 500.0
-      },
-      "truncate": true
     },
     {
       "backdropBlur": 0.0,
@@ -3714,78 +3193,15 @@
       "loopPhase": null,
       "opacity": 1.0,
       "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-hit-3",
-      "radius": 8.0,
+      "radius": 12.0,
       "rect": [
-        614.79,
-        592.38,
-        16.0,
-        16.0
+        610.79,
+        588.38,
+        24.0,
+        24.0
       ],
       "role": "button",
       "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 604.88,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "inert": false,
-      "key": "notes-graph-full-node-label-3",
-      "label": "Open note Review onboarding checklist",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-label-3",
-      "radius": 0.0,
-      "rect": [
-        632.79,
-        592.38,
-        168.55,
-        17.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 604.88,
-      "blur": 0.0,
-      "color": "#8b8b8bff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-label-3/#0",
-      "radius": 0.0,
-      "rect": [
-        634.79,
-        593.38,
-        164.55,
-        15.0
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "Review onboarding checklist",
-      "textSize": [
-        164.55,
-        15.0
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 15.0,
-        "size": 12.0,
-        "tracking": 0.0,
-        "weight": 500.0
-      },
-      "truncate": true
     },
     {
       "backdropBlur": 0.0,
@@ -3801,78 +3217,15 @@
       "loopPhase": null,
       "opacity": 1.0,
       "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-hit-4",
-      "radius": 8.0,
+      "radius": 12.0,
       "rect": [
-        608.24,
-        185.38,
-        16.0,
-        16.0
+        604.24,
+        181.38,
+        24.0,
+        24.0
       ],
       "role": "button",
       "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 197.88,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "inert": false,
-      "key": "notes-graph-full-node-label-4",
-      "label": "Open note Ship notes task properties",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-label-4",
-      "radius": 0.0,
-      "rect": [
-        626.24,
-        185.38,
-        154.09,
-        17.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 197.88,
-      "blur": 0.0,
-      "color": "#8b8b8bff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-label-4/#0",
-      "radius": 0.0,
-      "rect": [
-        628.24,
-        186.38,
-        150.09,
-        15.0
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "Ship notes task properties",
-      "textSize": [
-        150.09,
-        15.0
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 15.0,
-        "size": 12.0,
-        "tracking": 0.0,
-        "weight": 500.0
-      },
-      "truncate": true
     },
     {
       "backdropBlur": 0.0,
@@ -3888,78 +3241,15 @@
       "loopPhase": null,
       "opacity": 1.0,
       "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-hit-9",
-      "radius": 8.0,
+      "radius": 12.0,
       "rect": [
-        868.47,
-        389.25,
-        16.0,
-        16.0
+        864.47,
+        385.25,
+        24.0,
+        24.0
       ],
       "role": "button",
       "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 401.75,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "inert": false,
-      "key": "notes-graph-full-node-label-9",
-      "label": "Open note Weekly Ops Review",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-label-9",
-      "radius": 0.0,
-      "rect": [
-        886.47,
-        389.25,
-        116.88,
-        17.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 401.75,
-      "blur": 0.0,
-      "color": "#8b8b8bff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-label-9/#0",
-      "radius": 0.0,
-      "rect": [
-        888.47,
-        390.25,
-        112.88,
-        15.0
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "Weekly Ops Review",
-      "textSize": [
-        112.88,
-        15.0
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 15.0,
-        "size": 12.0,
-        "tracking": 0.0,
-        "weight": 500.0
-      },
-      "truncate": true
     },
     {
       "backdropBlur": 0.0,
@@ -4026,14 +3316,14 @@
   ],
   "pointer": {
     "at": [
-      1159.55,
-      89.5
+      730.0,
+      362.0
     ],
     "cursor": "default"
   },
   "reduced_motion": false,
   "scale": 2.0,
-  "t": 2.5,
+  "t": 3.4000000000000004,
   "time_scale": 1.0,
   "title": "Scripta",
   "viewport": [

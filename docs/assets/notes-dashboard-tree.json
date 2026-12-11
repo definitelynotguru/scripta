@@ -561,7 +561,7 @@
                                     "bounds": [
                                       302.0,
                                       18.0,
-                                      856.0,
+                                      832.0,
                                       16.3
                                     ],
                                     "name": "Notes Dashboard",
@@ -574,11 +574,27 @@
                                     "bounds": [
                                       302.0,
                                       37.3,
-                                      856.0,
+                                      832.0,
                                       16.3
                                     ],
                                     "name": "Your notes activity, links, and structure.",
                                     "role": "label"
+                                  },
+                                  {
+                                    "actions": [
+                                      "click",
+                                      "focus",
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      1134.0,
+                                      23.8,
+                                      24.0,
+                                      24.0
+                                    ],
+                                    "key": "notes-dashboard-settings",
+                                    "name": "Configure visible dashboard widgets",
+                                    "role": "button"
                                   }
                                 ],
                                 "key": "notes-dashboard-heading",
@@ -948,258 +964,6 @@
                                             "key": "notes-dashboard-graph-preview-canvas",
                                             "name": "Notes graph",
                                             "role": "image"
-                                          },
-                                          {
-                                            "actions": [
-                                              "scroll-into-view"
-                                            ],
-                                            "bounds": [
-                                              1029.8,
-                                              203.5,
-                                              131.3,
-                                              17.0
-                                            ],
-                                            "children": [
-                                              {
-                                                "actions": [
-                                                  "scroll-into-view"
-                                                ],
-                                                "bounds": [
-                                                  1031.8,
-                                                  204.5,
-                                                  127.3,
-                                                  15.0
-                                                ],
-                                                "name": "Release Rollout Matrix",
-                                                "role": "label"
-                                              }
-                                            ],
-                                            "key": "notes-dashboard-graph-preview-node-label-1",
-                                            "role": "group"
-                                          },
-                                          {
-                                            "actions": [
-                                              "scroll-into-view"
-                                            ],
-                                            "bounds": [
-                                              886.0,
-                                              314.5,
-                                              143.0,
-                                              17.0
-                                            ],
-                                            "children": [
-                                              {
-                                                "actions": [
-                                                  "scroll-into-view"
-                                                ],
-                                                "bounds": [
-                                                  888.0,
-                                                  315.5,
-                                                  139.0,
-                                                  15.0
-                                                ],
-                                                "name": "API integration checklist",
-                                                "role": "label"
-                                              }
-                                            ],
-                                            "key": "notes-dashboard-graph-preview-node-label-2",
-                                            "role": "group"
-                                          },
-                                          {
-                                            "actions": [
-                                              "scroll-into-view"
-                                            ],
-                                            "bounds": [
-                                              1050.0,
-                                              124.5,
-                                              168.6,
-                                              17.0
-                                            ],
-                                            "children": [
-                                              {
-                                                "actions": [
-                                                  "scroll-into-view"
-                                                ],
-                                                "bounds": [
-                                                  1052.0,
-                                                  125.5,
-                                                  164.6,
-                                                  15.0
-                                                ],
-                                                "name": "Review onboarding checklist",
-                                                "role": "label"
-                                              }
-                                            ],
-                                            "key": "notes-dashboard-graph-preview-node-label-3",
-                                            "role": "group"
-                                          },
-                                          {
-                                            "actions": [
-                                              "scroll-into-view"
-                                            ],
-                                            "bounds": [
-                                              1050.0,
-                                              314.5,
-                                              154.1,
-                                              17.0
-                                            ],
-                                            "children": [
-                                              {
-                                                "actions": [
-                                                  "scroll-into-view"
-                                                ],
-                                                "bounds": [
-                                                  1052.0,
-                                                  315.5,
-                                                  150.1,
-                                                  15.0
-                                                ],
-                                                "name": "Ship notes task properties",
-                                                "role": "label"
-                                              }
-                                            ],
-                                            "key": "notes-dashboard-graph-preview-node-label-4",
-                                            "role": "group"
-                                          },
-                                          {
-                                            "actions": [
-                                              "scroll-into-view"
-                                            ],
-                                            "bounds": [
-                                              886.0,
-                                              189.5,
-                                              130.8,
-                                              17.0
-                                            ],
-                                            "children": [
-                                              {
-                                                "actions": [
-                                                  "scroll-into-view"
-                                                ],
-                                                "bounds": [
-                                                  888.0,
-                                                  190.5,
-                                                  126.8,
-                                                  15.0
-                                                ],
-                                                "name": "QA Smoke Test Matrix",
-                                                "role": "label"
-                                              }
-                                            ],
-                                            "key": "notes-dashboard-graph-preview-node-label-5",
-                                            "role": "group"
-                                          },
-                                          {
-                                            "actions": [
-                                              "scroll-into-view"
-                                            ],
-                                            "bounds": [
-                                              1050.0,
-                                              124.5,
-                                              142.1,
-                                              17.0
-                                            ],
-                                            "children": [
-                                              {
-                                                "actions": [
-                                                  "scroll-into-view"
-                                                ],
-                                                "bounds": [
-                                                  1052.0,
-                                                  125.5,
-                                                  138.1,
-                                                  15.0
-                                                ],
-                                                "name": "Feature Rollout Timeline",
-                                                "role": "label"
-                                              }
-                                            ],
-                                            "key": "notes-dashboard-graph-preview-node-label-6",
-                                            "role": "group"
-                                          },
-                                          {
-                                            "actions": [
-                                              "scroll-into-view"
-                                            ],
-                                            "bounds": [
-                                              975.3,
-                                              314.5,
-                                              156.0,
-                                              17.0
-                                            ],
-                                            "children": [
-                                              {
-                                                "actions": [
-                                                  "scroll-into-view"
-                                                ],
-                                                "bounds": [
-                                                  977.3,
-                                                  315.5,
-                                                  152.0,
-                                                  15.0
-                                                ],
-                                                "name": "Release Readiness Review",
-                                                "role": "label"
-                                              }
-                                            ],
-                                            "key": "notes-dashboard-graph-preview-node-label-7",
-                                            "role": "group"
-                                          },
-                                          {
-                                            "actions": [
-                                              "scroll-into-view"
-                                            ],
-                                            "bounds": [
-                                              939.1,
-                                              124.5,
-                                              115.0,
-                                              17.0
-                                            ],
-                                            "children": [
-                                              {
-                                                "actions": [
-                                                  "scroll-into-view"
-                                                ],
-                                                "bounds": [
-                                                  941.1,
-                                                  125.5,
-                                                  111.0,
-                                                  15.0
-                                                ],
-                                                "name": "Git Workflow Guide",
-                                                "role": "label"
-                                              }
-                                            ],
-                                            "key": "notes-dashboard-graph-preview-node-label-8",
-                                            "role": "group"
-                                          },
-                                          {
-                                            "actions": [
-                                              "scroll-into-view"
-                                            ],
-                                            "bounds": [
-                                              1050.0,
-                                              314.5,
-                                              116.9,
-                                              17.0
-                                            ],
-                                            "children": [
-                                              {
-                                                "actions": [
-                                                  "scroll-into-view"
-                                                ],
-                                                "bounds": [
-                                                  1052.0,
-                                                  315.5,
-                                                  112.9,
-                                                  15.0
-                                                ],
-                                                "name": "Weekly Ops Review",
-                                                "role": "label"
-                                              }
-                                            ],
-                                            "key": "notes-dashboard-graph-preview-node-label-9",
-                                            "role": "group"
                                           }
                                         ],
                                         "key": "notes-dashboard-graph-preview",
@@ -1354,8 +1118,8 @@
                                                 "role": "label"
                                               }
                                             ],
-                                            "key": "notes-dashboard-recent-8",
-                                            "name": "Open note Git Workflow Guide",
+                                            "key": "notes-dashboard-recent-9",
+                                            "name": "Open note Weekly Ops Review",
                                             "role": "button"
                                           },
                                           {
@@ -1385,8 +1149,8 @@
                                                 "role": "label"
                                               }
                                             ],
-                                            "key": "notes-dashboard-recent-9",
-                                            "name": "Open note Weekly Ops Review",
+                                            "key": "notes-dashboard-recent-7",
+                                            "name": "Open note Release Readiness Review",
                                             "role": "button"
                                           },
                                           {
@@ -1416,8 +1180,8 @@
                                                 "role": "label"
                                               }
                                             ],
-                                            "key": "notes-dashboard-recent-7",
-                                            "name": "Open note Release Readiness Review",
+                                            "key": "notes-dashboard-recent-8",
+                                            "name": "Open note Git Workflow Guide",
                                             "role": "button"
                                           },
                                           {
@@ -1757,16 +1521,6 @@
       },
       {
         "bounds": [
-          176.0,
-          40.0,
-          144.0,
-          24.0
-        ],
-        "name": "Open notes dashboard",
-        "role": "tooltip"
-      },
-      {
-        "bounds": [
           0.0,
           0.0,
           1.0,
@@ -1781,7 +1535,7 @@
     "name": "Scripta",
     "role": "window"
   },
-  "anim_t": 2.400000000000001,
+  "anim_t": 3.2000000000000015,
   "animating": false,
   "dark_system": true,
   "elements": [
@@ -2358,13 +2112,11 @@
       "backdropBlur": 0.0,
       "baseline": 29.0,
       "blur": 0.0,
-      "cursor": "default",
       "fill": "#00000000",
       "focusVisible": false,
       "focusable": true,
       "focused": true,
       "help": "Open notes dashboard",
-      "hover": 1.0,
       "inert": false,
       "key": "notes-dashboard-open",
       "label": "Open notes dashboard",
@@ -3652,7 +3404,6 @@
       "backdropBlur": 0.0,
       "baseline": 30.5,
       "blur": 0.0,
-      "color": "#e1e1e1ff",
       "fill": "#00000000",
       "focusVisible": false,
       "focusable": false,
@@ -3666,7 +3417,31 @@
       "rect": [
         302.0,
         18.0,
-        856.0,
+        832.0,
+        35.5
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 30.5,
+      "blur": 0.0,
+      "color": "#e1e1e1ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-heading/#0/#0",
+      "radius": 0.0,
+      "rect": [
+        302.0,
+        18.0,
+        832.0,
         16.25
       ],
       "role": "text",
@@ -3698,12 +3473,12 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-heading/#1",
+      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-heading/#0/#1",
       "radius": 0.0,
       "rect": [
         302.0,
         37.25,
-        856.0,
+        832.0,
         16.25
       ],
       "role": "text",
@@ -3721,6 +3496,55 @@
         "tracking": 0.0,
         "weight": 400.0
       }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 42.75,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Configure visible dashboard widgets",
+      "inert": false,
+      "key": "notes-dashboard-settings",
+      "label": "Configure visible dashboard widgets",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-heading/notes-dashboard-settings",
+      "radius": 5.0,
+      "rect": [
+        1134.0,
+        23.75,
+        24.0,
+        24.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-heading/notes-dashboard-settings/#0",
+      "radius": 0.0,
+      "rect": [
+        1139.0,
+        28.75,
+        14.0,
+        14.0
+      ],
+      "role": "icon",
+      "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
@@ -4617,6 +4441,7 @@
       "backdropBlur": 0.0,
       "blur": 0.0,
       "borderColor": "#333333ff",
+      "clips": true,
       "fill": "#1f2022ff",
       "focusVisible": false,
       "focusable": false,
@@ -4660,564 +4485,6 @@
       ],
       "role": "image",
       "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 216.04,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "key": "notes-dashboard-graph-preview-node-label-1",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-top/notes-dashboard-graph-card/notes-dashboard-graph-preview/notes-dashboard-graph-preview-node-label-1",
-      "radius": 0.0,
-      "rect": [
-        1029.81,
-        203.54,
-        131.33,
-        17.0
-      ],
-      "role": "group",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 216.04,
-      "blur": 0.0,
-      "color": "#e1e1e1ff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-top/notes-dashboard-graph-card/notes-dashboard-graph-preview/notes-dashboard-graph-preview-node-label-1/#0",
-      "radius": 0.0,
-      "rect": [
-        1031.81,
-        204.54,
-        127.33,
-        15.0
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "Release Rollout Matrix",
-      "textSize": [
-        127.33,
-        15.0
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 15.0,
-        "size": 12.0,
-        "tracking": 0.0,
-        "weight": 500.0
-      },
-      "truncate": true
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 327.0,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "key": "notes-dashboard-graph-preview-node-label-2",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-top/notes-dashboard-graph-card/notes-dashboard-graph-preview/notes-dashboard-graph-preview-node-label-2",
-      "radius": 0.0,
-      "rect": [
-        886.0,
-        314.5,
-        142.97,
-        17.0
-      ],
-      "role": "group",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 327.0,
-      "blur": 0.0,
-      "color": "#8b8b8bff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-top/notes-dashboard-graph-card/notes-dashboard-graph-preview/notes-dashboard-graph-preview-node-label-2/#0",
-      "radius": 0.0,
-      "rect": [
-        888.0,
-        315.5,
-        138.97,
-        15.0
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "API integration checklist",
-      "textSize": [
-        138.97,
-        15.0
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 15.0,
-        "size": 12.0,
-        "tracking": 0.0,
-        "weight": 500.0
-      },
-      "truncate": true
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 137.0,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "key": "notes-dashboard-graph-preview-node-label-3",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-top/notes-dashboard-graph-card/notes-dashboard-graph-preview/notes-dashboard-graph-preview-node-label-3",
-      "radius": 0.0,
-      "rect": [
-        1050.0,
-        124.5,
-        168.55,
-        17.0
-      ],
-      "role": "group",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 137.0,
-      "blur": 0.0,
-      "color": "#8b8b8bff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-top/notes-dashboard-graph-card/notes-dashboard-graph-preview/notes-dashboard-graph-preview-node-label-3/#0",
-      "radius": 0.0,
-      "rect": [
-        1052.0,
-        125.5,
-        164.55,
-        15.0
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "Review onboarding checklist",
-      "textSize": [
-        164.55,
-        15.0
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 15.0,
-        "size": 12.0,
-        "tracking": 0.0,
-        "weight": 500.0
-      },
-      "truncate": true
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 327.0,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "key": "notes-dashboard-graph-preview-node-label-4",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-top/notes-dashboard-graph-card/notes-dashboard-graph-preview/notes-dashboard-graph-preview-node-label-4",
-      "radius": 0.0,
-      "rect": [
-        1050.0,
-        314.5,
-        154.09,
-        17.0
-      ],
-      "role": "group",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 327.0,
-      "blur": 0.0,
-      "color": "#8b8b8bff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-top/notes-dashboard-graph-card/notes-dashboard-graph-preview/notes-dashboard-graph-preview-node-label-4/#0",
-      "radius": 0.0,
-      "rect": [
-        1052.0,
-        315.5,
-        150.09,
-        15.0
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "Ship notes task properties",
-      "textSize": [
-        150.09,
-        15.0
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 15.0,
-        "size": 12.0,
-        "tracking": 0.0,
-        "weight": 500.0
-      },
-      "truncate": true
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 201.95,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "key": "notes-dashboard-graph-preview-node-label-5",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-top/notes-dashboard-graph-card/notes-dashboard-graph-preview/notes-dashboard-graph-preview-node-label-5",
-      "radius": 0.0,
-      "rect": [
-        886.0,
-        189.45,
-        130.82,
-        17.0
-      ],
-      "role": "group",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 201.95,
-      "blur": 0.0,
-      "color": "#8b8b8bff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-top/notes-dashboard-graph-card/notes-dashboard-graph-preview/notes-dashboard-graph-preview-node-label-5/#0",
-      "radius": 0.0,
-      "rect": [
-        888.0,
-        190.45,
-        126.82,
-        15.0
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "QA Smoke Test Matrix",
-      "textSize": [
-        126.82,
-        15.0
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 15.0,
-        "size": 12.0,
-        "tracking": 0.0,
-        "weight": 500.0
-      },
-      "truncate": true
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 137.0,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "key": "notes-dashboard-graph-preview-node-label-6",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-top/notes-dashboard-graph-card/notes-dashboard-graph-preview/notes-dashboard-graph-preview-node-label-6",
-      "radius": 0.0,
-      "rect": [
-        1050.0,
-        124.5,
-        142.12,
-        17.0
-      ],
-      "role": "group",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 137.0,
-      "blur": 0.0,
-      "color": "#8b8b8bff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-top/notes-dashboard-graph-card/notes-dashboard-graph-preview/notes-dashboard-graph-preview-node-label-6/#0",
-      "radius": 0.0,
-      "rect": [
-        1052.0,
-        125.5,
-        138.12,
-        15.0
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "Feature Rollout Timeline",
-      "textSize": [
-        138.12,
-        15.0
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 15.0,
-        "size": 12.0,
-        "tracking": 0.0,
-        "weight": 500.0
-      },
-      "truncate": true
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 327.0,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "key": "notes-dashboard-graph-preview-node-label-7",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-top/notes-dashboard-graph-card/notes-dashboard-graph-preview/notes-dashboard-graph-preview-node-label-7",
-      "radius": 0.0,
-      "rect": [
-        975.3,
-        314.5,
-        155.95,
-        17.0
-      ],
-      "role": "group",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 327.0,
-      "blur": 0.0,
-      "color": "#8b8b8bff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-top/notes-dashboard-graph-card/notes-dashboard-graph-preview/notes-dashboard-graph-preview-node-label-7/#0",
-      "radius": 0.0,
-      "rect": [
-        977.3,
-        315.5,
-        151.95,
-        15.0
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "Release Readiness Review",
-      "textSize": [
-        151.95,
-        15.0
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 15.0,
-        "size": 12.0,
-        "tracking": 0.0,
-        "weight": 500.0
-      },
-      "truncate": true
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 137.0,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "key": "notes-dashboard-graph-preview-node-label-8",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-top/notes-dashboard-graph-card/notes-dashboard-graph-preview/notes-dashboard-graph-preview-node-label-8",
-      "radius": 0.0,
-      "rect": [
-        939.12,
-        124.5,
-        114.95,
-        17.0
-      ],
-      "role": "group",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 137.0,
-      "blur": 0.0,
-      "color": "#8b8b8bff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-top/notes-dashboard-graph-card/notes-dashboard-graph-preview/notes-dashboard-graph-preview-node-label-8/#0",
-      "radius": 0.0,
-      "rect": [
-        941.12,
-        125.5,
-        110.95,
-        15.0
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "Git Workflow Guide",
-      "textSize": [
-        110.95,
-        15.0
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 15.0,
-        "size": 12.0,
-        "tracking": 0.0,
-        "weight": 500.0
-      },
-      "truncate": true
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 327.0,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "key": "notes-dashboard-graph-preview-node-label-9",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-top/notes-dashboard-graph-card/notes-dashboard-graph-preview/notes-dashboard-graph-preview-node-label-9",
-      "radius": 0.0,
-      "rect": [
-        1050.0,
-        314.5,
-        116.88,
-        17.0
-      ],
-      "role": "group",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 327.0,
-      "blur": 0.0,
-      "color": "#8b8b8bff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-top/notes-dashboard-graph-card/notes-dashboard-graph-preview/notes-dashboard-graph-preview-node-label-9/#0",
-      "radius": 0.0,
-      "rect": [
-        1052.0,
-        315.5,
-        112.88,
-        15.0
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "Weekly Ops Review",
-      "textSize": [
-        112.88,
-        15.0
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 15.0,
-        "size": 12.0,
-        "tracking": 0.0,
-        "weight": 500.0
-      },
-      "truncate": true
     },
     {
       "backdropBlur": 0.0,
@@ -5498,12 +4765,12 @@
       "focusable": true,
       "focused": false,
       "inert": false,
-      "key": "notes-dashboard-recent-8",
-      "label": "Open note Git Workflow Guide",
+      "key": "notes-dashboard-recent-9",
+      "label": "Open note Weekly Ops Review",
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-bottom/notes-dashboard-recent-card/notes-dashboard-recent-rows/notes-dashboard-recent-8",
+      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-bottom/notes-dashboard-recent-card/notes-dashboard-recent-rows/notes-dashboard-recent-9",
       "radius": 4.0,
       "rect": [
         316.0,
@@ -5526,7 +4793,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-bottom/notes-dashboard-recent-card/notes-dashboard-recent-rows/notes-dashboard-recent-8/#0",
+      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-bottom/notes-dashboard-recent-card/notes-dashboard-recent-rows/notes-dashboard-recent-9/#0",
       "radius": 0.0,
       "rect": [
         325.0,
@@ -5550,7 +4817,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-bottom/notes-dashboard-recent-card/notes-dashboard-recent-rows/notes-dashboard-recent-8/#0/#0",
+      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-bottom/notes-dashboard-recent-card/notes-dashboard-recent-rows/notes-dashboard-recent-9/#0/#0",
       "radius": 0.0,
       "rect": [
         325.0,
@@ -5560,9 +4827,9 @@
       ],
       "role": "text",
       "scale": 1.0,
-      "text": "Git Workflow Guide",
+      "text": "Weekly Ops Review",
       "textSize": [
-        118.83,
+        120.98,
         16.25
       ],
       "textStyle": {
@@ -5588,7 +4855,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-bottom/notes-dashboard-recent-card/notes-dashboard-recent-rows/notes-dashboard-recent-8/#0/#1",
+      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-bottom/notes-dashboard-recent-card/notes-dashboard-recent-rows/notes-dashboard-recent-9/#0/#1",
       "radius": 0.0,
       "rect": [
         325.0,
@@ -5622,12 +4889,12 @@
       "focusable": true,
       "focused": false,
       "inert": false,
-      "key": "notes-dashboard-recent-9",
-      "label": "Open note Weekly Ops Review",
+      "key": "notes-dashboard-recent-7",
+      "label": "Open note Release Readiness Review",
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-bottom/notes-dashboard-recent-card/notes-dashboard-recent-rows/notes-dashboard-recent-9",
+      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-bottom/notes-dashboard-recent-card/notes-dashboard-recent-rows/notes-dashboard-recent-7",
       "radius": 4.0,
       "rect": [
         316.0,
@@ -5650,7 +4917,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-bottom/notes-dashboard-recent-card/notes-dashboard-recent-rows/notes-dashboard-recent-9/#0",
+      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-bottom/notes-dashboard-recent-card/notes-dashboard-recent-rows/notes-dashboard-recent-7/#0",
       "radius": 0.0,
       "rect": [
         325.0,
@@ -5674,7 +4941,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-bottom/notes-dashboard-recent-card/notes-dashboard-recent-rows/notes-dashboard-recent-9/#0/#0",
+      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-bottom/notes-dashboard-recent-card/notes-dashboard-recent-rows/notes-dashboard-recent-7/#0/#0",
       "radius": 0.0,
       "rect": [
         325.0,
@@ -5684,9 +4951,9 @@
       ],
       "role": "text",
       "scale": 1.0,
-      "text": "Weekly Ops Review",
+      "text": "Release Readiness Review",
       "textSize": [
-        120.98,
+        162.88,
         16.25
       ],
       "textStyle": {
@@ -5712,7 +4979,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-bottom/notes-dashboard-recent-card/notes-dashboard-recent-rows/notes-dashboard-recent-9/#0/#1",
+      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-bottom/notes-dashboard-recent-card/notes-dashboard-recent-rows/notes-dashboard-recent-7/#0/#1",
       "radius": 0.0,
       "rect": [
         325.0,
@@ -5746,12 +5013,12 @@
       "focusable": true,
       "focused": false,
       "inert": false,
-      "key": "notes-dashboard-recent-7",
-      "label": "Open note Release Readiness Review",
+      "key": "notes-dashboard-recent-8",
+      "label": "Open note Git Workflow Guide",
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-bottom/notes-dashboard-recent-card/notes-dashboard-recent-rows/notes-dashboard-recent-7",
+      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-bottom/notes-dashboard-recent-card/notes-dashboard-recent-rows/notes-dashboard-recent-8",
       "radius": 4.0,
       "rect": [
         316.0,
@@ -5774,7 +5041,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-bottom/notes-dashboard-recent-card/notes-dashboard-recent-rows/notes-dashboard-recent-7/#0",
+      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-bottom/notes-dashboard-recent-card/notes-dashboard-recent-rows/notes-dashboard-recent-8/#0",
       "radius": 0.0,
       "rect": [
         325.0,
@@ -5798,7 +5065,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-bottom/notes-dashboard-recent-card/notes-dashboard-recent-rows/notes-dashboard-recent-7/#0/#0",
+      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-bottom/notes-dashboard-recent-card/notes-dashboard-recent-rows/notes-dashboard-recent-8/#0/#0",
       "radius": 0.0,
       "rect": [
         325.0,
@@ -5808,9 +5075,9 @@
       ],
       "role": "text",
       "scale": 1.0,
-      "text": "Release Readiness Review",
+      "text": "Git Workflow Guide",
       "textSize": [
-        162.88,
+        118.83,
         16.25
       ],
       "textStyle": {
@@ -5836,7 +5103,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-bottom/notes-dashboard-recent-card/notes-dashboard-recent-rows/notes-dashboard-recent-7/#0/#1",
+      "path": "kit-root/app/notes-space/notes-dashboard/notes-dashboard-scroll/notes-dashboard-content/notes-dashboard-bottom/notes-dashboard-recent-card/notes-dashboard-recent-rows/notes-dashboard-recent-8/#0/#1",
       "radius": 0.0,
       "rect": [
         325.0,
@@ -6942,25 +6209,16 @@
   ],
   "pointer": {
     "at": [
-      248.0,
-      22.0
+      700.0,
+      500.0
     ],
     "cursor": "default"
   },
   "reduced_motion": false,
   "scale": 2.0,
-  "t": 2.4000000000000004,
+  "t": 3.2,
   "time_scale": 1.0,
   "title": "Scripta",
-  "tooltip": {
-    "rect": [
-      176.0,
-      40.0,
-      144.0,
-      24.0
-    ],
-    "text": "Open notes dashboard"
-  },
   "viewport": [
     1180.0,
     760.0

@@ -452,6 +452,8 @@ struct State {
     notes_graph_pan: [f32; 2],
     notes_graph_pan_start: [f32; 2],
     notes_graph_zoom: f32,
+    notes_graph_hover: Option<Id>,
+    notes_dashboard_settings_open: bool,
     note_edit_mode: bool,
     note_inspector_open: bool,
     note_properties_edit: TextEdit,
@@ -673,6 +675,8 @@ impl State {
             notes_graph_pan: [0.0, 0.0],
             notes_graph_pan_start: [0.0, 0.0],
             notes_graph_zoom: 1.0,
+            notes_graph_hover: None,
+            notes_dashboard_settings_open: false,
             note_edit_mode: false,
             note_inspector_open: true,
             note_properties_edit: TextEdit::new(""),
@@ -1012,6 +1016,40 @@ impl State {
             self.status = format!("Remove tag failed: {error}");
         } else {
             self.refresh_note_visible();
+        }
+    }
+
+    fn toggle_notes_dashboard_widget(&mut self, widget: &'static str) {
+        let result = self.preferences.update(|preferences| match widget {
+            "stats" => preferences.notes_dashboard_stats = !preferences.notes_dashboard_stats,
+            "graph" => {
+                preferences.notes_dashboard_graph_preview =
+                    !preferences.notes_dashboard_graph_preview;
+            }
+            "activity" => {
+                preferences.notes_dashboard_activity_heatmap =
+                    !preferences.notes_dashboard_activity_heatmap;
+            }
+            "recent" => preferences.notes_dashboard_recent = !preferences.notes_dashboard_recent,
+            _ => {
+                preferences.notes_dashboard_top_linked = !preferences.notes_dashboard_top_linked;
+            }
+        });
+        if let Err(error) = result {
+            self.status = format!("Dashboard preference failed: {error}");
+        }
+    }
+
+    fn show_all_notes_dashboard_widgets(&mut self) {
+        let result = self.preferences.update(|preferences| {
+            preferences.notes_dashboard_stats = true;
+            preferences.notes_dashboard_graph_preview = true;
+            preferences.notes_dashboard_activity_heatmap = true;
+            preferences.notes_dashboard_recent = true;
+            preferences.notes_dashboard_top_linked = true;
+        });
+        if let Err(error) = result {
+            self.status = format!("Dashboard preference failed: {error}");
         }
     }
 
@@ -7258,6 +7296,28 @@ fn notes_graph_shape(
     shape
 }
 
+fn notes_graph_hover_at(s: &State, width: f32, height: f32, x: f32, y: f32) -> Option<Id> {
+    let (nodes, edges) = notes_graph_data(s);
+    let layout = notes_graph_layout(&nodes, &edges, width, height);
+    let mut nearest = None;
+    let mut nearest_distance = f32::INFINITY;
+    for node in &nodes {
+        let Some((raw_x, raw_y)) = layout.get(&node.id).copied() else {
+            continue;
+        };
+        let node_x =
+            (raw_x - width * 0.5) * s.notes_graph_zoom + width * 0.5 + s.notes_graph_pan[0];
+        let node_y =
+            (raw_y - height * 0.5) * s.notes_graph_zoom + height * 0.5 + s.notes_graph_pan[1];
+        let distance = ((x - node_x).powi(2) + (y - node_y).powi(2)).sqrt();
+        if distance < nearest_distance {
+            nearest = Some(node.id);
+            nearest_distance = distance;
+        }
+    }
+    (nearest_distance <= 18.0).then_some(nearest).flatten()
+}
+
 fn notes_graph_panel(
     s: &State,
     key: &'static str,
@@ -7284,7 +7344,12 @@ fn notes_graph_panel(
             )
         })
         .collect::<std::collections::HashMap<_, _>>();
-    let shape = notes_graph_shape(&nodes, &edges, &view_layout, s.selected_note);
+    let active_node = if interactive {
+        s.notes_graph_hover
+    } else {
+        None
+    };
+    let shape = notes_graph_shape(&nodes, &edges, &view_layout, active_node);
     let mut graph_canvas = canvas(shape)
         .key(format!("{key}-canvas"))
         .label("Notes graph")
@@ -7320,6 +7385,13 @@ fn notes_graph_panel(
                 s.notes_graph_zoom = (s.notes_graph_zoom * factor).clamp(0.35, 3.0);
                 tx.instant();
                 true
+            })
+            .on_pointer_move_local(move |s: &mut State, pointer, tx: &mut Tx| {
+                let next = notes_graph_hover_at(s, width, height, pointer.x, pointer.y);
+                if s.notes_graph_hover != next {
+                    s.notes_graph_hover = next;
+                    tx.instant();
+                }
             });
     }
     let mut surface = col()
@@ -7343,41 +7415,91 @@ fn notes_graph_panel(
                     .role("button")
                     .label(format!("Open graph note {}", node.name))
                     .focusable(true)
-                    .absolute((x - 8.0).max(0.0), (y - 8.0).max(0.0))
-                    .size(16.0, 16.0)
-                    .radius(8.0)
+                    .absolute((x - 12.0).max(0.0), (y - 12.0).max(0.0))
+                    .size(24.0, 24.0)
+                    .radius(12.0)
+                    .on_hover_change(move |s: &mut State, inside, _| {
+                        s.notes_graph_hover = inside.then_some(id);
+                    })
                     .on_press(move |s: &mut State, _: &mut Tx| s.select_note(id)),
             );
         }
-        let label_x = (x + 10.0).min(width - 128.0).max(4.0);
-        let label_y = (y - 8.0).clamp(3.0, height - 20.0);
-        let label = row()
-            .key(format!("{key}-node-label-{id}"))
-            .absolute(label_x, label_y)
-            .h(17.0)
-            .px(2.0)
-            .center_y()
-            .child(
-                text(node.name.clone())
-                    .font(type_::LABEL)
-                    .color(if s.selected_note == Some(id) {
-                        MC.text_strong
-                    } else {
-                        MC.muted
+        let show_label = active_node.is_some_and(|active| {
+            if active == id {
+                true
+            } else {
+                interactive
+                    && width >= 500.0
+                    && edges.iter().any(|(source, target)| {
+                        (*source == active && *target == id) || (*target == active && *source == id)
                     })
-                    .truncate(),
-            );
-        surface = surface.child(if interactive {
-            label
-                .role("button")
-                .label(format!("Open note {}", node.name))
-                .focusable(true)
-                .on_press(move |s: &mut State, _: &mut Tx| s.select_note(id))
-        } else {
-            label
+            }
         });
+        if show_label {
+            let is_active = active_node == Some(id);
+            let estimated_width = (node.name.chars().count() as f32
+                * if is_active { 8.0 } else { 6.4 })
+            .min(if is_active { 240.0 } else { 180.0 });
+            let (label_x, label_y) = if is_active {
+                (
+                    (x - estimated_width * 0.5)
+                        .clamp(4.0, (width - estimated_width - 4.0).max(4.0)),
+                    (y + 12.0).clamp(3.0, height - 22.0),
+                )
+            } else if x < width * 0.5 {
+                (
+                    (x - estimated_width - 12.0).max(4.0),
+                    (y - 8.0).clamp(3.0, height - 20.0),
+                )
+            } else {
+                (
+                    (x + 12.0).min((width - estimated_width - 4.0).max(4.0)),
+                    (y - 8.0).clamp(3.0, height - 20.0),
+                )
+            };
+            let label = row()
+                .key(format!("{key}-node-label-{id}"))
+                .absolute(label_x, label_y)
+                .h(if is_active { 22.0 } else { 17.0 })
+                .px(2.0)
+                .center_y()
+                .child(
+                    text(node.name.clone())
+                        .font(if is_active { type_::BODY } else { type_::LABEL })
+                        .color(if is_active { MC.text_strong } else { MC.muted })
+                        .truncate(),
+                );
+            surface = surface.child(label);
+        }
     }
     if interactive {
+        surface = surface.on_pointer_move_local(move |s: &mut State, pointer, tx: &mut Tx| {
+            let next = notes_graph_hover_at(s, width, height, pointer.x, pointer.y);
+            if s.notes_graph_hover != next {
+                s.notes_graph_hover = next;
+                tx.instant();
+            }
+        });
+        let overlay = s.notes_graph_hover.map_or_else(
+            || "Drag to pan, use the mouse wheel to zoom, and click a note to open it.".to_string(),
+            |id| {
+                let incoming = edges.iter().filter(|(_, target)| *target == id).count();
+                let mut neighbors = std::collections::HashSet::new();
+                for (source, target) in &edges {
+                    if *source == id {
+                        neighbors.insert(*target);
+                    }
+                    if *target == id {
+                        neighbors.insert(*source);
+                    }
+                }
+                format!(
+                    "{} incoming links · {} connected notes",
+                    incoming,
+                    neighbors.len()
+                )
+            },
+        );
         surface = surface.child(
             row()
                 .key("notes-graph-hint")
@@ -7385,12 +7507,7 @@ fn notes_graph_panel(
                 .w(420.0)
                 .h(17.0)
                 .center_y()
-                .child(
-                    text("Drag to pan, use the mouse wheel to zoom, and click a note to open it.")
-                        .font(type_::LABEL)
-                        .color(MC.faint)
-                        .truncate(),
-                ),
+                .child(text(overlay).font(type_::LABEL).color(MC.faint).truncate()),
         );
     }
     surface.into()
@@ -7479,7 +7596,42 @@ fn notes_dashboard_note_row(note: &Note, detail: String, section: &'static str) 
         .into()
 }
 
+fn notes_dashboard_widget_row(
+    key: &'static str,
+    widget: &'static str,
+    label: &'static str,
+    visible: bool,
+) -> El {
+    row()
+        .key(format!("notes-dashboard-widget-{key}"))
+        .role("button")
+        .label(format!("Toggle {label} dashboard widget"))
+        .focusable(true)
+        .w_full()
+        .h(28.0)
+        .px(8.0)
+        .center_y()
+        .radius(4.0)
+        .hover(MC.hover)
+        .on_press(move |s: &mut State, _: &mut Tx| {
+            s.toggle_notes_dashboard_widget(widget);
+        })
+        .child(text(label).font(type_::BODY).color(MC.text).grow(1.0))
+        .child(
+            text(if visible { "✓" } else { "" })
+                .font(type_::BODY)
+                .color(MC.accent),
+        )
+        .into()
+}
+
 fn notes_dashboard(s: &State) -> El {
+    let preferences = s.preferences.preferences();
+    let show_stats = preferences.notes_dashboard_stats;
+    let show_graph = preferences.notes_dashboard_graph_preview;
+    let show_activity = preferences.notes_dashboard_activity_heatmap;
+    let show_recent = preferences.notes_dashboard_recent;
+    let show_top_linked = preferences.notes_dashboard_top_linked;
     let active_notes = s
         .notes
         .notes()
@@ -7570,9 +7722,28 @@ fn notes_dashboard(s: &State) -> El {
         ));
     }
 
+    let overview_width = if show_graph { 520.0 } else { 894.0 };
+    let graph_width = if show_stats { 360.0 } else { 894.0 };
+    let bottom_width = if show_recent && show_top_linked {
+        440.0
+    } else {
+        894.0
+    };
+    let overview_card = col()
+        .key("notes-dashboard-overview-card")
+        .w(overview_width)
+        .h(310.0)
+        .px(14.0)
+        .py(11.0)
+        .gap(10.0)
+        .radius(7.0)
+        .fill(MC.list)
+        .border(1.0, MC.border)
+        .child(text("Overview").font(type_::BODY).color(MC.text_strong))
+        .child(overview);
     let graph_preview = col()
         .key("notes-dashboard-graph-card")
-        .w(360.0)
+        .w(graph_width)
         .h(310.0)
         .px(12.0)
         .py(10.0)
@@ -7610,10 +7781,215 @@ fn notes_dashboard(s: &State) -> El {
         .child(notes_graph_panel(
             s,
             "notes-dashboard-graph-preview",
-            330.0,
+            graph_width - 30.0,
             238.0,
             false,
         ));
+    let activity_card = col()
+        .key("notes-dashboard-activity-card")
+        .w(894.0)
+        .h(158.0)
+        .px(14.0)
+        .py(11.0)
+        .gap(8.0)
+        .radius(7.0)
+        .fill(MC.list)
+        .border(1.0, MC.border)
+        .child(
+            text("Activity Heatmap")
+                .font(type_::BODY)
+                .color(MC.text_strong),
+        )
+        .child(
+            text("Recent note updates by day.")
+                .font(type_::LABEL)
+                .color(MC.faint),
+        )
+        .child(
+            canvas(notes_activity_shape(s))
+                .key("notes-activity-heatmap")
+                .label("Notes activity heatmap")
+                .w(572.0)
+                .h(77.0),
+        )
+        .child(
+            text(format!(
+                "{} note updates in the last 53 weeks",
+                active_notes.len()
+            ))
+            .font(type_::LABEL)
+            .color(MC.faint),
+        );
+    let recent_card = col()
+        .key("notes-dashboard-recent-card")
+        .w(bottom_width)
+        .h(245.0)
+        .px(14.0)
+        .py(11.0)
+        .gap(7.0)
+        .radius(7.0)
+        .fill(MC.list)
+        .border(1.0, MC.border)
+        .child(text("Recent Notes").font(type_::BODY).color(MC.text_strong))
+        .child(recent_rows);
+    let top_linked_card = col()
+        .key("notes-dashboard-top-linked-card")
+        .w(bottom_width)
+        .h(245.0)
+        .px(14.0)
+        .py(11.0)
+        .gap(7.0)
+        .radius(7.0)
+        .fill(MC.list)
+        .border(1.0, MC.border)
+        .child(
+            text("Top Linked Notes")
+                .font(type_::BODY)
+                .color(MC.text_strong),
+        )
+        .child(top_rows);
+
+    let mut content = col()
+        .key("notes-dashboard-content")
+        .w_full()
+        .px(22.0)
+        .py(18.0)
+        .gap(14.0)
+        .child(
+            row()
+                .key("notes-dashboard-heading")
+                .w_full()
+                .center_y()
+                .child(
+                    col()
+                        .grow(1.0)
+                        .gap(3.0)
+                        .child(
+                            text("Notes Dashboard")
+                                .font(type_::TITLE)
+                                .color(MC.text_strong),
+                        )
+                        .child(
+                            text("Your notes activity, links, and structure.")
+                                .font(type_::BODY)
+                                .color(MC.muted),
+                        ),
+                )
+                .child(small_icon_button(
+                    "notes-dashboard-settings".into(),
+                    &icons::SETTINGS,
+                    "Configure visible dashboard widgets",
+                    |s: &mut State, _: &mut Tx| {
+                        s.notes_dashboard_settings_open = !s.notes_dashboard_settings_open;
+                    },
+                )),
+        );
+
+    if s.notes_dashboard_settings_open {
+        content = content.child(
+            col()
+                .key("notes-dashboard-settings-panel")
+                .w(320.0)
+                .px(10.0)
+                .py(9.0)
+                .gap(3.0)
+                .radius(7.0)
+                .fill(MC.list)
+                .border(1.0, MC.border)
+                .child(
+                    text("Visible Widgets")
+                        .font(type_::BODY)
+                        .color(MC.text_strong),
+                )
+                .child(
+                    text("Choose which blocks appear on the dashboard.")
+                        .font(type_::LABEL)
+                        .color(MC.faint),
+                )
+                .child(notes_dashboard_widget_row(
+                    "stats", "stats", "Overview", show_stats,
+                ))
+                .child(notes_dashboard_widget_row(
+                    "graph",
+                    "graph",
+                    "Notes Graph",
+                    show_graph,
+                ))
+                .child(notes_dashboard_widget_row(
+                    "activity",
+                    "activity",
+                    "Activity Heatmap",
+                    show_activity,
+                ))
+                .child(notes_dashboard_widget_row(
+                    "recent",
+                    "recent",
+                    "Recent Notes",
+                    show_recent,
+                ))
+                .child(notes_dashboard_widget_row(
+                    "top-linked",
+                    "top-linked",
+                    "Top Linked Notes",
+                    show_top_linked,
+                ))
+                .child(
+                    row()
+                        .key("notes-dashboard-show-all")
+                        .role("button")
+                        .label("Show all dashboard widgets")
+                        .focusable(true)
+                        .h(28.0)
+                        .px(8.0)
+                        .center_y()
+                        .radius(4.0)
+                        .hover(MC.hover)
+                        .on_press(|s: &mut State, _: &mut Tx| {
+                            s.show_all_notes_dashboard_widgets();
+                        })
+                        .child(text("Show All Widgets").font(type_::LABEL).color(MC.accent)),
+                ),
+        );
+    }
+
+    if !(show_stats || show_graph || show_activity || show_recent || show_top_linked) {
+        content = content.child(
+            row()
+                .key("notes-dashboard-empty")
+                .w_full()
+                .h(120.0)
+                .center()
+                .child(
+                    text("All dashboard widgets are hidden.")
+                        .font(type_::BODY)
+                        .color(MC.muted),
+                ),
+        );
+    } else {
+        if show_stats || show_graph {
+            let mut top_row = row().key("notes-dashboard-top").w_full().gap(14.0);
+            if show_stats {
+                top_row = top_row.child(overview_card);
+            }
+            if show_graph {
+                top_row = top_row.child(graph_preview);
+            }
+            content = content.child(top_row);
+        }
+        if show_activity {
+            content = content.child(activity_card);
+        }
+        if show_recent || show_top_linked {
+            let mut bottom_row = row().key("notes-dashboard-bottom").w_full().gap(14.0);
+            if show_recent {
+                bottom_row = bottom_row.child(recent_card);
+            }
+            if show_top_linked {
+                bottom_row = bottom_row.child(top_linked_card);
+            }
+            content = content.child(bottom_row);
+        }
+    }
 
     col()
         .key("notes-dashboard")
@@ -7629,133 +8005,7 @@ fn notes_dashboard(s: &State) -> El {
                 .grow(1.0)
                 .min_h(0.0)
                 .scroll(ScrollSpec::default())
-                .child(
-                    col()
-                        .key("notes-dashboard-content")
-                        .w_full()
-                        .px(22.0)
-                        .py(18.0)
-                        .gap(14.0)
-                        .child(
-                            col()
-                                .key("notes-dashboard-heading")
-                                .gap(3.0)
-                                .child(
-                                    text("Notes Dashboard")
-                                        .font(type_::TITLE)
-                                        .color(MC.text_strong),
-                                )
-                                .child(
-                                    text("Your notes activity, links, and structure.")
-                                        .font(type_::BODY)
-                                        .color(MC.muted),
-                                ),
-                        )
-                        .child(
-                            row()
-                                .key("notes-dashboard-top")
-                                .w_full()
-                                .gap(14.0)
-                                .child(
-                                    col()
-                                        .key("notes-dashboard-overview-card")
-                                        .w(520.0)
-                                        .h(310.0)
-                                        .px(14.0)
-                                        .py(11.0)
-                                        .gap(10.0)
-                                        .radius(7.0)
-                                        .fill(MC.list)
-                                        .border(1.0, MC.border)
-                                        .child(
-                                            text("Overview")
-                                                .font(type_::BODY)
-                                                .color(MC.text_strong),
-                                        )
-                                        .child(overview),
-                                )
-                                .child(graph_preview),
-                        )
-                        .child(
-                            col()
-                                .key("notes-dashboard-activity-card")
-                                .w(894.0)
-                                .h(158.0)
-                                .px(14.0)
-                                .py(11.0)
-                                .gap(8.0)
-                                .radius(7.0)
-                                .fill(MC.list)
-                                .border(1.0, MC.border)
-                                .child(
-                                    text("Activity Heatmap")
-                                        .font(type_::BODY)
-                                        .color(MC.text_strong),
-                                )
-                                .child(
-                                    text("Recent note updates by day.")
-                                        .font(type_::LABEL)
-                                        .color(MC.faint),
-                                )
-                                .child(
-                                    canvas(notes_activity_shape(s))
-                                        .key("notes-activity-heatmap")
-                                        .label("Notes activity heatmap")
-                                        .w(572.0)
-                                        .h(77.0),
-                                )
-                                .child(
-                                    text(format!(
-                                        "{} note updates in the last 53 weeks",
-                                        active_notes.len()
-                                    ))
-                                    .font(type_::LABEL)
-                                    .color(MC.faint),
-                                ),
-                        )
-                        .child(
-                            row()
-                                .key("notes-dashboard-bottom")
-                                .w_full()
-                                .gap(14.0)
-                                .child(
-                                    col()
-                                        .key("notes-dashboard-recent-card")
-                                        .w(440.0)
-                                        .h(245.0)
-                                        .px(14.0)
-                                        .py(11.0)
-                                        .gap(7.0)
-                                        .radius(7.0)
-                                        .fill(MC.list)
-                                        .border(1.0, MC.border)
-                                        .child(
-                                            text("Recent Notes")
-                                                .font(type_::BODY)
-                                                .color(MC.text_strong),
-                                        )
-                                        .child(recent_rows),
-                                )
-                                .child(
-                                    col()
-                                        .key("notes-dashboard-top-linked-card")
-                                        .w(440.0)
-                                        .h(245.0)
-                                        .px(14.0)
-                                        .py(11.0)
-                                        .gap(7.0)
-                                        .radius(7.0)
-                                        .fill(MC.list)
-                                        .border(1.0, MC.border)
-                                        .child(
-                                            text("Top Linked Notes")
-                                                .font(type_::BODY)
-                                                .color(MC.text_strong),
-                                        )
-                                        .child(top_rows),
-                                ),
-                        ),
-                ),
+                .child(content),
         )
 }
 

@@ -15,6 +15,11 @@ pub struct AppPreferences {
     pub http_follow_redirects: bool,
     pub http_preview_format: String,
     pub show_snippet_descriptions: bool,
+    pub notes_dashboard_stats: bool,
+    pub notes_dashboard_graph_preview: bool,
+    pub notes_dashboard_activity_heatmap: bool,
+    pub notes_dashboard_recent: bool,
+    pub notes_dashboard_top_linked: bool,
 }
 
 impl Default for AppPreferences {
@@ -25,6 +30,11 @@ impl Default for AppPreferences {
             http_follow_redirects: true,
             http_preview_format: "http".into(),
             show_snippet_descriptions: false,
+            notes_dashboard_stats: true,
+            notes_dashboard_graph_preview: true,
+            notes_dashboard_activity_heatmap: true,
+            notes_dashboard_recent: true,
+            notes_dashboard_top_linked: true,
         }
     }
 }
