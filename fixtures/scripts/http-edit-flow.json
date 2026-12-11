@@ -1,0 +1,11 @@
+[
+  {"t":0.1,"type":"tap","key":"space-http"},
+  {"t":0.4,"type":"tap","key":"http-param-edit-key-0"},
+  {"t":0.5,"type":"key","name":"a","cmd":true},
+  {"t":0.6,"type":"type","text":"category","every":0.01},
+  {"t":0.9,"type":"tap","key":"http-param-edit-value-0"},
+  {"t":1.0,"type":"key","name":"a","cmd":true},
+  {"t":1.1,"type":"type","text":"bags","every":0.01},
+  {"t":2.0,"type":"tap","key":"http-tab-body"},
+  {"t":2.3,"type":"mark","name":"done"}
+]

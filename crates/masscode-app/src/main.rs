@@ -17,7 +17,7 @@ use chrono::{Local, NaiveDate, TimeZone};
 use masscode_core::{
     ContentSortField, ContentSortOrder, FolderPatch, FragmentPatch, HttpKeyValue, HttpRequest,
     HttpRequestPatch, HttpResponseSnapshot, HttpVault, Id, NewFragment, Note, NotePatch, NoteQuery,
-    NotesVault, Snippet, SnippetPatch, SnippetQuery, Vault,
+    NotesVault, Snippet, SnippetPatch, SnippetQuery, Vault, execute_http_request,
 };
 use rune::tok::type_;
 use rune::{
@@ -70,6 +70,12 @@ enum HttpResponseTab {
     History,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum HttpTableKind {
+    Params,
+    Headers,
+}
+
 #[derive(Clone, Debug)]
 struct SnippetDrag(Vec<Id>);
 
@@ -114,6 +120,8 @@ enum ConfirmAction {
     DeleteFragment(Id),
 }
 
+type HttpJobResult = (Id, HttpRequest, (HttpResponseSnapshot, String, u64));
+
 struct State {
     root: PathBuf,
     vault: Vault,
@@ -127,9 +135,17 @@ struct State {
     http_url_edit: TextEdit,
     http_body_edit: TextEdit,
     http_description_edit: TextEdit,
+    http_param_key_edits: Vec<TextEdit>,
+    http_param_value_edits: Vec<TextEdit>,
+    http_header_key_edits: Vec<TextEdit>,
+    http_header_value_edits: Vec<TextEdit>,
+    http_param_enabled: Vec<bool>,
+    http_header_enabled: Vec<bool>,
+    http_editor_scratch: TextEdit,
     http_editor_tab: HttpEditorTab,
     http_response_tab: HttpResponseTab,
     http_response: Option<HttpResponseSnapshot>,
+    http_response_receiver: Option<std::sync::mpsc::Receiver<HttpJobResult>>,
     http_dirty: bool,
     http_dirty_deadline: Option<f64>,
     http_search_deadline: Option<f64>,
@@ -245,9 +261,17 @@ impl State {
             http_url_edit: TextEdit::new(""),
             http_body_edit: TextEdit::new(""),
             http_description_edit: TextEdit::new(""),
+            http_param_key_edits: Vec::new(),
+            http_param_value_edits: Vec::new(),
+            http_header_key_edits: Vec::new(),
+            http_header_value_edits: Vec::new(),
+            http_param_enabled: Vec::new(),
+            http_header_enabled: Vec::new(),
+            http_editor_scratch: TextEdit::new(""),
             http_editor_tab: HttpEditorTab::Params,
             http_response_tab: HttpResponseTab::Preview,
             http_response: None,
+            http_response_receiver: None,
             http_dirty: false,
             http_dirty_deadline: None,
             http_search_deadline: None,
@@ -713,10 +737,46 @@ impl State {
             self.http_body_edit
                 .replace_text(request.body.unwrap_or_default());
             self.http_description_edit.replace_text(request.description);
+            self.http_param_key_edits = request
+                .query
+                .iter()
+                .map(|entry| TextEdit::new(entry.key.clone()))
+                .collect();
+            self.http_param_value_edits = request
+                .query
+                .iter()
+                .map(|entry| TextEdit::new(entry.value.clone()))
+                .collect();
+            self.http_param_enabled = request
+                .query
+                .iter()
+                .map(|entry| entry.enabled.unwrap_or(true))
+                .collect();
+            self.http_header_key_edits = request
+                .headers
+                .iter()
+                .map(|entry| TextEdit::new(entry.key.clone()))
+                .collect();
+            self.http_header_value_edits = request
+                .headers
+                .iter()
+                .map(|entry| TextEdit::new(entry.value.clone()))
+                .collect();
+            self.http_header_enabled = request
+                .headers
+                .iter()
+                .map(|entry| entry.enabled.unwrap_or(true))
+                .collect();
         } else {
             self.http_url_edit.replace_text("");
             self.http_body_edit.replace_text("");
             self.http_description_edit.replace_text("");
+            self.http_param_key_edits.clear();
+            self.http_param_value_edits.clear();
+            self.http_header_key_edits.clear();
+            self.http_header_value_edits.clear();
+            self.http_param_enabled.clear();
+            self.http_header_enabled.clear();
         }
         self.http_dirty = false;
         self.http_dirty_deadline = None;
@@ -751,6 +811,72 @@ impl State {
         tx.wake_at(deadline);
     }
 
+    fn collect_http_entries(
+        keys: &[TextEdit],
+        values: &[TextEdit],
+        enabled: &[bool],
+    ) -> Vec<HttpKeyValue> {
+        keys.iter()
+            .zip(values)
+            .enumerate()
+            .filter(|(_, (key, _))| !key.text.trim().is_empty())
+            .map(|(index, (key, value))| HttpKeyValue {
+                key: key.text.trim().to_string(),
+                value: value.text.clone(),
+                enabled: Some(enabled.get(index).copied().unwrap_or(true)),
+                ..HttpKeyValue::default()
+            })
+            .collect()
+    }
+
+    fn add_http_table_row(&mut self, kind: HttpTableKind, tx: &mut Tx) {
+        match kind {
+            HttpTableKind::Params => {
+                self.http_param_key_edits.push(TextEdit::new(""));
+                self.http_param_value_edits.push(TextEdit::new(""));
+                self.http_param_enabled.push(true);
+            }
+            HttpTableKind::Headers => {
+                self.http_header_key_edits.push(TextEdit::new(""));
+                self.http_header_value_edits.push(TextEdit::new(""));
+                self.http_header_enabled.push(true);
+            }
+        }
+        self.mark_http_dirty(tx);
+    }
+
+    fn remove_http_table_row(&mut self, kind: HttpTableKind, index: usize, tx: &mut Tx) {
+        let (keys, values, enabled) = match kind {
+            HttpTableKind::Params => (
+                &mut self.http_param_key_edits,
+                &mut self.http_param_value_edits,
+                &mut self.http_param_enabled,
+            ),
+            HttpTableKind::Headers => (
+                &mut self.http_header_key_edits,
+                &mut self.http_header_value_edits,
+                &mut self.http_header_enabled,
+            ),
+        };
+        if index < keys.len() {
+            keys.remove(index);
+            values.remove(index);
+            enabled.remove(index);
+            self.mark_http_dirty(tx);
+        }
+    }
+
+    fn toggle_http_table_row(&mut self, kind: HttpTableKind, index: usize, tx: &mut Tx) {
+        let enabled = match kind {
+            HttpTableKind::Params => &mut self.http_param_enabled,
+            HttpTableKind::Headers => &mut self.http_header_enabled,
+        };
+        if let Some(value) = enabled.get_mut(index) {
+            *value = !*value;
+            self.mark_http_dirty(tx);
+        }
+    }
+
     fn save_http_current(&mut self) {
         let Some(id) = self.http_selected else {
             self.http_dirty = false;
@@ -765,10 +891,22 @@ impl State {
         } else {
             "text"
         };
+        let query = Self::collect_http_entries(
+            &self.http_param_key_edits,
+            &self.http_param_value_edits,
+            &self.http_param_enabled,
+        );
+        let headers = Self::collect_http_entries(
+            &self.http_header_key_edits,
+            &self.http_header_value_edits,
+            &self.http_header_enabled,
+        );
         match self.http.update_request(
             id,
             HttpRequestPatch {
                 url: Some(self.http_url_edit.text.trim().to_string()),
+                query: Some(query),
+                headers: Some(headers),
                 body_type: Some(body_type.into()),
                 body: Some((body_type != "none").then_some(body_text)),
                 description: Some(self.http_description_edit.text.clone()),
@@ -854,18 +992,21 @@ impl State {
         let Some(id) = self.http_selected else {
             return;
         };
-        self.status = "Sending request…".into();
-        match self.http.execute_request(id) {
-            Ok(response) => {
-                self.status = format!("HTTP {}", response.status.unwrap_or(0));
-                self.http_response = Some(response);
-                self.http_response_tab = HttpResponseTab::Response;
-            }
-            Err(error) => {
-                self.status = format!("Request failed: {error}");
-                self.http_response_tab = HttpResponseTab::History;
-            }
+        if self.http_response_receiver.is_some() {
+            self.status = "Request already in flight".into();
+            return;
         }
+        let Some(request) = self.http.request(id).cloned() else {
+            return;
+        };
+        let variables = self.http.active_environment_variables();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let result = execute_http_request(&request, &variables);
+            let _ = sender.send((id, request, result));
+        });
+        self.http_response_receiver = Some(receiver);
+        self.status = "Sending request…".into();
     }
 
     fn selected(&self) -> Option<&Snippet> {
@@ -4848,58 +4989,138 @@ fn http_sidebar(s: &State) -> El {
         )
 }
 
-fn http_key_value_rows(entries: &[masscode_core::HttpKeyValue], key_prefix: &'static str) -> El {
-    let mut rows = col().key(key_prefix).w_full().gap(1.0);
-    if entries.is_empty() {
+fn http_editable_key_value_rows(s: &State, kind: HttpTableKind) -> El {
+    let (key_edits, value_edits, enabled, prefix, empty_label) = match kind {
+        HttpTableKind::Params => (
+            &s.http_param_key_edits,
+            &s.http_param_value_edits,
+            &s.http_param_enabled,
+            "http-param-edit",
+            "Add query parameter",
+        ),
+        HttpTableKind::Headers => (
+            &s.http_header_key_edits,
+            &s.http_header_value_edits,
+            &s.http_header_enabled,
+            "http-header-edit",
+            "Add header",
+        ),
+    };
+    let mut rows = col().key(prefix).w_full().gap(1.0);
+    for index in 0..key_edits.len() {
+        let row_enabled = enabled.get(index).copied().unwrap_or(true);
         rows = rows.child(
             row()
-                .key(format!("{key_prefix}-empty"))
-                .h(30.0)
-                .px(10.0)
+                .key(format!("{prefix}-{index}"))
+                .h(34.0)
+                .px(7.0)
                 .center_y()
-                .child(text("No entries").font(type_::BODY).color(MC.faint)),
-        );
-    }
-    for (index, entry) in entries.iter().enumerate() {
-        rows = rows.child(
-            row()
-                .key(format!("{key_prefix}-{index}"))
-                .h(30.0)
-                .px(10.0)
-                .center_y()
-                .gap(8.0)
+                .gap(5.0)
                 .fill(if index % 2 == 0 {
                     MC.hover.alpha(0.35)
                 } else {
                     Color::TRANSPARENT
                 })
                 .child(
-                    text(entry.key.clone())
-                        .font(type_::BODY.mono())
-                        .color(MC.text)
-                        .w(180.0)
-                        .truncate(),
+                    row()
+                        .key(format!("{prefix}-enabled-{index}"))
+                        .role("checkbox")
+                        .label("Toggle entry")
+                        .focusable(true)
+                        .w(22.0)
+                        .h(22.0)
+                        .center()
+                        .radius(4.0)
+                        .fill(if row_enabled {
+                            MC.accent.alpha(0.25)
+                        } else {
+                            MC.hover
+                        })
+                        .hover(MC.selected)
+                        .on_press(move |s: &mut State, tx: &mut Tx| {
+                            s.toggle_http_table_row(kind, index, tx)
+                        })
+                        .child(
+                            text(if row_enabled { "✓" } else { "" })
+                                .font(type_::LABEL)
+                                .color(MC.text_strong),
+                        ),
                 )
                 .child(
-                    text(entry.value.clone())
-                        .font(type_::BODY.mono())
-                        .color(MC.muted)
+                    text_input(&key_edits[index], type_::BODY.mono())
+                        .key(format!("{prefix}-key-{index}"))
+                        .label("Entry key")
+                        .placeholder("key", MC.faint)
+                        .single_line()
+                        .color(if row_enabled { MC.text } else { MC.faint })
+                        .w(190.0)
+                        .h(28.0)
+                        .px(5.0)
+                        .fill(Color::TRANSPARENT)
+                        .on_edit(move |s: &mut State| {
+                            let edits = match kind {
+                                HttpTableKind::Params => &mut s.http_param_key_edits,
+                                HttpTableKind::Headers => &mut s.http_header_key_edits,
+                            };
+                            edits.get_mut(index).unwrap_or(&mut s.http_editor_scratch)
+                        })
+                        .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx)),
+                )
+                .child(
+                    text_input(&value_edits[index], type_::BODY.mono())
+                        .key(format!("{prefix}-value-{index}"))
+                        .label("Entry value")
+                        .placeholder("value", MC.faint)
+                        .single_line()
+                        .color(if row_enabled { MC.text } else { MC.faint })
                         .grow(1.0)
-                        .truncate(),
+                        .h(28.0)
+                        .px(5.0)
+                        .fill(Color::TRANSPARENT)
+                        .on_edit(move |s: &mut State| {
+                            let edits = match kind {
+                                HttpTableKind::Params => &mut s.http_param_value_edits,
+                                HttpTableKind::Headers => &mut s.http_header_value_edits,
+                            };
+                            edits.get_mut(index).unwrap_or(&mut s.http_editor_scratch)
+                        })
+                        .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx)),
                 )
                 .child(
-                    text(if entry.enabled.unwrap_or(true) {
-                        "on"
-                    } else {
-                        "off"
-                    })
-                    .font(type_::LABEL)
-                    .color(MC.faint),
+                    row()
+                        .key(format!("{prefix}-delete-{index}"))
+                        .role("button")
+                        .label("Delete entry")
+                        .focusable(true)
+                        .w(22.0)
+                        .h(22.0)
+                        .center()
+                        .radius(4.0)
+                        .hover(MC.hover)
+                        .on_press(move |s: &mut State, tx: &mut Tx| {
+                            s.remove_http_table_row(kind, index, tx)
+                        })
+                        .child(icon(&icons::X, 11.0).color(MC.faint)),
                 ),
         );
     }
+    rows = rows.child(
+        row()
+            .key(format!("{prefix}-add"))
+            .role("button")
+            .label(empty_label)
+            .focusable(true)
+            .h(31.0)
+            .px(10.0)
+            .center_y()
+            .gap(5.0)
+            .hover(MC.hover)
+            .on_press(move |s: &mut State, tx: &mut Tx| s.add_http_table_row(kind, tx))
+            .child(icon(&icons::PLUS, 11.0).color(MC.faint))
+            .child(text(empty_label).font(type_::BODY).color(MC.muted)),
+    );
     col()
-        .key(format!("{key_prefix}-scroll"))
+        .key(format!("{prefix}-scroll"))
         .w_full()
         .h(176.0)
         .scroll(ScrollSpec::default())
@@ -5065,8 +5286,8 @@ fn http_detail(s: &State) -> El {
         ));
 
     let editor_content: El = match s.http_editor_tab {
-        HttpEditorTab::Params => http_key_value_rows(&request.query, "http-query-rows"),
-        HttpEditorTab::Headers => http_key_value_rows(&request.headers, "http-header-rows"),
+        HttpEditorTab::Params => http_editable_key_value_rows(s, HttpTableKind::Params),
+        HttpEditorTab::Headers => http_editable_key_value_rows(s, HttpTableKind::Headers),
         HttpEditorTab::Body => text_input(&s.http_body_edit, type_::BODY.mono().lh(18.0))
             .key("http-body-editor")
             .label("Request body")
@@ -5931,7 +6152,11 @@ fn seed_http_demo(s: &mut State) {
         .create_folder("Internal admin", None)
         .expect("demo HTTP collection");
     let mut variables = std::collections::BTreeMap::new();
-    variables.insert("baseUrl".to_string(), "https://api.masscode.io".to_string());
+    variables.insert(
+        "baseUrl".to_string(),
+        std::env::var("MASSCODE_DEMO_HTTP_BASE")
+            .unwrap_or_else(|_| "https://api.masscode.io".into()),
+    );
     s.http
         .create_environment("Demo API", variables)
         .expect("demo HTTP environment");
@@ -6249,6 +6474,34 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     {
         s.http_search_deadline = None;
         s.ensure_http_selection();
+        return true;
+    }
+    let received = s
+        .http_response_receiver
+        .as_ref()
+        .and_then(|receiver| receiver.try_recv().ok());
+    if let Some((id, mut request, (response, final_url, duration_ms))) = received {
+        s.http_response_receiver = None;
+        request.url = final_url;
+        let error = response.error.clone();
+        if let Err(history_error) =
+            s.http
+                .record_history(&request, &response, duration_ms, error.clone())
+        {
+            s.status = format!("History write failed: {history_error}");
+        } else if let Some(message) = error {
+            s.status = format!("Request failed: {message}");
+        } else {
+            s.status = format!("HTTP {}", response.status.unwrap_or(0));
+        }
+        if s.http_selected == Some(id) {
+            s.http_response_tab = if response.error.is_some() {
+                HttpResponseTab::History
+            } else {
+                HttpResponseTab::Response
+            };
+            s.http_response = Some(response);
+        }
         return true;
     }
     if s.http_dirty

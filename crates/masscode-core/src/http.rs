@@ -257,6 +257,109 @@ struct HttpRequestFrontmatter {
 }
 
 /// A massCode HTTP-space vault.
+/// Execute an already materialized request outside the vault. This function is
+/// pure with respect to vault files, so callers can run it on a worker thread
+/// and persist history back on the UI thread.
+#[must_use]
+pub fn execute_http_request(
+    request: &HttpRequest,
+    variables: &BTreeMap<String, String>,
+) -> (HttpResponseSnapshot, String, u64) {
+    let url = interpolate(&request.url, variables);
+    let started = Instant::now();
+    if url.trim().is_empty() {
+        return (
+            HttpResponseSnapshot {
+                status: None,
+                headers: Vec::new(),
+                body: String::new(),
+                body_kind: "text".into(),
+                truncated: false,
+                error: Some("request URL is empty".into()),
+            },
+            url,
+            0,
+        );
+    }
+    let method = normalize_method(&request.method);
+    let body = interpolate(request.body.as_deref().unwrap_or_default(), variables);
+    macro_rules! configure {
+        ($builder:expr) => {{
+            let mut builder = $builder;
+            for header in &request.headers {
+                if header.enabled.unwrap_or(true) && !header.key.trim().is_empty() {
+                    builder = builder.header(
+                        interpolate(&header.key, variables),
+                        interpolate(&header.value, variables),
+                    );
+                }
+            }
+            for entry in &request.query {
+                if entry.enabled.unwrap_or(true) && !entry.key.trim().is_empty() {
+                    builder = builder.query(
+                        interpolate(&entry.key, variables),
+                        interpolate(&entry.value, variables),
+                    );
+                }
+            }
+            builder
+        }};
+    }
+    let result = match method.as_str() {
+        "POST" => configure!(ureq::post(&url)).send(body.as_bytes()),
+        "PUT" => configure!(ureq::put(&url)).send(body.as_bytes()),
+        "PATCH" => configure!(ureq::patch(&url)).send(body.as_bytes()),
+        "DELETE" if request.body_type != "none" => configure!(ureq::delete(&url))
+            .force_send_body()
+            .send(body.as_bytes()),
+        "DELETE" => configure!(ureq::delete(&url)).call(),
+        "HEAD" => configure!(ureq::head(&url)).call(),
+        "OPTIONS" => configure!(ureq::options(&url)).call(),
+        _ if request.body_type != "none" => configure!(ureq::get(&url))
+            .force_send_body()
+            .send(body.as_bytes()),
+        _ => configure!(ureq::get(&url)).call(),
+    };
+    let duration_ms = started.elapsed().as_millis() as u64;
+    let snapshot = match result {
+        Ok(mut response) => {
+            let status = response.status().as_u16();
+            let headers = response
+                .headers()
+                .iter()
+                .map(|(name, value)| HttpKeyValue {
+                    key: name.to_string(),
+                    value: value.to_str().unwrap_or_default().to_string(),
+                    ..HttpKeyValue::default()
+                })
+                .collect::<Vec<_>>();
+            let body = response.body_mut().read_to_string().unwrap_or_default();
+            HttpResponseSnapshot {
+                status: Some(status),
+                headers,
+                body_kind: if serde_json::from_str::<serde_json::Value>(&body).is_ok() {
+                    "json"
+                } else {
+                    "text"
+                }
+                .into(),
+                body,
+                truncated: false,
+                error: None,
+            }
+        }
+        Err(error) => HttpResponseSnapshot {
+            status: None,
+            headers: Vec::new(),
+            body: String::new(),
+            body_kind: "text".into(),
+            truncated: false,
+            error: Some(error.to_string()),
+        },
+    };
+    (snapshot, url, duration_ms)
+}
+
 #[derive(Debug)]
 pub struct HttpVault {
     root: PathBuf,
@@ -650,118 +753,43 @@ impl HttpVault {
     }
 
     /// Execute one HTTP request with active-environment `{{variable}}` interpolation.
-    /// This is intentionally a deep storage/runtime operation: UI layers receive
-    /// only the sanitized result and never perform their own ad-hoc networking.
     ///
     /// # Errors
-    /// Returns an error when the request is missing, the URL is invalid, or the
-    /// transport fails before any HTTP response exists.
+    /// Returns an error when the request is missing or the transport fails before
+    /// any HTTP response exists.
     pub fn execute_request(&mut self, id: Id) -> Result<HttpResponseSnapshot> {
         let request = self
             .request(id)
             .cloned()
             .ok_or(CoreError::InvalidInput("request not found"))?;
-        let variables = self
-            .active_environment_id
+        let variables = self.active_environment_variables();
+        let (response, final_url, duration_ms) = execute_http_request(&request, &variables);
+        let mut history_request = request;
+        history_request.url = final_url;
+        let error = response.error.clone();
+        self.record_history(&history_request, &response, duration_ms, error.clone())?;
+        if error.is_some() {
+            Err(CoreError::InvalidInput("request transport failed"))
+        } else {
+            Ok(response)
+        }
+    }
+
+    /// Variables from the active environment, or an empty map when none is active.
+    #[must_use]
+    pub fn active_environment_variables(&self) -> BTreeMap<String, String> {
+        self.active_environment_id
             .and_then(|active| {
                 self.environments
                     .iter()
                     .find(|environment| environment.id == active)
             })
             .map(|environment| environment.variables.clone())
-            .unwrap_or_default();
-        let url = interpolate(&request.url, &variables);
-        if url.trim().is_empty() {
-            return Err(CoreError::InvalidInput("request URL is empty"));
-        }
-        let method = normalize_method(&request.method);
-        let started = Instant::now();
-        let body = interpolate(request.body.as_deref().unwrap_or_default(), &variables);
-        macro_rules! configure {
-            ($builder:expr) => {{
-                let mut builder = $builder;
-                for header in &request.headers {
-                    if header.enabled.unwrap_or(true) && !header.key.trim().is_empty() {
-                        builder = builder.header(
-                            interpolate(&header.key, &variables),
-                            interpolate(&header.value, &variables),
-                        );
-                    }
-                }
-                for entry in &request.query {
-                    if entry.enabled.unwrap_or(true) && !entry.key.trim().is_empty() {
-                        builder = builder.query(
-                            interpolate(&entry.key, &variables),
-                            interpolate(&entry.value, &variables),
-                        );
-                    }
-                }
-                builder
-            }};
-        }
-        let result = match method.as_str() {
-            "POST" => configure!(ureq::post(&url)).send(body.as_bytes()),
-            "PUT" => configure!(ureq::put(&url)).send(body.as_bytes()),
-            "PATCH" => configure!(ureq::patch(&url)).send(body.as_bytes()),
-            "DELETE" if request.body_type != "none" => configure!(ureq::delete(&url))
-                .force_send_body()
-                .send(body.as_bytes()),
-            "DELETE" => configure!(ureq::delete(&url)).call(),
-            "HEAD" => configure!(ureq::head(&url)).call(),
-            "OPTIONS" => configure!(ureq::options(&url)).call(),
-            _ if request.body_type != "none" => configure!(ureq::get(&url))
-                .force_send_body()
-                .send(body.as_bytes()),
-            _ => configure!(ureq::get(&url)).call(),
-        };
-        let duration_ms = started.elapsed().as_millis() as u64;
-        match result {
-            Ok(mut response) => {
-                let status = response.status().as_u16();
-                let headers = response
-                    .headers()
-                    .iter()
-                    .map(|(name, value)| HttpKeyValue {
-                        key: name.to_string(),
-                        value: value.to_str().unwrap_or_default().to_string(),
-                        ..HttpKeyValue::default()
-                    })
-                    .collect::<Vec<_>>();
-                let body = response.body_mut().read_to_string().unwrap_or_default();
-                let snapshot = HttpResponseSnapshot {
-                    status: Some(status),
-                    headers,
-                    body_kind: if serde_json::from_str::<serde_json::Value>(&body).is_ok() {
-                        "json"
-                    } else {
-                        "text"
-                    }
-                    .into(),
-                    body,
-                    truncated: false,
-                    error: None,
-                };
-                self.append_history(&request, &snapshot, duration_ms, None)?;
-                Ok(snapshot)
-            }
-            Err(error) => {
-                let message = error.to_string();
-                let snapshot = HttpResponseSnapshot {
-                    status: None,
-                    headers: Vec::new(),
-                    body: String::new(),
-                    body_kind: "text".into(),
-                    truncated: false,
-                    error: Some(message.clone()),
-                };
-                self.append_history(&request, &snapshot, duration_ms, Some(message.clone()))?;
-                Err(CoreError::InvalidInput("request transport failed"))
-            }
-        }
+            .unwrap_or_default()
     }
 
     /// Append a compatible `.history/<request>/index.yaml` record and snapshot.
-    fn append_history(
+    pub fn record_history(
         &self,
         request: &HttpRequest,
         response: &HttpResponseSnapshot,
