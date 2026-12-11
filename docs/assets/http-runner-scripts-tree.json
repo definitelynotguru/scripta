@@ -936,11 +936,29 @@
                             "bounds": [
                               311.0,
                               11.4,
-                              706.0,
+                              675.0,
                               16.3
                             ],
                             "name": "E-commerce store",
                             "role": "label"
+                          },
+                          {
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              993.0,
+                              7.5,
+                              24.0,
+                              24.0
+                            ],
+                            "key": "run-http-collection",
+                            "name": "Run collection requests",
+                            "role": "button",
+                            "states": [
+                              "focused"
+                            ]
                           },
                           {
                             "actions": [
@@ -953,12 +971,9 @@
                               24.0,
                               24.0
                             ],
-                            "key": "run-http-collection",
-                            "name": "Run collection requests",
-                            "role": "button",
-                            "states": [
-                              "focused"
-                            ]
+                            "key": "cancel-http-collection",
+                            "name": "Cancel collection run",
+                            "role": "button"
                           },
                           {
                             "actions": [
@@ -1032,7 +1047,7 @@
                               280.0,
                               40.0,
                               900.0,
-                              611.5
+                              662.5
                             ],
                             "children": [
                               {
@@ -1160,13 +1175,57 @@
                               },
                               {
                                 "actions": [
+                                  "click",
+                                  "focus",
                                   "scroll-into-view"
                                 ],
                                 "bounds": [
                                   294.0,
                                   144.0,
                                   872.0,
-                                  74.3
+                                  24.0
+                                ],
+                                "children": [
+                                  {
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      301.0,
+                                      148.5,
+                                      10.8,
+                                      15.0
+                                    ],
+                                    "name": "☐",
+                                    "role": "label"
+                                  },
+                                  {
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      317.8,
+                                      148.5,
+                                      254.7,
+                                      15.0
+                                    ],
+                                    "name": "Continue collection run after a failed request",
+                                    "role": "label"
+                                  }
+                                ],
+                                "key": "toggle-http-runner-continue",
+                                "name": "Toggle continue on failure",
+                                "role": "button"
+                              },
+                              {
+                                "actions": [
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  294.0,
+                                  178.0,
+                                  872.0,
+                                  91.3
                                 ],
                                 "children": [
                                   {
@@ -1175,7 +1234,7 @@
                                     ],
                                     "bounds": [
                                       294.0,
-                                      144.0,
+                                      178.0,
                                       872.0,
                                       16.3
                                     ],
@@ -1188,9 +1247,9 @@
                                     ],
                                     "bounds": [
                                       294.0,
-                                      165.3,
+                                      199.3,
                                       872.0,
-                                      53.0
+                                      70.0
                                     ],
                                     "children": [
                                       {
@@ -1199,9 +1258,9 @@
                                         ],
                                         "bounds": [
                                           294.0,
-                                          165.3,
+                                          199.3,
                                           872.0,
-                                          25.0
+                                          42.0
                                         ],
                                         "children": [
                                           {
@@ -1209,42 +1268,71 @@
                                               "scroll-into-view"
                                             ],
                                             "bounds": [
-                                              301.0,
-                                              170.3,
-                                              10.6,
-                                              15.0
+                                              294.0,
+                                              199.3,
+                                              872.0,
+                                              25.0
                                             ],
-                                            "name": "✓",
-                                            "role": "label"
+                                            "children": [
+                                              {
+                                                "actions": [
+                                                  "scroll-into-view"
+                                                ],
+                                                "bounds": [
+                                                  301.0,
+                                                  204.3,
+                                                  10.6,
+                                                  15.0
+                                                ],
+                                                "name": "✓",
+                                                "role": "label"
+                                              },
+                                              {
+                                                "actions": [
+                                                  "scroll-into-view"
+                                                ],
+                                                "bounds": [
+                                                  318.6,
+                                                  204.3,
+                                                  775.8,
+                                                  15.0
+                                                ],
+                                                "name": "Products list",
+                                                "role": "label"
+                                              },
+                                              {
+                                                "actions": [
+                                                  "scroll-into-view"
+                                                ],
+                                                "bounds": [
+                                                  1101.4,
+                                                  204.3,
+                                                  57.6,
+                                                  15.0
+                                                ],
+                                                "name": "200 · 9ms",
+                                                "role": "label"
+                                              }
+                                            ],
+                                            "key": "http-runner-result-1",
+                                            "role": "group"
                                           },
                                           {
                                             "actions": [
                                               "scroll-into-view"
                                             ],
                                             "bounds": [
-                                              318.6,
-                                              170.3,
-                                              775.8,
+                                              294.0,
+                                              226.3,
+                                              872.0,
                                               15.0
                                             ],
-                                            "name": "Products list",
-                                            "role": "label"
-                                          },
-                                          {
-                                            "actions": [
-                                              "scroll-into-view"
-                                            ],
-                                            "bounds": [
-                                              1101.4,
-                                              170.3,
-                                              57.6,
-                                              15.0
-                                            ],
-                                            "name": "200 · 9ms",
+                                            "key": "http-runner-script-1-0",
+                                            "name": "request preRequest: 0 tests, 1 variable writes",
                                             "role": "label"
                                           }
                                         ],
-                                        "key": "http-runner-result-1",
+                                        "key": "http-runner-item-1",
                                         "role": "group"
                                       },
                                       {
@@ -1253,7 +1341,7 @@
                                         ],
                                         "bounds": [
                                           294.0,
-                                          193.3,
+                                          244.3,
                                           872.0,
                                           25.0
                                         ],
@@ -1263,42 +1351,57 @@
                                               "scroll-into-view"
                                             ],
                                             "bounds": [
-                                              301.0,
-                                              198.3,
-                                              10.6,
-                                              15.0
+                                              294.0,
+                                              244.3,
+                                              872.0,
+                                              25.0
                                             ],
-                                            "name": "✓",
-                                            "role": "label"
-                                          },
-                                          {
-                                            "actions": [
-                                              "scroll-into-view"
+                                            "children": [
+                                              {
+                                                "actions": [
+                                                  "scroll-into-view"
+                                                ],
+                                                "bounds": [
+                                                  301.0,
+                                                  249.3,
+                                                  10.6,
+                                                  15.0
+                                                ],
+                                                "name": "✓",
+                                                "role": "label"
+                                              },
+                                              {
+                                                "actions": [
+                                                  "scroll-into-view"
+                                                ],
+                                                "bounds": [
+                                                  318.6,
+                                                  249.3,
+                                                  777.1,
+                                                  15.0
+                                                ],
+                                                "name": "Create product",
+                                                "role": "label"
+                                              },
+                                              {
+                                                "actions": [
+                                                  "scroll-into-view"
+                                                ],
+                                                "bounds": [
+                                                  1102.7,
+                                                  249.3,
+                                                  56.3,
+                                                  15.0
+                                                ],
+                                                "name": "200 · 7ms",
+                                                "role": "label"
+                                              }
                                             ],
-                                            "bounds": [
-                                              318.6,
-                                              198.3,
-                                              776.1,
-                                              15.0
-                                            ],
-                                            "name": "Create product",
-                                            "role": "label"
-                                          },
-                                          {
-                                            "actions": [
-                                              "scroll-into-view"
-                                            ],
-                                            "bounds": [
-                                              1101.7,
-                                              198.3,
-                                              57.3,
-                                              15.0
-                                            ],
-                                            "name": "200 · 5ms",
-                                            "role": "label"
+                                            "key": "http-runner-result-2",
+                                            "role": "group"
                                           }
                                         ],
-                                        "key": "http-runner-result-2",
+                                        "key": "http-runner-item-2",
                                         "role": "group"
                                       }
                                     ],
@@ -1315,7 +1418,7 @@
                                 ],
                                 "bounds": [
                                   294.0,
-                                  228.3,
+                                  279.3,
                                   872.0,
                                   16.3
                                 ],
@@ -1328,7 +1431,7 @@
                                 ],
                                 "bounds": [
                                   294.0,
-                                  254.5,
+                                  305.5,
                                   872.0,
                                   15.0
                                 ],
@@ -1346,7 +1449,7 @@
                                 ],
                                 "bounds": [
                                   294.0,
-                                  279.5,
+                                  330.5,
                                   872.0,
                                   360.0
                                 ],
@@ -1396,7 +1499,7 @@
       },
       {
         "bounds": [
-          962.5,
+          931.5,
           37.5,
           147.0,
           24.0
@@ -4166,7 +4269,7 @@
       "rect": [
         311.0,
         11.38,
-        705.95,
+        674.95,
         16.25
       ],
       "role": "text",
@@ -4206,7 +4309,7 @@
       "path": "kit-root/app/http-space/http-collection-panel/http-collection-header/run-http-collection",
       "radius": 5.0,
       "rect": [
-        1023.95,
+        992.95,
         7.5,
         24.0,
         24.0
@@ -4227,6 +4330,55 @@
       "loopPhase": null,
       "opacity": 1.0,
       "path": "kit-root/app/http-space/http-collection-panel/http-collection-header/run-http-collection/#0",
+      "radius": 0.0,
+      "rect": [
+        997.95,
+        12.5,
+        14.0,
+        14.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 26.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Cancel collection run",
+      "inert": false,
+      "key": "cancel-http-collection",
+      "label": "Cancel collection run",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/http-space/http-collection-panel/http-collection-header/cancel-http-collection",
+      "radius": 5.0,
+      "rect": [
+        1023.95,
+        7.5,
+        24.0,
+        24.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/http-space/http-collection-panel/http-collection-header/cancel-http-collection/#0",
       "radius": 0.0,
       "rect": [
         1028.95,
@@ -4312,7 +4464,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/http-space/http-collection-panel/http-collection-header/#4",
+      "path": "kit-root/app/http-space/http-collection-panel/http-collection-header/#5",
       "radius": 0.0,
       "rect": [
         1134.48,
@@ -4403,7 +4555,7 @@
         280.0,
         40.0,
         900.0,
-        611.5
+        662.5
       ],
       "role": "group",
       "scale": 1.0
@@ -4706,7 +4858,106 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 156.5,
+      "baseline": 160.0,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "toggle-http-runner-continue",
+      "label": "Toggle continue on failure",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/http-space/http-collection-panel/http-collection-scroll/http-collection-content/toggle-http-runner-continue",
+      "radius": 4.0,
+      "rect": [
+        294.0,
+        144.0,
+        872.0,
+        24.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 160.0,
+      "blur": 0.0,
+      "color": "#696969ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/http-space/http-collection-panel/http-collection-scroll/http-collection-content/toggle-http-runner-continue/#0",
+      "radius": 0.0,
+      "rect": [
+        301.0,
+        148.5,
+        10.76,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "☐",
+      "textSize": [
+        10.76,
+        15.0
+      ],
+      "textStyle": {
+        "family": "DejaVu Sans",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 160.0,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/http-space/http-collection-panel/http-collection-scroll/http-collection-content/toggle-http-runner-continue/#1",
+      "radius": 0.0,
+      "rect": [
+        317.76,
+        148.5,
+        254.68,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Continue collection run after a failed request",
+      "textSize": [
+        254.68,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 190.5,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -4721,16 +4972,16 @@
       "radius": 0.0,
       "rect": [
         294.0,
-        144.0,
+        178.0,
         872.0,
-        74.25
+        91.25
       ],
       "role": "group",
       "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 156.5,
+      "baseline": 190.5,
       "blur": 0.0,
       "color": "#e1e1e1ff",
       "fill": "#00000000",
@@ -4745,7 +4996,7 @@
       "radius": 0.0,
       "rect": [
         294.0,
-        144.0,
+        178.0,
         872.0,
         16.25
       ],
@@ -4767,7 +5018,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 181.75,
+      "baseline": 215.75,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -4782,16 +5033,40 @@
       "radius": 0.0,
       "rect": [
         294.0,
-        165.25,
+        199.25,
         872.0,
-        53.0
+        70.0
       ],
       "role": "group",
       "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 181.75,
+      "baseline": 215.75,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "http-runner-item-1",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/http-space/http-collection-panel/http-collection-scroll/http-collection-content/http-runner-section/http-runner-rows/http-runner-item-1",
+      "radius": 0.0,
+      "rect": [
+        294.0,
+        199.25,
+        872.0,
+        42.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 215.75,
       "blur": 0.0,
       "fill": "#2e2e2eff",
       "focusVisible": false,
@@ -4802,11 +5077,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/http-space/http-collection-panel/http-collection-scroll/http-collection-content/http-runner-section/http-runner-rows/http-runner-result-1",
+      "path": "kit-root/app/http-space/http-collection-panel/http-collection-scroll/http-collection-content/http-runner-section/http-runner-rows/http-runner-item-1/http-runner-result-1",
       "radius": 4.0,
       "rect": [
         294.0,
-        165.25,
+        199.25,
         872.0,
         25.0
       ],
@@ -4815,7 +5090,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 181.75,
+      "baseline": 215.75,
       "blur": 0.0,
       "color": "#5bb872ff",
       "fill": "#00000000",
@@ -4826,11 +5101,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/http-space/http-collection-panel/http-collection-scroll/http-collection-content/http-runner-section/http-runner-rows/http-runner-result-1/#0",
+      "path": "kit-root/app/http-space/http-collection-panel/http-collection-scroll/http-collection-content/http-runner-section/http-runner-rows/http-runner-item-1/http-runner-result-1/#0",
       "radius": 0.0,
       "rect": [
         301.0,
-        170.25,
+        204.25,
         10.61,
         15.0
       ],
@@ -4852,7 +5127,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 181.75,
+      "baseline": 215.75,
       "blur": 0.0,
       "color": "#bebebeff",
       "fill": "#00000000",
@@ -4863,11 +5138,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/http-space/http-collection-panel/http-collection-scroll/http-collection-content/http-runner-section/http-runner-rows/http-runner-result-1/#1",
+      "path": "kit-root/app/http-space/http-collection-panel/http-collection-scroll/http-collection-content/http-runner-section/http-runner-rows/http-runner-item-1/http-runner-result-1/#1",
       "radius": 0.0,
       "rect": [
         318.61,
-        170.25,
+        204.25,
         775.78,
         15.0
       ],
@@ -4890,7 +5165,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 181.75,
+      "baseline": 215.75,
       "blur": 0.0,
       "color": "#696969ff",
       "fill": "#00000000",
@@ -4901,11 +5176,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/http-space/http-collection-panel/http-collection-scroll/http-collection-content/http-runner-section/http-runner-rows/http-runner-result-1/#2",
+      "path": "kit-root/app/http-space/http-collection-panel/http-collection-scroll/http-collection-content/http-runner-section/http-runner-rows/http-runner-item-1/http-runner-result-1/#2",
       "radius": 0.0,
       "rect": [
         1101.39,
-        170.25,
+        204.25,
         57.61,
         15.0
       ],
@@ -4927,7 +5202,69 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 209.75,
+      "baseline": 237.75,
+      "blur": 0.0,
+      "color": "#696969ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "http-runner-script-1-0",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/http-space/http-collection-panel/http-collection-scroll/http-collection-content/http-runner-section/http-runner-rows/http-runner-item-1/http-runner-script-1-0",
+      "radius": 0.0,
+      "rect": [
+        294.0,
+        226.25,
+        872.0,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "request preRequest: 0 tests, 1 variable writes",
+      "textSize": [
+        257.34,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 260.75,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "http-runner-item-2",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/http-space/http-collection-panel/http-collection-scroll/http-collection-content/http-runner-section/http-runner-rows/http-runner-item-2",
+      "radius": 0.0,
+      "rect": [
+        294.0,
+        244.25,
+        872.0,
+        25.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 260.75,
       "blur": 0.0,
       "fill": "#2e2e2eff",
       "focusVisible": false,
@@ -4938,11 +5275,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/http-space/http-collection-panel/http-collection-scroll/http-collection-content/http-runner-section/http-runner-rows/http-runner-result-2",
+      "path": "kit-root/app/http-space/http-collection-panel/http-collection-scroll/http-collection-content/http-runner-section/http-runner-rows/http-runner-item-2/http-runner-result-2",
       "radius": 4.0,
       "rect": [
         294.0,
-        193.25,
+        244.25,
         872.0,
         25.0
       ],
@@ -4951,7 +5288,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 209.75,
+      "baseline": 260.75,
       "blur": 0.0,
       "color": "#5bb872ff",
       "fill": "#00000000",
@@ -4962,11 +5299,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/http-space/http-collection-panel/http-collection-scroll/http-collection-content/http-runner-section/http-runner-rows/http-runner-result-2/#0",
+      "path": "kit-root/app/http-space/http-collection-panel/http-collection-scroll/http-collection-content/http-runner-section/http-runner-rows/http-runner-item-2/http-runner-result-2/#0",
       "radius": 0.0,
       "rect": [
         301.0,
-        198.25,
+        249.25,
         10.61,
         15.0
       ],
@@ -4988,7 +5325,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 209.75,
+      "baseline": 260.75,
       "blur": 0.0,
       "color": "#bebebeff",
       "fill": "#00000000",
@@ -4999,12 +5336,12 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/http-space/http-collection-panel/http-collection-scroll/http-collection-content/http-runner-section/http-runner-rows/http-runner-result-2/#1",
+      "path": "kit-root/app/http-space/http-collection-panel/http-collection-scroll/http-collection-content/http-runner-section/http-runner-rows/http-runner-item-2/http-runner-result-2/#1",
       "radius": 0.0,
       "rect": [
         318.61,
-        198.25,
-        776.11,
+        249.25,
+        777.09,
         15.0
       ],
       "role": "text",
@@ -5026,7 +5363,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 209.75,
+      "baseline": 260.75,
       "blur": 0.0,
       "color": "#696969ff",
       "fill": "#00000000",
@@ -5037,19 +5374,19 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/http-space/http-collection-panel/http-collection-scroll/http-collection-content/http-runner-section/http-runner-rows/http-runner-result-2/#2",
+      "path": "kit-root/app/http-space/http-collection-panel/http-collection-scroll/http-collection-content/http-runner-section/http-runner-rows/http-runner-item-2/http-runner-result-2/#2",
       "radius": 0.0,
       "rect": [
-        1101.72,
-        198.25,
-        57.28,
+        1102.7,
+        249.25,
+        56.3,
         15.0
       ],
       "role": "text",
       "scale": 1.0,
-      "text": "200 · 5ms",
+      "text": "200 · 7ms",
       "textSize": [
-        57.28,
+        56.3,
         15.0
       ],
       "textStyle": {
@@ -5063,7 +5400,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 240.75,
+      "baseline": 291.75,
       "blur": 0.0,
       "color": "#e1e1e1ff",
       "fill": "#00000000",
@@ -5074,11 +5411,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/http-space/http-collection-panel/http-collection-scroll/http-collection-content/#2",
+      "path": "kit-root/app/http-space/http-collection-panel/http-collection-scroll/http-collection-content/#3",
       "radius": 0.0,
       "rect": [
         294.0,
-        228.25,
+        279.25,
         872.0,
         16.25
       ],
@@ -5100,7 +5437,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 266.0,
+      "baseline": 317.0,
       "blur": 0.0,
       "color": "#696969ff",
       "fill": "#00000000",
@@ -5111,11 +5448,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/http-space/http-collection-panel/http-collection-scroll/http-collection-content/#3",
+      "path": "kit-root/app/http-space/http-collection-panel/http-collection-scroll/http-collection-content/#4",
       "radius": 0.0,
       "rect": [
         294.0,
-        254.5,
+        305.5,
         872.0,
         15.0
       ],
@@ -5137,7 +5474,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 300.5,
+      "baseline": 351.5,
       "blur": 0.0,
       "borderColor": "#333333ff",
       "color": "#bebebeff",
@@ -5155,7 +5492,7 @@
       "radius": 5.0,
       "rect": [
         294.0,
-        279.5,
+        330.5,
         872.0,
         360.0
       ],
@@ -5178,7 +5515,7 @@
   ],
   "pointer": {
     "at": [
-      1035.95,
+      1004.95,
       19.5
     ],
     "cursor": "default"
@@ -5190,7 +5527,7 @@
   "title": "Scripta",
   "tooltip": {
     "rect": [
-      962.45,
+      931.45,
       37.5,
       147.0,
       24.0

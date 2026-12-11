@@ -13,7 +13,8 @@ use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
 use std::process::Command;
-use std::sync::LazyLock;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, LazyLock};
 
 use chrono::{Local, NaiveDate, TimeZone};
 use rune::tok::type_;
@@ -391,7 +392,10 @@ struct State {
     http_response: Option<HttpResponseSnapshot>,
     http_runtime_evaluation: Option<HttpRuntimeEvaluation>,
     http_response_receiver: Option<std::sync::mpsc::Receiver<HttpJobResult>>,
-    http_runner_receiver: Option<std::sync::mpsc::Receiver<Vec<HttpRunnerResult>>>,
+    http_runner_receiver: Option<std::sync::mpsc::Receiver<HttpRunnerResult>>,
+    http_runner_cancel: Option<Arc<AtomicBool>>,
+    http_runner_total: usize,
+    http_runner_continue_on_failure: bool,
     http_runner_results: Vec<HttpRunnerResult>,
     http_dirty: bool,
     http_dirty_deadline: Option<f64>,
@@ -595,6 +599,9 @@ impl State {
             http_runtime_evaluation: None,
             http_response_receiver: None,
             http_runner_receiver: None,
+            http_runner_cancel: None,
+            http_runner_total: 0,
+            http_runner_continue_on_failure: false,
             http_runner_results: Vec::new(),
             http_dirty: false,
             http_dirty_deadline: None,
@@ -2154,6 +2161,15 @@ runtime:
         );
     }
 
+    fn cancel_http_collection(&mut self) {
+        if let Some(cancel) = &self.http_runner_cancel {
+            cancel.store(true, Ordering::Relaxed);
+            self.status = "Cancelling collection run…".into();
+        } else {
+            self.status = "No collection run in flight".into();
+        }
+    }
+
     fn run_http_collection(&mut self) {
         let Some(folder_id) = self.http_selected_folder else {
             return;
@@ -2253,10 +2269,15 @@ runtime:
         }
         let count = jobs.len();
         let (sender, receiver) = std::sync::mpsc::channel();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let thread_cancel = cancel.clone();
+        let continue_on_failure = self.http_runner_continue_on_failure;
         std::thread::spawn(move || {
-            let mut results = Vec::new();
             let mut shared_variables = None;
             for (name, mut input) in jobs {
+                if thread_cancel.load(Ordering::Relaxed) {
+                    break;
+                }
                 let previous_variables = shared_variables.take();
                 if let Some(variables) = previous_variables.clone() {
                     input.variables = variables;
@@ -2270,7 +2291,7 @@ runtime:
                 } else {
                     previous_variables
                 };
-                results.push(HttpRunnerResult {
+                let result = HttpRunnerResult {
                     id,
                     name,
                     request,
@@ -2279,11 +2300,16 @@ runtime:
                     duration_ms,
                     evaluation,
                     script_runs,
-                });
+                };
+                let failed = http_runner_result_failed(&result);
+                if sender.send(result).is_err() || (failed && !continue_on_failure) {
+                    break;
+                }
             }
-            let _ = sender.send(results);
         });
         self.http_runner_receiver = Some(receiver);
+        self.http_runner_cancel = Some(cancel);
+        self.http_runner_total = count;
         self.http_runner_results.clear();
         self.status = format!("Running {count} collection requests…");
     }
@@ -9556,7 +9582,11 @@ fn http_collection_panel(s: &State) -> El {
         let mut rows = col().key("http-runner-rows").w_full().gap(3.0);
         for result in &s.http_runner_results {
             let failed = http_runner_result_failed(result);
-            rows = rows.child(
+            let mut item = col()
+                .key(format!("http-runner-item-{}", result.id))
+                .w_full()
+                .gap(2.0);
+            item = item.child(
                 row()
                     .key(format!("http-runner-result-{}", result.id))
                     .w_full()
@@ -9580,13 +9610,13 @@ fn http_collection_panel(s: &State) -> El {
                     )
                     .child(
                         text(if failed {
-                            if let Some(error) = &result.response.error {
-                                error.clone()
-                            } else if result.script_runs.iter().any(|(_, execution)| {
+                            if result.script_runs.iter().any(|(_, execution)| {
                                 execution.error.is_some()
                                     || execution.tests.iter().any(|test| !test.ok)
                             }) {
                                 "script/test failed".into()
+                            } else if let Some(error) = &result.response.error {
+                                error.clone()
                             } else if result
                                 .evaluation
                                 .assertions
@@ -9609,6 +9639,75 @@ fn http_collection_panel(s: &State) -> El {
                         .color(if failed { MC.danger } else { MC.faint }),
                     ),
             );
+            for (script_index, (phase, execution)) in result.script_runs.iter().enumerate() {
+                let mut line = format!("{phase}: ");
+                if let Some(error) = &execution.error {
+                    line.push_str(error);
+                } else {
+                    line.push_str(&format!(
+                        "{} tests, {} variable writes",
+                        execution.tests.len(),
+                        execution.variables.len()
+                    ));
+                }
+                for test in &execution.tests {
+                    line.push_str(&format!(
+                        " · {} {}",
+                        if test.ok { "✓" } else { "×" },
+                        test.name
+                    ));
+                }
+                item = item.child(
+                    text(line)
+                        .key(format!("http-runner-script-{}-{script_index}", result.id))
+                        .font(type_::LABEL)
+                        .color(
+                            if execution.error.is_some()
+                                || execution.tests.iter().any(|test| !test.ok)
+                            {
+                                MC.danger
+                            } else {
+                                MC.faint
+                            },
+                        )
+                        .px(24.0),
+                );
+            }
+            for (check_index, check) in result
+                .evaluation
+                .assertions
+                .iter()
+                .chain(result.evaluation.extractions.iter())
+                .enumerate()
+            {
+                item = item.child(
+                    row()
+                        .key(format!("http-runner-check-{}-{check_index}", result.id))
+                        .w_full()
+                        .h(20.0)
+                        .px(24.0)
+                        .center_y()
+                        .gap(6.0)
+                        .child(
+                            text(if check.ok { "✓" } else { "×" })
+                                .font(type_::LABEL)
+                                .color(if check.ok { MC.success } else { MC.danger }),
+                        )
+                        .child(
+                            text(check.name.clone())
+                                .font(type_::LABEL)
+                                .color(MC.text)
+                                .grow(1.0)
+                                .truncate(),
+                        )
+                        .child(
+                            text(check.error_code.clone().unwrap_or_else(|| "pass".into()))
+                                .font(type_::LABEL)
+                                .color(if check.ok { MC.faint } else { MC.danger }),
+                        ),
+                );
+            }
+            rows = rows.child(item);
         }
         col()
             .key("http-runner-section")
@@ -9649,6 +9748,12 @@ fn http_collection_panel(s: &State) -> El {
                     &icons::SEND,
                     "Run collection requests",
                     |s: &mut State, _: &mut Tx| s.run_http_collection(),
+                ))
+                .child(small_icon_button(
+                    "cancel-http-collection".into(),
+                    &icons::X,
+                    "Cancel collection run",
+                    |s: &mut State, _: &mut Tx| s.cancel_http_collection(),
                 ))
                 .child(
                     row()
@@ -9748,6 +9853,42 @@ fn http_collection_panel(s: &State) -> El {
                                                 .color(MC.text_strong),
                                         )
                                         .child(text("nested").font(type_::LABEL).color(MC.muted)),
+                                ),
+                        )
+                        .child(
+                            row()
+                                .key("toggle-http-runner-continue")
+                                .role("button")
+                                .label("Toggle continue on failure")
+                                .focusable(true)
+                                .h(24.0)
+                                .px(7.0)
+                                .center_y()
+                                .gap(6.0)
+                                .radius(4.0)
+                                .fill(if s.http_runner_continue_on_failure {
+                                    MC.selected
+                                } else {
+                                    Color::TRANSPARENT
+                                })
+                                .hover(MC.hover)
+                                .on_press(|s: &mut State, _: &mut Tx| {
+                                    s.http_runner_continue_on_failure =
+                                        !s.http_runner_continue_on_failure;
+                                })
+                                .child(
+                                    text(if s.http_runner_continue_on_failure { "☑" } else { "☐" })
+                                        .font(type_::LABEL)
+                                        .color(if s.http_runner_continue_on_failure {
+                                            MC.accent
+                                        } else {
+                                            MC.faint
+                                        }),
+                                )
+                                .child(
+                                    text("Continue collection run after a failed request")
+                                        .font(type_::LABEL)
+                                        .color(MC.text),
                                 ),
                         )
                         .child(runner_section)
@@ -11809,15 +11950,23 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         }
         return true;
     }
-    let runner_received = s
-        .http_runner_receiver
-        .as_ref()
-        .and_then(|receiver| receiver.try_recv().ok());
-    if let Some(results) = runner_received {
-        s.http_runner_receiver = None;
+    let mut runner_results = Vec::new();
+    let mut runner_finished = false;
+    if let Some(receiver) = s.http_runner_receiver.as_ref() {
+        loop {
+            match receiver.try_recv() {
+                Ok(result) => runner_results.push(result),
+                Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    runner_finished = true;
+                    break;
+                }
+            }
+        }
+    }
+    if !runner_results.is_empty() || runner_finished {
         let secret_values = s.active_http_secret_values();
-        let mut failures = 0;
-        for result in &results {
+        for result in runner_results {
             let mut history_request = result.request.clone();
             let mut history_url = result.final_url.clone();
             State::redact_http_request_snapshot(
@@ -11828,9 +11977,6 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             history_request.url = history_url;
             let mut history_response = result.response.clone();
             State::redact_http_response_snapshot(&mut history_response, &secret_values);
-            if http_runner_result_failed(result) {
-                failures += 1;
-            }
             if let Err(error) = s.http.record_history(
                 &history_request,
                 &history_response,
@@ -11848,14 +11994,35 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
                 }
                 s.http.commit_session_write_values(writes);
             }
+            s.http_runner_results.push(result);
         }
-        let count = results.len();
-        s.http_runner_results = results;
-        s.status = if failures == 0 {
-            format!("Collection run complete: {count}/{count} requests passed")
+        if runner_finished {
+            s.http_runner_receiver = None;
+            let cancelled = s
+                .http_runner_cancel
+                .take()
+                .is_some_and(|cancel| cancel.load(Ordering::Relaxed));
+            let count = s.http_runner_results.len();
+            let total = s.http_runner_total;
+            let failures = s
+                .http_runner_results
+                .iter()
+                .filter(|result| http_runner_result_failed(result))
+                .count();
+            s.status = if cancelled {
+                format!("Collection run cancelled: {count}/{total} requests completed")
+            } else if failures == 0 {
+                format!("Collection run complete: {count}/{count} requests passed")
+            } else {
+                format!("Collection run complete: {failures}/{count} requests failed")
+            };
         } else {
-            format!("Collection run complete: {failures}/{count} requests failed")
-        };
+            s.status = format!(
+                "Running collection: {}/{} requests",
+                s.http_runner_results.len(),
+                s.http_runner_total
+            );
+        }
         return true;
     }
 
