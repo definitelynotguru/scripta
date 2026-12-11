@@ -10,7 +10,7 @@ Command:
 cargo test -p scripta-core --test behavior
 ```
 
-Result: 11 passed, 0 failed.
+Result: 39 passed, 0 failed.
 
 Covered behavior:
 
@@ -68,6 +68,7 @@ rune: animating frames 8 (cpu p50 59.354 p95 2746.731 ms), at-rest frames 11 (th
 
 `fixtures/scripts/reorder-folder-flow.json` drops Python on the upper edge of JavaScript and verifies root order becomes `Python, JavaScript, TypeScript, ...` in `state.json`, covering before-position sibling reordering.
 
+`fixtures/scripts/command-palette-flow.json` opens the command palette with the primary `Cmd/Ctrl+K` chord, pastes `debounce search`, and verifies the matching cross-space result in the accessibility tree. `docs/assets/command-palette.png` is the capture. `fixtures/scripts/command-palette-jump-flow.json` presses Enter and verifies the editor jumps to `Debounce Search Input`; `docs/assets/command-palette-jump-tree.json` is the semantic evidence. The palette now searches/actions across snippets, notes, HTTP requests, drawings, tools, spaces, creation/import commands, and preferences with keyboard navigation and session recents. Persisted usage/frecency, exact grouped sections, action-panel secondary operations, semantic search, cloud-download handling, contextual create fallbacks, and exact upstream positioning/detail remain missing.
 
 ## Scripted end-to-end UI proof
 

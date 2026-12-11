@@ -396,6 +396,33 @@ struct HttpTerminalSession {
     parser: vt100::Parser,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+enum CommandPaletteTarget {
+    Space(Space),
+    Snippet(Id),
+    Note(Id),
+    HttpRequest(Id),
+    Drawing(String),
+    Tool(usize),
+    NewSnippet,
+    NewNote,
+    NewHttpRequest,
+    NewHttpCollection,
+    ImportPostman,
+    ImportOpenApi,
+    ImportBruno,
+    NewMathSheet,
+    NewDrawing,
+    Preferences,
+}
+
+#[derive(Clone, Debug)]
+struct CommandPaletteResult {
+    title: String,
+    subtitle: String,
+    target: CommandPaletteTarget,
+}
+
 struct State {
     root: PathBuf,
     vault: Vault,
@@ -488,6 +515,11 @@ struct State {
     http_cookie_edit_index: Option<usize>,
     http_cookie_raw_edit: TextEdit,
     http_cookie_error: Option<String>,
+    command_palette_open: bool,
+    command_palette_query: TextEdit,
+    command_palette_index: usize,
+    command_palette_recent: Vec<CommandPaletteTarget>,
+    command_palette_focus_pending: bool,
     http_runner_cancel: Option<Arc<AtomicBool>>,
     http_runner_prepared_folder: Option<Id>,
     http_runner_prepared: Vec<HttpRequest>,
@@ -749,6 +781,11 @@ impl State {
             http_cookie_edit_index: None,
             http_cookie_raw_edit: TextEdit::new(""),
             http_cookie_error: None,
+            command_palette_open: false,
+            command_palette_query: TextEdit::new(""),
+            command_palette_index: 0,
+            command_palette_recent: Vec::new(),
+            command_palette_focus_pending: false,
             http_runner_cancel: None,
             http_runner_prepared_folder: None,
             http_runner_prepared: Vec::new(),
@@ -4719,6 +4756,386 @@ log: {log}"
         if scripta_core::clear_http_cookies(&scope) {
             self.http_cookie_edit_index = None;
             self.status = "Cookies cleared".into();
+        }
+    }
+
+    fn open_command_palette(&mut self, tx: &mut Tx) {
+        self.command_palette_open = true;
+        self.command_palette_query.replace_text("");
+        self.command_palette_index = 0;
+        self.command_palette_focus_pending = true;
+        tx.focus("command-palette-search", true);
+    }
+
+    fn close_command_palette(&mut self) {
+        self.command_palette_open = false;
+        self.command_palette_focus_pending = false;
+    }
+
+    fn command_palette_result_for_target(
+        &self,
+        target: &CommandPaletteTarget,
+    ) -> Option<CommandPaletteResult> {
+        match target {
+            CommandPaletteTarget::Space(space) => {
+                let name = match space {
+                    Space::Code => "Code snippets",
+                    Space::Notes => "Notes",
+                    Space::Http => "HTTP client",
+                    Space::Math => "Math",
+                    Space::Drawings => "Drawings",
+                    Space::Tools => "Tools",
+                    Space::Settings => "Settings",
+                };
+                Some(CommandPaletteResult {
+                    title: format!("Go to {name}"),
+                    subtitle: "Spaces".into(),
+                    target: target.clone(),
+                })
+            }
+            CommandPaletteTarget::Snippet(id) => {
+                self.vault.snippet(*id).map(|snippet| CommandPaletteResult {
+                    title: snippet.name.clone(),
+                    subtitle: snippet
+                        .fragments
+                        .first()
+                        .map_or("Snippets".into(), |fragment| fragment.language.clone()),
+                    target: target.clone(),
+                })
+            }
+            CommandPaletteTarget::Note(id) => {
+                self.notes.note(*id).map(|note| CommandPaletteResult {
+                    title: note.name.clone(),
+                    subtitle: "Notes".into(),
+                    target: target.clone(),
+                })
+            }
+            CommandPaletteTarget::HttpRequest(id) => {
+                self.http.request(*id).map(|request| CommandPaletteResult {
+                    title: request.name.clone(),
+                    subtitle: format!("{} · HTTP client", request.method),
+                    target: target.clone(),
+                })
+            }
+            CommandPaletteTarget::Drawing(id) => self
+                .drawing_items
+                .iter()
+                .find(|drawing| drawing.id == *id)
+                .map(|drawing| CommandPaletteResult {
+                    title: drawing.name.clone(),
+                    subtitle: "Drawings".into(),
+                    target: target.clone(),
+                }),
+            CommandPaletteTarget::Tool(index) => {
+                DEV_TOOLS.get(*index).map(|name| CommandPaletteResult {
+                    title: (*name).to_string(),
+                    subtitle: "Tools".into(),
+                    target: target.clone(),
+                })
+            }
+            CommandPaletteTarget::NewSnippet => Some(CommandPaletteResult {
+                title: "New snippet".into(),
+                subtitle: "Create a snippet".into(),
+                target: target.clone(),
+            }),
+            CommandPaletteTarget::NewNote => Some(CommandPaletteResult {
+                title: "New note".into(),
+                subtitle: "Create a note".into(),
+                target: target.clone(),
+            }),
+            CommandPaletteTarget::NewHttpRequest => Some(CommandPaletteResult {
+                title: "New HTTP request".into(),
+                subtitle: "Create an HTTP request".into(),
+                target: target.clone(),
+            }),
+            CommandPaletteTarget::NewHttpCollection => Some(CommandPaletteResult {
+                title: "New HTTP collection".into(),
+                subtitle: "Create a collection for requests and folders".into(),
+                target: target.clone(),
+            }),
+            CommandPaletteTarget::ImportPostman => Some(CommandPaletteResult {
+                title: "Import Postman collection".into(),
+                subtitle: "Import a Postman v2.1 collection file".into(),
+                target: target.clone(),
+            }),
+            CommandPaletteTarget::ImportOpenApi => Some(CommandPaletteResult {
+                title: "Import OpenAPI collection".into(),
+                subtitle: "Import an OpenAPI JSON or YAML document".into(),
+                target: target.clone(),
+            }),
+            CommandPaletteTarget::ImportBruno => Some(CommandPaletteResult {
+                title: "Import Bruno collection".into(),
+                subtitle: "Import a bundled Bruno/OpenCollection file".into(),
+                target: target.clone(),
+            }),
+            CommandPaletteTarget::NewMathSheet => Some(CommandPaletteResult {
+                title: "New math sheet".into(),
+                subtitle: "Create a math notebook sheet".into(),
+                target: target.clone(),
+            }),
+            CommandPaletteTarget::NewDrawing => Some(CommandPaletteResult {
+                title: "New drawing".into(),
+                subtitle: "Create a drawing".into(),
+                target: target.clone(),
+            }),
+            CommandPaletteTarget::Preferences => Some(CommandPaletteResult {
+                title: "Open preferences".into(),
+                subtitle: "Application settings".into(),
+                target: target.clone(),
+            }),
+        }
+    }
+
+    fn command_palette_results(&self) -> Vec<CommandPaletteResult> {
+        let query = self.command_palette_query.text.trim().to_lowercase();
+        let score = |text: &str| -> Option<usize> {
+            if query.is_empty() {
+                return Some(100);
+            }
+            let text = text.to_lowercase();
+            if text == query {
+                return Some(0);
+            }
+            if text.starts_with(&query) {
+                return Some(2 + text.len().saturating_sub(query.len()));
+            }
+            if let Some(index) = text.find(&query) {
+                return Some(10 + index);
+            }
+            let mut chars = text.chars();
+            if query
+                .chars()
+                .all(|needle| chars.any(|candidate| candidate == needle))
+            {
+                return Some(80 + text.len());
+            }
+            None
+        };
+        let mut scored = Vec::new();
+        let push = |result: CommandPaletteResult,
+                    scored: &mut Vec<(usize, CommandPaletteResult)>| {
+            let best = [
+                score(&result.title),
+                score(&result.subtitle).map(|score| score + 20),
+                score(&format!("{} {}", result.title, result.subtitle)),
+            ]
+            .into_iter()
+            .flatten()
+            .min();
+            if let Some(score) = best {
+                scored.push((score, result));
+            }
+        };
+
+        if query.is_empty() {
+            for target in &self.command_palette_recent {
+                if let Some(result) = self.command_palette_result_for_target(target) {
+                    scored.push((0, result));
+                }
+            }
+        }
+
+        for target in [
+            CommandPaletteTarget::NewSnippet,
+            CommandPaletteTarget::NewNote,
+            CommandPaletteTarget::NewHttpRequest,
+            CommandPaletteTarget::NewHttpCollection,
+            CommandPaletteTarget::ImportPostman,
+            CommandPaletteTarget::ImportOpenApi,
+            CommandPaletteTarget::ImportBruno,
+            CommandPaletteTarget::NewMathSheet,
+            CommandPaletteTarget::NewDrawing,
+            CommandPaletteTarget::Preferences,
+        ] {
+            if let Some(result) = self.command_palette_result_for_target(&target) {
+                push(result, &mut scored);
+            }
+        }
+        for space in [
+            Space::Code,
+            Space::Notes,
+            Space::Http,
+            Space::Math,
+            Space::Drawings,
+            Space::Tools,
+        ] {
+            if let Some(result) =
+                self.command_palette_result_for_target(&CommandPaletteTarget::Space(space))
+            {
+                push(result, &mut scored);
+            }
+        }
+        for snippet in self
+            .vault
+            .snippets()
+            .iter()
+            .filter(|snippet| snippet.is_deleted == 0)
+        {
+            push(
+                CommandPaletteResult {
+                    title: snippet.name.clone(),
+                    subtitle: snippet
+                        .fragments
+                        .first()
+                        .map_or("Snippets".into(), |fragment| fragment.language.clone()),
+                    target: CommandPaletteTarget::Snippet(snippet.id),
+                },
+                &mut scored,
+            );
+        }
+        for note in self
+            .notes
+            .notes()
+            .iter()
+            .filter(|note| note.is_deleted == 0)
+        {
+            push(
+                CommandPaletteResult {
+                    title: note.name.clone(),
+                    subtitle: "Notes".into(),
+                    target: CommandPaletteTarget::Note(note.id),
+                },
+                &mut scored,
+            );
+        }
+        for request in self
+            .http
+            .requests()
+            .iter()
+            .filter(|request| request.is_deleted == 0)
+        {
+            push(
+                CommandPaletteResult {
+                    title: request.name.clone(),
+                    subtitle: format!("{} · {}", request.method, request.url),
+                    target: CommandPaletteTarget::HttpRequest(request.id),
+                },
+                &mut scored,
+            );
+        }
+        for drawing in &self.drawing_items {
+            push(
+                CommandPaletteResult {
+                    title: drawing.name.clone(),
+                    subtitle: "Drawings".into(),
+                    target: CommandPaletteTarget::Drawing(drawing.id.clone()),
+                },
+                &mut scored,
+            );
+        }
+        for (index, name) in DEV_TOOLS.iter().enumerate() {
+            push(
+                CommandPaletteResult {
+                    title: (*name).to_string(),
+                    subtitle: "Tools".into(),
+                    target: CommandPaletteTarget::Tool(index),
+                },
+                &mut scored,
+            );
+        }
+        scored.sort_by(|(left_score, left), (right_score, right)| {
+            left_score
+                .cmp(right_score)
+                .then_with(|| left.title.to_lowercase().cmp(&right.title.to_lowercase()))
+        });
+        scored
+            .into_iter()
+            .take(if query.is_empty() { 12 } else { 18 })
+            .map(|(_, result)| result)
+            .collect()
+    }
+
+    fn move_command_palette_selection(&mut self, delta: isize) {
+        let len = self.command_palette_results().len();
+        if len == 0 {
+            self.command_palette_index = 0;
+            return;
+        }
+        let current = self.command_palette_index.min(len - 1) as isize;
+        self.command_palette_index = (current + delta).rem_euclid(len as isize) as usize;
+    }
+
+    fn execute_command_palette_index(&mut self, index: usize, tx: &mut Tx) {
+        let Some(result) = self.command_palette_results().get(index).cloned() else {
+            return;
+        };
+        self.execute_command_palette_target(result.target, tx);
+    }
+
+    fn execute_command_palette_target(&mut self, target: CommandPaletteTarget, tx: &mut Tx) {
+        self.close_command_palette();
+        if !matches!(target, CommandPaletteTarget::Space(_)) {
+            self.command_palette_recent.retain(|entry| *entry != target);
+            self.command_palette_recent.insert(0, target.clone());
+            self.command_palette_recent.truncate(8);
+        }
+        match target {
+            CommandPaletteTarget::Space(space) => self.select_space(space),
+            CommandPaletteTarget::Snippet(id) => {
+                self.select_space(Space::Code);
+                self.select_snippet(id);
+            }
+            CommandPaletteTarget::Note(id) => {
+                self.select_space(Space::Notes);
+                self.select_note(id);
+            }
+            CommandPaletteTarget::HttpRequest(id) => {
+                self.select_space(Space::Http);
+                self.select_http_request(id);
+            }
+            CommandPaletteTarget::Drawing(id) => {
+                self.select_space(Space::Drawings);
+                self.select_drawing(id);
+            }
+            CommandPaletteTarget::Tool(index) => {
+                self.select_space(Space::Tools);
+                self.tool_selected = index;
+            }
+            CommandPaletteTarget::NewSnippet => {
+                self.select_space(Space::Code);
+                self.new_snippet();
+            }
+            CommandPaletteTarget::NewNote => {
+                self.select_space(Space::Notes);
+                self.new_note();
+            }
+            CommandPaletteTarget::NewHttpRequest => {
+                self.select_space(Space::Http);
+                self.new_http_request();
+            }
+            CommandPaletteTarget::NewHttpCollection => {
+                self.select_space(Space::Http);
+                match self
+                    .http
+                    .create_folder("New collection", self.http_selected_folder)
+                {
+                    Ok(id) => self.select_http_folder(Some(id)),
+                    Err(error) => self.status = format!("Create collection failed: {error}"),
+                }
+            }
+            CommandPaletteTarget::ImportPostman => {
+                self.select_space(Space::Http);
+                self.import_http_postman(tx);
+            }
+            CommandPaletteTarget::ImportOpenApi => {
+                self.select_space(Space::Http);
+                self.import_http_openapi(tx);
+            }
+            CommandPaletteTarget::ImportBruno => {
+                self.select_space(Space::Http);
+                self.import_http_bruno(tx);
+            }
+            CommandPaletteTarget::NewMathSheet => {
+                self.select_space(Space::Math);
+                self.new_math_sheet();
+            }
+            CommandPaletteTarget::NewDrawing => {
+                self.select_space(Space::Drawings);
+                self.new_drawing();
+            }
+            CommandPaletteTarget::Preferences => {
+                self.select_space(Space::Settings);
+            }
         }
     }
 
@@ -18061,6 +18478,200 @@ fn http_cookie_dialog_overlay(s: &State, window_width: f32, window_height: f32) 
     )
 }
 
+fn command_palette_overlay(s: &State, window_width: f32, window_height: f32) -> Option<El> {
+    if !s.command_palette_open {
+        return None;
+    }
+    let results = s.command_palette_results();
+    let selected = if results.is_empty() {
+        None
+    } else {
+        Some(s.command_palette_index.min(results.len() - 1))
+    };
+    let mut rows = col().key("command-palette-rows").w_full().gap(2.0);
+    if results.is_empty() {
+        rows = rows.child(
+            row()
+                .key("command-palette-empty")
+                .h(54.0)
+                .center()
+                .child(text("No results").font(type_::BODY).color(MC.faint)),
+        );
+    }
+    for (index, result) in results.iter().enumerate() {
+        let glyph = match result.target {
+            CommandPaletteTarget::Snippet(_) | CommandPaletteTarget::NewSnippet => "</>",
+            CommandPaletteTarget::Note(_) | CommandPaletteTarget::NewNote => "≡",
+            CommandPaletteTarget::HttpRequest(_) | CommandPaletteTarget::NewHttpRequest => "↗",
+            CommandPaletteTarget::Drawing(_) | CommandPaletteTarget::NewDrawing => "✎",
+            CommandPaletteTarget::Tool(_) => "▦",
+            CommandPaletteTarget::Space(_) => "→",
+            CommandPaletteTarget::NewHttpCollection => "▤",
+            CommandPaletteTarget::ImportPostman
+            | CommandPaletteTarget::ImportOpenApi
+            | CommandPaletteTarget::ImportBruno => "⇪",
+            CommandPaletteTarget::NewMathSheet => "∑",
+            CommandPaletteTarget::Preferences => "⚙",
+        };
+        let selected_row = selected == Some(index);
+        let target = result.target.clone();
+        rows = rows.child(
+            row()
+                .key(format!("command-palette-result-{index}"))
+                .role("button")
+                .label(format!("Open {}", result.title))
+                .focusable(true)
+                .w_full()
+                .h(50.0)
+                .px(10.0)
+                .center_y()
+                .gap(10.0)
+                .radius(5.0)
+                .fill(if selected_row {
+                    MC.selected
+                } else {
+                    Color::TRANSPARENT
+                })
+                .hover(MC.hover)
+                .on_press(move |s: &mut State, tx: &mut Tx| {
+                    s.execute_command_palette_target(target.clone(), tx)
+                })
+                .child(
+                    text(glyph)
+                        .font(type_::BODY)
+                        .color(if selected_row {
+                            MC.text_strong
+                        } else {
+                            MC.muted
+                        })
+                        .w(24.0)
+                        .center(),
+                )
+                .child(
+                    col()
+                        .key(format!("command-palette-result-copy-{index}"))
+                        .grow(1.0)
+                        .gap(2.0)
+                        .child(
+                            text(result.title.clone())
+                                .font(type_::BODY)
+                                .color(if selected_row {
+                                    MC.text_strong
+                                } else {
+                                    MC.text
+                                })
+                                .truncate(),
+                        )
+                        .child(
+                            text(result.subtitle.clone())
+                                .font(type_::LABEL)
+                                .color(MC.faint)
+                                .truncate(),
+                        ),
+                ),
+        );
+    }
+
+    let result_rows = results.len().max(1) as f32;
+    let height = (82.0 + result_rows * 52.0 + 34.0).min(540.0);
+    let dialog = col()
+        .key("command-palette-dialog")
+        .role("dialog")
+        .label("Command palette")
+        .w(580.0)
+        .h(height)
+        .radius(8.0)
+        .fill(MC.list)
+        .border(1.0, MC.border)
+        .on_press(|_: &mut State, _: &mut Tx| {})
+        .child(
+            row()
+                .key("command-palette-input-row")
+                .w_full()
+                .h(44.0)
+                .px(12.0)
+                .center_y()
+                .gap(9.0)
+                .border(1.0, MC.border)
+                .child(text("⌕").font(type_::TITLE).color(MC.muted))
+                .child(
+                    text_input(&s.command_palette_query, type_::BODY)
+                        .key("command-palette-search")
+                        .label("Search or run command")
+                        .single_line()
+                        .color(MC.text_strong)
+                        .grow(1.0)
+                        .h(28.0)
+                        .fill(Color::TRANSPARENT)
+                        .on_edit(|s: &mut State| &mut s.command_palette_query)
+                        .on_input_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
+                            let len = s.command_palette_results().len();
+                            match ev.key {
+                                Key::Escape => {
+                                    s.close_command_palette();
+                                    true
+                                }
+                                Key::Down if len > 0 => {
+                                    s.move_command_palette_selection(1);
+                                    true
+                                }
+                                Key::Up if len > 0 => {
+                                    s.move_command_palette_selection(-1);
+                                    true
+                                }
+                                Key::Enter if len > 0 => {
+                                    let index = s.command_palette_index.min(len - 1);
+                                    s.execute_command_palette_index(index, tx);
+                                    true
+                                }
+                                _ => false,
+                            }
+                        }),
+                ),
+        )
+        .child(
+            col()
+                .key("command-palette-scroll")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .px(5.0)
+                .py(5.0)
+                .scroll(ScrollSpec::default())
+                .child(rows),
+        )
+        .child(
+            row()
+                .key("command-palette-footer")
+                .w_full()
+                .h(30.0)
+                .px(12.0)
+                .center_y()
+                .border(1.0, MC.border)
+                .child(spacer())
+                .child(text("Jump").font(type_::LABEL).color(MC.faint))
+                .child(
+                    text("↵")
+                        .font(type_::LABEL)
+                        .color(MC.muted)
+                        .w(22.0)
+                        .center(),
+                ),
+        );
+
+    Some(
+        row()
+            .key("command-palette-backdrop")
+            .absolute(0.0, 0.0)
+            .w(window_width)
+            .h(window_height)
+            .fill(rgb(0, 0, 0).alpha(0.5))
+            .center()
+            .on_press(|s: &mut State, _: &mut Tx| s.close_command_palette())
+            .child(dialog),
+    )
+}
+
 fn confirmation_overlay(s: &State, window_width: f32, window_height: f32) -> Option<El> {
     let action = s.confirm_action.as_ref()?;
     let (title, body) = s.confirm_copy(action);
@@ -18179,6 +18790,9 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     if let Some(cookies) = http_cookie_dialog_overlay(s, window_width, window_height) {
         overlays.push(cookies);
+    }
+    if let Some(palette) = command_palette_overlay(s, window_width, window_height) {
+        overlays.push(palette);
     }
     if let Some(confirmation) = confirmation_overlay(s, window_width, window_height) {
         overlays.push(confirmation);
@@ -18663,6 +19277,11 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             return true;
         }
     }
+    if s.command_palette_open && s.command_palette_focus_pending {
+        s.command_palette_focus_pending = false;
+        tx.focus("command-palette-search", true);
+        return true;
+    }
     if s.tag_close_deadline
         .is_some_and(|deadline| clock >= deadline)
     {
@@ -18984,6 +19603,29 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
 }
 
 fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if s.command_palette_open {
+        let len = s.command_palette_results().len();
+        match ev.key {
+            Key::Escape => {
+                s.close_command_palette();
+                return true;
+            }
+            Key::Down if len > 0 => {
+                s.move_command_palette_selection(1);
+                return true;
+            }
+            Key::Up if len > 0 => {
+                s.move_command_palette_selection(-1);
+                return true;
+            }
+            Key::Enter if len > 0 => {
+                let index = s.command_palette_index.min(len - 1);
+                s.execute_command_palette_index(index, tx);
+                return true;
+            }
+            _ => {}
+        }
+    }
     if s.confirm_action.is_some() {
         match ev.key {
             Key::Escape => {
@@ -19048,6 +19690,10 @@ fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         }
     }
     match ev.key {
+        Key::Command('k') => {
+            s.open_command_palette(tx);
+            true
+        }
         Key::Command('f') => {
             if ev.mods.shift {
                 tx.focus("search", true);

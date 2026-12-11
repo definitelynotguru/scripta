@@ -1,0 +1,7 @@
+[
+  {"t":0.1,"type":"key","name":"k","cmd":true},
+  {"t":0.3,"type":"tap","key":"command-palette-search"},
+  {"t":0.4,"type":"paste","text":"debounce search"},
+  {"t":0.7,"type":"key","name":"Enter"},
+  {"t":1.0,"type":"mark","name":"done"}
+]

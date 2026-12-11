@@ -27,8 +27,8 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 
 | Feature | massCode behavior | Rust + Rune status |
 | --- | --- | --- |
-| Space rail | 54 px left rail with Code, Notes, HTTP, Math, Drawings, Tools; settings at bottom; active icon tile; cloud/semantic/support status affordances | **missing** |
-| Route preservation | Active space and notes subroute persist in `store.app`; restored on launch | **missing** |
+| Space rail | 54 px left rail with Code, Notes, HTTP, Math, Drawings, Tools; settings at bottom; active icon tile; cloud/semantic/support status affordances | **partial**: native left rail with all six spaces/settings and active tiles exists; exact width, cloud/semantic/support affordances missing |
+| Route preservation | Active space and notes subroute persist in `store.app`; restored on launch | **partial**: active space/workspace state persists through Scripta UI state; exact notes subroute restoration missing |
 | Layout modes | `all-panels`, `list-editor`, `editor-only`; panel widths/heights persisted | **missing** |
 | Resizable panels | Sidebar/list/editor drag handles with minimum widths and persisted dimensions | **partial**: drag/double-click reset exists; dimensions are not persisted |
 | Native menus | Electron application/context menus, edit roles, platform shortcuts | **missing** |
@@ -37,7 +37,7 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 | Auto updates | Update preferences, release notes toast, update checks | **missing** |
 | Localization | i18next locale files and runtime locale switching | **missing** |
 | Themes | built-in light/dark plus community themes, custom editor themes | **missing** |
-| Command palette | fuzzy search across spaces/content/commands, recent/use-frequency ranking, keyboard navigation | **missing** |
+| Command palette | fuzzy search across spaces/content/commands, recent/use-frequency ranking, keyboard navigation | **partial**: Cmd/Ctrl+K modal searches/snippets notes HTTP requests drawings tools spaces and create/import/preference commands, with keyboard navigation, jump execution, and session recents; persisted usage/frecency, exact grouped sections/action panel, semantic search, cloud-download handling, and contextual create fallbacks missing |
 | Toaster/dialogs | sonner-style toast notifications, modal forms, confirmation dialogs | **partial** through ad-hoc status text only |
 | Donation/support prompts | usage milestone tracking and supporter flows | **missing** |
 
