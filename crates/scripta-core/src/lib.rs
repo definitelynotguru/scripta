@@ -20,8 +20,8 @@ mod preferences;
 mod vault;
 
 pub use drawings::{
-    DrawingRecord, DrawingStroke, DrawingsVault, empty_drawing_content, parse_drawing_strokes,
-    serialize_drawing_strokes,
+    DrawingRecord, DrawingStroke, DrawingsVault, drawing_strokes_svg, empty_drawing_content,
+    parse_drawing_strokes, serialize_drawing_strokes,
 };
 pub use error::{CoreError, Result};
 pub use http::{

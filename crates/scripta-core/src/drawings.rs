@@ -348,6 +348,55 @@ pub fn serialize_drawing_strokes(strokes: &[DrawingStroke]) -> String {
         + "\n"
 }
 
+/// Render the locally editable freedraw subset as a standalone SVG document.
+#[must_use]
+pub fn drawing_strokes_svg(strokes: &[DrawingStroke]) -> String {
+    let mut min_x = f32::INFINITY;
+    let mut min_y = f32::INFINITY;
+    let mut max_x = f32::NEG_INFINITY;
+    let mut max_y = f32::NEG_INFINITY;
+    for point in strokes.iter().flat_map(|stroke| stroke.points.iter()) {
+        min_x = min_x.min(point[0]);
+        min_y = min_y.min(point[1]);
+        max_x = max_x.max(point[0]);
+        max_y = max_y.max(point[1]);
+    }
+    if !min_x.is_finite() {
+        min_x = 0.0;
+        min_y = 0.0;
+        max_x = 800.0;
+        max_y = 600.0;
+    }
+    let padding = 16.0;
+    let x = min_x - padding;
+    let y = min_y - padding;
+    let width = (max_x - min_x + padding * 2.0).max(1.0);
+    let height = (max_y - min_y + padding * 2.0).max(1.0);
+    let mut body = String::new();
+    for stroke in strokes {
+        if stroke.points.len() < 2 {
+            continue;
+        }
+        let color = if stroke.color.starts_with('#') {
+            stroke.color.clone()
+        } else {
+            "#1f2328".into()
+        };
+        let points = stroke
+            .points
+            .iter()
+            .map(|point| format!("{:.2},{:.2}", point[0], point[1]))
+            .collect::<Vec<_>>()
+            .join(" ");
+        body.push_str(&format!(
+            "<polyline fill=\"none\" stroke=\"{color}\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" points=\"{points}\"/>\n"
+        ));
+    }
+    format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{width:.2}\" height=\"{height:.2}\" viewBox=\"{x:.2} {y:.2} {width:.2} {height:.2}\"><rect width=\"100%\" height=\"100%\" fill=\"white\"/>\n{body}</svg>\n"
+    )
+}
+
 fn sanitize_drawing_name(name: &str) -> String {
     let name = name
         .chars()

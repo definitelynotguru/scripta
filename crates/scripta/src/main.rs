@@ -16727,6 +16727,8 @@ fn drawings_space(s: &State) -> El {
         .as_deref()
         .and_then(|id| s.drawing_items.iter().find(|drawing| drawing.id == id))
         .map(|drawing| drawing.name.clone());
+    let export_name = active_name.clone().unwrap_or_else(|| "drawing".into());
+    let export_svg = scripta_core::drawing_strokes_svg(&s.drawing_strokes);
     let canvas_or_empty: El = if active_name.is_some() {
         canvas(drawing_shape(&s.drawing_strokes, &s.drawing_current))
             .key("drawing-canvas")
@@ -16822,6 +16824,115 @@ fn drawings_space(s: &State) -> El {
                                 .grow(1.0)
                                 .truncate(),
                         )
+                        .child({
+                            let svg = export_svg.clone();
+                            let name = export_name.clone();
+                            row()
+                                .key("drawing-export-svg")
+                                .role("button")
+                                .label("Save drawing as SVG")
+                                .help("Save drawing as SVG")
+                                .focusable(true)
+                                .h(24.0)
+                                .px(7.0)
+                                .center_y()
+                                .gap(4.0)
+                                .radius(4.0)
+                                .fill(MC.hover)
+                                .hover(MC.border)
+                                .on_press(move |s: &mut State, tx: &mut Tx| {
+                                    if s.drawing_selected.is_none() {
+                                        return;
+                                    }
+                                    let mut options =
+                                        FileDialogOptions::default().filter("SVG", &["svg"]);
+                                    options.title = "Save drawing as SVG".into();
+                                    options.file_name = Some(format!("{name}.svg"));
+                                    let svg = svg.clone();
+                                    tx.save_file(options, move |s: &mut State, result, _| {
+                                        match result {
+                                            Ok(Some(path)) => {
+                                                match std::fs::write(&path, svg.as_bytes()) {
+                                                    Ok(()) => {
+                                                        s.status = format!(
+                                                            "Saved drawing SVG to {}",
+                                                            path.display()
+                                                        );
+                                                    }
+                                                    Err(error) => {
+                                                        s.status = format!(
+                                                            "Drawing export failed: {error}"
+                                                        );
+                                                    }
+                                                }
+                                            }
+                                            Ok(None) => {}
+                                            Err(error) => {
+                                                s.status =
+                                                    format!("Drawing export failed: {error}");
+                                            }
+                                        }
+                                    });
+                                })
+                                .child(text("SVG").font(type_::LABEL).color(MC.text))
+                                .child(icon(&icons::DOWNLOAD, 12.0).color(MC.muted))
+                        })
+                        .child({
+                            let svg = export_svg.clone();
+                            let name = export_name.clone();
+                            row()
+                                .key("drawing-export-png")
+                                .role("button")
+                                .label("Save drawing as PNG")
+                                .help("Save drawing as PNG")
+                                .focusable(true)
+                                .h(24.0)
+                                .px(7.0)
+                                .center_y()
+                                .gap(4.0)
+                                .radius(4.0)
+                                .fill(MC.hover)
+                                .hover(MC.border)
+                                .on_press(move |s: &mut State, tx: &mut Tx| {
+                                    if s.drawing_selected.is_none() {
+                                        return;
+                                    }
+                                    let png = match mindmap_svg_to_png(&svg) {
+                                        Ok(png) => png,
+                                        Err(error) => {
+                                            s.status = format!("Drawing export failed: {error}");
+                                            return;
+                                        }
+                                    };
+                                    let mut options =
+                                        FileDialogOptions::default().filter("PNG", &["png"]);
+                                    options.title = "Save drawing as PNG".into();
+                                    options.file_name = Some(format!("{name}.png"));
+                                    tx.save_file(options, move |s: &mut State, result, _| {
+                                        match result {
+                                            Ok(Some(path)) => match std::fs::write(&path, png) {
+                                                Ok(()) => {
+                                                    s.status = format!(
+                                                        "Saved drawing PNG to {}",
+                                                        path.display()
+                                                    );
+                                                }
+                                                Err(error) => {
+                                                    s.status =
+                                                        format!("Drawing export failed: {error}");
+                                                }
+                                            },
+                                            Ok(None) => {}
+                                            Err(error) => {
+                                                s.status =
+                                                    format!("Drawing export failed: {error}");
+                                            }
+                                        }
+                                    });
+                                })
+                                .child(text("PNG").font(type_::LABEL).color(MC.text))
+                                .child(icon(&icons::DOWNLOAD, 12.0).color(MC.muted))
+                        })
                         .child(
                             text(if s.drawing_dirty {
                                 "Saving…"

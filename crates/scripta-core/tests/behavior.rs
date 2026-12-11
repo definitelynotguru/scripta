@@ -2346,3 +2346,15 @@ fn http_cookie_editor_saves_and_replaces_raw_cookies() {
             .contains("session=def")
     );
 }
+
+#[test]
+fn drawing_strokes_export_svg_bounds_and_geometry() {
+    let svg = scripta_core::drawing_strokes_svg(&[scripta_core::DrawingStroke {
+        points: vec![[10.0, 20.0], [110.0, 80.0], [140.0, 30.0]],
+        color: "#1f2328".into(),
+    }]);
+    assert!(svg.starts_with("<svg"));
+    assert!(svg.contains("viewBox=\"-6.00 4.00 162.00 92.00\""));
+    assert!(svg.contains("points=\"10.00,20.00 110.00,80.00 140.00,30.00\""));
+    assert!(svg.contains("stroke=\"#1f2328\""));
+}

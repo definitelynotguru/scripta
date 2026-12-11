@@ -148,7 +148,7 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 | Drawing list | create/select/delete drawings, sorting, active drawing persistence | **partial**: create/select/delete/duplicate and name-sorted `.excalidraw` files; active drawing persistence/rename missing |
 | Canvas | Excalidraw scene editing, shapes, freehand, text, images, arrows, zoom/pan | **partial**: freehand strokes render/edit in a native Rune canvas; shapes/text/images/arrows/selection/zoom/pan missing |
 | Persistence | scene files in vault and viewport state in app store | **partial**: massCode-compatible `.excalidraw` JSON files persist freedraw elements; viewport state absent |
-| Export | PNG/SVG/clipboard and notes embedding/export integration | **missing** |
+| Export | PNG/SVG/clipboard and notes embedding/export integration | **partial**: freedraw scenes export through native save dialogs as bounded SVG and rasterized PNG; clipboard export, exact Excalidraw scene rendering, and notes embedding/export integration missing |
 
 ## DevTools space
 
