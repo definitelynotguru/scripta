@@ -510,6 +510,12 @@ fn response_body_kind(content_type: Option<&str>) -> &'static str {
     }
 }
 
+/// Interpolate massCode `{{variable}}` placeholders using the caller-provided scope.
+#[must_use]
+pub fn interpolate_http_variables(template: &str, variables: &BTreeMap<String, String>) -> String {
+    interpolate(template, variables)
+}
+
 /// Execute an already materialized request outside the vault. This function is
 /// pure with respect to vault files, so callers can run it on a worker thread
 /// and persist history back on the UI thread.

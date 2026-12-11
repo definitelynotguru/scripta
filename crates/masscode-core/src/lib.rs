@@ -20,9 +20,9 @@ pub use http::{
     HttpRequestPatch, HttpRequestQuery, HttpResponseSnapshot, HttpRuntimeAssertion,
     HttpRuntimeEvaluation, HttpRuntimeExtraction, HttpRuntimeResult, HttpVault,
     apply_http_collection, build_http_curl_preview, evaluate_http_runtime, execute_http_request,
-    http_collection_variables, merge_http_collection_runtime, parse_http_request_markdown,
-    read_http_runtime_rules, read_http_runtime_scripts, serialize_http_request_markdown,
-    write_http_runtime_rules, write_http_runtime_scripts,
+    http_collection_variables, interpolate_http_variables, merge_http_collection_runtime,
+    parse_http_request_markdown, read_http_runtime_rules, read_http_runtime_scripts,
+    serialize_http_request_markdown, write_http_runtime_rules, write_http_runtime_scripts,
 };
 pub use markdown::{parse_snippet_markdown, serialize_snippet_markdown};
 pub use model::{

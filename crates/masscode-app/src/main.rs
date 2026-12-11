@@ -2021,6 +2021,15 @@ runtime:
                         }
                     }
                 };
+            let origin_of = |variables: &BTreeMap<String, String>| {
+                url::Url::parse(&masscode_core::interpolate_http_variables(
+                    &request.url,
+                    variables,
+                ))
+                .ok()
+                .map(|url| url.origin().ascii_serialization())
+            };
+            let original_origin = origin_of(&variables);
             let mut script_failed = false;
             for (source, (pre_script, _)) in &subjects {
                 if pre_script.trim().is_empty() {
@@ -2051,6 +2060,19 @@ runtime:
                 if script_failed {
                     break;
                 }
+            }
+            if !script_failed
+                && original_origin.is_some()
+                && origin_of(&variables) != original_origin
+            {
+                script_runs.push((
+                    "preRequest destination protection".to_string(),
+                    http_scripts::HttpScriptExecution {
+                        error: Some("destination".into()),
+                        ..http_scripts::HttpScriptExecution::default()
+                    },
+                ));
+                script_failed = true;
             }
             let result = if script_failed {
                 (
