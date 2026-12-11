@@ -1370,6 +1370,164 @@ impl State {
         });
     }
 
+    fn unique_inbox_name(
+        &self,
+        requested: &str,
+        fallback: &str,
+        kind: InternalLinkTargetKind,
+    ) -> String {
+        let base = if requested.trim().is_empty() {
+            fallback
+        } else {
+            requested.trim()
+        };
+        let names = match kind {
+            InternalLinkTargetKind::Note => self
+                .notes
+                .notes()
+                .iter()
+                .filter(|note| note.is_deleted == 0 && note.folder_id.is_none())
+                .map(|note| note.name.clone())
+                .collect::<Vec<_>>(),
+            InternalLinkTargetKind::Snippet => self
+                .vault
+                .snippets()
+                .iter()
+                .filter(|snippet| snippet.is_deleted == 0 && snippet.folder_id.is_none())
+                .map(|snippet| snippet.name.clone())
+                .collect::<Vec<_>>(),
+            InternalLinkTargetKind::HttpRequest => self
+                .http
+                .requests()
+                .iter()
+                .filter(|request| request.is_deleted == 0 && request.folder_id.is_none())
+                .map(|request| request.name.clone())
+                .collect::<Vec<_>>(),
+        };
+        if !requested.trim().is_empty()
+            && !names
+                .iter()
+                .any(|name| name.trim().eq_ignore_ascii_case(base))
+        {
+            return base.to_string();
+        }
+        let lower = base.to_lowercase();
+        let mut index = 0_u64;
+        for name in names {
+            let candidate = name.trim().to_lowercase();
+            let suffix = candidate
+                .strip_prefix(&lower)
+                .and_then(|suffix| suffix.strip_prefix(' '))
+                .and_then(|suffix| suffix.parse::<u64>().ok());
+            if candidate == lower {
+                index = index.max(0);
+            } else if let Some(number) = suffix {
+                index = index.max(number);
+            }
+        }
+        format!("{base} {}", index + 1)
+    }
+
+    fn rewrite_planned_internal_link(
+        content: &str,
+        kind: &str,
+        name: &str,
+        replacement: &str,
+    ) -> Option<String> {
+        let planned = format!("masscode:planned:{kind}");
+        let link = find_internal_links(content).into_iter().find(|link| {
+            link.target == planned && link.alias.as_deref().unwrap_or(&link.target) == name
+        })?;
+        let mut next = String::with_capacity(content.len() + replacement.len());
+        next.push_str(&content[..link.from]);
+        next.push_str(replacement);
+        next.push_str(&content[link.to..]);
+        Some(next)
+    }
+
+    fn activate_planned_internal_link(&mut self, kind: &str, encoded_name: &str) {
+        let Some(source_id) = self.selected_note else {
+            self.status = "Planned link source is no longer selected".into();
+            return;
+        };
+        let Some(source) = self.notes.note(source_id).cloned() else {
+            self.status = "Planned link source is missing".into();
+            return;
+        };
+        let requested_name = decode_note_link_text(encoded_name);
+        let target_kind = match kind {
+            "snippet" => InternalLinkTargetKind::Snippet,
+            "http-request" => InternalLinkTargetKind::HttpRequest,
+            _ => InternalLinkTargetKind::Note,
+        };
+        let fallback = match target_kind {
+            InternalLinkTargetKind::Note => "Untitled note",
+            InternalLinkTargetKind::Snippet => "Untitled snippet",
+            InternalLinkTargetKind::HttpRequest => "Untitled request",
+        };
+        let name = self.unique_inbox_name(&requested_name, fallback, target_kind);
+        let created = match target_kind {
+            InternalLinkTargetKind::Note => self.notes.create_note(&name, None, None),
+            InternalLinkTargetKind::Snippet => {
+                self.vault.create_snippet(&name, None, None).and_then(|id| {
+                    self.vault.create_fragment(
+                        id,
+                        NewFragment {
+                            label: "Fragment 1".into(),
+                            language: "plain_text".into(),
+                            value: String::new(),
+                        },
+                    )?;
+                    Ok(id)
+                })
+            }
+            InternalLinkTargetKind::HttpRequest => self.http.create_request(&name, None),
+        };
+        let id = match created {
+            Ok(id) => id,
+            Err(error) => {
+                self.status = format!("Planned link creation failed: {error}");
+                return;
+            }
+        };
+        let kind_name = match target_kind {
+            InternalLinkTargetKind::Note => "note",
+            InternalLinkTargetKind::Snippet => "snippet",
+            InternalLinkTargetKind::HttpRequest => "http-request",
+        };
+        let replacement = format!("[[{kind_name}:{id}]]");
+        if let Some(content) = Self::rewrite_planned_internal_link(
+            &source.content,
+            kind_name,
+            &requested_name,
+            &replacement,
+        ) && let Err(error) = self.notes.update_note(
+            source_id,
+            NotePatch {
+                content: Some(content),
+                ..NotePatch::default()
+            },
+        ) {
+            self.status = format!("Created {name}, but link rewrite failed: {error}");
+        }
+        match target_kind {
+            InternalLinkTargetKind::Note => {
+                self.refresh_note_visible();
+                self.select_note(id);
+            }
+            InternalLinkTargetKind::Snippet => {
+                self.refresh_visible();
+                self.active_space = Space::Code;
+                self.select_snippet(id);
+            }
+            InternalLinkTargetKind::HttpRequest => {
+                self.active_space = Space::Http;
+                self.select_http_request(id);
+            }
+        }
+        self.status = format!("Created planned {kind_name} {name}");
+    }
+
     fn selected_http_request(&self) -> Option<&HttpRequest> {
         self.http_selected.and_then(|id| self.http.request(id))
     }
@@ -7176,6 +7334,8 @@ enum NoteLinkItemKind {
     HttpRequest,
     Note,
     PlannedNote,
+    PlannedSnippet,
+    PlannedHttpRequest,
 }
 
 #[derive(Clone, Debug)]
@@ -7184,6 +7344,7 @@ struct NoteLinkPickerItem {
     id: Option<Id>,
     name: String,
     location: String,
+    folder_path: String,
 }
 
 fn note_link_picker_match(text: &str, caret: usize) -> Option<(usize, usize, String)> {
@@ -7220,6 +7381,7 @@ fn note_link_items(s: &State, query: &str) -> Vec<NoteLinkPickerItem> {
             id: Some(snippet.id),
             name: snippet.name.clone(),
             location,
+            folder_path: String::new(),
         });
     }
     for request in s
@@ -7237,6 +7399,7 @@ fn note_link_items(s: &State, query: &str) -> Vec<NoteLinkPickerItem> {
             id: Some(request.id),
             name: request.name.clone(),
             location,
+            folder_path: http_folder_path(&s.http, request.folder_id),
         });
     }
     for note in s
@@ -7254,16 +7417,24 @@ fn note_link_items(s: &State, query: &str) -> Vec<NoteLinkPickerItem> {
             id: Some(note.id),
             name: note.name.clone(),
             location,
+            folder_path: note_folder_path(&s.notes, note.folder_id),
         });
     }
     items.truncate(18);
     if !query.trim().is_empty() {
-        items.push(NoteLinkPickerItem {
-            kind: NoteLinkItemKind::PlannedNote,
-            id: None,
-            name: format!("Create note \"{}\"", query.trim()),
-            location: "Planned link".into(),
-        });
+        for (kind, label) in [
+            (NoteLinkItemKind::PlannedNote, "note"),
+            (NoteLinkItemKind::PlannedSnippet, "snippet"),
+            (NoteLinkItemKind::PlannedHttpRequest, "HTTP request"),
+        ] {
+            items.push(NoteLinkPickerItem {
+                kind,
+                id: None,
+                name: format!("Create {label} \"{}\"", query.trim()),
+                location: "Planned link".into(),
+                folder_path: String::new(),
+            });
+        }
     }
     items
 }
@@ -7276,40 +7447,49 @@ fn encode_link_part(value: &str) -> String {
 }
 
 fn note_link_insert_text(item: &NoteLinkPickerItem, items: &[NoteLinkPickerItem]) -> String {
-    let Some(id) = item.id else {
-        return format!(
-            "[[masscode:planned:note|{}]]",
-            encode_link_part(
-                item.name
-                    .strip_prefix("Create note \"")
-                    .and_then(|name| name.strip_suffix('\"'))
-                    .unwrap_or(&item.name)
-            )
-        );
-    };
+    if item.id.is_none() {
+        let kind = match item.kind {
+            NoteLinkItemKind::PlannedSnippet => "snippet",
+            NoteLinkItemKind::PlannedHttpRequest => "http-request",
+            _ => "note",
+        };
+        let title = item
+            .name
+            .strip_prefix("Create note \"")
+            .or_else(|| item.name.strip_prefix("Create snippet \""))
+            .or_else(|| item.name.strip_prefix("Create HTTP request \""))
+            .and_then(|name| name.strip_suffix('"'))
+            .unwrap_or(&item.name);
+        return format!("[[masscode:planned:{kind}|{}]]", encode_link_part(title));
+    }
+    let id = item.id.expect("stored internal link id");
+    if item.kind == NoteLinkItemKind::HttpRequest {
+        return format!("[[http-request:{}|{}]]", id, encode_link_part(&item.name));
+    }
     let normalized = item.name.trim().to_lowercase();
     let cross_type_collision = items.iter().any(|candidate| {
         candidate.id != item.id
+            && candidate.id.is_some()
             && candidate.kind != item.kind
-            && candidate.kind != NoteLinkItemKind::PlannedNote
             && candidate.name.trim().eq_ignore_ascii_case(&normalized)
     });
+    if item.kind == NoteLinkItemKind::Note && cross_type_collision {
+        return format!("[[note:{}|{}]]", id, encode_link_part(&item.name));
+    }
     let same_type_collision = items.iter().any(|candidate| {
         candidate.id != item.id
+            && candidate.id.is_some()
             && candidate.kind == item.kind
             && candidate.name.trim().eq_ignore_ascii_case(&normalized)
     });
-    if cross_type_collision || same_type_collision {
-        let kind = match item.kind {
-            NoteLinkItemKind::Snippet => "snippet",
-            NoteLinkItemKind::HttpRequest => "http-request",
-            NoteLinkItemKind::Note => "note",
-            NoteLinkItemKind::PlannedNote => "note",
-        };
-        format!("[[{}:{}|{}]]", kind, id, encode_link_part(&item.name))
-    } else {
-        format!("[[{}]]", encode_link_part(&item.name))
+    if item.kind == NoteLinkItemKind::Note && same_type_collision && !item.folder_path.is_empty() {
+        return format!(
+            "[[{}/{}]]",
+            encode_link_part(&item.folder_path),
+            encode_link_part(&item.name)
+        );
     }
+    format!("[[{}]]", encode_link_part(&item.name))
 }
 
 fn encode_note_link_text(value: &str) -> String {
@@ -7344,55 +7524,339 @@ fn decode_note_link_text(value: &str) -> String {
     String::from_utf8(decoded).unwrap_or_else(|_| value.into())
 }
 
-fn note_link_transform(s: &State) -> (InputTransform, String) {
-    static WIKILINK: LazyLock<regex::Regex> = LazyLock::new(|| {
-        regex::Regex::new(r"\[\[([^\[\]\n|]+)(?:\|([^\[\]\n]+))?\]\]").expect("wikilink regex")
+#[derive(Clone, Debug)]
+struct InternalLinkMatch {
+    from: usize,
+    to: usize,
+    target: String,
+    alias: Option<String>,
+}
+
+fn unescape_link_part(value: &str) -> String {
+    let mut result = String::new();
+    let mut chars = value.chars().peekable();
+    while let Some(char) = chars.next() {
+        if char == '\\'
+            && chars
+                .peek()
+                .is_some_and(|next| matches!(next, '\\' | '|' | ']'))
+        {
+            result.push(chars.next().expect("escaped link character"));
+        } else {
+            result.push(char);
+        }
+    }
+    result
+}
+
+fn read_link_part(bytes: &[u8], mut index: usize) -> Option<(String, usize, u8)> {
+    let mut raw = Vec::new();
+    while index < bytes.len() {
+        let byte = bytes[index];
+        if byte == b'\n' || byte == b'\r' {
+            return None;
+        }
+        if byte == b'\\' && index + 1 < bytes.len() {
+            raw.push(byte);
+            raw.push(bytes[index + 1]);
+            index += 2;
+            continue;
+        }
+        if byte == b'|' {
+            return String::from_utf8(raw)
+                .ok()
+                .map(|value| (value, index + 1, b'|'));
+        }
+        if byte == b']' && bytes.get(index + 1) == Some(&b']') {
+            return String::from_utf8(raw)
+                .ok()
+                .map(|value| (value, index + 2, b']'));
+        }
+        raw.push(byte);
+        index += 1;
+    }
+    None
+}
+
+fn parse_internal_link_at(text: &str, from: usize) -> Option<InternalLinkMatch> {
+    let bytes = text.as_bytes();
+    if bytes.get(from..from + 2) != Some(b"[[") {
+        return None;
+    }
+    let (raw_target, mut to, separator) = read_link_part(bytes, from + 2)?;
+    let target = unescape_link_part(&raw_target);
+    if target.is_empty() {
+        return None;
+    }
+    let mut alias = None;
+    if separator == b'|' {
+        let (raw_alias, alias_end, alias_separator) = read_link_part(bytes, to)?;
+        if alias_separator != b']' {
+            return None;
+        }
+        let parsed_alias = unescape_link_part(&raw_alias);
+        if parsed_alias.is_empty() {
+            return None;
+        }
+        alias = Some(parsed_alias);
+        to = alias_end;
+    }
+    Some(InternalLinkMatch {
+        from,
+        to,
+        target,
+        alias,
+    })
+}
+
+fn find_internal_links(text: &str) -> Vec<InternalLinkMatch> {
+    let bytes = text.as_bytes();
+    let mut matches = Vec::new();
+    let mut index = 0;
+    while index + 1 < bytes.len() {
+        if bytes[index] != b'[' || bytes[index + 1] != b'[' {
+            index += 1;
+            continue;
+        }
+        if let Some(link) = parse_internal_link_at(text, index) {
+            index = link.to;
+            matches.push(link);
+        } else {
+            index += 1;
+        }
+    }
+    matches
+}
+
+fn split_internal_link_target(target: &str) -> (&str, Vec<&str>) {
+    static LEGACY_TARGET: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(r"^(?:snippet|note|http-request):\d+$").expect("legacy target regex")
     });
+    if target.is_empty() || LEGACY_TARGET.is_match(target) {
+        return (target, Vec::new());
+    }
+    let segments = target
+        .split('/')
+        .map(str::trim)
+        .filter(|segment| !segment.is_empty())
+        .collect::<Vec<_>>();
+    let basename = segments.last().copied().unwrap_or("");
+    let path_len = segments.len().saturating_sub(1);
+    (basename, segments.into_iter().take(path_len).collect())
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum InternalLinkTargetKind {
+    Snippet,
+    Note,
+    HttpRequest,
+}
+
+#[derive(Clone, Debug)]
+struct InternalLinkLookupItem {
+    id: Id,
+    kind: InternalLinkTargetKind,
+    name: String,
+    folder_path: String,
+}
+
+fn normalize_link_lookup_key(value: &str) -> String {
+    value.trim().to_lowercase()
+}
+
+fn normalize_link_folder_path(path: &str) -> String {
+    path.split('/')
+        .map(str::trim)
+        .filter(|segment| !segment.is_empty())
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+fn link_path_key(segments: &[String], basename: &str) -> String {
+    segments
+        .iter()
+        .chain(std::iter::once(&basename.to_string()))
+        .map(|segment| normalize_link_lookup_key(segment))
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+fn candidate_link_path_key(item: &InternalLinkLookupItem) -> String {
+    let segments = normalize_link_folder_path(&item.folder_path)
+        .split('/')
+        .filter(|segment| !segment.is_empty())
+        .map(str::to_string)
+        .collect::<Vec<_>>();
+    link_path_key(&segments, &item.name)
+}
+
+fn folder_ancestor_walk(folder_path: &str) -> Vec<String> {
+    let normalized = normalize_link_folder_path(folder_path);
+    if normalized.is_empty() {
+        return vec![String::new()];
+    }
+    let segments = normalized.split('/').collect::<Vec<_>>();
+    (0..=segments.len())
+        .rev()
+        .map(|len| segments[..len].join("/"))
+        .collect()
+}
+
+fn resolve_internal_link_target(
+    target: &str,
+    items: &[InternalLinkLookupItem],
+    linker_folder_path: &str,
+) -> Option<(InternalLinkTargetKind, Id)> {
+    if target.starts_with("masscode:planned:") {
+        return None;
+    }
+    let (basename, path_segments) = split_internal_link_target(target);
+    if basename.is_empty() {
+        return None;
+    }
+    if !path_segments.is_empty() {
+        let path_strings = path_segments
+            .iter()
+            .map(|segment| (*segment).to_string())
+            .collect::<Vec<_>>();
+        let target_path = link_path_key(&path_strings, basename);
+        return items
+            .iter()
+            .find(|item| {
+                matches!(
+                    item.kind,
+                    InternalLinkTargetKind::Note | InternalLinkTargetKind::HttpRequest
+                ) && candidate_link_path_key(item) == target_path
+            })
+            .map(|item| (item.kind, item.id));
+    }
+    let normalized = normalize_link_lookup_key(basename);
+    if let Some(snippet) = items.iter().find(|item| {
+        item.kind == InternalLinkTargetKind::Snippet
+            && normalize_link_lookup_key(&item.name) == normalized
+    }) {
+        return Some((snippet.kind, snippet.id));
+    }
+    let note_candidates = items
+        .iter()
+        .filter(|item| {
+            item.kind == InternalLinkTargetKind::Note
+                && normalize_link_lookup_key(&item.name) == normalized
+        })
+        .collect::<Vec<_>>();
+    if note_candidates.is_empty() {
+        return items
+            .iter()
+            .find(|item| {
+                item.kind == InternalLinkTargetKind::HttpRequest
+                    && normalize_link_lookup_key(&item.name) == normalized
+            })
+            .map(|item| (item.kind, item.id));
+    }
+    if note_candidates.len() == 1 {
+        return Some((note_candidates[0].kind, note_candidates[0].id));
+    }
+    for ancestor in folder_ancestor_walk(linker_folder_path) {
+        if let Some(candidate) = note_candidates
+            .iter()
+            .find(|candidate| normalize_link_folder_path(&candidate.folder_path) == ancestor)
+        {
+            return Some((candidate.kind, candidate.id));
+        }
+    }
+    Some((note_candidates[0].kind, note_candidates[0].id))
+}
+
+fn note_folder_path(notes: &NotesVault, folder_id: Option<Id>) -> String {
+    let mut parts = Vec::new();
+    let mut current = folder_id;
+    for _ in 0..32 {
+        let Some(id) = current else { break };
+        let Some(folder) = notes.folders().iter().find(|folder| folder.id == id) else {
+            break;
+        };
+        parts.push(folder.name.clone());
+        current = folder.parent_id;
+    }
+    parts.reverse();
+    parts.join("/")
+}
+
+fn http_folder_path(http: &scripta_core::HttpVault, folder_id: Option<Id>) -> String {
+    let mut parts = Vec::new();
+    let mut current = folder_id;
+    for _ in 0..32 {
+        let Some(id) = current else { break };
+        let Some(folder) = http.folders().iter().find(|folder| folder.id == id) else {
+            break;
+        };
+        parts.push(folder.name.clone());
+        current = folder.parent_id;
+    }
+    parts.reverse();
+    parts.join("/")
+}
+
+fn note_link_transform(s: &State) -> (InputTransform, String) {
     static TYPED_TARGET: LazyLock<regex::Regex> = LazyLock::new(|| {
         regex::Regex::new(r"^(snippet|note|http-request):(\d+)$").expect("typed link regex")
     });
-    let note_links = s
-        .notes
-        .notes()
-        .iter()
-        .filter(|note| note.is_deleted == 0)
-        .map(|note| (note.name.to_lowercase(), note.id))
-        .collect::<std::collections::HashMap<_, _>>();
-    let snippet_links = s
+    let mut items = Vec::new();
+    for snippet in s
         .vault
         .snippets()
         .iter()
         .filter(|snippet| snippet.is_deleted == 0)
-        .map(|snippet| (snippet.name.to_lowercase(), snippet.id))
-        .collect::<std::collections::HashMap<_, _>>();
-    let http_links = s
+    {
+        items.push(InternalLinkLookupItem {
+            id: snippet.id,
+            kind: InternalLinkTargetKind::Snippet,
+            name: snippet.name.clone(),
+            folder_path: String::new(),
+        });
+    }
+    for request in s
         .http
         .requests()
         .iter()
         .filter(|request| request.is_deleted == 0)
-        .map(|request| (request.name.to_lowercase(), request.id))
-        .collect::<std::collections::HashMap<_, _>>();
-    let key = format!(
-        "n{}|s{}|h{}",
-        note_links.len(),
-        snippet_links.len(),
-        http_links.len()
-    );
+    {
+        items.push(InternalLinkLookupItem {
+            id: request.id,
+            kind: InternalLinkTargetKind::HttpRequest,
+            name: request.name.clone(),
+            folder_path: http_folder_path(&s.http, request.folder_id),
+        });
+    }
+    for note in s.notes.notes().iter().filter(|note| note.is_deleted == 0) {
+        items.push(InternalLinkLookupItem {
+            id: note.id,
+            kind: InternalLinkTargetKind::Note,
+            name: note.name.clone(),
+            folder_path: note_folder_path(&s.notes, note.folder_id),
+        });
+    }
+    let linker_folder_path = s
+        .selected_note_obj()
+        .map(|note| note_folder_path(&s.notes, note.folder_id))
+        .unwrap_or_default();
+    let item_count = items.len();
+    let key = format!("links:{item_count}");
     let transform = InputTransform::new(move |source| {
-        WIKILINK
-            .captures_iter(source)
-            .map(|capture| {
-                let whole = capture.get(0).expect("whole wikilink");
-                let target = capture.get(1).map_or("", |name| name.as_str()).trim();
-                let basename = target.rsplit('/').next().unwrap_or(target).trim();
-                let explicit_label = capture.get(2).map(|name| name.as_str().trim());
-                let label = explicit_label.unwrap_or(basename);
-                let replacement = if target.starts_with("masscode:planned:") {
+        find_internal_links(source)
+            .into_iter()
+            .map(|link| {
+                let label = link.alias.clone().unwrap_or_else(|| link.target.clone());
+                let replacement = if let Some(kind) = link
+                    .target
+                    .strip_prefix("masscode:planned:")
+                    .filter(|kind| matches!(*kind, "note" | "snippet" | "http-request"))
+                {
                     format!(
-                        "[{label}](masscode-note:missing:{})",
-                        encode_note_link_text(label)
+                        "[{label}](masscode-planned:{kind}:{})",
+                        encode_note_link_text(&label)
                     )
-                } else if let Some(typed) = TYPED_TARGET.captures(target) {
+                } else if let Some(typed) = TYPED_TARGET.captures(&link.target) {
                     let kind = typed.get(1).map_or("", |kind| kind.as_str());
                     let id = typed.get(2).map_or("", |id| id.as_str());
                     let scheme = match kind {
@@ -7401,19 +7865,28 @@ fn note_link_transform(s: &State) -> (InputTransform, String) {
                         _ => "masscode-note",
                     };
                     format!("[{label}]({scheme}:{id})")
-                } else if let Some(id) = note_links.get(&basename.to_lowercase()) {
-                    format!("[{label}](masscode-note:{id})")
-                } else if let Some(id) = snippet_links.get(&basename.to_lowercase()) {
-                    format!("[{label}](masscode-snippet:{id})")
-                } else if let Some(id) = http_links.get(&basename.to_lowercase()) {
-                    format!("[{label}](masscode-http:{id})")
+                } else if let Some((kind, id)) =
+                    resolve_internal_link_target(&link.target, &items, &linker_folder_path)
+                {
+                    let scheme = match kind {
+                        InternalLinkTargetKind::Snippet => "masscode-snippet",
+                        InternalLinkTargetKind::HttpRequest => "masscode-http",
+                        InternalLinkTargetKind::Note => "masscode-note",
+                    };
+                    format!("[{label}]({scheme}:{id})")
                 } else {
+                    let (basename, _) = split_internal_link_target(&link.target);
+                    let missing_label = if link.alias.is_some() {
+                        label.as_str()
+                    } else {
+                        basename
+                    };
                     format!(
                         "[{label}](masscode-note:missing:{})",
-                        encode_note_link_text(label)
+                        encode_note_link_text(missing_label)
                     )
                 };
-                InputEdit::new(whole.start()..whole.end(), replacement)
+                InputEdit::new(link.from..link.to, replacement)
             })
             .collect()
     })
@@ -7422,24 +7895,22 @@ fn note_link_transform(s: &State) -> (InputTransform, String) {
 }
 
 fn note_link_targets(content: &str, notes: &NotesVault) -> Vec<Id> {
-    static WIKILINK: LazyLock<regex::Regex> = LazyLock::new(|| {
-        regex::Regex::new(r"\[\[([^\[\]|]+)(?:\|[^\[\]]+)?\]\]").expect("wikilink regex")
-    });
     static MARKDOWN_NOTE_LINK: LazyLock<regex::Regex> = LazyLock::new(|| {
         regex::Regex::new(r"masscode-note:(\d+)").expect("note markdown link regex")
     });
     let mut targets = Vec::new();
-    for capture in WIKILINK.captures_iter(content) {
-        let target = capture.get(1).map_or("", |name| name.as_str()).trim();
-        let resolved = target
+    for link in find_internal_links(content) {
+        let resolved = link
+            .target
             .strip_prefix("note:")
             .and_then(|id| id.parse::<Id>().ok())
             .filter(|id| notes.note(*id).is_some())
             .or_else(|| {
+                let (basename, _) = split_internal_link_target(&link.target);
                 notes
                     .notes()
                     .iter()
-                    .find(|note| note.name.eq_ignore_ascii_case(target))
+                    .find(|note| note.name.eq_ignore_ascii_case(basename))
                     .map(|note| note.id)
             });
         if let Some(id) = resolved
@@ -8872,7 +9343,9 @@ fn note_link_picker_overlay(s: &State) -> Option<El> {
                 NoteLinkItemKind::Snippet => "Snippets",
                 NoteLinkItemKind::HttpRequest => "HTTP Requests",
                 NoteLinkItemKind::Note => "Notes",
-                NoteLinkItemKind::PlannedNote => "Planned",
+                NoteLinkItemKind::PlannedNote
+                | NoteLinkItemKind::PlannedSnippet
+                | NoteLinkItemKind::PlannedHttpRequest => "Planned",
             };
             list = list.child(
                 text(title)
@@ -8888,7 +9361,9 @@ fn note_link_picker_overlay(s: &State) -> Option<El> {
             NoteLinkItemKind::Snippet => &icons::CODE,
             NoteLinkItemKind::HttpRequest => &icons::SEND,
             NoteLinkItemKind::Note => &icons::NOTEBOOK,
-            NoteLinkItemKind::PlannedNote => &icons::PLUS,
+            NoteLinkItemKind::PlannedNote
+            | NoteLinkItemKind::PlannedSnippet
+            | NoteLinkItemKind::PlannedHttpRequest => &icons::PLUS,
         };
         list = list.child(
             row()
@@ -9101,13 +9576,21 @@ fn note_detail(s: &State) -> El {
                             .link_pill(|url| {
                                 (url.starts_with("masscode-note:")
                                     || url.starts_with("masscode-snippet:")
-                                    || url.starts_with("masscode-http:"))
+                                    || url.starts_with("masscode-http:")
+                                    || url.starts_with("masscode-planned:"))
                                 .then(|| {
                                     (
-                                        PillStyle::new()
-                                            .bg(MC.accent.alpha(0.22))
-                                            .ring(MC.accent.alpha(0.45), 1.0)
-                                            .radius(999.0),
+                                        if url.starts_with("masscode-note:missing:") {
+                                            PillStyle::new()
+                                                .bg(MC.danger.alpha(0.14))
+                                                .ring(MC.danger.alpha(0.42), 1.0)
+                                                .radius(999.0)
+                                        } else {
+                                            PillStyle::new()
+                                                .bg(MC.accent.alpha(0.22))
+                                                .ring(MC.accent.alpha(0.45), 1.0)
+                                                .radius(999.0)
+                                        },
                                         None,
                                     )
                                 })
@@ -9115,25 +9598,12 @@ fn note_detail(s: &State) -> El {
                             .link_pill_key(link_key)
                             .selectable(true)
                             .on_link(|s: &mut State, url| {
-                                if let Some(encoded) = url.strip_prefix("masscode-note:missing:") {
-                                    let name = decode_note_link_text(encoded);
-                                    match s.notes.create_note(&name, s.selected_note_folder, None) {
-                                        Ok(id) => {
-                                            let _ = s.notes.update_note(
-                                                id,
-                                                NotePatch {
-                                                    content: Some(format!("# {name}\n")),
-                                                    ..NotePatch::default()
-                                                },
-                                            );
-                                            s.refresh_note_visible();
-                                            s.select_note(id);
-                                            s.status = format!("Created planned note {name}");
-                                        }
-                                        Err(error) => {
-                                            s.status = format!("Planned note failed: {error}");
-                                        }
+                                if let Some(planned) = url.strip_prefix("masscode-planned:") {
+                                    if let Some((kind, encoded)) = planned.split_once(':') {
+                                        s.activate_planned_internal_link(kind, encoded);
                                     }
+                                } else if url.starts_with("masscode-note:missing:") {
+                                    s.status = "Internal link target does not exist".into();
                                 } else if let Some(id) = url
                                     .strip_prefix("masscode-snippet:")
                                     .and_then(|id| id.parse::<Id>().ok())
@@ -9289,13 +9759,21 @@ fn note_presentation(s: &State) -> El {
                         .link_pill(|url| {
                             (url.starts_with("masscode-note:")
                                 || url.starts_with("masscode-snippet:")
-                                || url.starts_with("masscode-http:"))
+                                || url.starts_with("masscode-http:")
+                                || url.starts_with("masscode-planned:"))
                             .then(|| {
                                 (
-                                    PillStyle::new()
-                                        .bg(MC.accent.alpha(0.22))
-                                        .ring(MC.accent.alpha(0.45), 1.0)
-                                        .radius(999.0),
+                                    if url.starts_with("masscode-note:missing:") {
+                                        PillStyle::new()
+                                            .bg(MC.danger.alpha(0.14))
+                                            .ring(MC.danger.alpha(0.42), 1.0)
+                                            .radius(999.0)
+                                    } else {
+                                        PillStyle::new()
+                                            .bg(MC.accent.alpha(0.22))
+                                            .ring(MC.accent.alpha(0.45), 1.0)
+                                            .radius(999.0)
+                                    },
                                     None,
                                 )
                             })

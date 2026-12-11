@@ -1,0 +1,11 @@
+[
+  {"t":0.1,"type":"tap","key":"space-notes"},
+  {"t":0.4,"type":"tap","key":"note-edit-toggle"},
+  {"t":0.7,"type":"tap","key":"note-editor"},
+  {"t":0.9,"type":"key","name":"a","cmd":true},
+  {"t":1.0,"type":"type","text":"Link to [[PlannedTargetX"},
+  {"t":2.8,"type":"tap","key":"note-link-picker-0"},
+  {"t":3.3,"type":"tap","key":"note-edit-toggle"},
+  {"t":3.8,"type":"tap","key":"masscode-planned:note:PlannedTargetX"},
+  {"t":4.8,"type":"mark","name":"done"}
+]
