@@ -1570,6 +1570,8 @@ dependencies = [
  "rune",
  "rune-highlights",
  "rune-kit",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

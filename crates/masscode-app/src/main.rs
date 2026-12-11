@@ -25,10 +25,11 @@ use rune::{
 };
 use rune_highlights::{Highlighter, Lang};
 use rune_kit::{Kit, Menu};
+use serde::{Deserialize, Serialize};
 
 const APP_ID: &str = "dev.masscode.rune";
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 enum Space {
     Code,
     Notes,
@@ -38,7 +39,7 @@ enum Space {
     Tools,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 enum LibraryMode {
     Inbox,
     Favorites,
@@ -46,7 +47,31 @@ enum LibraryMode {
     Trash,
 }
 
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct PersistedUi {
+    active_space: Option<Space>,
+    library_mode: Option<LibraryMode>,
+    sidebar_hidden: bool,
+    sidebar_width: Option<f32>,
+    list_width: Option<f32>,
+    selected_folder: Option<Id>,
+    selected_tag: Option<Id>,
+    selected_snippet: Option<Id>,
+    fragment_index: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum ConfirmAction {
+    DeleteSnippets(Vec<Id>),
+    EmptyTrash,
+    DeleteFolder(Id),
+    DeleteTag(Id),
+    DeleteFragment(Id),
+}
+
 struct State {
+    root: PathBuf,
     vault: Vault,
     visible: Vec<Snippet>,
     query: TextEdit,
@@ -69,8 +94,10 @@ struct State {
     selected_snippets: Vec<Id>,
     last_selected_snippet: Option<Id>,
     selected_fragment: Option<Id>,
+    fragment_index: usize,
     editing_fragment: Option<Id>,
     popup_menu: Option<PopupMenuRequest>,
+    confirm_action: Option<ConfirmAction>,
     tag_input_focused: bool,
     tag_suggestions_open: bool,
     tag_close_deadline: Option<f64>,
@@ -84,6 +111,13 @@ struct State {
     search_deadline: Option<f64>,
     save_retry_attempts: u32,
     status: String,
+}
+
+fn load_persisted_ui(root: &std::path::Path) -> PersistedUi {
+    std::fs::read(root.join("code").join(".masscode").join("ui-state.json"))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default()
 }
 
 impl State {
@@ -106,7 +140,9 @@ impl State {
                 root.display()
             )
         });
+        let persisted = load_persisted_ui(&root);
         let mut state = Self {
+            root,
             vault,
             visible: Vec::new(),
             query: TextEdit::new(""),
@@ -129,8 +165,10 @@ impl State {
             selected_snippets: Vec::new(),
             last_selected_snippet: None,
             selected_fragment: None,
+            fragment_index: persisted.fragment_index,
             editing_fragment: None,
             popup_menu: None,
+            confirm_action: None,
             tag_input_focused: false,
             tag_suggestions_open: false,
             tag_close_deadline: None,
@@ -145,8 +183,71 @@ impl State {
             save_retry_attempts: 0,
             status: "Ready".into(),
         };
+        if let Some(space) = persisted.active_space {
+            state.active_space = space;
+        }
+        if let Some(mode) = persisted.library_mode {
+            state.library_mode = mode;
+        }
+        state.sidebar_hidden = persisted.sidebar_hidden;
+        if let Some(width) = persisted.sidebar_width {
+            state.sidebar_width = width.clamp(160.0, 420.0);
+        }
+        if let Some(width) = persisted.list_width {
+            state.list_width = width.clamp(220.0, 520.0);
+        }
+        state.selected_folder = persisted
+            .selected_folder
+            .filter(|id| state.vault.folders().iter().any(|folder| folder.id == *id));
+        state.selected_tag = persisted
+            .selected_tag
+            .filter(|id| state.vault.tags().iter().any(|tag| tag.id == *id));
+        state.selected_snippet = persisted.selected_snippet.filter(|id| {
+            state
+                .vault
+                .snippets()
+                .iter()
+                .any(|snippet| snippet.id == *id)
+        });
+        state.selected_snippets = state.selected_snippet.into_iter().collect();
+        state.last_selected_snippet = state.selected_snippet;
         state.refresh_visible();
+        state.load_editor_from_selection();
         state
+    }
+
+    fn ui_state_path(&self) -> PathBuf {
+        self.root
+            .join("code")
+            .join(".masscode")
+            .join("ui-state.json")
+    }
+
+    fn persist_ui(&self) {
+        let path = self.ui_state_path();
+        let Some(parent) = path.parent() else {
+            return;
+        };
+        if std::fs::create_dir_all(parent).is_err() {
+            return;
+        }
+        let persisted = PersistedUi {
+            active_space: Some(self.active_space),
+            library_mode: Some(self.library_mode),
+            sidebar_hidden: self.sidebar_hidden,
+            sidebar_width: Some(self.sidebar_width),
+            list_width: Some(self.list_width),
+            selected_folder: self.selected_folder,
+            selected_tag: self.selected_tag,
+            selected_snippet: self.selected_snippet,
+            fragment_index: self.fragment_index,
+        };
+        if let Ok(json) = serde_json::to_vec_pretty(&persisted) {
+            let temporary = path.with_extension("json.tmp");
+            if std::fs::write(&temporary, json).is_ok() {
+                let _ = std::fs::rename(temporary, path);
+            }
+        }
     }
 
     fn refresh_visible(&mut self) {
@@ -183,6 +284,7 @@ impl State {
             self.selected_snippet = first;
             self.load_editor_from_selection();
         }
+        self.persist_ui();
     }
 
     fn select_library(&mut self, mode: LibraryMode) {
@@ -208,6 +310,7 @@ impl State {
 
     fn select_space(&mut self, space: Space) {
         self.active_space = space;
+        self.persist_ui();
     }
 
     fn selected(&self) -> Option<&Snippet> {
@@ -238,7 +341,13 @@ impl State {
     fn load_editor_from_selection(&mut self) {
         let selected = self.selected().cloned();
         if let Some(snippet) = selected {
-            let fragment = snippet.fragments.first();
+            let fragment_index = if snippet.fragments.is_empty() {
+                0
+            } else {
+                self.fragment_index.min(snippet.fragments.len() - 1)
+            };
+            self.fragment_index = fragment_index;
+            let fragment = snippet.fragments.get(fragment_index);
             self.selected_fragment = fragment.map(|fragment| fragment.id);
             self.editing_fragment = None;
             self.replace_editor_text(fragment.map_or_default(|fragment| fragment.value.as_str()));
@@ -569,6 +678,15 @@ impl State {
         ) {
             Ok(fragment_id) => {
                 self.selected_fragment = Some(fragment_id);
+                self.fragment_index = self
+                    .selected()
+                    .and_then(|snippet| {
+                        snippet
+                            .fragments
+                            .iter()
+                            .position(|fragment| fragment.id == fragment_id)
+                    })
+                    .unwrap_or(0);
                 self.replace_editor_text("");
                 self.dirty = false;
                 self.dirty_deadline = None;
@@ -588,6 +706,15 @@ impl State {
             self.save_current();
         }
         self.selected_fragment = Some(fragment_id);
+        self.fragment_index = self
+            .selected()
+            .and_then(|snippet| {
+                snippet
+                    .fragments
+                    .iter()
+                    .position(|fragment| fragment.id == fragment_id)
+            })
+            .unwrap_or(0);
         self.editing_fragment = None;
         let fragment_state = self.selected().and_then(|snippet| {
             snippet
@@ -609,6 +736,7 @@ impl State {
         }
         self.dirty = false;
         self.dirty_deadline = None;
+        self.persist_ui();
     }
 
     fn apply_fragment_meta(&mut self) {
@@ -924,6 +1052,15 @@ impl State {
                 self.refresh_visible();
                 self.selected_snippet = Some(snippet.id);
                 self.selected_fragment = Some(fragment_id);
+                self.fragment_index = self
+                    .selected()
+                    .and_then(|selected| {
+                        selected
+                            .fragments
+                            .iter()
+                            .position(|fragment| fragment.id == fragment_id)
+                    })
+                    .unwrap_or(0);
                 if let Some(fragment) = self.selected().and_then(|snippet| {
                     snippet
                         .fragments
@@ -1006,6 +1143,79 @@ impl State {
                 self.refresh_visible();
             }
             Err(error) => self.status = format!("Empty trash failed: {error}"),
+        }
+    }
+
+    fn confirm_copy(&self, action: &ConfirmAction) -> (String, String) {
+        match action {
+            ConfirmAction::DeleteSnippets(ids) => {
+                let name = if ids.len() == 1 {
+                    self.vault
+                        .snippet(ids[0])
+                        .map_or_else(|| "snippet".into(), |snippet| snippet.name.clone())
+                } else {
+                    format!("{} snippets", ids.len())
+                };
+                (
+                    format!("Delete \"{name}\" permanently?"),
+                    "This action cannot be undone.".into(),
+                )
+            }
+            ConfirmAction::EmptyTrash => (
+                "Empty trash?".into(),
+                "All snippets in trash will be permanently deleted. This action cannot be undone."
+                    .into(),
+            ),
+            ConfirmAction::DeleteFolder(id) => {
+                let name = self
+                    .vault
+                    .folders()
+                    .iter()
+                    .find(|folder| folder.id == *id)
+                    .map_or_else(|| "folder".into(), |folder| folder.name.clone());
+                (
+                    format!("Delete \"{name}\"?"),
+                    "Snippets inside will be moved to trash. This action cannot be undone.".into(),
+                )
+            }
+            ConfirmAction::DeleteTag(id) => {
+                let name = self
+                    .vault
+                    .tags()
+                    .iter()
+                    .find(|tag| tag.id == *id)
+                    .map_or_else(|| "tag".into(), |tag| tag.name.clone());
+                (
+                    format!("Delete \"{name}\"?"),
+                    "The tag will be removed from all snippets. This action cannot be undone."
+                        .into(),
+                )
+            }
+            ConfirmAction::DeleteFragment(id) => {
+                let name = self
+                    .selected()
+                    .and_then(|snippet| {
+                        snippet.fragments.iter().find(|fragment| fragment.id == *id)
+                    })
+                    .map_or_else(|| "fragment".into(), |fragment| fragment.label.clone());
+                (
+                    format!("Delete \"{name}\" permanently?"),
+                    "This action cannot be undone.".into(),
+                )
+            }
+        }
+    }
+
+    fn run_confirmed_action(&mut self) {
+        let Some(action) = self.confirm_action.take() else {
+            return;
+        };
+        match action {
+            ConfirmAction::DeleteSnippets(ids) => self.delete_permanently(&ids),
+            ConfirmAction::EmptyTrash => self.empty_trash(),
+            ConfirmAction::DeleteFolder(id) => self.delete_folder(id),
+            ConfirmAction::DeleteTag(id) => self.delete_tag(id),
+            ConfirmAction::DeleteFragment(_) => self.delete_selected_fragment(),
         }
     }
 
@@ -1159,7 +1369,7 @@ fn resize_handle(key: &'static str, sidebar: bool) -> El {
                         s.list_width = d.data;
                     }
                 }
-                Phase::Up => {}
+                Phase::Up => s.persist_ui(),
             }
         })
         .on_double_press(move |s: &mut State, tx: &mut Tx| {
@@ -1169,6 +1379,7 @@ fn resize_handle(key: &'static str, sidebar: bool) -> El {
             } else {
                 s.list_width = 300.0;
             }
+            s.persist_ui();
         })
         .child(row().w(1.0).h_full().fill(MC.border))
 }
@@ -1363,7 +1574,7 @@ fn trash_sidebar_row(s: &State) -> El {
             let menu = PopupMenu::new().item(PopupItem::new("empty-trash", "Empty Trash"));
             tx.popup_menu(menu, press, |s: &mut State, picked, _: &mut Tx| {
                 if picked.as_deref() == Some("empty-trash") {
-                    s.empty_trash();
+                    s.confirm_action = Some(ConfirmAction::EmptyTrash);
                 }
             });
         })
@@ -1446,7 +1657,7 @@ fn tag_sidebar_row(s: &State, tag: &masscode_core::Tag) -> El {
             let menu = PopupMenu::new().item(PopupItem::new("delete", "Delete"));
             tx.popup_menu(menu, press, move |s: &mut State, picked, _: &mut Tx| {
                 if picked.as_deref() == Some("delete") {
-                    s.delete_tag(id);
+                    s.confirm_action = Some(ConfirmAction::DeleteTag(id));
                 }
             });
         })
@@ -1609,7 +1820,7 @@ fn folder_sidebar_row(s: &State, folder: &masscode_core::Folder, depth: f32) -> 
                             tx.focus(format!("folder-rename-{id}"), true);
                         }
                     }
-                    Some("delete") => s.delete_folder(id),
+                    Some("delete") => s.confirm_action = Some(ConfirmAction::DeleteFolder(id)),
                     Some("remove-custom-icon") => {
                         if let Err(error) = s.vault.update_folder(
                             id,
@@ -1897,7 +2108,7 @@ fn snippet_row(s: &State, index: usize) -> El {
                     }
                     Some("trash") if in_trash => {
                         let ids = s.action_target_ids(id);
-                        s.delete_permanently(&ids);
+                        s.confirm_action = Some(ConfirmAction::DeleteSnippets(ids));
                     }
                     Some("trash") => {
                         let ids = s.action_target_ids(id);
@@ -2293,7 +2504,11 @@ fn fragment_tab(
                             tx.focus(format!("fragment-rename-{id}"), true);
                         }
                     }
-                    Some("delete") => s.delete_selected_fragment(),
+                    Some("delete") => {
+                        if let Some(id) = s.selected_fragment {
+                            s.confirm_action = Some(ConfirmAction::DeleteFragment(id));
+                        }
+                    }
                     _ => {}
                 },
             );
@@ -2926,6 +3141,71 @@ fn tag_suggestions_overlay(s: &State) -> Option<El> {
     )
 }
 
+fn confirmation_overlay(s: &State, window_width: f32, window_height: f32) -> Option<El> {
+    let action = s.confirm_action.as_ref()?;
+    let (title, body) = s.confirm_copy(action);
+    let cancel = row()
+        .key("confirm-cancel")
+        .role("button")
+        .label("Cancel")
+        .focusable(true)
+        .h(30.0)
+        .px(12.0)
+        .center()
+        .radius(4.0)
+        .fill(MC.hover)
+        .hover(MC.border)
+        .on_press(|s: &mut State, _: &mut Tx| s.confirm_action = None)
+        .child(text("Cancel").font(type_::BODY).color(MC.text));
+    let delete = row()
+        .key("confirm-delete")
+        .role("button")
+        .label(title.clone())
+        .focusable(true)
+        .h(30.0)
+        .px(12.0)
+        .center()
+        .radius(4.0)
+        .fill(rgb(141, 48, 48))
+        .hover(rgb(170, 58, 58))
+        .on_press(|s: &mut State, _: &mut Tx| s.run_confirmed_action())
+        .child(text("Confirm").font(type_::BODY).color(MC.text_strong));
+    let dialog = col()
+        .key("confirm-dialog")
+        .role("dialog")
+        .label(title.clone())
+        .w(360.0)
+        .px(16.0)
+        .py(14.0)
+        .gap(12.0)
+        .radius(7.0)
+        .fill(MC.list)
+        .border(1.0, MC.border)
+        .on_press(|_: &mut State, _: &mut Tx| {})
+        .child(text(title).font(type_::TITLE).color(MC.text_strong))
+        .child(text(body).font(type_::BODY).color(MC.muted))
+        .child(
+            row()
+                .key("confirm-actions")
+                .w_full()
+                .gap(8.0)
+                .child(spacer())
+                .child(cancel)
+                .child(delete),
+        );
+    Some(
+        row()
+            .key("confirm-backdrop")
+            .absolute(0.0, 0.0)
+            .w(window_width)
+            .h(window_height)
+            .fill(rgb(0, 0, 0).alpha(0.45))
+            .center()
+            .on_press(|s: &mut State, _: &mut Tx| s.confirm_action = None)
+            .child(dialog),
+    )
+}
+
 fn view(s: &State, cx: &mut Cx<State>) -> El {
     let content = if s.active_space == Space::Code {
         row()
@@ -2961,9 +3241,12 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     if let Some(suggestions) = tag_suggestions_overlay(s) {
         overlays.push(suggestions);
     }
-    let (_, window_height) = cx.window_size();
+    let (window_width, window_height) = cx.window_size();
     if let Some(picker) = language_picker_overlay(s, window_height) {
         overlays.push(picker);
+    }
+    if let Some(confirmation) = confirmation_overlay(s, window_width, window_height) {
+        overlays.push(confirmation);
     }
     if let Some(request) = &s.popup_menu {
         let _ = Menu::from_popup_menu(
@@ -3233,6 +3516,19 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
 }
 
 fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if s.confirm_action.is_some() {
+        match ev.key {
+            Key::Escape => {
+                s.confirm_action = None;
+                return true;
+            }
+            Key::Enter => {
+                s.run_confirmed_action();
+                return true;
+            }
+            _ => return true,
+        }
+    }
     match ev.key {
         Key::Command('s') => {
             s.save_current();
@@ -3249,6 +3545,7 @@ fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         }
         Key::Command('b') => {
             s.sidebar_hidden = !s.sidebar_hidden;
+            s.persist_ui();
             true
         }
         Key::Delete => {

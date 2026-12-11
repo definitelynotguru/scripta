@@ -63,7 +63,7 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 | Virtual list | normal rows 61 px and compact rows 37 px, virtual scrolling, stable selected scroll restoration | **partial**: virtual rows exist, one row shape only |
 | Row content | name, language, folder context, formatted date, cloud icon, selected/multi-selected/highlighted/focused states | **partial** |
 | Multi-select | shift/cmd selection, bulk favorite/delete/restore/drag | **partial**: shift/cmd selection and bulk favorite/trash/restore/permanent-delete exist; bulk drag is missing |
-| Context menu | favorite/unfavorite, duplicate, copy content/link, reveal in file manager, delete/restore | **partial**: favorite, duplicate, copy, reveal, trash/restore/permanent delete exist; destructive confirmation dialogs are missing |
+| Context menu | favorite/unfavorite, duplicate, copy content/link, reveal in file manager, delete/restore | **partial**: favorite, duplicate, copy, reveal, trash/restore/permanent delete and destructive confirmation dialogs exist |
 | Drag/drop | drag one or multiple snippets into folder tree rows | **missing** |
 | Keyboard deletion | platform delete shortcut only when list item focused | **missing** |
 
@@ -72,7 +72,7 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 | Feature | massCode behavior | Rust + Rune status |
 | --- | --- | --- |
 | Editor header | snippet title inline rename, tags, description, fragment tabs and tools | **partial**: rename, tags/chips/suggestions, description, fragment rename/delete and tools exist; multi-select and previews are missing |
-| Fragments | multiple fragments, create/delete/reorder, labels, languages, active fragment persistence | **partial**: create/edit/select/delete/rename/drag reorder exist; active-index persistence is missing |
+| Fragments | multiple fragments, create/delete/reorder, labels, languages, active fragment persistence | **partial**: create/edit/select/delete/rename/drag reorder exist; active index and layout/selection state persist in `.masscode/ui-state.json` |
 | Code editor | CodeMirror 6 with line numbers, syntax highlighting, bracket matching/close, history, multiple selections, tab indentation, search, wrap, active line, font settings | **partial**: multiline `TextEdit` with line numbers and Rune syntax highlighting; advanced editing/search/font settings are missing |
 | Autosave | debounced content queue with stale-update protection and flush lifecycle | **partial**: 500 ms debounce, retry backoff and close/quit flush exist; per-snippet/per-fragment queues and stale-update protection are missing |
 | Content search | Cmd/Ctrl+F panel, match count/index, next/previous, editor highlighting and scrolling | **missing** |

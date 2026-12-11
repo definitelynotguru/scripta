@@ -96,3 +96,11 @@ Artifacts:
 - [end-to-end PNG](assets/masscode-e2e.png)
 - [end-to-end accessibility/tree JSON](assets/masscode-e2e-tree.json)
 
+A second scripted proof, `fixtures/scripts/delete-confirm-flow.json`, moves a snippet to trash, opens permanent deletion, cancels the confirmation once, reopens it, confirms deletion, and verifies the Markdown file is absent. Latest observed output:
+
+```text
+rune: 44 frames at 10 fps, gpu init 222.2 ms, first frame 269.21 ms, frame cpu mean 370.734 ms p50 26.178 p95 1814.645 max 2975.094, 262 instances
+rune: frame cpu p99 2975.094 ms, over budget 11 of 43 frames after the first (100.00 ms a frame at 10 fps)
+rune: animating frames 18 (cpu p50 669.999 p95 2645.911 ms), at-rest frames 25 (the window draws none; forced cpu p50 24.196 p95 1360.678 ms), layout nodes 114, glyphs 210
+```
+
