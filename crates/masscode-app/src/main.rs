@@ -3,10 +3,12 @@
 
 #![forbid(unsafe_code)]
 
+mod http_scripts;
 mod icons;
 mod languages;
 
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
@@ -30,6 +32,7 @@ use rune::{
 use rune_highlights::{Highlighter, Lang};
 use rune_kit::{InputEdit, InputTransform, Kit, Markdown, Menu};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 const APP_ID: &str = "dev.masscode.rune";
 
@@ -129,6 +132,7 @@ type HttpJobResult = (
     HttpRequest,
     (HttpResponseSnapshot, String, u64),
     HttpRuntimeEvaluation,
+    Vec<(String, http_scripts::HttpScriptExecution)>,
 );
 
 struct State {
@@ -152,10 +156,23 @@ struct State {
     http_auth_key_edit: TextEdit,
     http_auth_value_edit: TextEdit,
     http_auth_location_query: bool,
+    http_pre_script_edit: TextEdit,
+    http_post_script_edit: TextEdit,
+    http_script_post_phase: bool,
+    http_script_trusted: bool,
+    http_script_results: Vec<(String, http_scripts::HttpScriptExecution)>,
     http_form_key_edits: Vec<TextEdit>,
     http_form_value_edits: Vec<TextEdit>,
     http_form_enabled: Vec<bool>,
     http_form_file: Vec<bool>,
+    http_extraction_name_edits: Vec<TextEdit>,
+    http_extraction_source: Vec<String>,
+    http_extraction_path_edits: Vec<TextEdit>,
+    http_assertion_name_edits: Vec<TextEdit>,
+    http_assertion_source: Vec<String>,
+    http_assertion_path_edits: Vec<TextEdit>,
+    http_assertion_operator: Vec<String>,
+    http_assertion_expected_edits: Vec<TextEdit>,
     http_param_key_edits: Vec<TextEdit>,
     http_param_value_edits: Vec<TextEdit>,
     http_header_key_edits: Vec<TextEdit>,
@@ -291,10 +308,23 @@ impl State {
             http_auth_key_edit: TextEdit::new(""),
             http_auth_value_edit: TextEdit::new(""),
             http_auth_location_query: false,
+            http_pre_script_edit: TextEdit::new(""),
+            http_post_script_edit: TextEdit::new(""),
+            http_script_post_phase: false,
+            http_script_trusted: false,
+            http_script_results: Vec::new(),
             http_form_key_edits: Vec::new(),
             http_form_value_edits: Vec::new(),
             http_form_enabled: Vec::new(),
             http_form_file: Vec::new(),
+            http_extraction_name_edits: Vec::new(),
+            http_extraction_source: Vec::new(),
+            http_extraction_path_edits: Vec::new(),
+            http_assertion_name_edits: Vec::new(),
+            http_assertion_source: Vec::new(),
+            http_assertion_path_edits: Vec::new(),
+            http_assertion_operator: Vec::new(),
+            http_assertion_expected_edits: Vec::new(),
             http_param_key_edits: Vec::new(),
             http_param_value_edits: Vec::new(),
             http_header_key_edits: Vec::new(),
@@ -768,10 +798,12 @@ impl State {
                 .map(|request| request.id);
         }
         if let Some(request) = self.selected_http_request().cloned() {
+            let script_trusted = self.http_scripts_are_trusted(&request);
             self.http_url_edit.replace_text(request.url);
             self.http_body_edit
-                .replace_text(request.body.unwrap_or_default());
-            self.http_description_edit.replace_text(request.description);
+                .replace_text(request.body.clone().unwrap_or_default());
+            self.http_description_edit
+                .replace_text(request.description.clone());
             self.http_body_type = request.body_type.clone();
             self.http_auth_kind = request.auth.kind.clone();
             self.http_auth_token_edit
@@ -785,6 +817,11 @@ impl State {
             self.http_auth_value_edit
                 .replace_text(request.auth.value.unwrap_or_default());
             self.http_auth_location_query = request.auth.location.as_deref() == Some("query");
+            let (pre_script, post_script) =
+                masscode_core::read_http_runtime_scripts(request.runtime.as_ref());
+            self.http_pre_script_edit.replace_text(pre_script);
+            self.http_post_script_edit.replace_text(post_script);
+            self.http_script_trusted = script_trusted;
             self.http_form_key_edits = request
                 .form_data
                 .iter()
@@ -804,6 +841,43 @@ impl State {
                 .form_data
                 .iter()
                 .map(|entry| entry.kind.as_deref() == Some("file"))
+                .collect();
+            let (extractions, assertions) =
+                masscode_core::read_http_runtime_rules(request.runtime.as_ref());
+            self.http_extraction_name_edits = extractions
+                .iter()
+                .map(|rule| TextEdit::new(rule.name.clone()))
+                .collect();
+            self.http_extraction_source =
+                extractions.iter().map(|rule| rule.source.clone()).collect();
+            self.http_extraction_path_edits = extractions
+                .iter()
+                .map(|rule| TextEdit::new(rule.path.clone()))
+                .collect();
+            self.http_assertion_name_edits = assertions
+                .iter()
+                .map(|rule| TextEdit::new(rule.name.clone()))
+                .collect();
+            self.http_assertion_source =
+                assertions.iter().map(|rule| rule.source.clone()).collect();
+            self.http_assertion_path_edits = assertions
+                .iter()
+                .map(|rule| TextEdit::new(rule.path.clone().unwrap_or_default()))
+                .collect();
+            self.http_assertion_operator = assertions
+                .iter()
+                .map(|rule| rule.operator.clone())
+                .collect();
+            self.http_assertion_expected_edits = assertions
+                .iter()
+                .map(|rule| {
+                    TextEdit::new(
+                        rule.expected
+                            .as_ref()
+                            .and_then(|value| serde_json::to_string(value).ok())
+                            .unwrap_or_default(),
+                    )
+                })
                 .collect();
             self.http_param_key_edits = request
                 .query
@@ -847,10 +921,22 @@ impl State {
             self.http_auth_key_edit.replace_text("");
             self.http_auth_value_edit.replace_text("");
             self.http_auth_location_query = false;
+            self.http_pre_script_edit.replace_text("");
+            self.http_post_script_edit.replace_text("");
+            self.http_script_trusted = false;
+            self.http_script_results.clear();
             self.http_form_key_edits.clear();
             self.http_form_value_edits.clear();
             self.http_form_enabled.clear();
             self.http_form_file.clear();
+            self.http_extraction_name_edits.clear();
+            self.http_extraction_source.clear();
+            self.http_extraction_path_edits.clear();
+            self.http_assertion_name_edits.clear();
+            self.http_assertion_source.clear();
+            self.http_assertion_path_edits.clear();
+            self.http_assertion_operator.clear();
+            self.http_assertion_expected_edits.clear();
             self.http_param_key_edits.clear();
             self.http_param_value_edits.clear();
             self.http_header_key_edits.clear();
@@ -1034,6 +1120,263 @@ impl State {
             .collect()
     }
 
+    fn http_script_trust_file() -> PathBuf {
+        std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("."))
+            .join(".config/masscode-rune/http-script-trust.json")
+    }
+
+    fn sha256_text(value: &str) -> String {
+        format!("{:x}", Sha256::digest(value.as_bytes()))
+    }
+
+    fn http_script_key(&self, request: &HttpRequest) -> String {
+        let root = self
+            .root
+            .canonicalize()
+            .unwrap_or_else(|_| self.root.clone());
+        Self::sha256_text(&format!(
+            "masscode-script-trust:{}:{}:{}",
+            root.display(),
+            request.id,
+            request.created_at
+        ))
+    }
+
+    fn http_scripts_are_trusted(&self, request: &HttpRequest) -> bool {
+        let scripts = masscode_core::read_http_runtime_scripts(request.runtime.as_ref());
+        if scripts.0.trim().is_empty() && scripts.1.trim().is_empty() {
+            return true;
+        }
+        let digest =
+            Self::sha256_text(&serde_json::to_string(&scripts).unwrap_or_else(|_| "[]".into()));
+        let grants = std::fs::read_to_string(Self::http_script_trust_file())
+            .ok()
+            .and_then(|text| serde_json::from_str::<BTreeMap<String, String>>(&text).ok())
+            .unwrap_or_default();
+        grants.get(&self.http_script_key(request)) == Some(&digest)
+    }
+
+    fn toggle_http_script_trust(&mut self) {
+        let Some(request) = self.selected_http_request().cloned() else {
+            return;
+        };
+        let scripts = masscode_core::read_http_runtime_scripts(request.runtime.as_ref());
+        if scripts.0.trim().is_empty() && scripts.1.trim().is_empty() {
+            self.status = "No scripts to trust".into();
+            return;
+        }
+        let path = Self::http_script_trust_file();
+        let mut grants = std::fs::read_to_string(&path)
+            .ok()
+            .and_then(|text| serde_json::from_str::<BTreeMap<String, String>>(&text).ok())
+            .unwrap_or_default();
+        let key = self.http_script_key(&request);
+        let trusted = self.http_scripts_are_trusted(&request);
+        if trusted {
+            grants.remove(&key);
+        } else {
+            grants.insert(
+                key,
+                Self::sha256_text(&serde_json::to_string(&scripts).unwrap_or_else(|_| "[]".into())),
+            );
+        }
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let write = serde_json::to_string_pretty(&grants)
+            .map_err(|error| error.to_string())
+            .and_then(|json| std::fs::write(&path, json).map_err(|error| error.to_string()));
+        match write {
+            Ok(()) => {
+                self.http_script_trusted = !trusted;
+                self.status = if trusted {
+                    "Scripts untrusted".into()
+                } else {
+                    "Scripts trusted for this request".into()
+                };
+            }
+            Err(error) => self.status = format!("Trust update failed: {error}"),
+        }
+    }
+
+    fn collect_http_runtime_rules(
+        &self,
+    ) -> std::result::Result<
+        (
+            Vec<masscode_core::HttpRuntimeExtraction>,
+            Vec<masscode_core::HttpRuntimeAssertion>,
+        ),
+        String,
+    > {
+        let extractions = self
+            .http_extraction_name_edits
+            .iter()
+            .enumerate()
+            .map(|(index, name)| masscode_core::HttpRuntimeExtraction {
+                name: name.text.trim().to_string(),
+                source: self
+                    .http_extraction_source
+                    .get(index)
+                    .cloned()
+                    .unwrap_or_else(|| "json".into()),
+                path: self
+                    .http_extraction_path_edits
+                    .get(index)
+                    .map(|path| path.text.trim().to_string())
+                    .unwrap_or_default(),
+            })
+            .collect();
+        let mut assertions = Vec::new();
+        for (index, name) in self.http_assertion_name_edits.iter().enumerate() {
+            let expected_text = self
+                .http_assertion_expected_edits
+                .get(index)
+                .map(|expected| expected.text.trim().to_string())
+                .unwrap_or_default();
+            let expected = if expected_text.is_empty() {
+                None
+            } else {
+                Some(
+                    serde_json::from_str::<serde_json::Value>(&expected_text).map_err(|_| {
+                        format!("assertion {} expected value must be JSON", index + 1)
+                    })?,
+                )
+            };
+            assertions.push(masscode_core::HttpRuntimeAssertion {
+                name: name.text.trim().to_string(),
+                source: self
+                    .http_assertion_source
+                    .get(index)
+                    .cloned()
+                    .unwrap_or_else(|| "status".into()),
+                path: self
+                    .http_assertion_path_edits
+                    .get(index)
+                    .map(|path| path.text.trim().to_string())
+                    .filter(|path| !path.is_empty()),
+                operator: self
+                    .http_assertion_operator
+                    .get(index)
+                    .cloned()
+                    .unwrap_or_else(|| "eq".into()),
+                expected,
+            });
+        }
+        Ok((extractions, assertions))
+    }
+
+    fn add_http_extraction(&mut self, tx: &mut Tx) {
+        if self.http_extraction_name_edits.len() >= 100 {
+            return;
+        }
+        self.http_extraction_name_edits.push(TextEdit::new(""));
+        self.http_extraction_source.push("json".into());
+        self.http_extraction_path_edits.push(TextEdit::new(""));
+        self.mark_http_dirty(tx);
+    }
+
+    fn add_http_assertion(&mut self, tx: &mut Tx) {
+        if self.http_assertion_name_edits.len() >= 100 {
+            return;
+        }
+        self.http_assertion_name_edits.push(TextEdit::new(""));
+        self.http_assertion_source.push("status".into());
+        self.http_assertion_path_edits.push(TextEdit::new(""));
+        self.http_assertion_operator.push("eq".into());
+        self.http_assertion_expected_edits
+            .push(TextEdit::new("200"));
+        self.mark_http_dirty(tx);
+    }
+
+    fn remove_http_extraction(&mut self, index: usize, tx: &mut Tx) {
+        if index < self.http_extraction_name_edits.len() {
+            self.http_extraction_name_edits.remove(index);
+            self.http_extraction_source.remove(index);
+            self.http_extraction_path_edits.remove(index);
+            self.mark_http_dirty(tx);
+        }
+    }
+
+    fn remove_http_assertion(&mut self, index: usize, tx: &mut Tx) {
+        if index < self.http_assertion_name_edits.len() {
+            self.http_assertion_name_edits.remove(index);
+            self.http_assertion_source.remove(index);
+            self.http_assertion_path_edits.remove(index);
+            self.http_assertion_operator.remove(index);
+            self.http_assertion_expected_edits.remove(index);
+            self.mark_http_dirty(tx);
+        }
+    }
+
+    fn cycle_http_runtime_source(&mut self, extraction: bool, index: usize, tx: &mut Tx) {
+        const EXTRACTION: [&str; 2] = ["json", "header"];
+        const ASSERTION: [&str; 4] = ["status", "json", "header", "durationMs"];
+        let values = if extraction {
+            &self.http_extraction_source
+        } else {
+            &self.http_assertion_source
+        };
+        let choices: &[&str] = if extraction { &EXTRACTION } else { &ASSERTION };
+        let current = values.get(index).cloned().unwrap_or_default();
+        let next = choices
+            .iter()
+            .position(|choice| *choice == current)
+            .map_or(choices[0], |position| {
+                choices[(position + 1) % choices.len()]
+            });
+        if extraction {
+            if let Some(value) = self.http_extraction_source.get_mut(index) {
+                *value = next.into();
+            }
+        } else if let Some(value) = self.http_assertion_source.get_mut(index) {
+            *value = next.into();
+        }
+        self.mark_http_dirty(tx);
+    }
+
+    fn cycle_http_assertion_operator(&mut self, index: usize, tx: &mut Tx) {
+        const OPERATORS: [&str; 23] = [
+            "eq",
+            "neq",
+            "exists",
+            "contains",
+            "notContains",
+            "startsWith",
+            "endsWith",
+            "matches",
+            "notMatches",
+            "length",
+            "gt",
+            "gte",
+            "lt",
+            "lte",
+            "between",
+            "in",
+            "notIn",
+            "isString",
+            "isNumber",
+            "isBoolean",
+            "isArray",
+            "isObject",
+            "isNull",
+        ];
+        let Some(current) = self.http_assertion_operator.get(index).cloned() else {
+            return;
+        };
+        let next = OPERATORS
+            .iter()
+            .position(|choice| *choice == current)
+            .map_or(OPERATORS[0], |position| {
+                OPERATORS[(position + 1) % OPERATORS.len()]
+            });
+        if let Some(value) = self.http_assertion_operator.get_mut(index) {
+            *value = next.into();
+        }
+        self.mark_http_dirty(tx);
+    }
+
     fn save_http_current(&mut self) {
         let Some(id) = self.http_selected else {
             self.http_dirty = false;
@@ -1051,6 +1394,27 @@ impl State {
             &self.http_header_key_edits,
             &self.http_header_value_edits,
             &self.http_header_enabled,
+        );
+        let (extractions, assertions) = match self.collect_http_runtime_rules() {
+            Ok(rules) => rules,
+            Err(message) => {
+                self.status = format!("Runtime not saved: {message}");
+                return;
+            }
+        };
+        let current_runtime = self
+            .http
+            .request(id)
+            .and_then(|request| request.runtime.clone());
+        let runtime_with_scripts = masscode_core::write_http_runtime_scripts(
+            current_runtime.as_ref(),
+            &self.http_pre_script_edit.text,
+            &self.http_post_script_edit.text,
+        );
+        let runtime = masscode_core::write_http_runtime_rules(
+            Some(&runtime_with_scripts),
+            &extractions,
+            &assertions,
         );
         match self.http.update_request(
             id,
@@ -1090,6 +1454,7 @@ impl State {
                         Some(body_text)
                     },
                 ),
+                runtime: Some(Some(runtime)),
                 description: Some(self.http_description_edit.text.clone()),
                 ..HttpRequestPatch::default()
             },
@@ -1097,6 +1462,10 @@ impl State {
             Ok(()) => {
                 self.http_dirty = false;
                 self.http_dirty_deadline = None;
+                self.http_script_trusted = self
+                    .http
+                    .request(id)
+                    .is_some_and(|request| self.http_scripts_are_trusted(request));
                 self.status = "Request saved".into();
             }
             Err(error) => self.status = format!("Request save failed: {error}"),
@@ -1257,14 +1626,119 @@ impl State {
         let Some(request) = self.http.request(id).cloned() else {
             return;
         };
+        let trusted = self.http_scripts_are_trusted(&request);
+        self.http_script_trusted = trusted;
         let variables = self.http.active_environment_variables();
+        let environment = self
+            .http
+            .environments()
+            .iter()
+            .find(|environment| Some(environment.id) == self.http.active_environment_id())
+            .map(|environment| environment.variables.clone())
+            .unwrap_or_default();
         let (sender, receiver) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            let result = execute_http_request(&request, &variables);
+            let mut script_runs = Vec::new();
+            let mut variables = variables;
+            let (pre_script, post_script) =
+                masscode_core::read_http_runtime_scripts(request.runtime.as_ref());
+            let script_input =
+                |response: serde_json::Value, variables: &BTreeMap<String, String>| {
+                    serde_json::json!({
+                        "request": {
+                            "method": request.method,
+                            "url": request.url,
+                            "body": request.body,
+                            "headers": request.headers.iter().map(|entry| serde_json::json!({"key": entry.key, "value": entry.value})).collect::<Vec<_>>(),
+                        },
+                        "response": response,
+                        "environment": environment,
+                        "collectionVariables": {},
+                        "variables": variables,
+                    })
+                };
+            let apply_variables =
+                |variables: &mut BTreeMap<String, String>,
+                 execution: &http_scripts::HttpScriptExecution| {
+                    for (name, value) in &execution.variables {
+                        if let Some(value) = value {
+                            variables.insert(name.clone(), value.clone());
+                        } else {
+                            variables.remove(name);
+                        }
+                    }
+                };
+            let mut script_failed = false;
+            if !pre_script.trim().is_empty() {
+                if !trusted {
+                    script_runs.push((
+                        "preRequest".to_string(),
+                        http_scripts::HttpScriptExecution {
+                            error: Some("untrusted".into()),
+                            ..http_scripts::HttpScriptExecution::default()
+                        },
+                    ));
+                    script_failed = true;
+                } else {
+                    let execution = http_scripts::execute_http_script(
+                        &pre_script,
+                        &script_input(serde_json::Value::Null, &variables),
+                    );
+                    if execution.error.is_none() {
+                        apply_variables(&mut variables, &execution);
+                    } else {
+                        script_failed = true;
+                    }
+                    script_runs.push(("preRequest".to_string(), execution));
+                }
+            }
+            let result = if script_failed {
+                (
+                    HttpResponseSnapshot {
+                        status: None,
+                        headers: Vec::new(),
+                        body: "HTTP script failed".into(),
+                        body_kind: "text".into(),
+                        truncated: false,
+                        error: Some("HTTP_SCRIPT_FAILED".into()),
+                    },
+                    String::new(),
+                    0,
+                )
+            } else {
+                execute_http_request(&request, &variables)
+            };
+            if !script_failed && !post_script.trim().is_empty() && trusted {
+                let response_json = serde_json::json!({
+                    "status": result.0.status,
+                    "headers": result.0.headers.iter().map(|entry| serde_json::json!({"key": entry.key, "value": entry.value})).collect::<Vec<_>>(),
+                    "body": result.0.body,
+                    "bodyKind": result.0.body_kind,
+                    "truncated": result.0.truncated,
+                    "durationMs": result.2,
+                });
+                let execution = http_scripts::execute_http_script(
+                    &post_script,
+                    &script_input(response_json, &variables),
+                );
+                if execution.error.is_none() {
+                    apply_variables(&mut variables, &execution);
+                }
+                script_runs.push(("postResponse".to_string(), execution));
+            } else if !post_script.trim().is_empty() && !trusted {
+                script_runs.push((
+                    "postResponse".to_string(),
+                    http_scripts::HttpScriptExecution {
+                        error: Some("untrusted".into()),
+                        ..http_scripts::HttpScriptExecution::default()
+                    },
+                ));
+            }
             let evaluation = evaluate_http_runtime(request.runtime.as_ref(), &result.0, result.2);
-            let _ = sender.send((id, request, result, evaluation));
+            let _ = sender.send((id, request, result, evaluation, script_runs));
         });
         self.http_response_receiver = Some(receiver);
+        self.http_script_results.clear();
         self.status = "Sending request…".into();
     }
 
@@ -2442,6 +2916,8 @@ struct Mc {
     muted: Color,
     faint: Color,
     accent: Color,
+    success: Color,
+    danger: Color,
 }
 
 fn channel(v: u8) -> f32 {
@@ -2476,6 +2952,8 @@ static MC: LazyLock<Mc> = LazyLock::new(|| Mc {
     muted: rgb(139, 139, 139),
     faint: rgb(105, 105, 105),
     accent: rgb(87, 157, 211),
+    success: rgb(91, 184, 114),
+    danger: rgb(218, 98, 98),
 });
 
 fn resize_handle(key: &'static str, sidebar: bool) -> El {
@@ -5565,6 +6043,292 @@ fn http_editable_key_value_rows_height(s: &State, kind: HttpTableKind, height: f
         .into()
 }
 
+fn http_operator_needs_expected(operator: &str) -> bool {
+    !matches!(
+        operator,
+        "exists" | "isString" | "isNumber" | "isBoolean" | "isArray" | "isObject" | "isNull"
+    )
+}
+
+fn http_extraction_editor_rows(s: &State) -> El {
+    let mut rows = col().key("http-extraction-editor-rows").w_full().gap(3.0);
+    for index in 0..s.http_extraction_name_edits.len() {
+        let source = s
+            .http_extraction_source
+            .get(index)
+            .cloned()
+            .unwrap_or_else(|| "json".into());
+        rows = rows.child(
+            row()
+                .key(format!("http-extraction-row-{index}"))
+                .h(30.0)
+                .px(3.0)
+                .center_y()
+                .gap(4.0)
+                .fill(if index % 2 == 0 {
+                    MC.hover.alpha(0.28)
+                } else {
+                    Color::TRANSPARENT
+                })
+                .child(
+                    text_input(&s.http_extraction_name_edits[index], type_::BODY.mono())
+                        .key(format!("http-extraction-name-{index}"))
+                        .label("Extraction variable name")
+                        .placeholder("variableName", MC.faint)
+                        .single_line()
+                        .color(MC.text)
+                        .w(130.0)
+                        .h(26.0)
+                        .px(4.0)
+                        .fill(Color::TRANSPARENT)
+                        .on_edit(move |s: &mut State| {
+                            s.http_extraction_name_edits
+                                .get_mut(index)
+                                .unwrap_or(&mut s.http_editor_scratch)
+                        })
+                        .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx)),
+                )
+                .child(
+                    row()
+                        .key(format!("http-extraction-source-{index}"))
+                        .role("button")
+                        .label("Change extraction source")
+                        .focusable(true)
+                        .h(24.0)
+                        .px(7.0)
+                        .center()
+                        .radius(4.0)
+                        .fill(MC.hover)
+                        .hover(MC.selected)
+                        .on_press(move |s: &mut State, tx: &mut Tx| {
+                            s.cycle_http_runtime_source(true, index, tx)
+                        })
+                        .child(text(source).font(type_::LABEL).color(MC.text)),
+                )
+                .child(
+                    text_input(&s.http_extraction_path_edits[index], type_::BODY.mono())
+                        .key(format!("http-extraction-path-{index}"))
+                        .label("Extraction path")
+                        .placeholder("/json/pointer or x-header", MC.faint)
+                        .single_line()
+                        .color(MC.text)
+                        .grow(1.0)
+                        .h(26.0)
+                        .px(4.0)
+                        .fill(Color::TRANSPARENT)
+                        .on_edit(move |s: &mut State| {
+                            s.http_extraction_path_edits
+                                .get_mut(index)
+                                .unwrap_or(&mut s.http_editor_scratch)
+                        })
+                        .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx)),
+                )
+                .child(
+                    row()
+                        .key(format!("http-extraction-delete-{index}"))
+                        .role("button")
+                        .label("Remove extraction")
+                        .focusable(true)
+                        .w(23.0)
+                        .h(23.0)
+                        .center()
+                        .hover(MC.hover)
+                        .on_press(move |s: &mut State, tx: &mut Tx| {
+                            s.remove_http_extraction(index, tx)
+                        })
+                        .child(icon(&icons::TRASH, 11.0).color(MC.faint)),
+                ),
+        );
+    }
+    rows.child(
+        row()
+            .key("http-extraction-add")
+            .role("button")
+            .label("Add extraction")
+            .focusable(true)
+            .h(28.0)
+            .px(8.0)
+            .center_y()
+            .gap(5.0)
+            .hover(MC.hover)
+            .on_press(|s: &mut State, tx: &mut Tx| s.add_http_extraction(tx))
+            .child(icon(&icons::PLUS, 11.0).color(MC.faint))
+            .child(text("Add extraction").font(type_::BODY).color(MC.muted)),
+    )
+}
+
+fn http_assertion_editor_rows(s: &State) -> El {
+    let mut rows = col().key("http-assertion-editor-rows").w_full().gap(4.0);
+    for index in 0..s.http_assertion_name_edits.len() {
+        let source = s
+            .http_assertion_source
+            .get(index)
+            .cloned()
+            .unwrap_or_else(|| "status".into());
+        let operator = s
+            .http_assertion_operator
+            .get(index)
+            .cloned()
+            .unwrap_or_else(|| "eq".into());
+        let needs_path = source == "json" || source == "header";
+        let needs_expected = http_operator_needs_expected(&operator);
+        rows = rows.child(
+            col()
+                .key(format!("http-assertion-card-{index}"))
+                .w_full()
+                .h(57.0)
+                .px(4.0)
+                .py(3.0)
+                .gap(3.0)
+                .fill(MC.hover.alpha(0.28))
+                .child(
+                    row()
+                        .key(format!("http-assertion-head-{index}"))
+                        .h(24.0)
+                        .center_y()
+                        .gap(4.0)
+                        .child(
+                            text_input(&s.http_assertion_name_edits[index], type_::BODY.mono())
+                                .key(format!("http-assertion-name-{index}"))
+                                .label("Assertion name")
+                                .placeholder("assertion name", MC.faint)
+                                .single_line()
+                                .color(MC.text)
+                                .grow(1.0)
+                                .h(23.0)
+                                .px(4.0)
+                                .fill(Color::TRANSPARENT)
+                                .on_edit(move |s: &mut State| {
+                                    s.http_assertion_name_edits
+                                        .get_mut(index)
+                                        .unwrap_or(&mut s.http_editor_scratch)
+                                })
+                                .on_input_change(|s: &mut State, tx: &mut Tx| {
+                                    s.mark_http_dirty(tx)
+                                }),
+                        )
+                        .child(
+                            row()
+                                .key(format!("http-assertion-delete-{index}"))
+                                .role("button")
+                                .label("Remove assertion")
+                                .focusable(true)
+                                .w(22.0)
+                                .h(22.0)
+                                .center()
+                                .hover(MC.hover)
+                                .on_press(move |s: &mut State, tx: &mut Tx| {
+                                    s.remove_http_assertion(index, tx)
+                                })
+                                .child(icon(&icons::TRASH, 11.0).color(MC.faint)),
+                        ),
+                )
+                .child(
+                    row()
+                        .key(format!("http-assertion-controls-{index}"))
+                        .h(24.0)
+                        .center_y()
+                        .gap(4.0)
+                        .child(
+                            row()
+                                .key(format!("http-assertion-source-{index}"))
+                                .role("button")
+                                .label("Change assertion source")
+                                .focusable(true)
+                                .h(23.0)
+                                .px(6.0)
+                                .center()
+                                .radius(4.0)
+                                .fill(MC.hover)
+                                .hover(MC.selected)
+                                .on_press(move |s: &mut State, tx: &mut Tx| {
+                                    s.cycle_http_runtime_source(false, index, tx)
+                                })
+                                .child(text(source.clone()).font(type_::LABEL).color(MC.text)),
+                        )
+                        .child(if needs_path {
+                            text_input(&s.http_assertion_path_edits[index], type_::BODY.mono())
+                                .key(format!("http-assertion-path-{index}"))
+                                .label("Assertion path")
+                                .placeholder("/pointer or x-header", MC.faint)
+                                .single_line()
+                                .color(MC.text)
+                                .w(145.0)
+                                .h(23.0)
+                                .px(4.0)
+                                .fill(Color::TRANSPARENT)
+                                .on_edit(move |s: &mut State| {
+                                    s.http_assertion_path_edits
+                                        .get_mut(index)
+                                        .unwrap_or(&mut s.http_editor_scratch)
+                                })
+                                .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx))
+                        } else {
+                            row()
+                                .key(format!("http-assertion-path-empty-{index}"))
+                                .w(0.0)
+                                .h(0.0)
+                        })
+                        .child(
+                            row()
+                                .key(format!("http-assertion-operator-{index}"))
+                                .role("button")
+                                .label("Change assertion operator")
+                                .focusable(true)
+                                .h(23.0)
+                                .px(6.0)
+                                .center()
+                                .radius(4.0)
+                                .fill(MC.hover)
+                                .hover(MC.selected)
+                                .on_press(move |s: &mut State, tx: &mut Tx| {
+                                    s.cycle_http_assertion_operator(index, tx)
+                                })
+                                .child(text(operator.clone()).font(type_::LABEL).color(MC.text)),
+                        )
+                        .child(if needs_expected {
+                            text_input(&s.http_assertion_expected_edits[index], type_::BODY.mono())
+                                .key(format!("http-assertion-expected-{index}"))
+                                .label("Assertion expected JSON value")
+                                .placeholder(r#"200, "ok", true, [200, 201]"#, MC.faint)
+                                .single_line()
+                                .color(MC.text)
+                                .grow(1.0)
+                                .h(23.0)
+                                .px(4.0)
+                                .fill(Color::TRANSPARENT)
+                                .on_edit(move |s: &mut State| {
+                                    s.http_assertion_expected_edits
+                                        .get_mut(index)
+                                        .unwrap_or(&mut s.http_editor_scratch)
+                                })
+                                .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx))
+                        } else {
+                            row()
+                                .key(format!("http-assertion-expected-empty-{index}"))
+                                .w(0.0)
+                                .h(0.0)
+                        }),
+                ),
+        );
+    }
+    rows.child(
+        row()
+            .key("http-assertion-add")
+            .role("button")
+            .label("Add assertion")
+            .focusable(true)
+            .h(28.0)
+            .px(8.0)
+            .center_y()
+            .gap(5.0)
+            .hover(MC.hover)
+            .on_press(|s: &mut State, tx: &mut Tx| s.add_http_assertion(tx))
+            .child(icon(&icons::PLUS, 11.0).color(MC.faint))
+            .child(text("Add assertion").font(type_::BODY).color(MC.muted)),
+    )
+}
+
 fn http_detail(s: &State) -> El {
     let Some(request) = s.selected_http_request().cloned() else {
         return col()
@@ -6009,7 +6773,13 @@ fn http_detail(s: &State) -> El {
                     .iter()
                     .find(|environment| environment.id == id)
             });
-            let mut rows = col().key("http-variable-rows").w_full().gap(1.0);
+            let mut rows = http_extraction_editor_rows(s).child(
+                text("Active environment")
+                    .font(type_::LABEL)
+                    .color(MC.faint)
+                    .h(20.0)
+                    .px(8.0),
+            );
             if let Some(environment) = active {
                 for (key, value) in &environment.variables {
                     rows = rows.child(
@@ -6081,7 +6851,13 @@ fn http_detail(s: &State) -> El {
                 .into()
         }
         HttpEditorTab::Assertions => {
-            let mut rows = col().key("http-assertion-rows").w_full().gap(1.0);
+            let mut rows = http_assertion_editor_rows(s).child(
+                text("Latest runtime results")
+                    .font(type_::LABEL)
+                    .color(MC.faint)
+                    .h(20.0)
+                    .px(8.0),
+            );
             if let Some(evaluation) = &s.http_runtime_evaluation {
                 for result in evaluation.assertions.iter().chain(&evaluation.extractions) {
                     rows = rows.child(
@@ -6141,12 +6917,181 @@ fn http_detail(s: &State) -> El {
                 .child(rows)
                 .into()
         }
-        HttpEditorTab::Scripts | HttpEditorTab::Settings => {
-            let title = if s.http_editor_tab == HttpEditorTab::Scripts {
-                "Request scripts"
+        HttpEditorTab::Scripts => {
+            let mut results = col().key("http-script-results").w_full().gap(3.0);
+            if s.http_script_results.is_empty() {
+                results = results.child(
+                    text(if s.http_script_trusted {
+                        "Trusted scripts run with Send"
+                    } else {
+                        "Scripts are untrusted and will not run"
+                    })
+                    .font(type_::LABEL)
+                    .color(if s.http_script_trusted {
+                        MC.success
+                    } else {
+                        MC.danger
+                    }),
+                );
             } else {
-                "Transport settings"
-            };
+                for (phase, execution) in &s.http_script_results {
+                    let mut line = format!("{phase}: ");
+                    if let Some(error) = &execution.error {
+                        line.push_str(error);
+                    } else {
+                        line.push_str(&format!(
+                            "{} tests, {} variable writes",
+                            execution.tests.len(),
+                            execution.variables.len()
+                        ));
+                    }
+                    for test in &execution.tests {
+                        line.push_str(&format!(
+                            " · {} {}",
+                            if test.ok { "✓" } else { "×" },
+                            test.name
+                        ));
+                    }
+                    results = results.child(text(line).font(type_::LABEL).color(
+                        if execution.error.is_some() {
+                            MC.danger
+                        } else {
+                            MC.text
+                        },
+                    ));
+                }
+            }
+            col()
+                .key("http-scripts-panel")
+                .w_full()
+                .h(176.0)
+                .px(8.0)
+                .py(6.0)
+                .gap(5.0)
+                .child(
+                    row()
+                        .key("http-script-toolbar")
+                        .h(25.0)
+                        .center_y()
+                        .gap(6.0)
+                        .child(
+                            row()
+                                .key("http-script-pre-tab")
+                                .role("button")
+                                .label("Edit pre-request script")
+                                .focusable(true)
+                                .h(23.0)
+                                .px(8.0)
+                                .center()
+                                .radius(4.0)
+                                .fill(if s.http_script_post_phase {
+                                    MC.hover
+                                } else {
+                                    MC.selected
+                                })
+                                .on_press(|s: &mut State, _: &mut Tx| {
+                                    s.http_script_post_phase = false
+                                })
+                                .child(text("Pre-request").font(type_::LABEL).color(MC.text)),
+                        )
+                        .child(
+                            row()
+                                .key("http-script-post-tab")
+                                .role("button")
+                                .label("Edit post-response script")
+                                .focusable(true)
+                                .h(23.0)
+                                .px(8.0)
+                                .center()
+                                .radius(4.0)
+                                .fill(if s.http_script_post_phase {
+                                    MC.selected
+                                } else {
+                                    MC.hover
+                                })
+                                .on_press(|s: &mut State, _: &mut Tx| {
+                                    s.http_script_post_phase = true
+                                })
+                                .child(text("Post-response").font(type_::LABEL).color(MC.text)),
+                        )
+                        .child(spacer())
+                        .child(
+                            row()
+                                .key("http-script-trust")
+                                .role("button")
+                                .label("Toggle script trust")
+                                .focusable(true)
+                                .h(23.0)
+                                .px(8.0)
+                                .center()
+                                .radius(4.0)
+                                .fill(if s.http_script_trusted {
+                                    MC.success.alpha(0.18)
+                                } else {
+                                    MC.danger.alpha(0.18)
+                                })
+                                .on_press(|s: &mut State, _: &mut Tx| s.toggle_http_script_trust())
+                                .child(
+                                    text(if s.http_script_trusted {
+                                        "Trusted"
+                                    } else {
+                                        "Trust scripts"
+                                    })
+                                    .font(type_::LABEL)
+                                    .color(
+                                        if s.http_script_trusted {
+                                            MC.success
+                                        } else {
+                                            MC.danger
+                                        },
+                                    ),
+                                ),
+                        ),
+                )
+                .child(
+                    text_input(
+                        if s.http_script_post_phase {
+                            &s.http_post_script_edit
+                        } else {
+                            &s.http_pre_script_edit
+                        },
+                        type_::BODY.mono().lh(16.0),
+                    )
+                    .key(if s.http_script_post_phase {
+                        "http-post-script-editor"
+                    } else {
+                        "http-pre-script-editor"
+                    })
+                    .label("Request script")
+                    .placeholder("mc.variables.set('token', 'value');", MC.faint)
+                    .color(MC.text)
+                    .caret(MC.text_strong, MC.accent.alpha(0.25))
+                    .w_full()
+                    .h(86.0)
+                    .px(8.0)
+                    .py(6.0)
+                    .fill(MC.editor)
+                    .return_inserts_newline(true)
+                    .on_edit(|s: &mut State| {
+                        if s.http_script_post_phase {
+                            &mut s.http_post_script_edit
+                        } else {
+                            &mut s.http_pre_script_edit
+                        }
+                    })
+                    .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx)),
+                )
+                .child(
+                    col()
+                        .key("http-script-results-scroll")
+                        .w_full()
+                        .h(48.0)
+                        .scroll(ScrollSpec::default())
+                        .child(results),
+                )
+                .into()
+        }
+        HttpEditorTab::Settings => {
             let body = request
                 .runtime
                 .as_ref()
@@ -6159,7 +7104,11 @@ fn http_detail(s: &State) -> El {
                 .px(10.0)
                 .py(8.0)
                 .gap(6.0)
-                .child(text(title).font(type_::LABEL).color(MC.faint))
+                .child(
+                    text("Transport settings")
+                        .font(type_::LABEL)
+                        .color(MC.faint),
+                )
                 .child(
                     col()
                         .key("http-runtime-view-scroll")
@@ -7244,7 +8193,9 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         .http_response_receiver
         .as_ref()
         .and_then(|receiver| receiver.try_recv().ok());
-    if let Some((id, mut request, (response, final_url, duration_ms), evaluation)) = received {
+    if let Some((id, mut request, (response, final_url, duration_ms), evaluation, script_runs)) =
+        received
+    {
         s.http_response_receiver = None;
         request.url = final_url;
         let error = response.error.clone();
@@ -7260,6 +8211,14 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         }
         let extracted = evaluation.values.clone();
         s.http.commit_session_values(extracted);
+        let mut writes = BTreeMap::new();
+        for (_, execution) in &script_runs {
+            if execution.error.is_none() {
+                writes.extend(execution.variables.clone());
+            }
+        }
+        s.http.commit_session_write_values(writes);
+        s.http_script_results = script_runs;
         if s.http_selected == Some(id) {
             s.http_response_tab = if response.error.is_some() {
                 HttpResponseTab::History

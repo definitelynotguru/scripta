@@ -814,3 +814,46 @@ transport:
     assert_eq!(response.body, "abcdefgh");
     assert!(response.truncated);
 }
+
+
+#[test]
+fn http_runtime_scripts_roundtrip_and_session_unset() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut vault = masscode_core::HttpVault::open(dir.path()).unwrap();
+    let id = vault.create_request("Scripted", None).unwrap();
+    let request = vault.request(id).unwrap().clone();
+    let runtime = masscode_core::write_http_runtime_scripts(
+        request.runtime.as_ref(),
+        "mc.variables.set('token', 'one');",
+        "mc.test('ok', () => true);",
+    );
+    vault
+        .update_request(
+            id,
+            masscode_core::HttpRequestPatch {
+                runtime: Some(Some(runtime)),
+                ..masscode_core::HttpRequestPatch::default()
+            },
+        )
+        .unwrap();
+    let request = vault.request(id).unwrap();
+    assert_eq!(
+        masscode_core::read_http_runtime_scripts(request.runtime.as_ref()),
+        (
+            "mc.variables.set('token', 'one');".to_string(),
+            "mc.test('ok', () => true);".to_string()
+        )
+    );
+    let mut writes = std::collections::BTreeMap::new();
+    writes.insert("token".to_string(), Some("one".to_string()));
+    writes.insert("remove".to_string(), Some("gone".to_string()));
+    vault.commit_session_write_values(writes);
+    let mut unsets = std::collections::BTreeMap::new();
+    unsets.insert("remove".to_string(), None);
+    vault.commit_session_write_values(unsets);
+    assert_eq!(
+        vault.session_variables().get("token"),
+        Some(&"one".to_string())
+    );
+    assert!(!vault.session_variables().contains_key("remove"));
+}

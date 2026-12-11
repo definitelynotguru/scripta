@@ -1314,11 +1314,27 @@ impl HttpVault {
     /// Session variables intentionally live in memory, matching massCode: they are
     /// interpolated into later requests but are never written into the synced vault.
     pub fn commit_session_values(&mut self, values: BTreeMap<String, String>) {
+        self.commit_session_write_values(
+            values
+                .into_iter()
+                .map(|(name, value)| (name, Some(value)))
+                .collect(),
+        );
+    }
+
+    /// Commit volatile script writes for the active environment. `None` unsets a value.
+    pub fn commit_session_write_values(&mut self, values: BTreeMap<String, Option<String>>) {
         if self.session_environment_id != self.active_environment_id {
             self.session_variables.clear();
             self.session_environment_id = self.active_environment_id;
         }
-        self.session_variables.extend(values);
+        for (name, value) in values {
+            if let Some(value) = value {
+                self.session_variables.insert(name, value);
+            } else {
+                self.session_variables.remove(&name);
+            }
+        }
     }
 
     /// Current volatile session values for the active environment.
@@ -1747,24 +1763,26 @@ pub struct HttpRuntimeEvaluation {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RuntimeDocument {
-    extractions: Vec<RuntimeExtraction>,
-    assertions: Vec<RuntimeAssertion>,
+    extractions: Vec<HttpRuntimeExtraction>,
+    assertions: Vec<HttpRuntimeAssertion>,
 }
 
-#[derive(Debug, Deserialize)]
-struct RuntimeExtraction {
-    name: String,
-    source: String,
-    path: String,
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct HttpRuntimeExtraction {
+    pub name: String,
+    pub source: String,
+    pub path: String,
 }
 
-#[derive(Debug, Deserialize)]
-struct RuntimeAssertion {
-    name: String,
-    source: String,
-    path: Option<String>,
-    operator: String,
-    expected: Option<serde_json::Value>,
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct HttpRuntimeAssertion {
+    pub name: String,
+    pub source: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    pub operator: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expected: Option<serde_json::Value>,
 }
 
 fn yaml_to_json(value: &serde_yaml::Value) -> serde_json::Value {
@@ -1949,6 +1967,87 @@ fn evaluate_assertion(
         "isNull" => actual.is_null(),
         _ => false,
     }
+}
+
+/// Read the data-only extraction/assertion rules from a massCode runtime value.
+/// Scripts, transport settings, unknown fields, and schema versioning remain in
+/// the original YAML value and are not normalized away.
+#[must_use]
+pub fn read_http_runtime_rules(
+    runtime: Option<&serde_yaml::Value>,
+) -> (Vec<HttpRuntimeExtraction>, Vec<HttpRuntimeAssertion>) {
+    let Some(runtime) = runtime else {
+        return (Vec::new(), Vec::new());
+    };
+    let Ok(document) = serde_json::from_value::<RuntimeDocument>(yaml_to_json(runtime)) else {
+        return (Vec::new(), Vec::new());
+    };
+    (document.extractions, document.assertions)
+}
+
+/// Read massCode request scripts from a runtime value.
+#[must_use]
+pub fn read_http_runtime_scripts(runtime: Option<&serde_yaml::Value>) -> (String, String) {
+    let scripts = runtime.and_then(|runtime| runtime.get("scripts"));
+    (
+        scripts
+            .and_then(|scripts| scripts.get("preRequest"))
+            .and_then(serde_yaml::Value::as_str)
+            .unwrap_or_default()
+            .to_string(),
+        scripts
+            .and_then(|scripts| scripts.get("postResponse"))
+            .and_then(serde_yaml::Value::as_str)
+            .unwrap_or_default()
+            .to_string(),
+    )
+}
+
+/// Return a copy of `runtime` with pre/post request scripts replaced while
+/// preserving transport, rules, version, and unknown YAML keys.
+#[must_use]
+pub fn write_http_runtime_scripts(
+    runtime: Option<&serde_yaml::Value>,
+    pre_request: &str,
+    post_response: &str,
+) -> serde_yaml::Value {
+    let mut mapping = match runtime {
+        Some(serde_yaml::Value::Mapping(mapping)) => mapping.clone(),
+        _ => serde_yaml::Mapping::new(),
+    };
+    let mut scripts = serde_yaml::Mapping::new();
+    scripts.insert("preRequest".into(), pre_request.into());
+    scripts.insert("postResponse".into(), post_response.into());
+    mapping.insert("scripts".into(), serde_yaml::Value::Mapping(scripts));
+    serde_yaml::Value::Mapping(mapping)
+}
+
+/// Return a copy of `runtime` with extractions/assertions replaced while
+/// preserving scripts, transport, version, and unknown YAML keys.
+#[must_use]
+pub fn write_http_runtime_rules(
+    runtime: Option<&serde_yaml::Value>,
+    extractions: &[HttpRuntimeExtraction],
+    assertions: &[HttpRuntimeAssertion],
+) -> serde_yaml::Value {
+    let mut mapping = match runtime {
+        Some(serde_yaml::Value::Mapping(mapping)) => mapping.clone(),
+        _ => serde_yaml::Mapping::new(),
+    };
+    if !mapping.contains_key("version") {
+        mapping.insert("version".into(), 1.into());
+    }
+    let extraction_json = serde_json::to_value(extractions).unwrap_or_default();
+    let assertion_json = serde_json::to_value(assertions).unwrap_or_default();
+    mapping.insert(
+        "extractions".into(),
+        serde_yaml::to_value(extraction_json).unwrap_or_default(),
+    );
+    mapping.insert(
+        "assertions".into(),
+        serde_yaml::to_value(assertion_json).unwrap_or_default(),
+    );
+    serde_yaml::Value::Mapping(mapping)
 }
 
 /// Evaluate massCode runtime extractions/assertions against a response.

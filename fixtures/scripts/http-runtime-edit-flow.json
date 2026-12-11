@@ -1,0 +1,8 @@
+[
+  {"t":0.1,"type":"tap","key":"space-http"},
+  {"t":0.4,"type":"tap","key":"http-tab-assertions"},
+  {"t":0.7,"type":"tap","key":"http-assertion-expected-0"},
+  {"t":0.8,"type":"key","name":"a","cmd":true},
+  {"t":0.9,"type":"type","text":"201","every":0.02},
+  {"t":2.4,"type":"mark","name":"done"}
+]
