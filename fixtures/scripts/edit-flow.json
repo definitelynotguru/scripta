@@ -72,6 +72,76 @@
   },
   {
     "t": 3.0,
+    "type": "tap",
+    "key": "add-fragment"
+  },
+  {
+    "t": 3.3,
+    "type": "drag",
+    "key": "fragment-tab-15",
+    "to": "fragment-tab-6",
+    "dur": 0.2
+  },
+  {
+    "t": 3.8,
+    "type": "tap",
+    "key": "language-picker"
+  },
+  {
+    "t": 4.0,
+    "type": "type",
+    "text": "rus",
+    "every": 0.02
+  },
+  {
+    "t": 4.3,
+    "type": "key",
+    "name": "Enter"
+  },
+  {
+    "t": 4.7,
+    "type": "tap",
+    "key": "snippet-tags-input"
+  },
+  {
+    "t": 4.8,
+    "type": "type",
+    "text": "as",
+    "every": 0.02
+  },
+  {
+    "t": 5.1,
+    "type": "tap",
+    "key": "tag-suggestion-2"
+  },
+  {
+    "t": 5.3,
+    "type": "type",
+    "text": "e2e",
+    "every": 0.02
+  },
+  {
+    "t": 5.6,
+    "type": "key",
+    "name": "Enter"
+  },
+  {
+    "t": 6.1,
+    "type": "tap",
+    "key": "snippet-tags-input"
+  },
+  {
+    "t": 6.2,
+    "type": "key",
+    "name": "Backspace"
+  },
+  {
+    "t": 6.3,
+    "type": "key",
+    "name": "Backspace"
+  },
+  {
+    "t": 6.7,
     "type": "mark",
     "name": "done"
   }

@@ -151,6 +151,12 @@ impl Vault {
     }
 
     #[must_use]
+    /// Absolute path to a snippet's Markdown file, when the snippet exists.
+    pub fn snippet_absolute_path(&self, id: Id) -> Option<PathBuf> {
+        self.snippet(id)
+            .map(|snippet| self.code_root.join(&snippet.path))
+    }
+
     pub fn snippet(&self, id: Id) -> Option<&Snippet> {
         self.snippets.iter().find(|snippet| snippet.id == id)
     }

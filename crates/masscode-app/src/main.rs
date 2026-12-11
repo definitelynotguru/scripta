@@ -10,6 +10,7 @@ use std::cell::RefCell;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
+use std::process::Command;
 use std::sync::LazyLock;
 
 use chrono::{Local, NaiveDate, TimeZone};
@@ -56,6 +57,7 @@ struct State {
     tag_edit: TextEdit,
     description_edit: TextEdit,
     folder_name_edit: TextEdit,
+    language_query: TextEdit,
     active_space: Space,
     library_mode: LibraryMode,
     sidebar_hidden: bool,
@@ -64,14 +66,23 @@ struct State {
     selected_folder: Option<Id>,
     selected_tag: Option<Id>,
     selected_snippet: Option<Id>,
+    selected_snippets: Vec<Id>,
+    last_selected_snippet: Option<Id>,
     selected_fragment: Option<Id>,
     editing_fragment: Option<Id>,
     popup_menu: Option<PopupMenuRequest>,
     tag_input_focused: bool,
+    tag_suggestions_open: bool,
+    tag_close_deadline: Option<f64>,
+    tag_backspace_armed: bool,
     editing_folder: Option<Id>,
     show_description: bool,
+    language_picker_open: bool,
+    language_picker_index: usize,
     dirty: bool,
     dirty_deadline: Option<f64>,
+    search_deadline: Option<f64>,
+    save_retry_attempts: u32,
     status: String,
 }
 
@@ -106,6 +117,7 @@ impl State {
             tag_edit: TextEdit::new(""),
             description_edit: TextEdit::new(""),
             folder_name_edit: TextEdit::new(""),
+            language_query: TextEdit::new(""),
             active_space: Space::Code,
             library_mode: LibraryMode::Inbox,
             sidebar_hidden: false,
@@ -114,14 +126,23 @@ impl State {
             selected_folder: None,
             selected_tag: None,
             selected_snippet: None,
+            selected_snippets: Vec::new(),
+            last_selected_snippet: None,
             selected_fragment: None,
             editing_fragment: None,
             popup_menu: None,
             tag_input_focused: false,
+            tag_suggestions_open: false,
+            tag_close_deadline: None,
+            tag_backspace_armed: false,
             editing_folder: None,
             show_description: false,
+            language_picker_open: false,
+            language_picker_index: 0,
             dirty: false,
             dirty_deadline: None,
+            search_deadline: None,
+            save_retry_attempts: 0,
             status: "Ready".into(),
         };
         state.refresh_visible();
@@ -194,13 +215,12 @@ impl State {
     }
 
     fn select_snippet(&mut self, id: Id) {
-        if self.selected_snippet == Some(id) {
-            return;
-        }
         if self.dirty {
             self.save_current();
         }
         self.selected_snippet = Some(id);
+        self.selected_snippets = vec![id];
+        self.last_selected_snippet = Some(id);
         self.load_editor_from_selection();
     }
 
@@ -228,9 +248,13 @@ impl State {
             self.fragment_language_edit
                 .replace_text(fragment.map_or_default(|fragment| fragment.language.as_str()));
             self.tag_edit.replace_text("");
+            self.tag_backspace_armed = false;
             self.description_edit
                 .replace_text(snippet.description.clone().unwrap_or_default());
             self.show_description = false;
+            self.language_picker_open = false;
+            self.language_query.replace_text("");
+            self.language_picker_index = 0;
             self.dirty = false;
             self.dirty_deadline = None;
         } else {
@@ -301,6 +325,7 @@ impl State {
                     ..SnippetPatch::default()
                 },
             ) {
+                self.save_retry_attempts = self.save_retry_attempts.saturating_add(1);
                 self.status = format!("Description save failed: {error}");
                 return;
             }
@@ -331,6 +356,7 @@ impl State {
             Ok(()) => {
                 self.dirty = false;
                 self.dirty_deadline = None;
+                self.save_retry_attempts = 0;
                 self.status = "Saved".into();
                 if self.selected_fragment.is_none()
                     && let Some(snippet) = self.vault.snippet(snippet_id)
@@ -339,17 +365,36 @@ impl State {
                 }
                 self.refresh_visible();
             }
-            Err(error) => self.status = format!("Save failed: {error}"),
+            Err(error) => {
+                self.save_retry_attempts = self.save_retry_attempts.saturating_add(1);
+                self.status = format!("Save failed: {error}");
+            }
         }
     }
 
     fn new_snippet(&mut self) {
-        let count = self.vault.snippets().len() + 1;
-        let name = format!("Untitled snippet {count}");
-        match self
+        let base = "Untitled snippet";
+        let existing = self
             .vault
-            .create_snippet(&name, self.selected_folder, self.selected_tag)
-        {
+            .snippets()
+            .iter()
+            .filter(|snippet| snippet.folder_id == self.selected_folder)
+            .map(|snippet| snippet.name.as_str())
+            .collect::<Vec<_>>();
+        let mut max_index = 0_u64;
+        for name in existing {
+            let lower = name.trim().to_lowercase();
+            if lower == base.to_lowercase() {
+                max_index = max_index.max(0);
+            } else if let Some(number) = lower
+                .strip_prefix(&format!("{} ", base.to_lowercase()))
+                .and_then(|number| number.parse::<u64>().ok())
+            {
+                max_index = max_index.max(number);
+            }
+        }
+        let name = format!("{base} {}", max_index + 1);
+        match self.vault.create_snippet(&name, self.selected_folder, None) {
             Ok(id) => {
                 let _ = self.vault.create_fragment(
                     id,
@@ -370,14 +415,138 @@ impl State {
                         value: String::new(),
                     },
                 );
-                self.library_mode = LibraryMode::All;
+                if matches!(
+                    self.library_mode,
+                    LibraryMode::Trash | LibraryMode::Favorites
+                ) {
+                    self.library_mode = LibraryMode::All;
+                }
                 self.refresh_visible();
                 self.selected_snippet = Some(id);
+                self.selected_snippets = vec![id];
+                self.last_selected_snippet = Some(id);
                 self.load_editor_from_selection();
                 self.status = format!("Created {name}");
             }
             Err(error) => self.status = format!("Create failed: {error}"),
         }
+    }
+
+    fn select_snippet_click(&mut self, id: Id, tx: &mut Tx) {
+        if self.dirty {
+            self.save_current();
+        }
+        let mods = tx.mods();
+        if mods.shift {
+            let anchor = self
+                .last_selected_snippet
+                .or(self.selected_snippet)
+                .unwrap_or(id);
+            let start = self
+                .visible
+                .iter()
+                .position(|snippet| snippet.id == anchor)
+                .unwrap_or_default();
+            let end = self
+                .visible
+                .iter()
+                .position(|snippet| snippet.id == id)
+                .unwrap_or(start);
+            let (start, end) = if start <= end {
+                (start, end)
+            } else {
+                (end, start)
+            };
+            self.selected_snippets = self.visible[start..=end]
+                .iter()
+                .map(|snippet| snippet.id)
+                .collect();
+        } else if mods.cmd {
+            if self.selected_snippets.contains(&id) {
+                self.selected_snippets.retain(|selected| *selected != id);
+            } else {
+                self.selected_snippets.push(id);
+            }
+            self.last_selected_snippet = Some(id);
+        } else {
+            self.selected_snippets = vec![id];
+            self.last_selected_snippet = Some(id);
+        }
+        if self.selected_snippets.is_empty() {
+            self.selected_snippet = None;
+            self.editor.replace_text("");
+            self.name_edit.replace_text("");
+        } else {
+            self.selected_snippet = Some(id);
+            self.load_editor_from_selection();
+        }
+    }
+
+    fn action_target_ids(&self, fallback: Id) -> Vec<Id> {
+        if self.selected_snippets.len() > 1 && self.selected_snippets.contains(&fallback) {
+            self.selected_snippets.clone()
+        } else {
+            vec![fallback]
+        }
+    }
+
+    fn set_favorite_for(&mut self, ids: &[Id], favorite: u8) {
+        if !self.save_dirty_before_metadata() {
+            return;
+        }
+        for id in ids {
+            if let Err(error) = self.vault.update_snippet(
+                *id,
+                SnippetPatch {
+                    is_favorites: Some(favorite),
+                    ..SnippetPatch::default()
+                },
+            ) {
+                self.status = format!("Favorite failed: {error}");
+                return;
+            }
+        }
+        self.status = if favorite == 1 {
+            "Added to favorites"
+        } else {
+            "Removed from favorites"
+        }
+        .into();
+        self.refresh_visible();
+    }
+
+    fn trash_or_restore(&mut self, ids: &[Id], trash: bool) {
+        if !self.save_dirty_before_metadata() {
+            return;
+        }
+        for id in ids {
+            let result = if trash {
+                self.vault.trash_snippet(*id)
+            } else {
+                self.vault.restore_snippet(*id)
+            };
+            if let Err(error) = result {
+                self.status = format!("Trash operation failed: {error}");
+                return;
+            }
+        }
+        self.status = if trash { "Moved to trash" } else { "Restored" }.into();
+        self.refresh_visible();
+    }
+
+    fn delete_permanently(&mut self, ids: &[Id]) {
+        for id in ids {
+            if let Err(error) = self.vault.delete_snippet_permanently(*id) {
+                self.status = format!("Permanent delete failed: {error}");
+                return;
+            }
+        }
+        self.status = "Snippet permanently deleted".into();
+        self.selected_snippet = None;
+        self.selected_snippets.clear();
+        self.editor.replace_text("");
+        self.name_edit.replace_text("");
+        self.refresh_visible();
     }
 
     fn add_fragment(&mut self) {
@@ -636,6 +805,8 @@ impl State {
         match self.vault.add_tag_to_snippet(snippet_id, tag_id) {
             Ok(()) => {
                 self.tag_edit.replace_text("");
+                self.tag_suggestions_open = false;
+                self.tag_close_deadline = None;
                 self.status = "Tag added".into();
                 self.refresh_visible();
                 self.selected_snippet = Some(snippet_id);
@@ -669,6 +840,8 @@ impl State {
             Ok(tag_id) => match self.vault.add_tag_to_snippet(snippet_id, tag_id) {
                 Ok(()) => {
                     self.tag_edit.replace_text("");
+                    self.tag_suggestions_open = false;
+                    self.tag_close_deadline = None;
                     self.status = format!("Created tag {name}");
                     self.refresh_visible();
                     self.selected_snippet = Some(snippet_id);
@@ -724,6 +897,51 @@ impl State {
         }
     }
 
+    fn reorder_fragment(&mut self, fragment_id: Id, target: usize) {
+        if !self.save_dirty_before_metadata() {
+            return;
+        }
+        let Some(snippet) = self.selected().cloned() else {
+            return;
+        };
+        let ids = snippet
+            .fragments
+            .iter()
+            .map(|fragment| fragment.id)
+            .collect::<Vec<_>>();
+        let Some(from) = ids.iter().position(|id| *id == fragment_id) else {
+            return;
+        };
+        if target >= ids.len() || target == from {
+            return;
+        }
+        let mut reordered = ids;
+        let moved = reordered.remove(from);
+        reordered.insert(target, moved);
+        match self.vault.reorder_fragments(snippet.id, &reordered) {
+            Ok(()) => {
+                self.status = "Fragments reordered".into();
+                self.refresh_visible();
+                self.selected_snippet = Some(snippet.id);
+                self.selected_fragment = Some(fragment_id);
+                if let Some(fragment) = self.selected().and_then(|snippet| {
+                    snippet
+                        .fragments
+                        .iter()
+                        .find(|fragment| fragment.id == fragment_id)
+                        .cloned()
+                }) {
+                    self.replace_editor_text(fragment.value);
+                    self.fragment_label_edit.replace_text(fragment.label);
+                    self.fragment_language_edit.replace_text(fragment.language);
+                }
+                self.dirty = false;
+                self.dirty_deadline = None;
+            }
+            Err(error) => self.status = format!("Fragment reorder failed: {error}"),
+        }
+    }
+
     fn delete_selected_fragment(&mut self) {
         if !self.save_dirty_before_metadata() {
             return;
@@ -749,35 +967,6 @@ impl State {
                 self.load_editor_from_selection();
             }
             Err(error) => self.status = format!("Delete fragment failed: {error}"),
-        }
-    }
-
-    fn toggle_favorite(&mut self) {
-        if !self.save_dirty_before_metadata() {
-            return;
-        }
-        let Some(snippet) = self.selected().cloned() else {
-            return;
-        };
-        let next = u8::from(snippet.is_favorites == 0);
-        match self.vault.update_snippet(
-            snippet.id,
-            SnippetPatch {
-                is_favorites: Some(next),
-                ..SnippetPatch::default()
-            },
-        ) {
-            Ok(()) => {
-                self.status = if next == 1 {
-                    "Added to favorites"
-                } else {
-                    "Removed from favorites"
-                }
-                .into();
-                self.refresh_visible();
-                self.selected_snippet = Some(snippet.id);
-            }
-            Err(error) => self.status = format!("Favorite failed: {error}"),
         }
     }
 
@@ -807,22 +996,6 @@ impl State {
         }
     }
 
-    fn delete_current_permanently(&mut self) {
-        let Some(snippet) = self.selected().cloned() else {
-            return;
-        };
-        match self.vault.delete_snippet_permanently(snippet.id) {
-            Ok(()) => {
-                self.status = "Snippet permanently deleted".into();
-                self.selected_snippet = None;
-                self.editor.replace_text("");
-                self.name_edit.replace_text("");
-                self.refresh_visible();
-            }
-            Err(error) => self.status = format!("Permanent delete failed: {error}"),
-        }
-    }
-
     fn empty_trash(&mut self) {
         match self.vault.empty_trash() {
             Ok(()) => {
@@ -833,6 +1006,51 @@ impl State {
                 self.refresh_visible();
             }
             Err(error) => self.status = format!("Empty trash failed: {error}"),
+        }
+    }
+
+    fn move_snippet_selection(&mut self, delta: isize, tx: &mut Tx) {
+        if self.visible.is_empty() {
+            return;
+        }
+        let current = self
+            .selected_snippet
+            .and_then(|selected| {
+                self.visible
+                    .iter()
+                    .position(|snippet| snippet.id == selected)
+            })
+            .unwrap_or(0);
+        let next = current
+            .saturating_add_signed(delta)
+            .min(self.visible.len() - 1);
+        let id = self.visible[next].id;
+        self.select_snippet(id);
+        tx.scroll_into_view_in("snippet-rows", format!("snippet-{id}"));
+    }
+
+    fn reveal_current_in_file_manager(&mut self) {
+        let Some(snippet_id) = self.selected_snippet else {
+            return;
+        };
+        let Some(path) = self.vault.snippet_absolute_path(snippet_id) else {
+            return;
+        };
+        let result = if cfg!(target_os = "macos") {
+            Command::new("open").arg("-R").arg(&path).status()
+        } else if cfg!(target_os = "windows") {
+            Command::new("explorer")
+                .arg(format!("/select,{}", path.display()))
+                .status()
+        } else {
+            Command::new("xdg-open")
+                .arg(path.parent().unwrap_or(path.as_path()))
+                .status()
+        };
+        match result {
+            Ok(status) if status.success() => self.status = "Revealed in file manager".into(),
+            Ok(status) => self.status = format!("File manager exited with {status}"),
+            Err(error) => self.status = format!("Reveal failed: {error}"),
         }
     }
 
@@ -1606,7 +1824,7 @@ fn snippet_context_menu(favorited: bool, in_trash: bool) -> PopupMenu {
                 },
             ))
             .separator()
-            .item(PopupItem::new("reveal", "Reveal in File Manager").enabled(false))
+            .item(PopupItem::new("reveal", "Reveal in File Manager"))
             .item(PopupItem::new("copy", "Copy Snippet"))
             .item(PopupItem::new("copy-link", "Copy Snippet Link"))
             .separator()
@@ -1625,7 +1843,7 @@ fn snippet_context_menu(favorited: bool, in_trash: bool) -> PopupMenu {
 fn snippet_row(s: &State, index: usize) -> El {
     let snippet = &s.visible[index];
     let id = snippet.id;
-    let selected = s.selected_snippet == Some(id);
+    let selected = s.selected_snippets.contains(&id) || s.selected_snippet == Some(id);
     let location = snippet
         .folder_id
         .and_then(|folder_id| {
@@ -1663,16 +1881,33 @@ fn snippet_row(s: &State, index: usize) -> El {
             Color::TRANSPARENT
         })
         .hover(if selected { MC.selected } else { MC.hover })
-        .on_press(move |s: &mut State, _: &mut Tx| s.select_snippet(id))
+        .on_press(move |s: &mut State, tx: &mut Tx| s.select_snippet_click(id, tx))
         .on_secondary_press(move |s: &mut State, press, tx: &mut Tx| {
-            s.select_snippet(id);
+            if !s.selected_snippets.contains(&id) {
+                s.select_snippet(id);
+            }
             tx.popup_menu(
                 snippet_context_menu(favorited, in_trash),
                 press,
                 move |s: &mut State, picked, tx: &mut Tx| match picked {
-                    Some("favorite") => s.toggle_favorite(),
-                    Some("trash") if in_trash => s.delete_current_permanently(),
-                    Some("trash") | Some("restore") => s.toggle_trash(),
+                    Some("favorite") => {
+                        let favorite = u8::from(s.library_mode != LibraryMode::Favorites);
+                        let ids = s.action_target_ids(id);
+                        s.set_favorite_for(&ids, favorite);
+                    }
+                    Some("trash") if in_trash => {
+                        let ids = s.action_target_ids(id);
+                        s.delete_permanently(&ids);
+                    }
+                    Some("trash") => {
+                        let ids = s.action_target_ids(id);
+                        s.trash_or_restore(&ids, true);
+                    }
+                    Some("restore") => {
+                        let ids = s.action_target_ids(id);
+                        s.trash_or_restore(&ids, false);
+                    }
+                    Some("reveal") => s.reveal_current_in_file_manager(),
                     Some("duplicate") => {
                         s.duplicate_current();
                         tx.focus("snippet-name", true);
@@ -1766,7 +2001,33 @@ fn snippet_list(s: &State) -> El {
         .px(2.0)
         .fill(Color::TRANSPARENT)
         .on_edit(|s: &mut State| &mut s.query)
-        .on_input_change(|s: &mut State, _: &mut Tx| s.refresh_visible());
+        .on_input_change(|s: &mut State, tx: &mut Tx| {
+            if s.query.text.is_empty() {
+                s.search_deadline = None;
+                s.refresh_visible();
+            } else {
+                let deadline = tx.clock() + 0.2;
+                s.search_deadline = Some(deadline);
+                tx.wake_at(deadline);
+            }
+        })
+        .on_input_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| match ev.key {
+            Key::Down => {
+                s.move_snippet_selection(1, tx);
+                true
+            }
+            Key::Up => {
+                s.move_snippet_selection(-1, tx);
+                true
+            }
+            Key::Escape => {
+                s.query.replace_text("");
+                s.search_deadline = None;
+                s.refresh_visible();
+                true
+            }
+            _ => false,
+        });
 
     let rows = col()
         .key("snippet-rows")
@@ -1802,6 +2063,7 @@ fn snippet_list(s: &State) -> El {
                         "Clear search",
                         |s: &mut State, _: &mut Tx| {
                             s.query.replace_text("");
+                            s.search_deadline = None;
                             s.refresh_visible();
                         },
                     )
@@ -1927,6 +2189,26 @@ fn fragment_tab(
     let label = fragment.label.clone();
     let menu_label = label.clone();
     let editing = s.editing_fragment == Some(id);
+    let fragments = s
+        .selected()
+        .map_or_default(|snippet| snippet.fragments.clone());
+    let index = fragments
+        .iter()
+        .position(|candidate| candidate.id == id)
+        .unwrap_or_default();
+    let widths = fragments
+        .iter()
+        .map(|fragment| (fragment.label.chars().count() as f32 * 7.0 + 32.0).max(44.0))
+        .collect::<Vec<_>>();
+    let mut next_x = 0.0;
+    let centers = widths
+        .iter()
+        .map(|width| {
+            let center = next_x + width / 2.0;
+            next_x += width + 4.0;
+            center
+        })
+        .collect::<Vec<_>>();
     let key = format!("fragment-tab-{id}");
     let base = row()
         .key(key)
@@ -1945,6 +2227,30 @@ fn fragment_tab(
         })
         .hover(MC.hover)
         .on_press(move |s: &mut State, _: &mut Tx| s.select_fragment(id))
+        .on_drag(
+            move |s: &mut State, d: &mut rune::Drag, _: &mut Tx| match d.phase {
+                Phase::Down => d.data = index as f32,
+                Phase::Move => {
+                    if d.dy.abs() > 24.0 || centers.is_empty() {
+                        d.data = -1.0;
+                    } else {
+                        let x = centers.get(index).copied().unwrap_or_default() + d.dx;
+                        d.data = centers
+                            .iter()
+                            .enumerate()
+                            .min_by(|(_, left), (_, right)| {
+                                (*left - x).abs().total_cmp(&(*right - x).abs())
+                            })
+                            .map_or(index, |(target, _)| target)
+                            as f32;
+                    }
+                }
+                Phase::Up if !d.cancelled() && d.data >= 0.0 => {
+                    s.reorder_fragment(id, d.data as usize);
+                }
+                Phase::Up => {}
+            },
+        )
         .on_double_press(move |s: &mut State, tx: &mut Tx| {
             let label = s.selected().and_then(|snippet| {
                 snippet
@@ -2012,7 +2318,6 @@ fn fragment_tab(
         } else {
             MC.muted
         }))
-        .child(icon(&icons::X, 10.0).color(MC.faint))
     }
 }
 
@@ -2039,6 +2344,7 @@ fn editor_description(s: &State, snippet: &Snippet) -> El {
                 .on_edit(|s: &mut State| &mut s.description_edit)
                 .on_input_change(|s: &mut State, tx: &mut Tx| {
                     s.dirty = true;
+                    s.save_retry_attempts = 0;
                     let deadline = tx.clock() + 0.5;
                     s.dirty_deadline = Some(deadline);
                     tx.wake_at(deadline);
@@ -2100,8 +2406,40 @@ fn editor_tags(s: &State, snippet: &Snippet) -> El {
         .h(20.0)
         .fill(Color::TRANSPARENT)
         .on_edit(|s: &mut State| &mut s.tag_edit)
-        .on_focus_change(|s: &mut State, focused, _: &mut Tx| {
+        .on_input_change(|s: &mut State, _: &mut Tx| s.tag_backspace_armed = false)
+        .on_input_key(|s: &mut State, ev: &KeyEvent, _: &mut Tx| {
+            if ev.key != Key::Backspace || !s.tag_edit.text.is_empty() {
+                if ev.key != Key::Backspace {
+                    s.tag_backspace_armed = false;
+                }
+                return false;
+            }
+            let Some(snippet) = s.selected().cloned() else {
+                return false;
+            };
+            let Some(tag_id) = snippet.tags.last().copied() else {
+                return false;
+            };
+            if s.tag_backspace_armed {
+                s.tag_backspace_armed = false;
+                s.remove_tag_from_current(tag_id);
+            } else {
+                s.tag_backspace_armed = true;
+            }
+            true
+        })
+        .on_focus_change(|s: &mut State, focused, tx: &mut Tx| {
             s.tag_input_focused = focused;
+            if focused {
+                s.tag_suggestions_open = true;
+                s.tag_close_deadline = None;
+            } else if s.tag_suggestions_open && !s.tag_edit.text.trim().is_empty() {
+                let deadline = tx.clock() + 0.2;
+                s.tag_close_deadline = Some(deadline);
+                tx.wake_at(deadline);
+            } else {
+                s.tag_suggestions_open = false;
+            }
         })
         .on_submit(|s: &mut State, _: &mut Tx| s.submit_tag());
 
@@ -2248,20 +2586,13 @@ fn editor_footer(s: &State, snippet: &Snippet) -> El {
                         .center_y()
                         .radius(3.0)
                         .hover(MC.hover)
-                        .on_press(move |_: &mut State, tx: &mut Tx| {
-                            let options = languages::LANGUAGES
-                                .iter()
-                                .map(|(name, value)| (*value, *name));
-                            let menu = PopupMenu::picker(options, &language_value);
-                            tx.popup_menu(
-                                menu,
-                                "language-picker",
-                                move |s: &mut State, picked, _: &mut Tx| {
-                                    if let Some(language) = picked {
-                                        s.set_fragment_language(language);
-                                    }
-                                },
-                            );
+                        .on_press(move |s: &mut State, tx: &mut Tx| {
+                            s.language_picker_open = !s.language_picker_open;
+                            if s.language_picker_open {
+                                s.language_query.replace_text("");
+                                s.language_picker_index = 0;
+                                tx.focus("language-search", false);
+                            }
                         })
                         .child(text(language).font(type_::LABEL).color(MC.faint).grow(1.0)),
                 )
@@ -2332,6 +2663,7 @@ fn detail(s: &State) -> El {
         .on_edit(|s: &mut State| &mut s.editor)
         .on_input_change(|s: &mut State, tx: &mut Tx| {
             s.dirty = true;
+            s.save_retry_attempts = 0;
             let deadline = tx.clock() + 0.5;
             s.dirty_deadline = Some(deadline);
             tx.wake_at(deadline);
@@ -2375,8 +2707,159 @@ fn space_placeholder(space: Space) -> El {
         )
 }
 
+fn fuzzy_language_match(name: &str, query: &str) -> bool {
+    let mut position = 0;
+    query.chars().all(|needle| {
+        name.to_lowercase()[position..]
+            .find(needle.to_ascii_lowercase())
+            .is_some_and(|index| {
+                position += index + needle.len_utf8();
+                true
+            })
+    })
+}
+
+fn filtered_languages(query: &str) -> Vec<(&'static str, &'static str)> {
+    languages::LANGUAGES
+        .iter()
+        .filter(|(name, _)| query.trim().is_empty() || fuzzy_language_match(name, query.trim()))
+        .copied()
+        .collect()
+}
+
+fn language_picker_overlay(s: &State, window_height: f32) -> Option<El> {
+    if !s.language_picker_open {
+        return None;
+    }
+    let current_language = s.selected().and_then(|snippet| {
+        snippet
+            .fragments
+            .iter()
+            .find(|fragment| s.selected_fragment == Some(fragment.id))
+            .or_else(|| snippet.fragments.first())
+            .map(|fragment| fragment.language.clone())
+    })?;
+    let matches = filtered_languages(&s.language_query.text);
+    let selected_index = s.language_picker_index.min(matches.len().saturating_sub(1));
+    let mut rows = col().key("language-picker-rows").w_full().gap(1.0);
+    for (index, (name, value)) in matches.iter().enumerate() {
+        let value = *value;
+        rows = rows.child(
+            row()
+                .key(format!("language-option-{value}"))
+                .role("option")
+                .label(format!("Select language {name}"))
+                .focusable(true)
+                .w_full()
+                .h(24.0)
+                .px(8.0)
+                .center_y()
+                .radius(3.0)
+                .fill(if index == selected_index {
+                    MC.hover
+                } else {
+                    Color::TRANSPARENT
+                })
+                .hover(MC.hover)
+                .on_press(move |s: &mut State, _: &mut Tx| {
+                    s.language_picker_open = false;
+                    s.set_fragment_language(value);
+                })
+                .child(text(*name).font(type_::BODY).color(MC.text).grow(1.0))
+                .child(if current_language == value {
+                    text("✓").font(type_::BODY).color(MC.text)
+                } else {
+                    text("").font(type_::BODY)
+                }),
+        );
+    }
+    if matches.is_empty() {
+        rows = rows.child(
+            row()
+                .key("language-picker-empty")
+                .h(28.0)
+                .px(8.0)
+                .center_y()
+                .child(text("No language found").font(type_::BODY).color(MC.muted)),
+        );
+    }
+
+    let sidebar_width = if s.sidebar_hidden {
+        0.0
+    } else {
+        s.sidebar_width
+    };
+    let x = 72.0 + 1.0 + sidebar_width + 7.0 + s.list_width + 7.0 + 8.0;
+    let height = 194.0_f32.min(window_height - 40.0).max(80.0);
+    Some(
+        col()
+            .key("language-picker-popover")
+            .role("dialog")
+            .label("Select Language Mode")
+            .absolute(x, (window_height - 24.0 - height - 4.0).max(4.0))
+            .w(220.0)
+            .h(height)
+            .py(4.0)
+            .px(4.0)
+            .gap(4.0)
+            .radius(6.0)
+            .fill(MC.list)
+            .border(1.0, MC.border)
+            .child(
+                text_input(&s.language_query, type_::BODY)
+                    .key("language-search")
+                    .label("Select Language Mode")
+                    .placeholder("Select Language Mode", MC.faint)
+                    .single_line()
+                    .color(MC.text)
+                    .w_full()
+                    .h(32.0)
+                    .px(6.0)
+                    .fill(MC.hover)
+                    .on_edit(|s: &mut State| &mut s.language_query)
+                    .on_input_change(|s: &mut State, _: &mut Tx| s.language_picker_index = 0)
+                    .on_input_key(|s: &mut State, ev: &KeyEvent, _: &mut Tx| {
+                        let matches = filtered_languages(&s.language_query.text);
+                        match ev.key {
+                            Key::Down if !matches.is_empty() => {
+                                s.language_picker_index =
+                                    (s.language_picker_index + 1).min(matches.len() - 1);
+                                true
+                            }
+                            Key::Up => {
+                                s.language_picker_index = s.language_picker_index.saturating_sub(1);
+                                true
+                            }
+                            Key::Enter if !matches.is_empty() => {
+                                let index =
+                                    s.language_picker_index.min(matches.len().saturating_sub(1));
+                                let (_, value) = matches[index];
+                                s.language_picker_open = false;
+                                s.set_fragment_language(value);
+                                true
+                            }
+                            Key::Escape => {
+                                s.language_picker_open = false;
+                                true
+                            }
+                            _ => false,
+                        }
+                    }),
+            )
+            .child(
+                col()
+                    .key("language-picker-list")
+                    .w_full()
+                    .grow(1.0)
+                    .min_h(0.0)
+                    .scroll(ScrollSpec::default())
+                    .child(rows),
+            ),
+    )
+}
+
 fn tag_suggestions_overlay(s: &State) -> Option<El> {
-    if !s.tag_input_focused {
+    if !s.tag_suggestions_open {
         return None;
     }
     let query = s.tag_edit.text.trim().to_lowercase();
@@ -2443,7 +2926,7 @@ fn tag_suggestions_overlay(s: &State) -> Option<El> {
     )
 }
 
-fn view(s: &State, _cx: &mut Cx<State>) -> El {
+fn view(s: &State, cx: &mut Cx<State>) -> El {
     let content = if s.active_space == Space::Code {
         row()
             .key("code-space")
@@ -2477,6 +2960,10 @@ fn view(s: &State, _cx: &mut Cx<State>) -> El {
     let mut overlays = Vec::new();
     if let Some(suggestions) = tag_suggestions_overlay(s) {
         overlays.push(suggestions);
+    }
+    let (_, window_height) = cx.window_size();
+    if let Some(picker) = language_picker_overlay(s, window_height) {
+        overlays.push(picker);
     }
     if let Some(request) = &s.popup_menu {
         let _ = Menu::from_popup_menu(
@@ -2717,7 +3204,27 @@ fn seed_demo(s: &mut State) {
     s.status = "Demo vault seeded".into();
 }
 
-fn poll(s: &mut State, clock: f64, _: &mut Tx) -> bool {
+fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
+    if s.tag_close_deadline
+        .is_some_and(|deadline| clock >= deadline)
+    {
+        s.tag_close_deadline = None;
+        s.tag_suggestions_open = false;
+        return true;
+    }
+    if s.search_deadline.is_some_and(|deadline| clock >= deadline) {
+        s.search_deadline = None;
+        s.refresh_visible();
+        return true;
+    }
+    if s.dirty && s.dirty_deadline.is_none() && s.save_retry_attempts > 0 {
+        let exponent = s.save_retry_attempts.saturating_sub(1).min(5);
+        let delay = 2.0 * 2.0_f32.powi(exponent as i32) as f64;
+        let deadline = clock + delay.min(60.0);
+        s.dirty_deadline = Some(deadline);
+        tx.wake_at(deadline);
+        return false;
+    }
     if s.dirty && s.dirty_deadline.is_some_and(|deadline| clock >= deadline) {
         s.save_current();
         return true;
@@ -2752,6 +3259,28 @@ fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
 }
 
+fn close_request(s: &mut State, _: &mut Tx) -> rune::CloseResponse {
+    if s.dirty {
+        s.save_current();
+    }
+    if s.dirty {
+        rune::CloseResponse::Defer
+    } else {
+        rune::CloseResponse::Close
+    }
+}
+
+fn quit_request(s: &mut State, _: &mut Tx) -> rune::QuitResponse {
+    if s.dirty {
+        s.save_current();
+    }
+    if s.dirty {
+        rune::QuitResponse::Defer
+    } else {
+        rune::QuitResponse::Quit
+    }
+}
+
 fn main() {
     rune::set_app_id(APP_ID);
     rune::App::new(AppSpec::<State> {
@@ -2763,5 +3292,7 @@ fn main() {
     .on_popup_menu(|s: &mut State, request, _: &mut Tx| {
         s.popup_menu = Some(request);
     })
+    .on_close_request(close_request)
+    .on_quit_request(quit_request)
     .run();
 }

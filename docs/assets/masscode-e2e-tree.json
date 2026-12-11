@@ -659,7 +659,7 @@
                               78.0,
                               581.0,
                               190.0,
-                              124.0
+                              149.0
                             ],
                             "children": [
                               {
@@ -821,6 +821,38 @@
                                 "key": "tag-5",
                                 "name": "Tag pattern",
                                 "role": "list-item"
+                              },
+                              {
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "context-menu",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  706.0,
+                                  190.0,
+                                  24.0
+                                ],
+                                "children": [
+                                  {
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      103.0,
+                                      709.9,
+                                      157.0,
+                                      16.3
+                                    ],
+                                    "name": "e2e",
+                                    "role": "label"
+                                  }
+                                ],
+                                "key": "tag-6",
+                                "name": "Tag e2e",
+                                "role": "list-item"
                               }
                             ],
                             "key": "tag-rows",
@@ -831,7 +863,7 @@
                         "scroll": [
                           0.0,
                           0.0,
-                          0.0
+                          2.0
                         ],
                         "states": [
                           "clips"
@@ -1130,9 +1162,6 @@
                               1,
                               22
                             ],
-                            "states": [
-                              "focused"
-                            ],
                             "value": "Plugin System scripted"
                           },
                           {
@@ -1209,7 +1238,7 @@
                             "bounds": [
                               595.0,
                               41.0,
-                              102.1,
+                              174.1,
                               24.0
                             ],
                             "children": [
@@ -1222,7 +1251,23 @@
                                 "bounds": [
                                   595.0,
                                   41.0,
-                                  76.1,
+                                  85.9,
+                                  24.0
+                                ],
+                                "key": "fragment-tab-15",
+                                "name": "Fragment 2",
+                                "role": "tab"
+                              },
+                              {
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "context-menu"
+                                ],
+                                "bounds": [
+                                  682.9,
+                                  41.0,
+                                  60.1,
                                   24.0
                                 ],
                                 "key": "fragment-tab-6",
@@ -1235,7 +1280,7 @@
                                   "focus"
                                 ],
                                 "bounds": [
-                                  673.1,
+                                  745.1,
                                   41.0,
                                   24.0,
                                   24.0
@@ -1290,7 +1335,7 @@
                                 "bounds": [
                                   597.0,
                                   76.0,
-                                  69.4,
+                                  135.8,
                                   18.0
                                 ],
                                 "children": [
@@ -1330,6 +1375,43 @@
                                     ],
                                     "key": "snippet-tag-5",
                                     "role": "group"
+                                  },
+                                  {
+                                    "bounds": [
+                                      670.4,
+                                      76.0,
+                                      62.3,
+                                      18.0
+                                    ],
+                                    "children": [
+                                      {
+                                        "bounds": [
+                                          676.4,
+                                          77.5,
+                                          34.3,
+                                          15.0
+                                        ],
+                                        "name": "async",
+                                        "role": "label"
+                                      },
+                                      {
+                                        "actions": [
+                                          "click",
+                                          "focus"
+                                        ],
+                                        "bounds": [
+                                          714.8,
+                                          79.0,
+                                          12.0,
+                                          12.0
+                                        ],
+                                        "key": "remove-tag-2",
+                                        "name": "Remove tag async",
+                                        "role": "button"
+                                      }
+                                    ],
+                                    "key": "snippet-tag-2",
+                                    "role": "group"
                                   }
                                 ],
                                 "key": "snippet-tag-chips",
@@ -1344,14 +1426,17 @@
                                   "set-text-selection"
                                 ],
                                 "bounds": [
-                                  670.4,
+                                  736.8,
                                   75.0,
-                                  499.6,
+                                  433.3,
                                   20.0
                                 ],
                                 "key": "snippet-tags-input",
                                 "name": "Add tag",
                                 "role": "text-input",
+                                "states": [
+                                  "focused"
+                                ],
                                 "value": ""
                               }
                             ],
@@ -1380,12 +1465,12 @@
                         "name": "Snippet editor",
                         "role": "multiline-text-input",
                         "selection": [
-                          43,
-                          16,
-                          43,
-                          16
+                          1,
+                          0,
+                          1,
+                          0
                         ],
-                        "value": "interface PluginContext {\n  config: Record<string, unknown>\n  hooks: HookRegistry\n  logger: Logger\n}\n\ninterface Plugin {\n  name: string\n  version: string\n  setup(ctx: PluginContext): void | Promise<void>\n  teardown?(): void | Promise<void>\n}\n\ntype HookCallback = (...args: any[]) => any | Promise<any>\n\nclass HookRegistry {\n  private hooks = new Map<string, HookCallback[]>()\n\n  register(name: string, callback: HookCallback) {\n    if (!this.hooks.has(name)) {\n      this.hooks.set(name, [])\n    }\n    this.hooks.get(name)!.push(callback)\n  }\n\n  async call<T = void>(name: string, ...args: any[]): Promise<T[]> {\n    const callbacks = this.hooks.get(name) ?? []\n    const results: T[] = []\n    for (const cb of callbacks) {\n      results.push(await cb(...args))\n    }\n    return results\n  }\n\n  async waterfall<T>(name: string, initial: T): Promise<T> {\n    let value = initial\n    for (const cb of this.hooks.get(name) ?? []) {\n      value = await cb(value)\n    }\n    return value\n  }\n}\n// scripted edit"
+                        "value": ""
                       },
                       {
                         "bounds": [
@@ -1413,21 +1498,21 @@
                             "bounds": [
                               599.0,
                               739.0,
-                              70.4,
+                              33.6,
                               20.0
                             ],
                             "key": "language-picker",
-                            "name": "Select language, current TypeScript",
+                            "name": "Select language, current Rust",
                             "role": "button"
                           },
                           {
                             "bounds": [
-                              1094.8,
+                              1111.8,
                               741.5,
-                              73.2,
+                              56.2,
                               15.0
                             ],
-                            "name": "Ln 43, Col 17",
+                            "name": "Ln 1, Col 1",
                             "role": "label"
                           }
                         ],
@@ -1466,7 +1551,7 @@
     "name": "massCode",
     "role": "window"
   },
-  "anim_t": 3.999999999999991,
+  "anim_t": 7.699999999999989,
   "animating": false,
   "dark_system": true,
   "elements": [
@@ -3586,7 +3671,7 @@
         78.0,
         581.0,
         190.0,
-        124.0
+        149.0
       ],
       "role": "group",
       "scale": 1.0
@@ -4009,6 +4094,92 @@
       "text": "pattern",
       "textSize": [
         44.13,
+        16.25
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      },
+      "truncate": true
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 724.0,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "tag-6",
+      "label": "Tag e2e",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/sidebar/#3/#1/tag-rows/tag-6",
+      "radius": 5.0,
+      "rect": [
+        78.0,
+        706.0,
+        190.0,
+        24.0
+      ],
+      "role": "listitem",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/sidebar/#3/#1/tag-rows/tag-6/#0",
+      "radius": 0.0,
+      "rect": [
+        86.0,
+        712.0,
+        12.0,
+        12.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 722.38,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/sidebar/#3/#1/tag-rows/tag-6/#1",
+      "radius": 0.0,
+      "rect": [
+        103.0,
+        709.88,
+        157.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "e2e",
+      "textSize": [
+        23.09,
         16.25
       ],
       "textStyle": {
@@ -4784,17 +4955,11 @@
       "backdropBlur": 0.0,
       "baseline": 17.5,
       "blur": 0.0,
-      "caret": [
-        741.94,
-        5.0,
-        1.5,
-        16.5
-      ],
       "color": "#e1e1e1ff",
       "fill": "#00000000",
       "focusVisible": false,
       "focusable": true,
-      "focused": true,
+      "focused": false,
       "inert": false,
       "key": "snippet-name",
       "label": "Snippet name",
@@ -4811,10 +4976,6 @@
       ],
       "role": "textbox",
       "scale": 1.0,
-      "selection": [
-        22,
-        22
-      ],
       "text": "Plugin System scripted",
       "textSize": [
         140.94,
@@ -5111,7 +5272,7 @@
       "rect": [
         595.0,
         41.0,
-        102.13,
+        174.07,
         24.0
       ],
       "role": "group",
@@ -5126,17 +5287,17 @@
       "focusable": true,
       "focused": false,
       "inert": false,
-      "key": "fragment-tab-6",
-      "label": "pattern",
+      "key": "fragment-tab-15",
+      "label": "Fragment 2",
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/code-space/detail/editor-header/#2/fragment-tabs/fragment-tab-6",
+      "path": "kit-root/app/code-space/detail/editor-header/#2/fragment-tabs/fragment-tab-15",
       "radius": 5.0,
       "rect": [
         595.0,
         41.0,
-        76.13,
+        85.95,
         24.0
       ],
       "role": "tab",
@@ -5155,10 +5316,72 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/code-space/detail/editor-header/#2/fragment-tabs/fragment-tab-6/#0",
+      "path": "kit-root/app/code-space/detail/editor-header/#2/fragment-tabs/fragment-tab-15/#0",
       "radius": 0.0,
       "rect": [
         603.0,
+        44.88,
+        69.95,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Fragment 2",
+      "textSize": [
+        69.95,
+        16.25
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 57.38,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "fragment-tab-6",
+      "label": "pattern",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header/#2/fragment-tabs/fragment-tab-6",
+      "radius": 5.0,
+      "rect": [
+        682.95,
+        41.0,
+        60.13,
+        24.0
+      ],
+      "role": "tab",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 57.38,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header/#2/fragment-tabs/fragment-tab-6/#0",
+      "radius": 0.0,
+      "rect": [
+        690.95,
         44.88,
         44.13,
         16.25
@@ -5181,29 +5404,6 @@
     },
     {
       "backdropBlur": 0.0,
-      "blur": 0.0,
-      "color": "#696969ff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/code-space/detail/editor-header/#2/fragment-tabs/fragment-tab-6/#1",
-      "radius": 0.0,
-      "rect": [
-        653.13,
-        48.0,
-        10.0,
-        10.0
-      ],
-      "role": "icon",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
       "baseline": 60.0,
       "blur": 0.0,
       "fill": "#00000000",
@@ -5220,7 +5420,7 @@
       "path": "kit-root/app/code-space/detail/editor-header/#2/fragment-tabs/add-fragment",
       "radius": 5.0,
       "rect": [
-        673.13,
+        745.07,
         41.0,
         24.0,
         24.0
@@ -5243,7 +5443,7 @@
       "path": "kit-root/app/code-space/detail/editor-header/#2/fragment-tabs/add-fragment/#0",
       "radius": 0.0,
       "rect": [
-        678.13,
+        750.07,
         46.0,
         14.0,
         14.0
@@ -5265,9 +5465,9 @@
       "path": "kit-root/app/code-space/detail/editor-header/#2/#1",
       "radius": 0.0,
       "rect": [
-        697.13,
+        769.07,
         53.0,
-        471.67,
+        399.73,
         0.0
       ],
       "role": "group",
@@ -5398,7 +5598,7 @@
       "rect": [
         597.0,
         76.0,
-        69.42,
+        135.75,
         18.0
       ],
       "role": "group",
@@ -5515,13 +5715,129 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 86.5,
+      "baseline": 89.0,
+      "blur": 0.0,
+      "fill": "#3c3c3cff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "snippet-tag-2",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header/editor-tags/snippet-tag-chips/snippet-tag-2",
+      "radius": 3.0,
+      "rect": [
+        670.42,
+        76.0,
+        62.33,
+        18.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 89.0,
       "blur": 0.0,
       "color": "#bebebeff",
       "fill": "#00000000",
       "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header/editor-tags/snippet-tag-chips/snippet-tag-2/#0",
+      "radius": 0.0,
+      "rect": [
+        676.42,
+        77.5,
+        34.33,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "async",
+      "textSize": [
+        34.33,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 89.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
       "focusable": true,
       "focused": false,
+      "inert": false,
+      "key": "remove-tag-2",
+      "label": "Remove tag async",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header/editor-tags/snippet-tag-chips/snippet-tag-2/remove-tag-2",
+      "radius": 0.0,
+      "rect": [
+        714.75,
+        79.0,
+        12.0,
+        12.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header/editor-tags/snippet-tag-chips/snippet-tag-2/remove-tag-2/#0",
+      "radius": 0.0,
+      "rect": [
+        716.25,
+        80.5,
+        9.0,
+        9.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 86.5,
+      "blur": 0.0,
+      "caret": [
+        736.75,
+        75.0,
+        1.5,
+        15.0
+      ],
+      "color": "#bebebeff",
+      "cursor": "text",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": true,
       "inert": false,
       "key": "snippet-tags-input",
       "label": "Add tag",
@@ -5531,13 +5847,17 @@
       "path": "kit-root/app/code-space/detail/editor-header/editor-tags/snippet-tags-input",
       "radius": 0.0,
       "rect": [
-        670.42,
+        736.75,
         75.0,
-        499.58,
+        433.25,
         20.0
       ],
       "role": "textbox",
       "scale": 1.0,
+      "selection": [
+        0,
+        0
+      ],
       "text": "",
       "textSize": [
         0.0,
@@ -5577,10 +5897,10 @@
       ],
       "role": "textbox",
       "scale": 1.0,
-      "text": "interface PluginContext {\n  config: Record<string, unknown>\n  hooks: HookRegistry\n  logger: Logger\n}\n\ninterface Plugin {\n  name: string\n  version: string\n  setup(ctx: PluginContext): void | Promise<void>\n  teardown?(): void | Promise<void>\n}\n\ntype HookCallback = (...args: any[]) => any | Promise<any>\n\nclass HookRegistry {\n  private hooks = new Map<string, HookCallback[]>()\n\n  register(name: string, callback: HookCallback) {\n    if (!this.hooks.has(name)) {\n      this.hooks.set(name, [])\n    }\n    this.hooks.get(name)!.push(callback)\n  }\n\n  async call<T = void>(name: string, ...args: any[]): Promise<T[]> {\n    const callbacks = this.hooks.get(name) ?? []\n    const results: T[] = []\n    for (const cb of callbacks) {\n      results.push(await cb(...args))\n    }\n    return results\n  }\n\n  async waterfall<T>(name: string, initial: T): Promise<T> {\n    let value = initial\n    for (const cb of this.hooks.get(name) ?? []) {\n      value = await cb(value)\n    }\n    return value\n  }\n}\n// scripted edit",
+      "text": "",
       "textSize": [
-        565.22,
-        860.0
+        0.0,
+        20.0
       ],
       "textStyle": {
         "family": "DejaVu Sans Mono",
@@ -5671,7 +5991,7 @@
       "focused": false,
       "inert": false,
       "key": "language-picker",
-      "label": "Select language, current TypeScript",
+      "label": "Select language, current Rust",
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
@@ -5680,7 +6000,7 @@
       "rect": [
         599.0,
         739.0,
-        70.39,
+        33.55,
         20.0
       ],
       "role": "button",
@@ -5704,14 +6024,14 @@
       "rect": [
         603.0,
         741.5,
-        62.39,
+        25.55,
         15.0
       ],
       "role": "text",
       "scale": 1.0,
-      "text": "TypeScript",
+      "text": "Rust",
       "textSize": [
-        62.39,
+        25.55,
         15.0
       ],
       "textStyle": {
@@ -5737,9 +6057,9 @@
       "path": "kit-root/app/code-space/detail/editor-footer/#1/#1",
       "radius": 0.0,
       "rect": [
-        669.39,
+        632.55,
         749.0,
-        425.45,
+        479.3,
         0.0
       ],
       "role": "group",
@@ -5761,16 +6081,16 @@
       "path": "kit-root/app/code-space/detail/editor-footer/#1/#2",
       "radius": 0.0,
       "rect": [
-        1094.84,
+        1111.84,
         741.5,
-        73.16,
+        56.16,
         15.0
       ],
       "role": "text",
       "scale": 1.0,
-      "text": "Ln 43, Col 17",
+      "text": "Ln 1, Col 1",
       "textSize": [
-        73.16,
+        56.16,
         15.0
       ],
       "textStyle": {
@@ -5784,14 +6104,21 @@
     }
   ],
   "imeArea": [
-    741.94,
-    5.0,
+    737.0,
+    75.0,
     2.0,
-    16.5
+    15.0
   ],
+  "pointer": {
+    "at": [
+      980.11,
+      85.0
+    ],
+    "cursor": "text"
+  },
   "reduced_motion": false,
   "scale": 2.0,
-  "t": 4.0,
+  "t": 7.7,
   "time_scale": 1.0,
   "title": "massCode",
   "viewport": [
