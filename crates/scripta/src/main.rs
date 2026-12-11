@@ -405,6 +405,7 @@ struct State {
     http_transport_max_response_edit: TextEdit,
     http_transport_max_redirects_edit: TextEdit,
     http_transport_follow_redirects: u8,
+    http_transport_skip_certificate_verification: u8,
     http_transport_follow_original_method: u8,
     http_transport_follow_authorization_header: u8,
     http_transport_remove_referer_header: u8,
@@ -647,6 +648,7 @@ impl State {
             http_transport_max_response_edit: TextEdit::new(""),
             http_transport_max_redirects_edit: TextEdit::new(""),
             http_transport_follow_redirects: 0,
+            http_transport_skip_certificate_verification: 0,
             http_transport_follow_original_method: 0,
             http_transport_follow_authorization_header: 0,
             http_transport_remove_referer_header: 0,
@@ -1886,6 +1888,10 @@ impl State {
                 .and_then(|transport| transport.get("followRedirects"))
                 .and_then(serde_yaml::Value::as_bool)
                 .map_or(0, |value| if value { 1 } else { 2 });
+            self.http_transport_skip_certificate_verification = transport
+                .and_then(|transport| transport.get("skipCertificateVerification"))
+                .and_then(serde_yaml::Value::as_bool)
+                .map_or(0, |value| if value { 1 } else { 2 });
             self.http_transport_follow_original_method = transport
                 .and_then(|transport| transport.get("followOriginalHttpMethod"))
                 .and_then(serde_yaml::Value::as_bool)
@@ -2020,6 +2026,7 @@ impl State {
             self.http_transport_max_response_edit.replace_text("");
             self.http_transport_max_redirects_edit.replace_text("");
             self.http_transport_follow_redirects = 0;
+            self.http_transport_skip_certificate_verification = 0;
             self.http_transport_follow_original_method = 0;
             self.http_transport_follow_authorization_header = 0;
             self.http_transport_remove_referer_header = 0;
@@ -2551,6 +2558,16 @@ runtime:
         });
     }
 
+    fn toggle_preferred_skip_certificate_verification(&mut self) {
+        let skip = !self
+            .preferences
+            .preferences()
+            .http_skip_certificate_verification;
+        self.update_preferences(move |preferences| {
+            preferences.http_skip_certificate_verification = skip;
+        });
+    }
+
     fn cycle_preferred_preview_format(&mut self) {
         let current = self.preferences.preferences().http_preview_format.clone();
         let next = match current.as_str() {
@@ -2598,6 +2615,13 @@ runtime:
             transport.insert(
                 follow_key,
                 serde_yaml::Value::Bool(preferences.http_follow_redirects),
+            );
+        }
+        let certificate_key = serde_yaml::Value::String("skipCertificateVerification".into());
+        if !transport.contains_key(&certificate_key) {
+            transport.insert(
+                certificate_key,
+                serde_yaml::Value::Bool(preferences.http_skip_certificate_verification),
             );
         }
         request.runtime = Some(serde_yaml::Value::Mapping(runtime));
@@ -3083,11 +3107,11 @@ runtime:
                 .and_then(|collection| collection.config.clone());
             let mut effective = request.clone();
             scripta_core::apply_http_collection(&mut effective, config.as_ref());
-            self.apply_http_preferences(&mut effective);
             effective.runtime = scripta_core::merge_http_collection_runtime(
                 request.runtime.as_ref(),
                 config.as_ref().and_then(|config| config.runtime.as_ref()),
             );
+            self.apply_http_preferences(&mut effective);
             let collection_variables = scripta_core::http_collection_variables(config.as_ref());
             let mut variables = collection_variables.clone();
             variables.extend(environment.clone());
@@ -3738,6 +3762,11 @@ runtime:
             1 => transport.insert("followRedirects".into(), true.into()),
             2 => transport.insert("followRedirects".into(), false.into()),
             _ => transport.remove("followRedirects"),
+        };
+        match self.http_transport_skip_certificate_verification {
+            1 => transport.insert("skipCertificateVerification".into(), true.into()),
+            2 => transport.insert("skipCertificateVerification".into(), false.into()),
+            _ => transport.remove("skipCertificateVerification"),
         };
         match self.http_transport_follow_original_method {
             1 => transport.insert("followOriginalHttpMethod".into(), true.into()),
@@ -13740,6 +13769,11 @@ fn http_detail(s: &State) -> El {
                                             &mut s.http_transport_follow_authorization_header,
                                         );
                                     }
+                                    "http-transport-skip-certificate" => {
+                                        State::cycle_http_transport_option(
+                                            &mut s.http_transport_skip_certificate_verification,
+                                        );
+                                    }
                                     _ => State::cycle_http_transport_option(
                                         &mut s.http_transport_remove_referer_header,
                                     ),
@@ -13811,6 +13845,12 @@ fn http_detail(s: &State) -> El {
                     "Forward auth",
                     s.http_transport_follow_authorization_header,
                     "Authorization across cross-origin redirects",
+                ))
+                .child(transport_bool_row(
+                    "http-transport-skip-certificate",
+                    "Skip TLS verify",
+                    s.http_transport_skip_certificate_verification,
+                    "Disable certificate verification for this request",
                 ))
                 .child(transport_bool_row(
                     "http-transport-referer",
@@ -15473,6 +15513,28 @@ fn settings_space(s: &State) -> El {
                         text(if preferences.http_follow_redirects { "On" } else { "Off" })
                             .font(type_::LABEL)
                             .color(if preferences.http_follow_redirects { MC.success } else { MC.muted }),
+                    ),
+            )
+            .child(
+                row()
+                    .key("setting-http-skip-certificate")
+                    .role("button")
+                    .label("Toggle certificate verification")
+                    .focusable(true)
+                    .h(38.0)
+                    .px(10.0)
+                    .center_y()
+                    .radius(5.0)
+                    .fill(MC.list)
+                    .hover(MC.hover)
+                    .on_press(|s: &mut State, _: &mut Tx| {
+                        s.toggle_preferred_skip_certificate_verification()
+                    })
+                    .child(text("Skip certificate verification").font(type_::BODY).color(MC.text).grow(1.0))
+                    .child(
+                        text(if preferences.http_skip_certificate_verification { "On" } else { "Off" })
+                            .font(type_::LABEL)
+                            .color(if preferences.http_skip_certificate_verification { MC.danger } else { MC.muted }),
                     ),
             )
             .child(

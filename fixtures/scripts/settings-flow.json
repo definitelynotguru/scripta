@@ -8,5 +8,6 @@
   {"t":1.8,"type":"key","name":"a","cmd":true},
   {"t":1.95,"type":"type","text":"2"},
   {"t":2.35,"type":"tap","key":"setting-http-follow-redirects"},
-  {"t":2.7,"type":"mark","name":"done"}
+  {"t":2.65,"type":"tap","key":"setting-http-skip-certificate"},
+  {"t":3.0,"type":"mark","name":"done"}
 ]

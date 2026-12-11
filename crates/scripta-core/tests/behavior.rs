@@ -1977,3 +1977,117 @@ fn notes_folders_rename_move_icon_and_delete_like_masscode() {
     assert_eq!(note.folder_id, None);
     assert!(temp.path().join("notes/.masscode/trash/Nested.md").exists());
 }
+
+#[test]
+fn https_self_signed_certificate_requires_explicit_skip() {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::sync::Arc;
+
+    const CERT: &[u8] = br"-----BEGIN CERTIFICATE-----
+MIIDGjCCAgKgAwIBAgIUM/QZoWt20BlQhveUlbJtsbZLevcwDQYJKoZIhvcNAQEL
+BQAwFDESMBAGA1UEAwwJbG9jYWxob3N0MB4XDTI2MTIxMTIyMzY1NloXDTM2MTIw
+ODIyMzY1NlowFDESMBAGA1UEAwwJbG9jYWxob3N0MIIBIjANBgkqhkiG9w0BAQEF
+AAOCAQ8AMIIBCgKCAQEAl3JIBT/ZpTC3Hno2EK2YsJhZvfFt3TJI73SBCXT7mojg
+0aMmak79VuxdrEtjzqQpT8B2kcHUaBtZLrMQHzY+7uwV47b7MgxFOUJgzK1T92kR
+I3pjXZZYbASe43bZaQB9QEBJbEtho0YoOrdN1GO8jyuu3wCNXyO3Exrxi06XqIhs
+Z6Iuera1TGufHMF6X609pLF1lolCrr3ttc8/tvY1jzXn3C/eM0aOqEKtDsJWV8nj
+0g7oqIpqI/Cx/HJTZAsqTeZye+PI6CYc/gU/bRhGjRgA7MuVWd/c8lRl89Fejtd8
+YfNbF6l0eI9oF9PImr05TwaiujWz3dN6XVsEl2YtywIDAQABo2QwYjAdBgNVHQ4E
+FgQUTP9fc2C6uGYwyf3bAtXIJEaVXtkwHwYDVR0jBBgwFoAUTP9fc2C6uGYwyf3b
+AtXIJEaVXtkwDwYDVR0TAQH/BAUwAwEB/zAPBgNVHREECDAGhwR/AAABMA0GCSqG
+SIb3DQEBCwUAA4IBAQBfItK9azJYElxI7eHRL226ejtNz8N2fpXRn9dVR2Uh5hvW
+9A57xKStypdH/64CLZZqOO4bfpDmG/7+pHsg27I9MwVv+yRf3cJMeMNoGLW6Spaq
+6NR2d9alyDwNKxjICVQ8133cSGncI7rXfxt+lPyzKX2bUxNxalEeFHL+60j8OhCc
+yvF1MAr1K95pG7VeWkk/AlcLdFN6D5s44HhCzc8wdbdWmEP6oNhgwiJvIWUOmVuu
+xgzla/621PK6XOf0dxNdaiHrhp78+Hh/LzLhFV2qz3Vf7R2QspvrxYJEfKjvnt6M
++UZY3ZFGyD1qPRIdGYTMZ374GEG3HwpNedLwi5m1
+-----END CERTIFICATE-----
+";
+    const KEY: &[u8] = br"-----BEGIN PRIVATE KEY-----
+MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQCXckgFP9mlMLce
+ejYQrZiwmFm98W3dMkjvdIEJdPuaiODRoyZqTv1W7F2sS2POpClPwHaRwdRoG1ku
+sxAfNj7u7BXjtvsyDEU5QmDMrVP3aREjemNdllhsBJ7jdtlpAH1AQElsS2GjRig6
+t03UY7yPK67fAI1fI7cTGvGLTpeoiGxnoi56trVMa58cwXpfrT2ksXWWiUKuve21
+zz+29jWPNefcL94zRo6oQq0OwlZXyePSDuioimoj8LH8clNkCypN5nJ748joJhz+
+BT9tGEaNGADsy5VZ39zyVGXz0V6O13xh81sXqXR4j2gX08iavTlPBqK6NbPd03pd
+WwSXZi3LAgMBAAECggEAFtAQKTpE/q0n6F9gZYLAzVklq4cClZ9NfUR/a31DqTOV
+Kf75emoLn1xbf+ibUDVKQ8kqEyqvZD86X955PzpcoIDPi0206QUQKF/nVO2HCG27
+NyzoauCK0Tqg9IKinT6Fn3gPl1CDlKSsyqtx/dxIOwjJfq4GnZ4zpZ0ZZXKhRbGL
+z9faoSbmUPPsILzvV4t5VmqlO4/KcDMYZklAsFW2buBFYCIdfOgdxHy2hpmfMDTV
+wkax7dtWnWDYLwVJyRxXh/Drn73S5d6nTyU5X8ZOQjvL+yi5ctwpC/sRA8py9Z/G
+MnQtx/eyOeGvxrk+4coJOlhj4Cx/FUihdxywGTxqgQKBgQDHFwj+A1N+s5g/vioP
+3wIP2hPs2opLeIwgqJSFt+9sCefEl/vVrBD+IPdBMw+xx65iU51egPnwvV0WaY33
+JIpKMdvSDZOIQHPYRS3onokRvg4n/+5kjZYOkCY5opTiOEB5qXWmozP1fvFfQkq+
+X4dDqQhVnLQfzsb7rHgqdmE8/QKBgQDCvMuJcEteo8NER4lOlmDjDvjtZZBxnFOZ
+xjyex0MwTLQYd990A/O7WjZj45PKEKAfY/suV1mXDFj2ByH0JZ67fH8fypf2tISz
+j3Cimx5myqDr1K1bO8D94xxo7IfTDX6jpfdEh2cf62is67TgCgUhGbYnIuPudpOU
+sBqtlHR0ZwKBgCShTlw+DGyxan+/40lMRLrZ6vSXOP6tzUps+faoYvrDz8rSE9m6
+cN3w/s0WMfsJvEIHFFtA67upe6kV/rLMHE2OYt2A9fYJtcbC47F7Cckj6MLfSeNi
+UYuYZhAQo8gDhYlc7nKccIDovExEjC/+r4p5XTkzPcjkaKQBlZJqeXWZAoGBAILH
+4fVaSfO0DVZUqJzzlvvGOVzNQbVa5DY4kMudTL0qNiTclF/Iq64eBrsMwlsI0VBj
+h/P2S7+KVlBcN+xMO470LDfAik/vqdMhOOarQD6ORIY83XOQ7KpVFOZOO2V9AZiL
+xETsnlAse67t2RpBAHLbXp5n6yVh0vkfT7tVIORvAoGAEckAZIRtIZwXZFjZw+CE
+IoyoHRVdksqWX722qNK4/tIZVclZqkTg3ehi7AMW0CS5C30xlgK39yoSJZzO1UGc
+PGio2lqkCTeBie8RS/VX2DVUsm7AmJwpHor30CGUcBrDCsH2Qvr38krsVHnPkB1v
+Grg0TIFz0gLhTNb9vm2K6do=
+-----END PRIVATE KEY-----
+";
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for stream in listener.incoming().take(2) {
+            std::thread::spawn(move || {
+                let Ok((mut stream, _)) = stream.map(|stream| (stream, ())) else {
+                    return;
+                };
+                let certs = rustls_pemfile::certs(&mut &CERT[..])
+                    .collect::<Result<Vec<_>, _>>()
+                    .unwrap();
+                let key = rustls_pemfile::private_key(&mut &KEY[..]).unwrap().unwrap();
+                let config = rustls::ServerConfig::builder()
+                    .with_no_client_auth()
+                    .with_single_cert(certs, key)
+                    .unwrap();
+                let mut connection = rustls::ServerConnection::new(Arc::new(config)).unwrap();
+                let mut tls = rustls::Stream::new(&mut connection, &mut stream);
+                let mut buffer = [0_u8; 4096];
+                let _ = tls.read(&mut buffer);
+                let _ = tls.write_all(
+                    b"HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 11\r\nconnection: close\r\n\r\n{\"ok\":true}",
+                );
+            });
+        }
+    });
+
+    let temp = tempfile::tempdir().unwrap();
+    let mut http = scripta_core::HttpVault::open(temp.path()).unwrap();
+    let id = http.create_request("Secure local", None).unwrap();
+    http.update_request(
+        id,
+        scripta_core::HttpRequestPatch {
+            url: Some(format!("https://127.0.0.1:{port}/secure")),
+            ..scripta_core::HttpRequestPatch::default()
+        },
+    )
+    .unwrap();
+    let variables = std::collections::BTreeMap::new();
+    let verified = scripta_core::execute_http_request(http.request(id).unwrap(), &variables);
+    assert!(verified.0.error.is_some());
+
+    let runtime =
+        serde_yaml::from_str("transport:\n  skipCertificateVerification: true\n").unwrap();
+    http.update_request(
+        id,
+        scripta_core::HttpRequestPatch {
+            runtime: Some(Some(runtime)),
+            ..scripta_core::HttpRequestPatch::default()
+        },
+    )
+    .unwrap();
+    let skipped = scripta_core::execute_http_request(http.request(id).unwrap(), &variables);
+    assert_eq!(skipped.0.status, Some(200));
+    assert_eq!(skipped.0.error, None);
+    assert_eq!(skipped.0.body, "{\"ok\":true}");
+}

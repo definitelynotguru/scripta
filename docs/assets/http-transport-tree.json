@@ -437,7 +437,7 @@
                               78.0,
                               245.0,
                               190.0,
-                              185.0
+                              216.0
                             ],
                             "children": [
                               {
@@ -620,13 +620,71 @@
                                 "children": [
                                   {
                                     "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      100.0,
+                                      345.5,
+                                      48.0,
+                                      15.0
+                                    ],
+                                    "name": "WS",
+                                    "role": "label"
+                                  },
+                                  {
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      153.0,
+                                      344.9,
+                                      101.8,
+                                      16.3
+                                    ],
+                                    "name": "Store events",
+                                    "role": "label"
+                                  },
+                                  {
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      259.8,
+                                      345.5,
+                                      3.2,
+                                      15.0
+                                    ],
+                                    "name": "",
+                                    "role": "label"
+                                  }
+                                ],
+                                "key": "http-request-4",
+                                "name": "HTTP request Store events",
+                                "role": "list-item"
+                              },
+                              {
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "context-menu",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  369.0,
+                                  190.0,
+                                  30.0
+                                ],
+                                "children": [
+                                  {
+                                    "actions": [
                                       "click",
                                       "focus",
                                       "scroll-into-view"
                                     ],
                                     "bounds": [
                                       86.0,
-                                      344.0,
+                                      375.0,
                                       16.0,
                                       18.0
                                     ],
@@ -640,7 +698,7 @@
                                     ],
                                     "bounds": [
                                       127.0,
-                                      344.9,
+                                      375.9,
                                       135.0,
                                       16.3
                                     ],
@@ -661,7 +719,7 @@
                                 ],
                                 "bounds": [
                                   78.0,
-                                  369.0,
+                                  400.0,
                                   190.0,
                                   30.0
                                 ],
@@ -672,7 +730,7 @@
                                     ],
                                     "bounds": [
                                       100.0,
-                                      376.5,
+                                      407.5,
                                       48.0,
                                       15.0
                                     ],
@@ -685,7 +743,7 @@
                                     ],
                                     "bounds": [
                                       153.0,
-                                      375.9,
+                                      406.9,
                                       101.8,
                                       16.3
                                     ],
@@ -698,7 +756,7 @@
                                     ],
                                     "bounds": [
                                       259.8,
-                                      376.5,
+                                      407.5,
                                       3.2,
                                       15.0
                                     ],
@@ -719,7 +777,7 @@
                                 ],
                                 "bounds": [
                                   78.0,
-                                  400.0,
+                                  431.0,
                                   190.0,
                                   30.0
                                 ],
@@ -732,7 +790,7 @@
                                     ],
                                     "bounds": [
                                       86.0,
-                                      406.0,
+                                      437.0,
                                       16.0,
                                       18.0
                                     ],
@@ -746,7 +804,7 @@
                                     ],
                                     "bounds": [
                                       127.0,
-                                      406.9,
+                                      437.9,
                                       135.0,
                                       16.3
                                     ],
@@ -768,7 +826,7 @@
                             ],
                             "bounds": [
                               78.0,
-                              438.0,
+                              469.0,
                               190.0,
                               22.0
                             ],
@@ -779,7 +837,7 @@
                                 ],
                                 "bounds": [
                                   86.0,
-                                  441.8,
+                                  472.8,
                                   154.0,
                                   14.4
                                 ],
@@ -794,7 +852,7 @@
                                 ],
                                 "bounds": [
                                   240.0,
-                                  439.0,
+                                  470.0,
                                   20.0,
                                   20.0
                                 ],
@@ -805,7 +863,7 @@
                                     ],
                                     "bounds": [
                                       246.0,
-                                      441.5,
+                                      472.5,
                                       8.0,
                                       15.0
                                     ],
@@ -827,7 +885,7 @@
                             ],
                             "bounds": [
                               78.0,
-                              461.0,
+                              492.0,
                               190.0,
                               26.0
                             ],
@@ -840,7 +898,7 @@
                                 ],
                                 "bounds": [
                                   78.0,
-                                  461.0,
+                                  492.0,
                                   190.0,
                                   26.0
                                 ],
@@ -851,7 +909,7 @@
                                     ],
                                     "bounds": [
                                       86.0,
-                                      466.5,
+                                      497.5,
                                       11.0,
                                       15.0
                                     ],
@@ -1628,7 +1686,7 @@
                                   112.0,
                                   16.3
                                 ],
-                                "name": "Remove referer",
+                                "name": "Skip TLS verify",
                                 "role": "label"
                               },
                               {
@@ -1654,8 +1712,8 @@
                                     "role": "label"
                                   }
                                 ],
-                                "key": "http-transport-referer",
-                                "name": "Change Remove referer",
+                                "key": "http-transport-skip-certificate",
+                                "name": "Change Skip TLS verify",
                                 "role": "button",
                                 "states": [
                                   "focused"
@@ -1665,6 +1723,65 @@
                                 "bounds": [
                                   455.0,
                                   373.5,
+                                  262.0,
+                                  15.0
+                                ],
+                                "name": "Disable certificate verification for this request",
+                                "role": "label"
+                              }
+                            ],
+                            "key": "http-transport-skip-certificate-row",
+                            "role": "group"
+                          },
+                          {
+                            "bounds": [
+                              290.0,
+                              400.0,
+                              880.0,
+                              28.0
+                            ],
+                            "children": [
+                              {
+                                "bounds": [
+                                  290.0,
+                                  405.9,
+                                  112.0,
+                                  16.3
+                                ],
+                                "name": "Remove referer",
+                                "role": "label"
+                              },
+                              {
+                                "actions": [
+                                  "click",
+                                  "focus"
+                                ],
+                                "bounds": [
+                                  409.0,
+                                  402.0,
+                                  39.0,
+                                  24.0
+                                ],
+                                "children": [
+                                  {
+                                    "bounds": [
+                                      417.0,
+                                      406.5,
+                                      23.0,
+                                      15.0
+                                    ],
+                                    "name": "true",
+                                    "role": "label"
+                                  }
+                                ],
+                                "key": "http-transport-referer",
+                                "name": "Change Remove referer",
+                                "role": "button"
+                              },
+                              {
+                                "bounds": [
+                                  455.0,
+                                  406.5,
                                   185.1,
                                   15.0
                                 ],
@@ -1678,7 +1795,7 @@
                           {
                             "bounds": [
                               290.0,
-                              400.0,
+                              433.0,
                               880.0,
                               32.0
                             ],
@@ -1686,7 +1803,7 @@
                               {
                                 "bounds": [
                                   290.0,
-                                  407.9,
+                                  440.9,
                                   112.0,
                                   16.3
                                 ],
@@ -1700,7 +1817,7 @@
                                 ],
                                 "bounds": [
                                   409.0,
-                                  403.5,
+                                  436.5,
                                   62.0,
                                   25.0
                                 ],
@@ -1708,7 +1825,7 @@
                                   {
                                     "bounds": [
                                       417.0,
-                                      408.5,
+                                      441.5,
                                       46.0,
                                       15.0
                                     ],
@@ -1723,7 +1840,7 @@
                               {
                                 "bounds": [
                                   478.0,
-                                  408.5,
+                                  441.5,
                                   136.3,
                                   15.0
                                 ],
@@ -2056,7 +2173,7 @@
     "name": "Scripta",
     "role": "window"
   },
-  "anim_t": 5.399999999999997,
+  "anim_t": 4.699999999999999,
   "animating": false,
   "dark_system": true,
   "elements": [
@@ -3381,7 +3498,7 @@
         78.0,
         222.0,
         190.0,
-        208.0
+        239.0
       ],
       "role": "group",
       "scale": 1.0
@@ -3515,7 +3632,7 @@
         78.0,
         245.0,
         190.0,
-        185.0
+        216.0
       ],
       "role": "group",
       "scale": 1.0
@@ -3930,7 +4047,144 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 358.0,
+      "baseline": 357.0,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "http-request-4",
+      "label": "HTTP request Store events",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/http-space/http-sidebar/#2/#1/http-collection-rows/http-request-4",
+      "radius": 0.0,
+      "rect": [
+        78.0,
+        338.0,
+        190.0,
+        30.0
+      ],
+      "role": "listitem",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 357.0,
+      "blur": 0.0,
+      "color": "#5babd7ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/http-space/http-sidebar/#2/#1/http-collection-rows/http-request-4/#0",
+      "radius": 0.0,
+      "rect": [
+        100.0,
+        345.5,
+        48.0,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "WS",
+      "textSize": [
+        19.77,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 357.38,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/http-space/http-sidebar/#2/#1/http-collection-rows/http-request-4/#1",
+      "radius": 0.0,
+      "rect": [
+        153.0,
+        344.88,
+        101.8,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Store events",
+      "textSize": [
+        76.8,
+        16.25
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      },
+      "truncate": true
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 357.0,
+      "blur": 0.0,
+      "color": "#ffffffff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/http-space/http-sidebar/#2/#1/http-collection-rows/http-request-4/#2",
+      "radius": 0.0,
+      "rect": [
+        259.8,
+        345.5,
+        3.2,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "",
+      "textSize": [
+        0.0,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 389.0,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -3946,7 +4200,7 @@
       "radius": 0.0,
       "rect": [
         78.0,
-        338.0,
+        369.0,
         190.0,
         30.0
       ],
@@ -3955,7 +4209,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 358.0,
+      "baseline": 389.0,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -3971,7 +4225,7 @@
       "radius": 0.0,
       "rect": [
         86.0,
-        344.0,
+        375.0,
         16.0,
         18.0
       ],
@@ -3994,7 +4248,7 @@
       "radius": 0.0,
       "rect": [
         89.0,
-        348.0,
+        379.0,
         10.0,
         10.0
       ],
@@ -4017,7 +4271,7 @@
       "radius": 0.0,
       "rect": [
         108.0,
-        346.5,
+        377.5,
         13.0,
         13.0
       ],
@@ -4026,7 +4280,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 357.38,
+      "baseline": 388.38,
       "blur": 0.0,
       "color": "#bebebeff",
       "fill": "#00000000",
@@ -4041,7 +4295,7 @@
       "radius": 0.0,
       "rect": [
         127.0,
-        344.88,
+        375.88,
         135.0,
         16.25
       ],
@@ -4064,7 +4318,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 388.0,
+      "baseline": 419.0,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -4080,7 +4334,7 @@
       "radius": 0.0,
       "rect": [
         78.0,
-        369.0,
+        400.0,
         190.0,
         30.0
       ],
@@ -4089,7 +4343,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 388.0,
+      "baseline": 419.0,
       "blur": 0.0,
       "color": "#4eb270ff",
       "fill": "#00000000",
@@ -4104,7 +4358,7 @@
       "radius": 0.0,
       "rect": [
         100.0,
-        376.5,
+        407.5,
         48.0,
         15.0
       ],
@@ -4126,7 +4380,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 388.38,
+      "baseline": 419.38,
       "blur": 0.0,
       "color": "#bebebeff",
       "fill": "#00000000",
@@ -4141,7 +4395,7 @@
       "radius": 0.0,
       "rect": [
         153.0,
-        375.88,
+        406.88,
         101.8,
         16.25
       ],
@@ -4165,7 +4419,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 388.0,
+      "baseline": 419.0,
       "blur": 0.0,
       "color": "#ffffffff",
       "fill": "#00000000",
@@ -4180,7 +4434,7 @@
       "radius": 0.0,
       "rect": [
         259.8,
-        376.5,
+        407.5,
         3.2,
         15.0
       ],
@@ -4202,7 +4456,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 420.0,
+      "baseline": 451.0,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -4218,7 +4472,7 @@
       "radius": 0.0,
       "rect": [
         78.0,
-        400.0,
+        431.0,
         190.0,
         30.0
       ],
@@ -4227,7 +4481,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 420.0,
+      "baseline": 451.0,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -4243,7 +4497,7 @@
       "radius": 0.0,
       "rect": [
         86.0,
-        406.0,
+        437.0,
         16.0,
         18.0
       ],
@@ -4266,7 +4520,7 @@
       "radius": 0.0,
       "rect": [
         89.0,
-        410.0,
+        441.0,
         10.0,
         10.0
       ],
@@ -4289,7 +4543,7 @@
       "radius": 0.0,
       "rect": [
         108.0,
-        408.5,
+        439.5,
         13.0,
         13.0
       ],
@@ -4298,7 +4552,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 419.38,
+      "baseline": 450.38,
       "blur": 0.0,
       "color": "#bebebeff",
       "fill": "#00000000",
@@ -4313,7 +4567,7 @@
       "radius": 0.0,
       "rect": [
         127.0,
-        406.88,
+        437.88,
         135.0,
         16.25
       ],
@@ -4336,7 +4590,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 452.81,
+      "baseline": 483.81,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -4350,7 +4604,7 @@
       "radius": 0.0,
       "rect": [
         78.0,
-        438.0,
+        469.0,
         190.0,
         49.0
       ],
@@ -4359,7 +4613,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 452.81,
+      "baseline": 483.81,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -4374,7 +4628,7 @@
       "radius": 0.0,
       "rect": [
         78.0,
-        438.0,
+        469.0,
         190.0,
         22.0
       ],
@@ -4383,7 +4637,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 452.81,
+      "baseline": 483.81,
       "blur": 0.0,
       "color": "#696969ff",
       "fill": "#00000000",
@@ -4398,7 +4652,7 @@
       "radius": 0.0,
       "rect": [
         86.0,
-        441.81,
+        472.81,
         154.0,
         14.38
       ],
@@ -4420,7 +4674,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 453.0,
+      "baseline": 484.0,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -4436,7 +4690,7 @@
       "radius": 4.0,
       "rect": [
         240.0,
-        439.0,
+        470.0,
         20.0,
         20.0
       ],
@@ -4445,7 +4699,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 453.0,
+      "baseline": 484.0,
       "blur": 0.0,
       "color": "#8b8b8bff",
       "fill": "#00000000",
@@ -4460,7 +4714,7 @@
       "radius": 0.0,
       "rect": [
         245.99,
-        441.5,
+        472.5,
         8.02,
         15.0
       ],
@@ -4482,7 +4736,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 478.0,
+      "baseline": 509.0,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -4497,7 +4751,7 @@
       "radius": 0.0,
       "rect": [
         78.0,
-        461.0,
+        492.0,
         190.0,
         26.0
       ],
@@ -4506,7 +4760,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 478.0,
+      "baseline": 509.0,
       "blur": 0.0,
       "fill": "#3c3c3cff",
       "focusVisible": false,
@@ -4522,7 +4776,7 @@
       "radius": 4.0,
       "rect": [
         78.0,
-        461.0,
+        492.0,
         190.0,
         26.0
       ],
@@ -4531,7 +4785,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 478.0,
+      "baseline": 509.0,
       "blur": 0.0,
       "color": "#4eb270ff",
       "fill": "#00000000",
@@ -4546,7 +4800,7 @@
       "radius": 0.0,
       "rect": [
         86.0,
-        466.5,
+        497.5,
         10.97,
         15.0
       ],
@@ -4568,7 +4822,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 478.38,
+      "baseline": 509.38,
       "blur": 0.0,
       "color": "#bebebeff",
       "fill": "#00000000",
@@ -4583,7 +4837,7 @@
       "radius": 0.0,
       "rect": [
         102.97,
-        465.88,
+        496.88,
         157.03,
         16.25
       ],
@@ -6721,11 +6975,11 @@
       "focusable": false,
       "focused": false,
       "inert": false,
-      "key": "http-transport-referer-row",
+      "key": "http-transport-skip-certificate-row",
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/http-space/http-detail/http-settings-panel/http-transport-referer-row",
+      "path": "kit-root/app/http-space/http-detail/http-settings-panel/http-transport-skip-certificate-row",
       "radius": 0.0,
       "rect": [
         290.0,
@@ -6749,7 +7003,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/http-space/http-detail/http-settings-panel/http-transport-referer-row/#0",
+      "path": "kit-root/app/http-space/http-detail/http-settings-panel/http-transport-skip-certificate-row/#0",
       "radius": 0.0,
       "rect": [
         290.0,
@@ -6759,9 +7013,9 @@
       ],
       "role": "text",
       "scale": 1.0,
-      "text": "Remove referer",
+      "text": "Skip TLS verify",
       "textSize": [
-        94.39,
+        92.9,
         16.25
       ],
       "textStyle": {
@@ -6784,12 +7038,12 @@
       "focused": true,
       "hover": 1.0,
       "inert": false,
-      "key": "http-transport-referer",
-      "label": "Change Remove referer",
+      "key": "http-transport-skip-certificate",
+      "label": "Change Skip TLS verify",
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/http-space/http-detail/http-settings-panel/http-transport-referer-row/http-transport-referer",
+      "path": "kit-root/app/http-space/http-detail/http-settings-panel/http-transport-skip-certificate-row/http-transport-skip-certificate",
       "radius": 4.0,
       "rect": [
         409.0,
@@ -6813,7 +7067,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/http-space/http-detail/http-settings-panel/http-transport-referer-row/http-transport-referer/#0",
+      "path": "kit-root/app/http-space/http-detail/http-settings-panel/http-transport-skip-certificate-row/http-transport-skip-certificate/#0",
       "radius": 0.0,
       "rect": [
         417.0,
@@ -6850,11 +7104,171 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/http-space/http-detail/http-settings-panel/http-transport-referer-row/#2",
+      "path": "kit-root/app/http-space/http-detail/http-settings-panel/http-transport-skip-certificate-row/#2",
       "radius": 0.0,
       "rect": [
         454.99,
         373.5,
+        261.99,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Disable certificate verification for this request",
+      "textSize": [
+        261.99,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 418.38,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "http-transport-referer-row",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/http-space/http-detail/http-settings-panel/http-transport-referer-row",
+      "radius": 0.0,
+      "rect": [
+        290.0,
+        400.0,
+        880.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 418.38,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/http-space/http-detail/http-settings-panel/http-transport-referer-row/#0",
+      "radius": 0.0,
+      "rect": [
+        290.0,
+        405.88,
+        112.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Remove referer",
+      "textSize": [
+        94.39,
+        16.25
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 418.0,
+      "blur": 0.0,
+      "fill": "#333333ff",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "http-transport-referer",
+      "label": "Change Remove referer",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/http-space/http-detail/http-settings-panel/http-transport-referer-row/http-transport-referer",
+      "radius": 4.0,
+      "rect": [
+        409.0,
+        402.0,
+        38.99,
+        24.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 418.0,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/http-space/http-detail/http-settings-panel/http-transport-referer-row/http-transport-referer/#0",
+      "radius": 0.0,
+      "rect": [
+        417.0,
+        406.5,
+        22.99,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "true",
+      "textSize": [
+        22.99,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 418.0,
+      "blur": 0.0,
+      "color": "#696969ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/http-space/http-detail/http-settings-panel/http-transport-referer-row/#2",
+      "radius": 0.0,
+      "rect": [
+        454.99,
+        406.5,
         185.09,
         15.0
       ],
@@ -6876,7 +7290,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 420.38,
+      "baseline": 453.38,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -6891,7 +7305,7 @@
       "radius": 0.0,
       "rect": [
         290.0,
-        400.0,
+        433.0,
         880.0,
         32.0
       ],
@@ -6900,7 +7314,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 420.38,
+      "baseline": 453.38,
       "blur": 0.0,
       "color": "#bebebeff",
       "fill": "#00000000",
@@ -6915,7 +7329,7 @@
       "radius": 0.0,
       "rect": [
         290.0,
-        407.88,
+        440.88,
         112.0,
         16.25
       ],
@@ -6937,7 +7351,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 420.0,
+      "baseline": 453.0,
       "blur": 0.0,
       "fill": "#333333ff",
       "focusVisible": false,
@@ -6953,7 +7367,7 @@
       "radius": 4.0,
       "rect": [
         409.0,
-        403.5,
+        436.5,
         61.99,
         25.0
       ],
@@ -6962,7 +7376,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 420.0,
+      "baseline": 453.0,
       "blur": 0.0,
       "color": "#5bb872ff",
       "fill": "#00000000",
@@ -6977,7 +7391,7 @@
       "radius": 0.0,
       "rect": [
         417.0,
-        408.5,
+        441.5,
         45.99,
         15.0
       ],
@@ -6999,7 +7413,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 420.0,
+      "baseline": 453.0,
       "blur": 0.0,
       "color": "#696969ff",
       "fill": "#00000000",
@@ -7014,7 +7428,7 @@
       "radius": 0.0,
       "rect": [
         477.99,
-        408.5,
+        441.5,
         136.34,
         15.0
       ],
@@ -7328,6 +7742,28 @@
         "tracking": 0.0,
         "weight": 500.0
       }
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/http-space/http-detail/http-response-tabs/#4",
+      "radius": 0.0,
+      "rect": [
+        550.09,
+        453.0,
+        621.91,
+        0.0
+      ],
+      "role": "group",
+      "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
@@ -7930,7 +8366,7 @@
   },
   "reduced_motion": false,
   "scale": 2.0,
-  "t": 5.4,
+  "t": 4.7,
   "time_scale": 1.0,
   "title": "Scripta",
   "viewport": [

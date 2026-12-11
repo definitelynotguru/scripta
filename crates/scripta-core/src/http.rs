@@ -485,6 +485,7 @@ struct HttpTransportOptions {
     follow_original_http_method: Option<bool>,
     follow_authorization_header: Option<bool>,
     remove_referer_header_on_redirect: Option<bool>,
+    skip_certificate_verification: Option<bool>,
 }
 
 fn transport_options(runtime: Option<&serde_yaml::Value>) -> HttpTransportOptions {
@@ -499,6 +500,7 @@ fn transport_options(runtime: Option<&serde_yaml::Value>) -> HttpTransportOption
             follow_original_http_method: None,
             follow_authorization_header: None,
             remove_referer_header_on_redirect: None,
+            skip_certificate_verification: None,
         })
 }
 
@@ -564,6 +566,11 @@ fn execute_http_request_inner(
     } else {
         0
     };
+    let insecure_tls = (transport.skip_certificate_verification == Some(true)).then(|| {
+        ureq::tls::TlsConfig::builder()
+            .disable_verification(true)
+            .build()
+    });
 
     let mut initial_headers = Vec::<(String, String)>::new();
     for header in &request.headers {
@@ -659,11 +666,14 @@ fn execute_http_request_inner(
 
         macro_rules! prepare {
             ($builder:expr) => {{
-                let mut builder = $builder
+                let mut config = $builder
                     .config()
                     .timeout_global(Some(Duration::from_millis(timeout_ms)))
-                    .max_redirects(0)
-                    .build();
+                    .max_redirects(0);
+                if let Some(tls_config) = &insecure_tls {
+                    config = config.tls_config(tls_config.clone());
+                }
+                let mut builder = config.build();
                 for (key, value) in &hop_headers {
                     builder = builder.header(key.clone(), value.clone());
                 }
