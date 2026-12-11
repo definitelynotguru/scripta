@@ -177,6 +177,11 @@ struct HttpRunnerResult {
 fn http_runner_result_failed(result: &HttpRunnerResult) -> bool {
     result.response.error.is_some()
         || result.response.status.is_none_or(|status| status >= 400)
+        || (result.request.body_type == "graphql"
+            && scripta_core::graphql_response_state(
+                &result.response.body,
+                result.response.truncated,
+            ) != "success")
         || result.script_runs.iter().any(|(_, execution)| {
             execution.error.is_some() || execution.tests.iter().any(|test| !test.ok)
         })
@@ -387,6 +392,10 @@ struct State {
     http_name_edit: TextEdit,
     http_url_edit: TextEdit,
     http_body_edit: TextEdit,
+    http_graphql_query_edit: TextEdit,
+    http_graphql_variables_edit: TextEdit,
+    http_graphql_operation_edit: TextEdit,
+    http_graphql_raw_invalid: bool,
     http_description_edit: TextEdit,
     http_body_type: String,
     http_auth_kind: String,
@@ -631,6 +640,10 @@ impl State {
             http_name_edit: TextEdit::new(""),
             http_url_edit: TextEdit::new(""),
             http_body_edit: TextEdit::new(""),
+            http_graphql_query_edit: TextEdit::new(""),
+            http_graphql_variables_edit: TextEdit::new("{}"),
+            http_graphql_operation_edit: TextEdit::new(""),
+            http_graphql_raw_invalid: false,
             http_description_edit: TextEdit::new(""),
             http_body_type: "none".into(),
             http_auth_kind: "none".into(),
@@ -1845,6 +1858,7 @@ impl State {
             self.http_description_edit
                 .replace_text(request.description.clone());
             self.http_body_type = request.body_type.clone();
+            self.load_http_graphql_draft_fields();
             self.http_auth_kind = request.auth.kind.clone();
             self.http_auth_token_edit
                 .replace_text(request.auth.token.unwrap_or_default());
@@ -2015,6 +2029,10 @@ impl State {
         } else {
             self.http_url_edit.replace_text("");
             self.http_body_edit.replace_text("");
+            self.http_graphql_query_edit.replace_text("");
+            self.http_graphql_variables_edit.replace_text("{}");
+            self.http_graphql_operation_edit.replace_text("");
+            self.http_graphql_raw_invalid = false;
             self.http_description_edit.replace_text("");
             self.http_body_type = "none".into();
             self.http_auth_kind = "none".into();
@@ -2177,6 +2195,79 @@ runtime:
         tx.wake_at(deadline);
     }
 
+    fn load_http_graphql_draft_fields(&mut self) {
+        if self.http_body_type != "graphql" {
+            self.http_graphql_raw_invalid = false;
+            return;
+        }
+        let source = self.http_body_edit.text.clone();
+        let parsed = serde_json::from_str::<serde_json::Value>(&source).ok();
+        let text_field = |value: Option<&serde_json::Value>, fallback: &str| {
+            value
+                .and_then(|value| value.as_str())
+                .unwrap_or(fallback)
+                .to_string()
+        };
+        let valid = source.trim().is_empty()
+            || parsed.as_ref().is_some_and(|value| {
+                value
+                    .get("query")
+                    .and_then(|value| value.as_str())
+                    .is_some()
+                    && value
+                        .get("variables")
+                        .and_then(|value| value.as_str())
+                        .is_some()
+                    && value
+                        .get("operationName")
+                        .and_then(|value| value.as_str())
+                        .is_some()
+            });
+        self.http_graphql_raw_invalid = !valid;
+        self.http_graphql_query_edit.replace_text(text_field(
+            parsed.as_ref().and_then(|value| value.get("query")),
+            "",
+        ));
+        self.http_graphql_variables_edit.replace_text(text_field(
+            parsed.as_ref().and_then(|value| value.get("variables")),
+            "{}",
+        ));
+        self.http_graphql_operation_edit.replace_text(text_field(
+            parsed.as_ref().and_then(|value| value.get("operationName")),
+            "",
+        ));
+    }
+
+    fn compose_http_graphql_draft(&self) -> String {
+        serde_json::json!({
+            "query": self.http_graphql_query_edit.text,
+            "variables": self.http_graphql_variables_edit.text,
+            "operationName": self.http_graphql_operation_edit.text,
+        })
+        .to_string()
+    }
+
+    fn cycle_http_graphql_operation(&mut self, tx: &mut Tx) {
+        let names = scripta_core::graphql_operation_names(&self.http_graphql_query_edit.text)
+            .unwrap_or_default();
+        if names.is_empty() {
+            self.http_graphql_operation_edit.replace_text("");
+        } else {
+            let current = self.http_graphql_operation_edit.text.clone();
+            let index = names
+                .iter()
+                .position(|name| *name == current)
+                .map_or(0, |index| index + 1);
+            let next = if index >= names.len() {
+                ""
+            } else {
+                names[index].as_str()
+            };
+            self.http_graphql_operation_edit.replace_text(next);
+        }
+        self.mark_http_dirty(tx);
+    }
+
     fn cycle_http_body_type(&mut self, tx: &mut Tx) {
         const TYPES: [&str; 7] = [
             "none",
@@ -2192,6 +2283,9 @@ runtime:
             .position(|kind| *kind == self.http_body_type)
             .unwrap_or(0);
         self.http_body_type = TYPES[(index + 1) % TYPES.len()].into();
+        if self.http_body_type == "graphql" {
+            self.load_http_graphql_draft_fields();
+        }
         self.mark_http_dirty(tx);
     }
 
@@ -3827,8 +3921,12 @@ runtime:
             self.http_dirty_deadline = None;
             return;
         };
-        let body_text = self.http_body_edit.text.clone();
         let body_type = self.http_body_type.clone();
+        let body_text = if body_type == "graphql" && !self.http_graphql_raw_invalid {
+            self.compose_http_graphql_draft()
+        } else {
+            self.http_body_edit.text.clone()
+        };
         let query = Self::collect_http_entries(
             &self.http_param_key_edits,
             &self.http_param_value_edits,
@@ -12976,7 +13074,7 @@ fn http_detail(s: &State) -> El {
                     .child(
                         text(match s.http_body_type.as_str() {
                             "binary" => "Path to a binary file",
-                            "graphql" => "GraphQL draft JSON: query, variables, operationName",
+                            "graphql" => "GraphQL query, operation, and variables editors",
                             "form-urlencoded" | "multipart" => {
                                 "Structured form entries or legacy raw body"
                             }
@@ -12989,6 +13087,97 @@ fn http_detail(s: &State) -> El {
             .child(
                 if matches!(s.http_body_type.as_str(), "form-urlencoded" | "multipart") {
                     http_editable_key_value_rows_height(s, HttpTableKind::FormData, 145.0)
+                } else if s.http_body_type == "graphql" && !s.http_graphql_raw_invalid {
+                    let query_spans = syntax_spans(&s.http_graphql_query_edit.text, "graphql");
+                    let variables_spans = syntax_spans(&s.http_graphql_variables_edit.text, "json");
+                    col()
+                        .key("http-graphql-editor")
+                        .w_full()
+                        .h(145.0)
+                        .px(8.0)
+                        .py(5.0)
+                        .gap(4.0)
+                        .child(
+                            text_input(&s.http_graphql_query_edit, type_::BODY.mono().lh(17.0))
+                                .key("http-graphql-query-editor")
+                                .label("GraphQL query")
+                                .placeholder("query NamedOperation { field }", MC.faint)
+                                .color(MC.text)
+                                .caret(MC.text_strong, MC.accent.alpha(0.25))
+                                .w_full()
+                                .h(72.0)
+                                .px(7.0)
+                                .py(5.0)
+                                .fill(MC.editor)
+                                .return_inserts_newline(true)
+                                .spans(query_spans)
+                                .on_edit(|s: &mut State| &mut s.http_graphql_query_edit)
+                                .on_input_change(|s: &mut State, tx: &mut Tx| {
+                                    s.mark_http_dirty(tx)
+                                }),
+                        )
+                        .child(
+                            row()
+                                .key("http-graphql-operation-row")
+                                .h(25.0)
+                                .center_y()
+                                .gap(6.0)
+                                .child(text("Operation").font(type_::LABEL).color(MC.faint).w(58.0))
+                                .child(
+                                    text_input(&s.http_graphql_operation_edit, type_::LABEL.mono())
+                                        .key("http-graphql-operation-editor")
+                                        .label("GraphQL operation name")
+                                        .placeholder("auto", MC.faint)
+                                        .single_line()
+                                        .color(MC.text)
+                                        .caret(MC.text_strong, MC.accent.alpha(0.25))
+                                        .w(150.0)
+                                        .h(22.0)
+                                        .px(6.0)
+                                        .fill(MC.editor)
+                                        .on_edit(|s: &mut State| &mut s.http_graphql_operation_edit)
+                                        .on_input_change(|s: &mut State, tx: &mut Tx| {
+                                            s.mark_http_dirty(tx)
+                                        }),
+                                )
+                                .child(
+                                    row()
+                                        .key("http-graphql-cycle-operation")
+                                        .role("button")
+                                        .label("Cycle GraphQL operation")
+                                        .focusable(true)
+                                        .h(22.0)
+                                        .px(7.0)
+                                        .center()
+                                        .radius(4.0)
+                                        .fill(MC.hover)
+                                        .hover(MC.selected)
+                                        .on_press(|s: &mut State, tx: &mut Tx| {
+                                            s.cycle_http_graphql_operation(tx)
+                                        })
+                                        .child(text("choose").font(type_::LABEL).color(MC.text)),
+                                ),
+                        )
+                        .child(
+                            text_input(&s.http_graphql_variables_edit, type_::BODY.mono().lh(16.0))
+                                .key("http-graphql-variables-editor")
+                                .label("GraphQL variables JSON")
+                                .placeholder("{}", MC.faint)
+                                .color(MC.text)
+                                .caret(MC.text_strong, MC.accent.alpha(0.25))
+                                .w_full()
+                                .h(38.0)
+                                .px(7.0)
+                                .py(4.0)
+                                .fill(MC.editor)
+                                .return_inserts_newline(true)
+                                .spans(variables_spans)
+                                .on_edit(|s: &mut State| &mut s.http_graphql_variables_edit)
+                                .on_input_change(|s: &mut State, tx: &mut Tx| {
+                                    s.mark_http_dirty(tx)
+                                }),
+                        )
+                        .into()
                 } else {
                     text_input(&s.http_body_edit, type_::BODY.mono().lh(18.0))
                         .key("http-body-editor")
@@ -14002,11 +14191,23 @@ fn http_detail(s: &State) -> El {
             } else {
                 rgb(215, 91, 91)
             };
+            response_tabs = response_tabs.child(response_meta_text(
+                format!("Status: {status}"),
+                status_color,
+            ));
+            if request.body_type == "graphql" {
+                let graphql =
+                    scripta_core::graphql_response_state(&response.body, response.truncated);
+                response_tabs = response_tabs.child(response_meta_text(
+                    format!("GraphQL: {graphql}"),
+                    if graphql == "success" {
+                        MC.success
+                    } else {
+                        MC.danger
+                    },
+                ));
+            }
             response_tabs = response_tabs
-                .child(response_meta_text(
-                    format!("Status: {status}"),
-                    status_color,
-                ))
                 .child(response_meta_text(
                     format!(
                         "Time: {}",
@@ -14826,11 +15027,22 @@ fn http_collection_panel(s: &State) -> El {
                 )
                 .child(
                     text(if let Some(result) = result {
-                        format!(
+                        let base = format!(
                             "{} · {}ms",
                             result.response.status.unwrap_or(0),
                             result.duration_ms
-                        )
+                        );
+                        if result.request.body_type == "graphql" {
+                            format!(
+                                "{base} · graphql {}",
+                                scripta_core::graphql_response_state(
+                                    &result.response.body,
+                                    result.response.truncated,
+                                )
+                            )
+                        } else {
+                            base
+                        }
                     } else {
                         state_label.into()
                     })

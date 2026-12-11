@@ -322,6 +322,118 @@ fn transport_error_snapshot(message: String) -> HttpResponseSnapshot {
     }
 }
 
+fn graphql_operation_name<'a>(
+    operation: &'a graphql_parser::query::OperationDefinition<'a, &'a str>,
+) -> Option<&'a str> {
+    match operation {
+        graphql_parser::query::OperationDefinition::Query(query) => query.name,
+        graphql_parser::query::OperationDefinition::Mutation(mutation) => mutation.name,
+        graphql_parser::query::OperationDefinition::Subscription(subscription) => subscription.name,
+        graphql_parser::query::OperationDefinition::SelectionSet(_) => None,
+    }
+}
+
+fn validate_graphql_operation(
+    query: &str,
+    operation_name: &str,
+) -> std::result::Result<(), String> {
+    let document =
+        graphql_parser::parse_query::<&str>(query).map_err(|_| "GRAPHQL_DOCUMENT".to_string())?;
+    let operations = document
+        .definitions
+        .iter()
+        .filter_map(|definition| match definition {
+            graphql_parser::query::Definition::Operation(operation) => Some(operation),
+            graphql_parser::query::Definition::Fragment(_) => None,
+        })
+        .collect::<Vec<_>>();
+    if operations.is_empty() {
+        return Err("GRAPHQL_OPERATION".into());
+    }
+    let names = operations
+        .iter()
+        .map(|operation| graphql_operation_name(operation))
+        .collect::<Vec<_>>();
+    if names
+        .iter()
+        .collect::<std::collections::BTreeSet<_>>()
+        .len()
+        != names.len()
+        || (operations.len() > 1 && names.iter().any(Option::is_none))
+    {
+        return Err("GRAPHQL_OPERATION".into());
+    }
+    let selected = if operation_name.is_empty() {
+        (operations.len() == 1).then_some(operations[0])
+    } else {
+        operations
+            .iter()
+            .copied()
+            .find(|operation| graphql_operation_name(operation) == Some(operation_name))
+    };
+    let Some(selected) = selected else {
+        return Err("GRAPHQL_OPERATION".into());
+    };
+    if matches!(
+        selected,
+        graphql_parser::query::OperationDefinition::Subscription(_)
+    ) {
+        return Err("GRAPHQL_SUBSCRIPTION".into());
+    }
+    Ok(())
+}
+
+/// List named and anonymous GraphQL operation names after massCode validation.
+pub fn graphql_operation_names(query: &str) -> std::result::Result<Vec<String>, String> {
+    validate_graphql_operation(query, "")?;
+    let document =
+        graphql_parser::parse_query::<&str>(query).map_err(|_| "GRAPHQL_DOCUMENT".to_string())?;
+    Ok(document
+        .definitions
+        .iter()
+        .filter_map(|definition| match definition {
+            graphql_parser::query::Definition::Operation(operation) => Some(
+                graphql_operation_name(operation)
+                    .unwrap_or_default()
+                    .to_string(),
+            ),
+            graphql_parser::query::Definition::Fragment(_) => None,
+        })
+        .collect())
+}
+
+/// Classify a GraphQL response body using massCode's response contract.
+#[must_use]
+pub fn graphql_response_state(body: &str, truncated: bool) -> &'static str {
+    if truncated {
+        return "invalid";
+    }
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(body) else {
+        return "invalid";
+    };
+    let Some(object) = value.as_object() else {
+        return "invalid";
+    };
+    if let Some(errors) = object.get("errors") {
+        let valid_errors = errors.as_array().is_some_and(|errors| {
+            !errors.is_empty()
+                && errors.iter().all(|error| {
+                    error
+                        .as_object()
+                        .and_then(|error| error.get("message"))
+                        .and_then(serde_json::Value::as_str)
+                        .is_some()
+                })
+        });
+        return if valid_errors { "errors" } else { "invalid" };
+    }
+    match object.get("data") {
+        Some(serde_json::Value::Null) => "success",
+        Some(value) if value.is_object() => "success",
+        _ => "invalid",
+    }
+}
+
 fn build_http_body(
     request: &HttpRequest,
     variables: &BTreeMap<String, String>,
@@ -335,29 +447,29 @@ fn build_http_body(
                 .map_err(|_| "HTTP_BODY_FILE_UNAVAILABLE".into())
         }
         "graphql" => {
+            if normalize_method(&request.method) != "POST" {
+                return Err("GRAPHQL_METHOD".into());
+            }
             let source = request.body.as_deref().unwrap_or_default();
             let draft: serde_json::Value =
                 serde_json::from_str(source).map_err(|_| "GRAPHQL_DRAFT".to_string())?;
-            let query = interpolate(
-                draft
-                    .get("query")
-                    .and_then(|value| value.as_str())
-                    .unwrap_or_default(),
-                variables,
-            );
+            let draft_query = draft
+                .get("query")
+                .and_then(|value| value.as_str())
+                .ok_or_else(|| "GRAPHQL_DRAFT".to_string())?;
+            let draft_variables = draft
+                .get("variables")
+                .and_then(|value| value.as_str())
+                .ok_or_else(|| "GRAPHQL_DRAFT".to_string())?;
             let operation_name = draft
                 .get("operationName")
                 .and_then(|value| value.as_str())
-                .unwrap_or_default()
+                .ok_or_else(|| "GRAPHQL_DRAFT".to_string())?
                 .trim()
                 .to_string();
-            let variables_source = interpolate(
-                draft
-                    .get("variables")
-                    .and_then(|value| value.as_str())
-                    .unwrap_or("{}"),
-                variables,
-            );
+            let query = interpolate(draft_query, variables);
+            validate_graphql_operation(&query, &operation_name)?;
+            let variables_source = interpolate(draft_variables, variables);
             let parsed_variables: serde_json::Value =
                 serde_json::from_str(if variables_source.trim().is_empty() {
                     "{}"
@@ -365,7 +477,7 @@ fn build_http_body(
                     &variables_source
                 })
                 .map_err(|_| "GRAPHQL_VARIABLES".to_string())?;
-            if !parsed_variables.is_object() {
+            if !parsed_variables.is_object() || parsed_variables.is_array() {
                 return Err("GRAPHQL_VARIABLES".into());
             }
             let mut body = serde_json::json!({
@@ -622,6 +734,16 @@ fn execute_http_request_inner(
             .any(|(key, _)| key.eq_ignore_ascii_case("content-type"))
     {
         initial_headers.push(("content-type".into(), content_type.clone()));
+    }
+    if request.body_type == "graphql"
+        && !initial_headers
+            .iter()
+            .any(|(key, _)| key.eq_ignore_ascii_case("accept"))
+    {
+        initial_headers.push((
+            "accept".into(),
+            "application/graphql-response+json, application/json;q=0.9".into(),
+        ));
     }
 
     let agent = cookie_scope.map_or_else(
@@ -2619,6 +2741,16 @@ fn http_preview_parts(
     if !generated_auth.is_empty() {
         headers.retain(|(key, _)| !key.eq_ignore_ascii_case("authorization"));
         headers.extend(generated_auth);
+    }
+    if request.body_type == "graphql"
+        && !headers
+            .iter()
+            .any(|(key, _)| key.eq_ignore_ascii_case("accept"))
+    {
+        headers.push((
+            "Accept".into(),
+            "application/graphql-response+json, application/json;q=0.9".into(),
+        ));
     }
     if let Some(automatic_cookie) = automatic_cookie.filter(|value| !value.is_empty()) {
         let manual = headers

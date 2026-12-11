@@ -2162,3 +2162,120 @@ fn http_encode_url_transport_controls_query_encoding() {
     assert!(captured[0].starts_with("GET /items?slug=a%2Fb%2525"));
     assert!(captured[1].starts_with("GET /items?slug=a/b%25"));
 }
+
+#[test]
+fn graphql_transport_builds_validated_envelopes_and_classifies_responses() {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut buffer = [0_u8; 16384];
+        let read = stream.read(&mut buffer).unwrap();
+        let request = String::from_utf8_lossy(&buffer[..read]).to_string();
+        let body = br#"{"data":{"product":{"id":"prd_weekender"}}}"#;
+        stream
+            .write_all(format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
+                body.len(),
+                String::from_utf8_lossy(body)
+            ).as_bytes())
+            .unwrap();
+        request
+    });
+
+    let temp = tempfile::tempdir().unwrap();
+    let mut http = scripta_core::HttpVault::open(temp.path()).unwrap();
+    let id = http.create_request("GraphQL product", None).unwrap();
+    let draft = serde_json::json!({
+        "query": "query GetProduct($id: ID!) { product(id: $id) { id } }",
+        "variables": "{\"id\":\"{{productId}}\"}",
+        "operationName": "GetProduct",
+    })
+    .to_string();
+    http.update_request(
+        id,
+        scripta_core::HttpRequestPatch {
+            method: Some("POST".into()),
+            url: Some(format!("http://127.0.0.1:{port}/graphql")),
+            body_type: Some("graphql".into()),
+            body: Some(Some(draft)),
+            ..scripta_core::HttpRequestPatch::default()
+        },
+    )
+    .unwrap();
+    let mut variables = std::collections::BTreeMap::new();
+    variables.insert("productId".to_string(), "prd_weekender".to_string());
+    let response = scripta_core::execute_http_request(http.request(id).unwrap(), &variables);
+    assert_eq!(response.0.status, Some(200));
+    assert_eq!(
+        scripta_core::graphql_response_state(&response.0.body, response.0.truncated),
+        "success"
+    );
+    assert_eq!(
+        scripta_core::graphql_response_state(r#"{"errors":[{"message":"bad"}]}"#, false),
+        "errors"
+    );
+    assert_eq!(
+        scripta_core::graphql_response_state(r#"{"errors":[]}"#, false),
+        "invalid"
+    );
+    assert_eq!(scripta_core::graphql_response_state("[]", false), "invalid");
+    assert_eq!(
+        scripta_core::graphql_response_state(r#"{"data":{}}"#, true),
+        "invalid"
+    );
+
+    let captured = server.join().unwrap();
+    assert!(captured.starts_with("POST /graphql"));
+    assert!(
+        captured
+            .to_lowercase()
+            .contains("accept: application/graphql-response+json, application/json;q=0.9")
+    );
+    let body_start = captured.find("\r\n\r\n").unwrap() + 4;
+    let envelope: serde_json::Value = serde_json::from_str(&captured[body_start..]).unwrap();
+    assert_eq!(envelope["operationName"], "GetProduct");
+    assert_eq!(envelope["variables"]["id"], "prd_weekender");
+    assert!(
+        envelope["query"]
+            .as_str()
+            .unwrap()
+            .contains("query GetProduct")
+    );
+
+    http.update_request(
+        id,
+        scripta_core::HttpRequestPatch {
+            method: Some("GET".into()),
+            ..scripta_core::HttpRequestPatch::default()
+        },
+    )
+    .unwrap();
+    let invalid_method = scripta_core::execute_http_request(http.request(id).unwrap(), &variables);
+    assert_eq!(invalid_method.0.error.as_deref(), Some("GRAPHQL_METHOD"));
+
+    let subscription = serde_json::json!({
+        "query": "subscription ProductChanged { productChanged { id } }",
+        "variables": "{}",
+        "operationName": "ProductChanged",
+    })
+    .to_string();
+    http.update_request(
+        id,
+        scripta_core::HttpRequestPatch {
+            method: Some("POST".into()),
+            body: Some(Some(subscription)),
+            ..scripta_core::HttpRequestPatch::default()
+        },
+    )
+    .unwrap();
+    let subscription_result =
+        scripta_core::execute_http_request(http.request(id).unwrap(), &variables);
+    assert_eq!(
+        subscription_result.0.error.as_deref(),
+        Some("GRAPHQL_SUBSCRIPTION")
+    );
+}
