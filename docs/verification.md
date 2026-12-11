@@ -10,7 +10,7 @@ Command:
 cargo test -p masscode-core --test behavior
 ```
 
-Result: 9 passed, 0 failed.
+Result: 10 passed, 0 failed.
 
 Covered behavior:
 
@@ -22,7 +22,7 @@ Covered behavior:
 - trash/restore moves files and external edits survive reload;
 - reserved-name validation and Unicode case-insensitive name conflicts match massCode;
 - fragment duplicate/reorder/delete invariants;
-- folder rename/delete path rewriting and tag deletion/frontmatter cleanup.
+- folder rename/move/delete path rewriting, cycle rejection, and tag deletion/frontmatter cleanup.
 
 ## Compile checks
 
@@ -57,6 +57,14 @@ rune: animating frames 0 (cpu p50 0.000 p95 0.000 ms), at-rest frames 0 (the win
 Artifact: [rendered code-space PNG](assets/masscode-demo.png).
 
 The scene reproduces the massCode code-space shell: 72px space rail, resizable sidebar and snippet list, massCode-like folder/tag navigation, bordered 61px virtual snippet rows, fragment tabs, line-numbered syntax-highlighted editor, language/cursor footer, and reference demo chronology. First-frame cost includes startup, GPU initialization, font shaping, syntax highlighting and demo-vault seeding.
+
+Folder drag/drop is covered by `fixtures/scripts/drag-folder-flow.json`: dragging the TypeScript folder onto JavaScript moves the real directory to `code/JavaScript/TypeScript`, including its snippet files. Latest observed output:
+
+```text
+rune: 20 frames at 10 fps, gpu init 214.0 ms, first frame 272.95 ms, frame cpu mean 320.416 ms p50 54.438 p95 1358.658 max 2746.731, 1491 instances
+rune: frame cpu p99 2746.731 ms, over budget 4 of 19 frames after the first (100.00 ms a frame at 10 fps)
+rune: animating frames 8 (cpu p50 59.354 p95 2746.731 ms), at-rest frames 11 (the window draws none; forced cpu p50 28.926 p95 694.579 ms), layout nodes 269, glyphs 1334
+```
 
 ## Scripted end-to-end UI proof
 

@@ -48,7 +48,7 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 | Feature | massCode behavior | Rust + Rune status |
 | --- | --- | --- |
 | Library rows | Inbox, Favorites, All Snippets, Trash with counts and icons | **partial**: all modes exist; counts are missing; trash emptying exists without confirmation parity |
-| Folder tree | nested folders, expansion state, custom icons/emoji/uploaded icons, drag/drop, context menus, create/rename/delete | **partial**: nested tree/expansion/create/rename/delete/default-language context actions exist; icons and drag/drop are missing |
+| Folder tree | nested folders, expansion state, custom icons/emoji/uploaded icons, drag/drop, context menus, create/rename/delete | **partial**: nested tree/expansion/create/rename/delete/default-language context actions exist; center-drop folder nesting moves real directories/subtrees and assigns order indexes; before/after reordering, root drop targets, hover expansion/drop chrome, and custom icons are missing |
 | Tags | tag rows, counts, selection, context operations | **partial**: selection and delete context action exist; counts are missing |
 | Sorting | created/updated/name with ASC/DESC per content type | **missing** |
 | Content counts | library counts endpoint behavior and trash/inbox/favorites semantics | **partial** in core queries, not full UI parity |
@@ -62,10 +62,10 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 | Header search | context-sensitive placeholder (`Search in TypeScript`), 200 ms debounce, clear button, new button, arrow-key navigation, Escape | **partial**: context placeholder, 200 ms debounce, clear, Ctrl/Cmd+N, arrow navigation and Escape exist |
 | Virtual list | normal rows 61 px and compact rows 37 px, virtual scrolling, stable selected scroll restoration | **partial**: virtual rows exist, one row shape only |
 | Row content | name, language, folder context, formatted date, cloud icon, selected/multi-selected/highlighted/focused states | **partial** |
-| Multi-select | shift/cmd selection, bulk favorite/delete/restore/drag | **partial**: shift/cmd selection and bulk favorite/trash/restore/permanent-delete exist; bulk drag is missing |
+| Multi-select | shift/cmd selection, bulk favorite/delete/restore/drag | **partial**: shift/cmd selection and bulk favorite/trash/restore/permanent-delete exist; dragging a selected row drags the whole multi-selection |
 | Context menu | favorite/unfavorite, duplicate, copy content/link, reveal in file manager, delete/restore | **partial**: favorite, duplicate, copy, reveal, trash/restore/permanent delete and destructive confirmation dialogs exist |
-| Drag/drop | drag one or multiple snippets into folder tree rows | **partial**: dragging one or multi-selected snippets into folders/Inbox moves the real Markdown files; hover expansion and drop-position chrome are missing |
-| Keyboard deletion | platform delete shortcut only when list item focused | **missing** |
+| Drag/drop | drag one or multiple snippets into folder tree rows | **partial**: dragging one or multi-selected snippets into folders/Inbox moves the real Markdown files; dragging a deleted snippet onto a folder restores it there as upstream does; hover expansion and drop-position chrome are missing |
+| Keyboard deletion | platform delete shortcut only when list item focused | **partial**: focused list rows support Delete/Backspace plus Up/Down navigation; focus restoration after deletion is approximate |
 
 ### Snippet editor
 
@@ -75,7 +75,7 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 | Fragments | multiple fragments, create/delete/reorder, labels, languages, active fragment persistence | **partial**: create/edit/select/delete/rename/drag reorder exist; active index and layout/selection state persist in `.masscode/ui-state.json` |
 | Code editor | CodeMirror 6 with line numbers, syntax highlighting, bracket matching/close, history, multiple selections, tab indentation, search, wrap, active line, font settings | **partial**: multiline `TextEdit` with line numbers and Rune syntax highlighting; advanced editing/search/font settings are missing |
 | Autosave | debounced content queue with stale-update protection and flush lifecycle | **partial**: 500 ms debounce, retry backoff and close/quit flush exist; per-snippet/per-fragment queues and stale-update protection are missing |
-| Content search | Cmd/Ctrl+F panel, match count/index, next/previous, editor highlighting and scrolling | **missing** |
+| Content search | Cmd/Ctrl+F panel, match count/index, next/previous, editor highlighting and scrolling | **partial**: case-insensitive Unicode search, count/current index, match highlighting, Enter/Shift+Enter, arrow cycling, and Escape/close exist; exact center-scroll margin behavior is approximate |
 | Markdown preview | split/resizable rendered preview for markdown fragments | **missing** |
 | Code image | configurable rendered code image export/copy | **missing** |
 | JSON visualizer | object/array graph visualization with node layout/dialog info | **missing** |
