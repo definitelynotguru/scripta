@@ -171,6 +171,37 @@ pub struct HttpFolderPatch {
     pub order_index: Option<u64>,
 }
 
+/// Parsed massCode collection configuration stored in folder frontmatter/state.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct HttpCollectionConfig {
+    pub post_response_order: Option<String>,
+    pub documentation: String,
+    pub version: String,
+    pub headers: Vec<HttpKeyValue>,
+    pub variables: Vec<HttpKeyValue>,
+    pub auth: HttpAuth,
+    pub runtime: Option<serde_yaml::Value>,
+}
+
+/// One collection scope in root-to-leaf order. Scripts execute per scope even
+/// when closer folders override other collection configuration.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HttpCollectionScope {
+    pub id: Id,
+    pub created_at: u64,
+    pub config: Option<HttpCollectionConfig>,
+}
+
+/// Resolved collection chain for a request folder.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HttpCollectionResolution {
+    pub id: Id,
+    pub created_at: u64,
+    pub config: Option<HttpCollectionConfig>,
+    pub scopes: Vec<HttpCollectionScope>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct HttpEnvironment {
@@ -759,6 +790,56 @@ impl HttpVault {
                 .unwrap_or(0),
         );
         self.persist()
+    }
+
+    /// Resolve a collection chain in root-to-leaf order, including inherited
+    /// variables, headers, authentication, and runtime rules.
+    pub fn resolve_collection(
+        &self,
+        folder_id: Option<Id>,
+    ) -> Result<Option<HttpCollectionResolution>> {
+        let Some(mut current_id) = folder_id else {
+            return Ok(None);
+        };
+        let mut chain = Vec::new();
+        let mut visited = std::collections::BTreeSet::new();
+        loop {
+            if !visited.insert(current_id) {
+                return Err(CoreError::InvalidInput("HTTP collection cycle"));
+            }
+            let Some(folder) = self.folders.iter().find(|folder| folder.id == current_id) else {
+                return Err(CoreError::InvalidInput("HTTP collection invalid"));
+            };
+            chain.insert(0, folder.clone());
+            match folder.parent_id {
+                Some(parent) => current_id = parent,
+                None => break,
+            }
+        }
+        let mut effective = None::<HttpCollectionConfig>;
+        let mut scopes = Vec::new();
+        for folder in &chain {
+            let config = read_collection_config(folder.collection_config.as_ref())
+                .map_err(CoreError::Parse)?;
+            effective = match (effective, config.clone()) {
+                (outer, Some(inner)) => Some(merge_collection_config(outer, inner)),
+                (outer, None) => outer,
+            };
+            scopes.push(HttpCollectionScope {
+                id: folder.id,
+                created_at: folder.created_at,
+                config,
+            });
+        }
+        let Some(root) = chain.first() else {
+            return Ok(None);
+        };
+        Ok(Some(HttpCollectionResolution {
+            id: root.id,
+            created_at: root.created_at,
+            config: effective,
+            scopes,
+        }))
     }
 
     /// Create a collection folder.
@@ -1941,6 +2022,218 @@ pub fn build_http_curl_preview(
         })
         .collect::<Vec<_>>()
         .join("\n"))
+}
+
+fn read_collection_config(
+    value: Option<&serde_yaml::Value>,
+) -> std::result::Result<Option<HttpCollectionConfig>, String> {
+    value
+        .map(|value| {
+            serde_yaml::from_value::<HttpCollectionConfig>(value.clone())
+                .map(Some)
+                .map_err(|error| format!("invalid HTTP collection config: {error}"))
+        })
+        .unwrap_or(Ok(None))
+}
+
+fn merge_header_scope(outer: &[HttpKeyValue], inner: &[HttpKeyValue]) -> Vec<HttpKeyValue> {
+    let mut merged = Vec::<HttpKeyValue>::new();
+    for entries in [outer, inner] {
+        let mut seen = std::collections::BTreeSet::new();
+        for entry in entries {
+            if entry.enabled == Some(false) || entry.key.trim().is_empty() {
+                continue;
+            }
+            let key = entry.key.to_lowercase();
+            if seen.contains(&key)
+                && let Some(previous) = merged
+                    .iter_mut()
+                    .find(|item| item.key.to_lowercase() == key)
+            {
+                let separator = if key == "cookie" { "; " } else { ", " };
+                previous.value = format!("{}{}{}", previous.value, separator, entry.value);
+            } else if let Some(position) = merged
+                .iter()
+                .position(|item| item.key.to_lowercase() == key)
+            {
+                merged[position] = entry.clone();
+            } else {
+                merged.push(entry.clone());
+            }
+            seen.insert(key);
+        }
+    }
+    merged
+}
+
+fn collection_variable_map(config: Option<&HttpCollectionConfig>) -> BTreeMap<String, String> {
+    config
+        .map(|config| {
+            config
+                .variables
+                .iter()
+                .filter(|entry| entry.enabled != Some(false) && !entry.key.trim().is_empty())
+                .map(|entry| (entry.key.clone(), entry.value.clone()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn merge_runtime_values(
+    request: Option<&serde_yaml::Value>,
+    collection: Option<&serde_yaml::Value>,
+) -> Option<serde_yaml::Value> {
+    let Some(collection) = collection else {
+        return request.cloned();
+    };
+    let mut result = match collection {
+        serde_yaml::Value::Mapping(mapping) => mapping.clone(),
+        _ => serde_yaml::Mapping::new(),
+    };
+    if let Some(serde_yaml::Value::Mapping(request_mapping)) = request {
+        for (key, value) in request_mapping {
+            if key != "extractions" && key != "assertions" && key != "transport" {
+                result.insert(key.clone(), value.clone());
+            }
+        }
+        let mut transport = match result.get("transport") {
+            Some(serde_yaml::Value::Mapping(mapping)) => mapping.clone(),
+            _ => serde_yaml::Mapping::new(),
+        };
+        if let Some(serde_yaml::Value::Mapping(request_transport)) =
+            request_mapping.get("transport")
+        {
+            for (key, value) in request_transport {
+                transport.insert(key.clone(), value.clone());
+            }
+        }
+        if !transport.is_empty() {
+            result.insert("transport".into(), serde_yaml::Value::Mapping(transport));
+        }
+        let collection_extractions = result
+            .get("extractions")
+            .and_then(serde_yaml::Value::as_sequence)
+            .cloned()
+            .unwrap_or_default();
+        let request_extractions = request_mapping
+            .get("extractions")
+            .and_then(serde_yaml::Value::as_sequence)
+            .cloned()
+            .unwrap_or_default();
+        let request_names = request_extractions
+            .iter()
+            .filter_map(|rule| rule.get("name").and_then(serde_yaml::Value::as_str))
+            .collect::<std::collections::BTreeSet<_>>();
+        let mut extractions = collection_extractions
+            .into_iter()
+            .filter(|rule| {
+                rule.get("name")
+                    .and_then(serde_yaml::Value::as_str)
+                    .is_none_or(|name| !request_names.contains(name))
+            })
+            .collect::<Vec<_>>();
+        extractions.extend(request_extractions);
+        result.insert("extractions".into(), extractions.into());
+        let mut assertions = result
+            .get("assertions")
+            .and_then(serde_yaml::Value::as_sequence)
+            .cloned()
+            .unwrap_or_default();
+        assertions.extend(
+            request_mapping
+                .get("assertions")
+                .and_then(serde_yaml::Value::as_sequence)
+                .cloned()
+                .unwrap_or_default(),
+        );
+        result.insert("assertions".into(), assertions.into());
+    }
+    Some(serde_yaml::Value::Mapping(result))
+}
+
+fn merge_collection_config(
+    outer: Option<HttpCollectionConfig>,
+    inner: HttpCollectionConfig,
+) -> HttpCollectionConfig {
+    let mut variables = BTreeMap::new();
+    if let Some(outer) = &outer {
+        for entry in &outer.variables {
+            if entry.enabled != Some(false) && !entry.key.trim().is_empty() {
+                variables.insert(entry.key.clone(), entry.clone());
+            }
+        }
+    }
+    for entry in &inner.variables {
+        if entry.enabled != Some(false) && !entry.key.trim().is_empty() {
+            variables.insert(entry.key.clone(), entry.clone());
+        }
+    }
+    let runtime = merge_runtime_values(
+        inner.runtime.as_ref(),
+        outer.as_ref().and_then(|outer| outer.runtime.as_ref()),
+    );
+    HttpCollectionConfig {
+        post_response_order: inner.post_response_order.clone().or_else(|| {
+            outer
+                .as_ref()
+                .and_then(|outer| outer.post_response_order.clone())
+        }),
+        documentation: if inner.documentation.is_empty() {
+            outer
+                .as_ref()
+                .map_or_else(String::new, |outer| outer.documentation.clone())
+        } else {
+            inner.documentation
+        },
+        version: if inner.version.is_empty() {
+            outer
+                .as_ref()
+                .map_or_else(String::new, |outer| outer.version.clone())
+        } else {
+            inner.version
+        },
+        headers: merge_header_scope(
+            outer.as_ref().map_or(&[], |outer| outer.headers.as_slice()),
+            &inner.headers,
+        ),
+        variables: variables.into_values().collect(),
+        auth: if inner.auth.kind == "inherit" {
+            outer.map_or(inner.auth, |outer| outer.auth)
+        } else {
+            inner.auth
+        },
+        runtime,
+    }
+}
+
+/// Apply a collection's effective headers and authentication inheritance to a request.
+pub fn apply_http_collection(request: &mut HttpRequest, config: Option<&HttpCollectionConfig>) {
+    let Some(config) = config else {
+        return;
+    };
+    request.headers = merge_header_scope(&config.headers, &request.headers);
+    if request.auth.kind == "inherit" {
+        request.auth = if config.auth.kind == "inherit" {
+            HttpAuth::default()
+        } else {
+            config.auth.clone()
+        };
+    }
+}
+
+/// Merge collection and request runtime values using massCode's extraction/assertion rules.
+pub fn merge_http_collection_runtime(
+    request: Option<&serde_yaml::Value>,
+    collection: Option<&serde_yaml::Value>,
+) -> Option<serde_yaml::Value> {
+    merge_runtime_values(request, collection)
+}
+
+/// Variables contributed by an effective collection configuration.
+pub fn http_collection_variables(
+    config: Option<&HttpCollectionConfig>,
+) -> BTreeMap<String, String> {
+    collection_variable_map(config)
 }
 
 fn validate_name(name: &str, kind: &str) -> Result<String> {

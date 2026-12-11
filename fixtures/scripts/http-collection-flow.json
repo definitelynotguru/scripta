@@ -1,0 +1,7 @@
+[
+  {"t":0.1,"type":"tap","key":"space-http"},
+  {"t":0.45,"type":"tap","key":"http-tab-scripts"},
+  {"t":0.8,"type":"tap","key":"http-script-trust"},
+  {"t":1.2,"type":"tap","key":"http-send"},
+  {"t":3.4,"type":"mark","name":"done"}
+]

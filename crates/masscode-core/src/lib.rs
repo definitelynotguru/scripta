@@ -15,12 +15,14 @@ mod vault;
 
 pub use error::{CoreError, Result};
 pub use http::{
-    HttpAuth, HttpEnvironment, HttpFolder, HttpFolderPatch, HttpFormDataEntry, HttpHistoryRecord,
-    HttpKeyValue, HttpRequest, HttpRequestPatch, HttpRequestQuery, HttpResponseSnapshot,
-    HttpRuntimeAssertion, HttpRuntimeEvaluation, HttpRuntimeExtraction, HttpRuntimeResult,
-    HttpVault, build_http_curl_preview, evaluate_http_runtime, execute_http_request,
-    parse_http_request_markdown, read_http_runtime_rules, read_http_runtime_scripts,
-    serialize_http_request_markdown, write_http_runtime_rules, write_http_runtime_scripts,
+    HttpAuth, HttpCollectionConfig, HttpCollectionResolution, HttpCollectionScope, HttpEnvironment,
+    HttpFolder, HttpFolderPatch, HttpFormDataEntry, HttpHistoryRecord, HttpKeyValue, HttpRequest,
+    HttpRequestPatch, HttpRequestQuery, HttpResponseSnapshot, HttpRuntimeAssertion,
+    HttpRuntimeEvaluation, HttpRuntimeExtraction, HttpRuntimeResult, HttpVault,
+    apply_http_collection, build_http_curl_preview, evaluate_http_runtime, execute_http_request,
+    http_collection_variables, merge_http_collection_runtime, parse_http_request_markdown,
+    read_http_runtime_rules, read_http_runtime_scripts, serialize_http_request_markdown,
+    write_http_runtime_rules, write_http_runtime_scripts,
 };
 pub use markdown::{parse_snippet_markdown, serialize_snippet_markdown};
 pub use model::{

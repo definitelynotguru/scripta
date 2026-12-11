@@ -948,3 +948,121 @@ fn http_curl_preview_interpolates_and_quotes() {
     assert!(preview.contains("-H 'Content-Type: application/json'"));
     assert!(preview.contains("--data-raw $'{\"name\":\"Anton\"}'"));
 }
+
+#[test]
+fn http_collection_inheritance_merges_scopes() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut vault = masscode_core::HttpVault::open(dir.path()).unwrap();
+    let root = vault.create_folder("Root", None).unwrap();
+    let child = vault.create_folder("Child", Some(root)).unwrap();
+    let root_config = serde_yaml::from_str::<serde_yaml::Value>(
+        r#"
+documentation: root docs
+version: v1
+headers:
+- key: x-shared
+  value: outer
+variables:
+- key: token
+  value: outer-token
+- key: rootOnly
+  value: yes
+auth:
+  type: bearer
+  token: collection-token
+runtime:
+  version: 2
+  transport:
+    timeoutMs: 1000
+    maxRedirects: 2
+  extractions:
+  - name: token
+    source: json
+    path: /outer
+  - name: outerOnly
+    source: json
+    path: /outerOnly
+  assertions:
+  - name: outer status
+    source: status
+    operator: eq
+    expected: 200
+"#,
+    )
+    .unwrap();
+    vault
+        .update_folder(
+            root,
+            masscode_core::HttpFolderPatch {
+                collection_config: Some(Some(root_config)),
+                ..masscode_core::HttpFolderPatch::default()
+            },
+        )
+        .unwrap();
+    let child_config = serde_yaml::from_str::<serde_yaml::Value>(
+        r#"
+headers:
+- key: x-shared
+  value: inner
+variables:
+- key: token
+  value: inner-token
+auth:
+  type: inherit
+runtime:
+  version: 2
+  transport:
+    timeoutMs: 500
+  extractions:
+  - name: token
+    source: json
+    path: /inner
+  assertions:
+  - name: inner status
+    source: status
+    operator: eq
+    expected: 201
+"#,
+    )
+    .unwrap();
+    vault
+        .update_folder(
+            child,
+            masscode_core::HttpFolderPatch {
+                collection_config: Some(Some(child_config)),
+                ..masscode_core::HttpFolderPatch::default()
+            },
+        )
+        .unwrap();
+    let resolved = vault.resolve_collection(Some(child)).unwrap().unwrap();
+    assert_eq!(resolved.scopes.len(), 2);
+    let config = resolved.config.unwrap();
+    assert_eq!(config.auth.kind, "bearer");
+    assert_eq!(config.auth.token.as_deref(), Some("collection-token"));
+    assert_eq!(config.headers.len(), 1);
+    assert_eq!(config.headers[0].value, "inner");
+    let variables = masscode_core::http_collection_variables(Some(&config));
+    assert_eq!(variables.get("token"), Some(&"inner-token".to_string()));
+    assert_eq!(variables.get("rootOnly"), Some(&"yes".to_string()));
+    let runtime = config.runtime.unwrap();
+    let transport = runtime.get("transport").unwrap();
+    assert_eq!(transport.get("timeoutMs").unwrap().as_u64(), Some(500));
+    assert_eq!(transport.get("maxRedirects").unwrap().as_u64(), Some(2));
+    let extractions = runtime.get("extractions").unwrap().as_sequence().unwrap();
+    assert_eq!(extractions.len(), 2);
+    assert_eq!(
+        extractions[0].get("name").unwrap().as_str(),
+        Some("outerOnly")
+    );
+    assert_eq!(extractions[1].get("path").unwrap().as_str(), Some("/inner"));
+    let assertions = runtime.get("assertions").unwrap().as_sequence().unwrap();
+    assert_eq!(assertions.len(), 2);
+    assert_eq!(
+        assertions[0].get("name").unwrap().as_str(),
+        Some("outer status")
+    );
+    assert_eq!(
+        assertions[1].get("name").unwrap().as_str(),
+        Some("inner status")
+    );
+}

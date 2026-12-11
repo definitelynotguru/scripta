@@ -1136,39 +1136,81 @@ impl State {
         format!("{:x}", Sha256::digest(value.as_bytes()))
     }
 
-    fn http_script_key(&self, request: &HttpRequest) -> String {
+    fn http_script_key(&self, subject: &str, id: Id, created_at: u64) -> String {
         let root = self
             .root
             .canonicalize()
             .unwrap_or_else(|_| self.root.clone());
         Self::sha256_text(&format!(
-            "masscode-script-trust:{}:{}:{}",
-            root.display(),
-            request.id,
-            request.created_at
+            "masscode-script-trust:{}:{subject}:{id}:{created_at}",
+            root.display()
         ))
     }
 
-    fn http_scripts_are_trusted(&self, request: &HttpRequest) -> bool {
-        let scripts = masscode_core::read_http_runtime_scripts(request.runtime.as_ref());
+    fn http_script_grant(
+        &self,
+        grants: &BTreeMap<String, String>,
+        subject: &str,
+        id: Id,
+        created_at: u64,
+        scripts: &(String, String),
+    ) -> bool {
         if scripts.0.trim().is_empty() && scripts.1.trim().is_empty() {
             return true;
         }
         let digest =
-            Self::sha256_text(&serde_json::to_string(&scripts).unwrap_or_else(|_| "[]".into()));
+            Self::sha256_text(&serde_json::to_string(scripts).unwrap_or_else(|_| "[]".into()));
+        grants.get(&self.http_script_key(subject, id, created_at)) == Some(&digest)
+    }
+
+    fn http_script_subjects(
+        &self,
+        request: &HttpRequest,
+    ) -> Vec<(String, Id, u64, (String, String))> {
+        let mut subjects = Vec::new();
+        if let Ok(Some(collection)) = self.http.resolve_collection(request.folder_id) {
+            for scope in collection.scopes {
+                if let Some(config) = scope.config {
+                    let scripts = masscode_core::read_http_runtime_scripts(config.runtime.as_ref());
+                    subjects.push((
+                        "collection".to_string(),
+                        scope.id,
+                        scope.created_at,
+                        scripts,
+                    ));
+                }
+            }
+        }
+        subjects.push((
+            "request".to_string(),
+            request.id,
+            request.created_at,
+            masscode_core::read_http_runtime_scripts(request.runtime.as_ref()),
+        ));
+        subjects
+    }
+
+    fn http_scripts_are_trusted(&self, request: &HttpRequest) -> bool {
         let grants = std::fs::read_to_string(Self::http_script_trust_file())
             .ok()
             .and_then(|text| serde_json::from_str::<BTreeMap<String, String>>(&text).ok())
             .unwrap_or_default();
-        grants.get(&self.http_script_key(request)) == Some(&digest)
+        self.http_script_subjects(request)
+            .iter()
+            .all(|(subject, id, created_at, scripts)| {
+                self.http_script_grant(&grants, subject, *id, *created_at, scripts)
+            })
     }
 
     fn toggle_http_script_trust(&mut self) {
         let Some(request) = self.selected_http_request().cloned() else {
             return;
         };
-        let scripts = masscode_core::read_http_runtime_scripts(request.runtime.as_ref());
-        if scripts.0.trim().is_empty() && scripts.1.trim().is_empty() {
+        let subjects = self.http_script_subjects(&request);
+        if subjects
+            .iter()
+            .all(|(_, _, _, scripts)| scripts.0.trim().is_empty() && scripts.1.trim().is_empty())
+        {
             self.status = "No scripts to trust".into();
             return;
         }
@@ -1177,15 +1219,22 @@ impl State {
             .ok()
             .and_then(|text| serde_json::from_str::<BTreeMap<String, String>>(&text).ok())
             .unwrap_or_default();
-        let key = self.http_script_key(&request);
         let trusted = self.http_scripts_are_trusted(&request);
-        if trusted {
-            grants.remove(&key);
-        } else {
-            grants.insert(
-                key,
-                Self::sha256_text(&serde_json::to_string(&scripts).unwrap_or_else(|_| "[]".into())),
-            );
+        for (subject, id, created_at, scripts) in subjects {
+            if scripts.0.trim().is_empty() && scripts.1.trim().is_empty() {
+                continue;
+            }
+            let key = self.http_script_key(&subject, id, created_at);
+            if trusted {
+                grants.remove(&key);
+            } else {
+                grants.insert(
+                    key,
+                    Self::sha256_text(
+                        &serde_json::to_string(&scripts).unwrap_or_else(|_| "[]".into()),
+                    ),
+                );
+            }
         }
         if let Some(parent) = path.parent() {
             let _ = std::fs::create_dir_all(parent);
@@ -1199,7 +1248,7 @@ impl State {
                 self.status = if trusted {
                     "Scripts untrusted".into()
                 } else {
-                    "Scripts trusted for this request".into()
+                    "Scripts trusted for this request and collection chain".into()
                 };
             }
             Err(error) => self.status = format!("Trust update failed: {error}"),
@@ -1700,9 +1749,39 @@ impl State {
         let Some(request) = self.http.request(id).cloned() else {
             return;
         };
+        let collection = match self.http.resolve_collection(request.folder_id) {
+            Ok(collection) => collection,
+            Err(error) => {
+                self.status = format!("Collection resolution failed: {error}");
+                return;
+            }
+        };
+        let collection_config = collection
+            .as_ref()
+            .and_then(|collection| collection.config.clone());
+        let collection_variables =
+            masscode_core::http_collection_variables(collection_config.as_ref());
+        let post_response_order = collection_config
+            .as_ref()
+            .and_then(|config| config.post_response_order.clone())
+            .unwrap_or_else(|| "child-first".into());
+        let mut effective_request = request.clone();
+        masscode_core::apply_http_collection(&mut effective_request, collection_config.as_ref());
+        effective_request.runtime = masscode_core::merge_http_collection_runtime(
+            request.runtime.as_ref(),
+            collection_config
+                .as_ref()
+                .and_then(|config| config.runtime.as_ref()),
+        );
         let trusted = self.http_scripts_are_trusted(&request);
         self.http_script_trusted = trusted;
-        let variables = self.http.active_environment_variables();
+        let subjects = self
+            .http_script_subjects(&request)
+            .into_iter()
+            .map(|(source, _, _, scripts)| (source, scripts))
+            .collect::<Vec<_>>();
+        let mut variables = collection_variables.clone();
+        variables.extend(self.http.active_environment_variables());
         let environment = self
             .http
             .environments()
@@ -1712,10 +1791,9 @@ impl State {
             .unwrap_or_default();
         let (sender, receiver) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
+            let request = effective_request;
             let mut script_runs = Vec::new();
             let mut variables = variables;
-            let (pre_script, post_script) =
-                masscode_core::read_http_runtime_scripts(request.runtime.as_ref());
             let script_input =
                 |response: serde_json::Value, variables: &BTreeMap<String, String>| {
                     serde_json::json!({
@@ -1727,7 +1805,7 @@ impl State {
                         },
                         "response": response,
                         "environment": environment,
-                        "collectionVariables": {},
+                        "collectionVariables": collection_variables,
                         "variables": variables,
                     })
                 };
@@ -1743,27 +1821,34 @@ impl State {
                     }
                 };
             let mut script_failed = false;
-            if !pre_script.trim().is_empty() {
+            for (source, (pre_script, _)) in &subjects {
+                if pre_script.trim().is_empty() {
+                    continue;
+                }
+                let label = format!("{source} preRequest");
                 if !trusted {
                     script_runs.push((
-                        "preRequest".to_string(),
+                        label,
                         http_scripts::HttpScriptExecution {
                             error: Some("untrusted".into()),
                             ..http_scripts::HttpScriptExecution::default()
                         },
                     ));
                     script_failed = true;
+                    break;
+                }
+                let execution = http_scripts::execute_http_script(
+                    pre_script,
+                    &script_input(serde_json::Value::Null, &variables),
+                );
+                if execution.error.is_none() {
+                    apply_variables(&mut variables, &execution);
                 } else {
-                    let execution = http_scripts::execute_http_script(
-                        &pre_script,
-                        &script_input(serde_json::Value::Null, &variables),
-                    );
-                    if execution.error.is_none() {
-                        apply_variables(&mut variables, &execution);
-                    } else {
-                        script_failed = true;
-                    }
-                    script_runs.push(("preRequest".to_string(), execution));
+                    script_failed = true;
+                }
+                script_runs.push((label, execution));
+                if script_failed {
+                    break;
                 }
             }
             let result = if script_failed {
@@ -1782,31 +1867,43 @@ impl State {
             } else {
                 execute_http_request(&request, &variables)
             };
-            if !script_failed && !post_script.trim().is_empty() && trusted {
-                let response_json = serde_json::json!({
-                    "status": result.0.status,
-                    "headers": result.0.headers.iter().map(|entry| serde_json::json!({"key": entry.key, "value": entry.value})).collect::<Vec<_>>(),
-                    "body": result.0.body,
-                    "bodyKind": result.0.body_kind,
-                    "truncated": result.0.truncated,
-                    "durationMs": result.2,
-                });
-                let execution = http_scripts::execute_http_script(
-                    &post_script,
-                    &script_input(response_json, &variables),
-                );
-                if execution.error.is_none() {
-                    apply_variables(&mut variables, &execution);
+            if !script_failed {
+                let mut post_subjects = subjects.iter().collect::<Vec<_>>();
+                if post_response_order != "parent-first" {
+                    post_subjects.reverse();
                 }
-                script_runs.push(("postResponse".to_string(), execution));
-            } else if !post_script.trim().is_empty() && !trusted {
-                script_runs.push((
-                    "postResponse".to_string(),
-                    http_scripts::HttpScriptExecution {
-                        error: Some("untrusted".into()),
-                        ..http_scripts::HttpScriptExecution::default()
-                    },
-                ));
+                for (source, (_, post_script)) in post_subjects {
+                    if post_script.trim().is_empty() {
+                        continue;
+                    }
+                    let label = format!("{source} postResponse");
+                    if !trusted {
+                        script_runs.push((
+                            label,
+                            http_scripts::HttpScriptExecution {
+                                error: Some("untrusted".into()),
+                                ..http_scripts::HttpScriptExecution::default()
+                            },
+                        ));
+                        continue;
+                    }
+                    let response_json = serde_json::json!({
+                        "status": result.0.status,
+                        "headers": result.0.headers.iter().map(|entry| serde_json::json!({"key": entry.key, "value": entry.value})).collect::<Vec<_>>(),
+                        "body": result.0.body,
+                        "bodyKind": result.0.body_kind,
+                        "truncated": result.0.truncated,
+                        "durationMs": result.2,
+                    });
+                    let execution = http_scripts::execute_http_script(
+                        post_script,
+                        &script_input(response_json, &variables),
+                    );
+                    if execution.error.is_none() {
+                        apply_variables(&mut variables, &execution);
+                    }
+                    script_runs.push((label, execution));
+                }
             }
             let evaluation = evaluate_http_runtime(request.runtime.as_ref(), &result.0, result.2);
             let _ = sender.send((id, request, result, evaluation, script_runs));
@@ -6865,7 +6962,7 @@ fn http_detail(s: &State) -> El {
                 }
                 "inherit" => {
                     panel = panel.child(
-                        text("Inherit collection authentication when collection runtime is ported")
+                        text("Inherited collection authentication is applied when sending")
                             .font(type_::BODY)
                             .color(MC.muted),
                     );
