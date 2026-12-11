@@ -14,9 +14,9 @@ use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, Mutex};
 
-use chrono::{Local, NaiveDate, TimeZone};
+use chrono::{Datelike, Local, NaiveDate, TimeZone};
 use rune::tok::type_;
 use rune::{
     AppSpec, Block, CodeBlockStyle, Color, Cursor, Cx, Drag, DragPayload, El, FileDialogOptions,
@@ -54,6 +54,13 @@ enum LibraryMode {
     Favorites,
     All,
     Trash,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum NotesView {
+    Workspace,
+    Dashboard,
+    Graph,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -441,6 +448,10 @@ struct State {
     selected_note_folder: Option<Id>,
     selected_note_tag: Option<Id>,
     note_library_mode: LibraryMode,
+    notes_view: NotesView,
+    notes_graph_pan: [f32; 2],
+    notes_graph_pan_start: [f32; 2],
+    notes_graph_zoom: f32,
     note_edit_mode: bool,
     note_inspector_open: bool,
     note_properties_edit: TextEdit,
@@ -658,6 +669,10 @@ impl State {
             selected_note_folder: None,
             selected_note_tag: None,
             note_library_mode: LibraryMode::Inbox,
+            notes_view: NotesView::Workspace,
+            notes_graph_pan: [0.0, 0.0],
+            notes_graph_pan_start: [0.0, 0.0],
+            notes_graph_zoom: 1.0,
             note_edit_mode: false,
             note_inspector_open: true,
             note_properties_edit: TextEdit::new(""),
@@ -772,6 +787,7 @@ impl State {
         }
         state.refresh_visible();
         state.refresh_note_visible();
+        state.load_note_editor();
         state.load_editor_from_selection();
         state
     }
@@ -952,11 +968,13 @@ impl State {
             self.save_note_current();
         }
         self.selected_note = Some(id);
+        self.notes_view = NotesView::Workspace;
         self.load_note_editor();
         self.persist_ui();
     }
 
     fn select_note_library(&mut self, mode: LibraryMode) {
+        self.notes_view = NotesView::Workspace;
         self.note_library_mode = mode;
         self.selected_note_folder = None;
         self.selected_note_tag = None;
@@ -964,6 +982,7 @@ impl State {
     }
 
     fn select_note_folder(&mut self, id: Id) {
+        self.notes_view = NotesView::Workspace;
         self.selected_note_folder = Some(id);
         self.selected_note_tag = None;
         self.note_library_mode = LibraryMode::All;
@@ -971,6 +990,7 @@ impl State {
     }
 
     fn select_note_tag(&mut self, id: Id) {
+        self.notes_view = NotesView::Workspace;
         self.selected_note_tag = Some(id);
         self.selected_note_folder = None;
         self.note_library_mode = LibraryMode::All;
@@ -6590,7 +6610,13 @@ fn notes_sidebar(s: &State) -> El {
                         .font(type_::BODY)
                         .color(MC.text_strong)
                         .grow(1.0),
-                ),
+                )
+                .child(small_icon_button(
+                    "notes-dashboard-open".into(),
+                    &icons::BLOCKS,
+                    "Open notes dashboard",
+                    |s: &mut State, _: &mut Tx| s.notes_view = NotesView::Dashboard,
+                )),
         )
         .child(
             col()
@@ -7006,6 +7032,814 @@ fn note_inspector(s: &State, note: &Note) -> El {
         )
 }
 
+#[derive(Clone, Debug)]
+struct NotesGraphNode {
+    id: Id,
+    name: String,
+}
+
+fn notes_graph_data(s: &State) -> (Vec<NotesGraphNode>, Vec<(Id, Id)>) {
+    let nodes = s
+        .notes
+        .notes()
+        .iter()
+        .filter(|note| note.is_deleted == 0)
+        .map(|note| NotesGraphNode {
+            id: note.id,
+            name: note.name.clone(),
+        })
+        .collect::<Vec<_>>();
+    let ids = nodes.iter().map(|node| node.id).collect::<Vec<_>>();
+    let mut edges = Vec::new();
+    for note in s.notes.notes().iter().filter(|note| note.is_deleted == 0) {
+        for target in note_link_targets(&note.content, &s.notes) {
+            if target != note.id && ids.contains(&target) {
+                let edge = (note.id, target);
+                if !edges.contains(&edge) {
+                    edges.push(edge);
+                }
+            }
+        }
+    }
+    (nodes, edges)
+}
+
+fn notes_graph_layout(
+    nodes: &[NotesGraphNode],
+    edges: &[(Id, Id)],
+    width: f32,
+    height: f32,
+) -> std::collections::HashMap<Id, (f32, f32)> {
+    static CACHE: LazyLock<
+        Mutex<
+            std::collections::HashMap<(u64, u32, u32), std::collections::HashMap<Id, (f32, f32)>>,
+        >,
+    > = LazyLock::new(|| Mutex::new(std::collections::HashMap::new()));
+    let mut hasher = DefaultHasher::new();
+    for node in nodes {
+        node.id.hash(&mut hasher);
+        node.name.hash(&mut hasher);
+    }
+    for edge in edges {
+        edge.hash(&mut hasher);
+    }
+    let fingerprint = hasher.finish();
+    let cache_key = (fingerprint, width.to_bits(), height.to_bits());
+    if let Some(layout) = CACHE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get(&cache_key)
+        .cloned()
+    {
+        return layout;
+    }
+
+    let center_x = width / 2.0;
+    let center_y = height / 2.0;
+    let radius_x = (width / 2.0 - 70.0).max(40.0);
+    let radius_y = (height / 2.0 - 55.0).max(35.0);
+    let mut positions = std::collections::HashMap::new();
+    for (index, node) in nodes.iter().enumerate() {
+        let angle = index as f32 * 2.399_963_2;
+        let spread = 0.28 + 0.72 * ((index % 7) as f32 / 6.0).max(0.15);
+        positions.insert(
+            node.id,
+            (
+                center_x + angle.cos() * radius_x * spread,
+                center_y + angle.sin() * radius_y * spread,
+            ),
+        );
+    }
+    for _ in 0..110 {
+        let mut forces = nodes
+            .iter()
+            .map(|node| (node.id, (0.0_f32, 0.0_f32)))
+            .collect::<std::collections::HashMap<_, _>>();
+        for (left_index, left) in nodes.iter().enumerate() {
+            for right in nodes.iter().skip(left_index + 1) {
+                let Some(&(lx, ly)) = positions.get(&left.id) else {
+                    continue;
+                };
+                let Some(&(rx, ry)) = positions.get(&right.id) else {
+                    continue;
+                };
+                let dx = lx - rx;
+                let dy = ly - ry;
+                let distance_sq = (dx * dx + dy * dy).max(80.0);
+                let distance = distance_sq.sqrt();
+                let force = 15_000.0 / distance_sq;
+                if let Some(value) = forces.get_mut(&left.id) {
+                    value.0 += dx / distance * force;
+                    value.1 += dy / distance * force;
+                }
+                if let Some(value) = forces.get_mut(&right.id) {
+                    value.0 -= dx / distance * force;
+                    value.1 -= dy / distance * force;
+                }
+            }
+        }
+        for (source, target) in edges {
+            let Some(&(sx, sy)) = positions.get(source) else {
+                continue;
+            };
+            let Some(&(tx, ty)) = positions.get(target) else {
+                continue;
+            };
+            let dx = tx - sx;
+            let dy = ty - sy;
+            let distance = (dx * dx + dy * dy).sqrt().max(1.0);
+            let force = (distance - 115.0) * 0.035;
+            if let Some(value) = forces.get_mut(source) {
+                value.0 += dx / distance * force;
+                value.1 += dy / distance * force;
+            }
+            if let Some(value) = forces.get_mut(target) {
+                value.0 -= dx / distance * force;
+                value.1 -= dy / distance * force;
+            }
+        }
+        for node in nodes {
+            let Some(&(x, y)) = positions.get(&node.id) else {
+                continue;
+            };
+            let Some((fx, fy)) = forces.get(&node.id).copied() else {
+                continue;
+            };
+            let step_x = ((fx + (center_x - x) * 0.005) * 0.72).clamp(-12.0, 12.0);
+            let step_y = ((fy + (center_y - y) * 0.005) * 0.72).clamp(-12.0, 12.0);
+            positions.insert(
+                node.id,
+                (
+                    (x + step_x).clamp(28.0, width - 28.0),
+                    (y + step_y).clamp(24.0, height - 24.0),
+                ),
+            );
+        }
+    }
+    let mut cache = CACHE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if cache.len() >= 16 {
+        cache.clear();
+    }
+    cache.insert(cache_key, positions.clone());
+    positions
+}
+
+fn circle_points(center: (f32, f32), radius: f32) -> Vec<[f32; 2]> {
+    (0..18)
+        .map(|index| {
+            let angle = index as f32 / 18.0 * std::f32::consts::TAU;
+            [
+                center.0 + angle.cos() * radius,
+                center.1 + angle.sin() * radius,
+            ]
+        })
+        .collect()
+}
+
+fn notes_graph_shape(
+    nodes: &[NotesGraphNode],
+    edges: &[(Id, Id)],
+    layout: &std::collections::HashMap<Id, (f32, f32)>,
+    active: Option<Id>,
+) -> Shape {
+    let mut degree = std::collections::HashMap::<Id, usize>::new();
+    for (source, target) in edges {
+        *degree.entry(*source).or_insert(0) += 1;
+        *degree.entry(*target).or_insert(0) += 1;
+    }
+    let mut shape = Shape::new();
+    for (source, target) in edges {
+        let Some(&a) = layout.get(source) else {
+            continue;
+        };
+        let Some(&b) = layout.get(target) else {
+            continue;
+        };
+        let emphasized = active.is_some_and(|id| id == *source || id == *target);
+        shape = shape.line(
+            [a.0, a.1],
+            [b.0, b.1],
+            if emphasized { 1.7 } else { 1.0 },
+            rune::LineCap::Round,
+            if emphasized {
+                MC.accent.alpha(0.75)
+            } else {
+                MC.faint.alpha(0.28)
+            },
+        );
+    }
+    for node in nodes {
+        let Some(&position) = layout.get(&node.id) else {
+            continue;
+        };
+        let radius = 5.0 + (degree.get(&node.id).copied().unwrap_or(0).min(7) as f32 * 0.8);
+        let is_active = active == Some(node.id);
+        shape = shape.fill(
+            circle_points(position, radius + 5.0),
+            if is_active {
+                MC.accent.alpha(0.18)
+            } else {
+                Color::TRANSPARENT
+            },
+        );
+        shape = shape.fill(
+            circle_points(position, radius),
+            if is_active {
+                MC.accent
+            } else if degree.get(&node.id).copied().unwrap_or(0) > 2 {
+                MC.accent.alpha(0.72)
+            } else {
+                MC.faint.alpha(0.72)
+            },
+        );
+    }
+    shape
+}
+
+fn notes_graph_panel(
+    s: &State,
+    key: &'static str,
+    width: f32,
+    height: f32,
+    interactive: bool,
+) -> El {
+    let (nodes, edges) = notes_graph_data(s);
+    let layout = notes_graph_layout(&nodes, &edges, width, height);
+    let (zoom, pan) = if interactive {
+        (s.notes_graph_zoom, s.notes_graph_pan)
+    } else {
+        (1.0, [0.0, 0.0])
+    };
+    let view_layout = layout
+        .iter()
+        .map(|(id, (x, y))| {
+            (
+                *id,
+                (
+                    (x - width * 0.5) * zoom + width * 0.5 + pan[0],
+                    (y - height * 0.5) * zoom + height * 0.5 + pan[1],
+                ),
+            )
+        })
+        .collect::<std::collections::HashMap<_, _>>();
+    let shape = notes_graph_shape(&nodes, &edges, &view_layout, s.selected_note);
+    let mut graph_canvas = canvas(shape)
+        .key(format!("{key}-canvas"))
+        .label("Notes graph")
+        .absolute(0.0, 0.0)
+        .w(width)
+        .h(height);
+    if interactive {
+        graph_canvas = graph_canvas
+            .on_drag(
+                |s: &mut State, drag: &mut Drag, tx: &mut Tx| match drag.phase {
+                    Phase::Down => s.notes_graph_pan_start = s.notes_graph_pan,
+                    Phase::Move => {
+                        s.notes_graph_pan = [
+                            s.notes_graph_pan_start[0] + drag.dx,
+                            s.notes_graph_pan_start[1] + drag.dy,
+                        ];
+                        tx.instant();
+                    }
+                    Phase::Up => {
+                        if drag.cancelled() {
+                            s.notes_graph_pan = s.notes_graph_pan_start;
+                        } else {
+                            s.notes_graph_pan = [
+                                s.notes_graph_pan_start[0] + drag.dx,
+                                s.notes_graph_pan_start[1] + drag.dy,
+                            ];
+                        }
+                    }
+                },
+            )
+            .on_wheel(|s: &mut State, event, tx: &mut Tx| {
+                let factor = if event.dy < 0.0 { 1.12 } else { 1.0 / 1.12 };
+                s.notes_graph_zoom = (s.notes_graph_zoom * factor).clamp(0.35, 3.0);
+                tx.instant();
+                true
+            });
+    }
+    let mut surface = col()
+        .key(key)
+        .w(width)
+        .h(height)
+        .radius(7.0)
+        .clip_rounded(7.0)
+        .fill(rgb(31, 32, 34))
+        .border(1.0, MC.border)
+        .child(graph_canvas);
+    for node in &nodes {
+        let Some((x, y)) = view_layout.get(&node.id).copied() else {
+            continue;
+        };
+        let id = node.id;
+        if interactive {
+            surface = surface.child(
+                row()
+                    .key(format!("{key}-node-hit-{id}"))
+                    .role("button")
+                    .label(format!("Open graph note {}", node.name))
+                    .focusable(true)
+                    .absolute((x - 8.0).max(0.0), (y - 8.0).max(0.0))
+                    .size(16.0, 16.0)
+                    .radius(8.0)
+                    .on_press(move |s: &mut State, _: &mut Tx| s.select_note(id)),
+            );
+        }
+        let label_x = (x + 10.0).min(width - 128.0).max(4.0);
+        let label_y = (y - 8.0).clamp(3.0, height - 20.0);
+        let label = row()
+            .key(format!("{key}-node-label-{id}"))
+            .absolute(label_x, label_y)
+            .h(17.0)
+            .px(2.0)
+            .center_y()
+            .child(
+                text(node.name.clone())
+                    .font(type_::LABEL)
+                    .color(if s.selected_note == Some(id) {
+                        MC.text_strong
+                    } else {
+                        MC.muted
+                    })
+                    .truncate(),
+            );
+        surface = surface.child(if interactive {
+            label
+                .role("button")
+                .label(format!("Open note {}", node.name))
+                .focusable(true)
+                .on_press(move |s: &mut State, _: &mut Tx| s.select_note(id))
+        } else {
+            label
+        });
+    }
+    if interactive {
+        surface = surface.child(
+            row()
+                .key("notes-graph-hint")
+                .absolute((width - 430.0).max(8.0), height - 25.0)
+                .w(420.0)
+                .h(17.0)
+                .center_y()
+                .child(
+                    text("Drag to pan, use the mouse wheel to zoom, and click a note to open it.")
+                        .font(type_::LABEL)
+                        .color(MC.faint)
+                        .truncate(),
+                ),
+        );
+    }
+    surface.into()
+}
+
+fn notes_stat(label: &str, value: String, accent: bool) -> El {
+    col()
+        .key(format!("notes-stat-{label}"))
+        .w(180.0)
+        .gap(7.0)
+        .child(
+            text(label.to_uppercase())
+                .font(type_::LABEL)
+                .color(if accent { MC.success } else { MC.faint }),
+        )
+        .child(text(value).font(type_::TITLE).color(MC.text_strong))
+        .into()
+}
+
+fn notes_activity_shape(s: &State) -> Shape {
+    let today = Local::now().date_naive();
+    let monday_offset = today.weekday().num_days_from_monday() as i64;
+    let start = today - chrono::Duration::days(52 * 7 + monday_offset);
+    let mut counts = [0_u32; 371];
+    for note in s.notes.notes().iter().filter(|note| note.is_deleted == 0) {
+        let Some(date) = Local
+            .timestamp_millis_opt(note.updated_at as i64)
+            .single()
+            .map(|value| value.date_naive())
+        else {
+            continue;
+        };
+        let age = (today - date).num_days();
+        if !(0..371).contains(&age) {
+            continue;
+        }
+        let index = (date - start).num_days();
+        if (0..371).contains(&index) {
+            counts[index as usize] += 1;
+        }
+    }
+    let mut shape = Shape::new();
+    for (index, count) in counts.iter().enumerate() {
+        let column = index / 7;
+        let row = index % 7;
+        let color = match count {
+            0 => MC.faint.alpha(0.10),
+            1 => MC.success.alpha(0.30),
+            2 => MC.success.alpha(0.52),
+            3 => MC.success.alpha(0.74),
+            _ => MC.success,
+        };
+        shape = shape.rect([column as f32 * 11.0, row as f32 * 11.0, 9.0, 9.0], color);
+    }
+    shape
+}
+
+fn notes_dashboard_note_row(note: &Note, detail: String, section: &'static str) -> El {
+    let id = note.id;
+    row()
+        .key(format!("{section}-{id}"))
+        .role("button")
+        .label(format!("Open note {}", note.name))
+        .focusable(true)
+        .w_full()
+        .h(43.0)
+        .px(9.0)
+        .py(5.0)
+        .gap(7.0)
+        .radius(4.0)
+        .fill(Color::TRANSPARENT)
+        .hover(MC.hover)
+        .on_press(move |s: &mut State, _: &mut Tx| s.select_note(id))
+        .child(
+            col()
+                .w_full()
+                .gap(3.0)
+                .child(
+                    text(note.name.clone())
+                        .font(type_::BODY)
+                        .color(MC.text)
+                        .truncate(),
+                )
+                .child(text(detail).font(type_::LABEL).color(MC.faint).truncate()),
+        )
+        .into()
+}
+
+fn notes_dashboard(s: &State) -> El {
+    let active_notes = s
+        .notes
+        .notes()
+        .iter()
+        .filter(|note| note.is_deleted == 0)
+        .collect::<Vec<_>>();
+    let words = active_notes
+        .iter()
+        .map(|note| note.content.split_whitespace().count())
+        .sum::<usize>();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64;
+    let today = now / 86_400_000;
+    let updated_today = active_notes
+        .iter()
+        .filter(|note| note.updated_at / 86_400_000 == today)
+        .count();
+    let updated_week = active_notes
+        .iter()
+        .filter(|note| note.updated_at.saturating_add(7 * 86_400_000) >= now)
+        .count();
+    let mut recent = active_notes.clone();
+    recent.sort_by_key(|note| std::cmp::Reverse(note.updated_at));
+    recent.truncate(6);
+    let mut incoming = std::collections::HashMap::<Id, usize>::new();
+    let (_, edges) = notes_graph_data(s);
+    for (_, target) in &edges {
+        *incoming.entry(*target).or_insert(0) += 1;
+    }
+    let mut top = active_notes
+        .iter()
+        .copied()
+        .filter(|note| incoming.get(&note.id).copied().unwrap_or(0) > 0)
+        .collect::<Vec<_>>();
+    top.sort_by_key(|note| std::cmp::Reverse(incoming.get(&note.id).copied().unwrap_or(0)));
+    top.truncate(6);
+
+    let mut overview = col()
+        .key("notes-dashboard-overview-grid")
+        .w_full()
+        .gap(18.0);
+    overview = overview.child(
+        row()
+            .w_full()
+            .h(74.0)
+            .child(notes_stat("notes", active_notes.len().to_string(), false))
+            .child(notes_stat("words", words.to_string(), false))
+            .child(notes_stat(
+                "updated in 7 days",
+                updated_week.to_string(),
+                true,
+            )),
+    );
+    overview = overview.child(
+        row()
+            .w_full()
+            .h(74.0)
+            .child(notes_stat(
+                "folders",
+                s.notes.folders().len().to_string(),
+                false,
+            ))
+            .child(notes_stat("tags", s.notes.tags().len().to_string(), false))
+            .child(notes_stat("updated today", updated_today.to_string(), true)),
+    );
+
+    let mut recent_rows = col().key("notes-dashboard-recent-rows").w_full().gap(1.0);
+    for note in recent {
+        let folder = note
+            .folder_id
+            .and_then(|id| s.notes.folders().iter().find(|folder| folder.id == id))
+            .map_or("Inbox", |folder| folder.name.as_str());
+        recent_rows = recent_rows.child(notes_dashboard_note_row(
+            note,
+            format!("{folder} · updated {}", format_date(note.updated_at)),
+            "notes-dashboard-recent",
+        ));
+    }
+    let mut top_rows = col().key("notes-dashboard-top-rows").w_full().gap(1.0);
+    for note in top {
+        let count = incoming.get(&note.id).copied().unwrap_or(0);
+        top_rows = top_rows.child(notes_dashboard_note_row(
+            note,
+            format!("{count} incoming links"),
+            "notes-dashboard-top",
+        ));
+    }
+
+    let graph_preview = col()
+        .key("notes-dashboard-graph-card")
+        .w(360.0)
+        .h(310.0)
+        .px(12.0)
+        .py(10.0)
+        .gap(7.0)
+        .radius(7.0)
+        .fill(MC.list)
+        .border(1.0, MC.border)
+        .child(
+            row()
+                .w_full()
+                .h(24.0)
+                .center_y()
+                .child(
+                    text("Notes Graph")
+                        .font(type_::BODY)
+                        .color(MC.text_strong)
+                        .grow(1.0),
+                )
+                .child(
+                    row()
+                        .key("open-notes-graph")
+                        .role("button")
+                        .label("Open full notes graph")
+                        .focusable(true)
+                        .h(22.0)
+                        .px(7.0)
+                        .center()
+                        .radius(4.0)
+                        .fill(MC.hover)
+                        .hover(MC.selected)
+                        .on_press(|s: &mut State, _: &mut Tx| s.notes_view = NotesView::Graph)
+                        .child(text("Open").font(type_::LABEL).color(MC.accent)),
+                ),
+        )
+        .child(notes_graph_panel(
+            s,
+            "notes-dashboard-graph-preview",
+            330.0,
+            238.0,
+            false,
+        ));
+
+    col()
+        .key("notes-dashboard")
+        .w(0.0)
+        .grow(1.0)
+        .min_w(0.0)
+        .h_full()
+        .fill(MC.editor)
+        .child(
+            col()
+                .key("notes-dashboard-scroll")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .scroll(ScrollSpec::default())
+                .child(
+                    col()
+                        .key("notes-dashboard-content")
+                        .w_full()
+                        .px(22.0)
+                        .py(18.0)
+                        .gap(14.0)
+                        .child(
+                            col()
+                                .key("notes-dashboard-heading")
+                                .gap(3.0)
+                                .child(
+                                    text("Notes Dashboard")
+                                        .font(type_::TITLE)
+                                        .color(MC.text_strong),
+                                )
+                                .child(
+                                    text("Your notes activity, links, and structure.")
+                                        .font(type_::BODY)
+                                        .color(MC.muted),
+                                ),
+                        )
+                        .child(
+                            row()
+                                .key("notes-dashboard-top")
+                                .w_full()
+                                .gap(14.0)
+                                .child(
+                                    col()
+                                        .key("notes-dashboard-overview-card")
+                                        .w(520.0)
+                                        .h(310.0)
+                                        .px(14.0)
+                                        .py(11.0)
+                                        .gap(10.0)
+                                        .radius(7.0)
+                                        .fill(MC.list)
+                                        .border(1.0, MC.border)
+                                        .child(
+                                            text("Overview")
+                                                .font(type_::BODY)
+                                                .color(MC.text_strong),
+                                        )
+                                        .child(overview),
+                                )
+                                .child(graph_preview),
+                        )
+                        .child(
+                            col()
+                                .key("notes-dashboard-activity-card")
+                                .w(894.0)
+                                .h(158.0)
+                                .px(14.0)
+                                .py(11.0)
+                                .gap(8.0)
+                                .radius(7.0)
+                                .fill(MC.list)
+                                .border(1.0, MC.border)
+                                .child(
+                                    text("Activity Heatmap")
+                                        .font(type_::BODY)
+                                        .color(MC.text_strong),
+                                )
+                                .child(
+                                    text("Recent note updates by day.")
+                                        .font(type_::LABEL)
+                                        .color(MC.faint),
+                                )
+                                .child(
+                                    canvas(notes_activity_shape(s))
+                                        .key("notes-activity-heatmap")
+                                        .label("Notes activity heatmap")
+                                        .w(572.0)
+                                        .h(77.0),
+                                )
+                                .child(
+                                    text(format!(
+                                        "{} note updates in the last 53 weeks",
+                                        active_notes.len()
+                                    ))
+                                    .font(type_::LABEL)
+                                    .color(MC.faint),
+                                ),
+                        )
+                        .child(
+                            row()
+                                .key("notes-dashboard-bottom")
+                                .w_full()
+                                .gap(14.0)
+                                .child(
+                                    col()
+                                        .key("notes-dashboard-recent-card")
+                                        .w(440.0)
+                                        .h(245.0)
+                                        .px(14.0)
+                                        .py(11.0)
+                                        .gap(7.0)
+                                        .radius(7.0)
+                                        .fill(MC.list)
+                                        .border(1.0, MC.border)
+                                        .child(
+                                            text("Recent Notes")
+                                                .font(type_::BODY)
+                                                .color(MC.text_strong),
+                                        )
+                                        .child(recent_rows),
+                                )
+                                .child(
+                                    col()
+                                        .key("notes-dashboard-top-linked-card")
+                                        .w(440.0)
+                                        .h(245.0)
+                                        .px(14.0)
+                                        .py(11.0)
+                                        .gap(7.0)
+                                        .radius(7.0)
+                                        .fill(MC.list)
+                                        .border(1.0, MC.border)
+                                        .child(
+                                            text("Top Linked Notes")
+                                                .font(type_::BODY)
+                                                .color(MC.text_strong),
+                                        )
+                                        .child(top_rows),
+                                ),
+                        ),
+                ),
+        )
+}
+
+fn notes_graph_view(s: &State) -> El {
+    col()
+        .key("notes-graph-view")
+        .w(0.0)
+        .grow(1.0)
+        .min_w(0.0)
+        .h_full()
+        .fill(MC.editor)
+        .child(
+            row()
+                .key("notes-graph-header")
+                .h(50.0)
+                .px(16.0)
+                .center_y()
+                .gap(10.0)
+                .child(
+                    col()
+                        .grow(1.0)
+                        .gap(2.0)
+                        .child(text("Notes Graph").font(type_::TITLE).color(MC.text_strong))
+                        .child(
+                            text(
+                                "Explore connections between notes and open them in the workspace.",
+                            )
+                            .font(type_::LABEL)
+                            .color(MC.faint),
+                        ),
+                )
+                .child(
+                    row()
+                        .key("notes-graph-reset")
+                        .role("button")
+                        .label("Reset notes graph viewport")
+                        .focusable(true)
+                        .h(26.0)
+                        .px(9.0)
+                        .center()
+                        .radius(4.0)
+                        .fill(MC.hover)
+                        .hover(MC.selected)
+                        .on_press(|s: &mut State, _: &mut Tx| {
+                            s.notes_graph_zoom = 1.0;
+                            s.notes_graph_pan = [0.0, 0.0];
+                        })
+                        .child(text("Reset").font(type_::LABEL).color(MC.text)),
+                )
+                .child(
+                    row()
+                        .key("notes-graph-back")
+                        .role("button")
+                        .label("Back to notes dashboard")
+                        .focusable(true)
+                        .h(26.0)
+                        .px(9.0)
+                        .center()
+                        .radius(4.0)
+                        .fill(MC.hover)
+                        .hover(MC.selected)
+                        .on_press(|s: &mut State, _: &mut Tx| s.notes_view = NotesView::Dashboard)
+                        .child(text("Dashboard").font(type_::LABEL).color(MC.text)),
+                ),
+        )
+        .child(divider_horizontal("notes-graph-divider"))
+        .child(
+            col()
+                .key("notes-graph-scroll")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .scroll(ScrollSpec::default())
+                .child(
+                    row()
+                        .key("notes-graph-center")
+                        .w_full()
+                        .center()
+                        .py(16.0)
+                        .child(notes_graph_panel(s, "notes-graph-full", 900.0, 590.0, true)),
+                ),
+        )
+}
+
 fn note_detail(s: &State) -> El {
     let Some(note) = s.selected_note_obj().cloned() else {
         return col()
@@ -7244,6 +8078,19 @@ fn note_detail(s: &State) -> El {
 }
 
 fn notes_space(s: &State) -> El {
+    let content: El = match s.notes_view {
+        NotesView::Workspace => row()
+            .key("notes-workspace-columns")
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .child(notes_list(s))
+            .child(resize_handle("list-resize", false))
+            .child(note_detail(s))
+            .into(),
+        NotesView::Dashboard => notes_dashboard(s),
+        NotesView::Graph => notes_graph_view(s),
+    };
     row()
         .key("notes-space")
         .w_full()
@@ -7251,9 +8098,7 @@ fn notes_space(s: &State) -> El {
         .min_h(0.0)
         .child(notes_sidebar(s))
         .child(resize_handle("sidebar-resize", true))
-        .child(notes_list(s))
-        .child(resize_handle("list-resize", false))
-        .child(note_detail(s))
+        .child(content)
 }
 
 fn http_method_color(method: &str) -> Color {
@@ -12180,6 +13025,18 @@ This note links directly to [[Release Readiness Review]], [[Feature Rollout Time
         (
             "Feature Rollout Timeline",
             "# Feature Rollout Timeline\n\nMilestones and launch gates.\n",
+        ),
+        (
+            "Release Readiness Review",
+            "# Release Readiness Review\n\nFinal release gate and owner signoff.\n",
+        ),
+        (
+            "Git Workflow Guide",
+            "# Git Workflow Guide\n\nBranch, review, and release-tagging workflow.\n",
+        ),
+        (
+            "Weekly Ops Review",
+            "# Weekly Ops Review\n\nRecurring operational review notes.\n",
         ),
     ] {
         let id = s

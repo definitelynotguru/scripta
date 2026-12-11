@@ -1,0 +1,7 @@
+[
+  {"t":0.1,"type":"tap","key":"space-notes"},
+  {"t":0.45,"type":"tap","key":"notes-dashboard-open"},
+  {"t":0.9,"type":"tap","key":"open-notes-graph"},
+  {"t":1.3,"type":"tap","key":"notes-graph-full-node-label-7"},
+  {"t":1.8,"type":"mark","name":"done"}
+]

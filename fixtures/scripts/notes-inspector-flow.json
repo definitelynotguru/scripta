@@ -2,5 +2,5 @@
   {"t":0.1,"type":"tap","key":"space-notes"},
   {"t":0.4,"type":"tap","key":"note-properties"},
   {"t":0.7,"type":"type","text":"owner: devin"},
-  {"t":1.8,"type":"mark","name":"done"}
+  {"t":3.0,"type":"mark","name":"done"}
 ]

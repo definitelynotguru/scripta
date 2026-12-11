@@ -144,6 +144,9 @@ rune: frame cpu p99 2329.424 ms, over budget 6 of 35 frames after the first (100
 
 `fixtures/scripts/notes-link-flow.json` additionally clicks the rendered `[[QA Smoke Test Matrix]]` pill and verifies persisted `selectedNote` becomes `5`, proving internal-link navigation.
 
+`fixtures/scripts/notes-dashboard-flow.json` opens the dashboard through the sidebar layout-grid action and verifies the upstream-shaped Overview, Notes Graph preview, Activity Heatmap, Recent Notes, and Top Linked Notes cards in `docs/assets/notes-dashboard.png`/`docs/assets/notes-dashboard-tree.json`. `fixtures/scripts/notes-graph-flow.json` opens the full graph through the dashboard preview and verifies note labels, edges, drag/wheel viewport controls, reset, and back-to-dashboard navigation in `docs/assets/notes-graph.png`/`docs/assets/notes-graph-tree.json`. `fixtures/scripts/notes-graph-open-flow.json` clicks the Release Readiness Review graph label and verifies that the workspace opens with that note in the title editor. `fixtures/scripts/notes-graph-viewport-flow.json` applies wheel zoom plus an 80×50 px canvas drag; scripted accessibility bounds move, proving pan/zoom interaction reaches the graph canvas.
+
+
 The same run verifies real note-folder creation, massCode-compatible notes state, Markdown frontmatter/body persistence, and notes-space UI navigation. `docs/assets/notes-space.png` is the current offscreen render of the notes workspace.
 
 ## HTTP-space foundation
