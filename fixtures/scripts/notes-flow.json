@@ -1,0 +1,9 @@
+[
+ {"t":0.1,"type":"tap","key":"space-notes"},
+ {"t":0.4,"type":"tap","key":"note-1"},
+ {"t":0.7,"type":"tap","key":"note-edit-toggle"},
+ {"t":1.0,"type":"tap","key":"note-editor"},
+ {"t":1.2,"type":"key","name":"Enter"},
+ {"t":1.4,"type":"type","text":"Verification line"},
+ {"t":2.5,"type":"mark","name":"done"}
+]

@@ -1,0 +1,992 @@
+//! massCode Notes-space Markdown storage.
+//!
+//! Notes live in the sibling `<vault>/notes` space with the same plain-file
+//! philosophy as snippets: folders are real directories, note content is the
+//! Markdown body, metadata is YAML frontmatter, and `.masscode` holds only
+//! massCode's index, inbox and trash.
+
+use std::collections::{BTreeMap, HashMap};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+use serde_yaml::Value;
+use walkdir::WalkDir;
+
+use crate::error::{CoreError, Result};
+use crate::markdown::parse_folder_metadata;
+use crate::model::{Folder, Id, Tag};
+
+const NOTES_SPACE: &str = "notes";
+const META_DIR: &str = ".masscode";
+const INBOX_DIR: &str = "inbox";
+const TRASH_DIR: &str = "trash";
+const STATE_FILE: &str = "state.json";
+const FOLDER_META_FILE: &str = ".meta.yaml";
+const STATE_VERSION: u64 = 2;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Note {
+    pub id: Id,
+    pub name: String,
+    pub description: Option<String>,
+    pub folder_id: Option<Id>,
+    pub tags: Vec<Id>,
+    pub is_favorites: u8,
+    pub is_deleted: u8,
+    pub created_at: u64,
+    pub updated_at: u64,
+    pub path: PathBuf,
+    pub content: String,
+    pub properties: BTreeMap<String, Value>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct NotePatch {
+    pub name: Option<String>,
+    pub description: Option<Option<String>>,
+    pub folder_id: Option<Option<Id>>,
+    pub tags: Option<Vec<Id>>,
+    pub is_favorites: Option<u8>,
+    pub is_deleted: Option<u8>,
+    pub content: Option<String>,
+    pub properties: Option<BTreeMap<String, Value>>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct NoteQuery {
+    pub folder_id: Option<Id>,
+    pub tag_id: Option<Id>,
+    pub is_favorites: Option<u8>,
+    pub is_deleted: Option<u8>,
+    pub is_inbox: Option<bool>,
+    pub search: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct NoteFrontmatter {
+    created_at: Option<u64>,
+    description: Option<String>,
+    folder_id: Option<Id>,
+    id: Option<Id>,
+    is_deleted: Option<u8>,
+    is_favorites: Option<u8>,
+    name: Option<String>,
+    tags: Vec<Id>,
+    updated_at: Option<u64>,
+    #[serde(flatten)]
+    properties: BTreeMap<String, Value>,
+}
+
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct NotesCounters {
+    folder_id: Id,
+    note_id: Id,
+    tag_id: Id,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct NoteIndexItem {
+    file_path: String,
+    id: Id,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct NotesStateFile {
+    counters: NotesCounters,
+    folder_ui: HashMap<String, HashMap<String, u8>>,
+    folder_id_by_path: HashMap<String, Id>,
+    folders: Vec<Folder>,
+    notes: Vec<NoteIndexItem>,
+    tags: Vec<Tag>,
+    version: u64,
+}
+
+impl Default for NotesStateFile {
+    fn default() -> Self {
+        Self {
+            counters: NotesCounters::default(),
+            folder_ui: HashMap::new(),
+            folder_id_by_path: HashMap::new(),
+            folders: Vec::new(),
+            notes: Vec::new(),
+            tags: Vec::new(),
+            version: STATE_VERSION,
+        }
+    }
+}
+
+/// A massCode Notes-space vault. This deliberately mirrors the deep storage
+/// interface of [`crate::Vault`] instead of exposing files to the UI.
+#[derive(Debug)]
+pub struct NotesVault {
+    root: PathBuf,
+    notes_root: PathBuf,
+    counters: NotesCounters,
+    folders: Vec<Folder>,
+    notes: Vec<Note>,
+    tags: Vec<Tag>,
+}
+
+impl NotesVault {
+    /// Open or initialize `<root>/notes`.
+    ///
+    /// # Errors
+    /// Returns an error when directories cannot be created or scanned.
+    pub fn open(root: impl AsRef<Path>) -> Result<Self> {
+        let root = root.as_ref().to_path_buf();
+        let notes_root = root.join(NOTES_SPACE);
+        let meta = notes_root.join(META_DIR);
+        fs::create_dir_all(meta.join(INBOX_DIR))
+            .map_err(|error| CoreError::io(meta.join(INBOX_DIR), error))?;
+        fs::create_dir_all(meta.join(TRASH_DIR))
+            .map_err(|error| CoreError::io(meta.join(TRASH_DIR), error))?;
+        let mut vault = Self {
+            root,
+            notes_root,
+            counters: NotesCounters::default(),
+            folders: Vec::new(),
+            notes: Vec::new(),
+            tags: Vec::new(),
+        };
+        vault.reload()?;
+        Ok(vault)
+    }
+
+    #[must_use]
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    #[must_use]
+    pub fn notes_root(&self) -> &Path {
+        &self.notes_root
+    }
+
+    #[must_use]
+    pub fn folders(&self) -> &[Folder] {
+        &self.folders
+    }
+
+    #[must_use]
+    pub fn tags(&self) -> &[Tag] {
+        &self.tags
+    }
+
+    #[must_use]
+    pub fn notes(&self) -> &[Note] {
+        &self.notes
+    }
+
+    #[must_use]
+    pub fn note(&self, id: Id) -> Option<&Note> {
+        self.notes.iter().find(|note| note.id == id)
+    }
+
+    #[must_use]
+    pub fn note_absolute_path(&self, id: Id) -> Option<PathBuf> {
+        self.note(id).map(|note| self.notes_root.join(&note.path))
+    }
+
+    /// Rescan the notes space, preserving stable ids through frontmatter and
+    /// the massCode state index.
+    ///
+    /// # Errors
+    /// Returns an error when malformed metadata or filesystem failures are found.
+    pub fn reload(&mut self) -> Result<()> {
+        let state = self.read_state().unwrap_or_default();
+        self.counters = state.counters;
+        self.tags = state.tags.clone();
+        self.folders = self.scan_folders(&state)?;
+        self.notes = self.scan_notes(&state)?;
+        self.counters.folder_id = self.counters.folder_id.max(
+            self.folders
+                .iter()
+                .map(|folder| folder.id)
+                .max()
+                .unwrap_or(0),
+        );
+        self.counters.note_id = self
+            .counters
+            .note_id
+            .max(self.notes.iter().map(|note| note.id).max().unwrap_or(0));
+        self.counters.tag_id = self
+            .counters
+            .tag_id
+            .max(self.tags.iter().map(|tag| tag.id).max().unwrap_or(0));
+        self.persist()
+    }
+
+    /// Create a note folder in massCode's real-directory hierarchy.
+    ///
+    /// # Errors
+    /// Returns an error for invalid/conflicting names or filesystem failures.
+    pub fn create_folder(&mut self, name: &str, parent_id: Option<Id>) -> Result<Id> {
+        let name = validate_entry_name(name, "folder")?;
+        assert_unique_folder_name(&self.folders, parent_id, &name, None)?;
+        let parent_path = parent_id
+            .and_then(|id| self.folders.iter().find(|folder| folder.id == id))
+            .map_or_else(PathBuf::new, |folder| folder.path.clone());
+        if parent_id.is_some() && parent_path.as_os_str().is_empty() {
+            return Err(CoreError::FolderNotFound(parent_id.expect("checked")));
+        }
+        let path = parent_path.join(&name);
+        let id = self.next_folder_id();
+        let now = now_ms();
+        let order_index = self
+            .folders
+            .iter()
+            .filter(|folder| folder.parent_id == parent_id)
+            .map(|folder| folder.order_index)
+            .max()
+            .map_or(0, |order| order + 1);
+        let folder = Folder {
+            id,
+            name,
+            created_at: now,
+            updated_at: now,
+            icon: None,
+            parent_id,
+            is_open: 1,
+            default_language: "markdown".into(),
+            order_index,
+            path,
+        };
+        let absolute = self.notes_root.join(&folder.path);
+        fs::create_dir_all(&absolute).map_err(|error| CoreError::io(&absolute, error))?;
+        write_atomic(
+            absolute.join(FOLDER_META_FILE),
+            serialize_notes_folder_metadata(&folder)?,
+        )?;
+        self.folders.push(folder);
+        self.persist()?;
+        Ok(id)
+    }
+
+    /// Create an empty Markdown note.
+    ///
+    /// # Errors
+    /// Returns an error for invalid/conflicting names or filesystem failures.
+    pub fn create_note(
+        &mut self,
+        name: &str,
+        folder_id: Option<Id>,
+        tag_id: Option<Id>,
+    ) -> Result<Id> {
+        let name = validate_entry_name(name, "note")?;
+        assert_unique_note_name(&self.notes, folder_id, &name, None)?;
+        if let Some(folder_id) = folder_id
+            && !self.folders.iter().any(|folder| folder.id == folder_id)
+        {
+            return Err(CoreError::FolderNotFound(folder_id));
+        }
+        let id = self.next_note_id();
+        let now = now_ms();
+        let path = self.note_directory(folder_id).join(note_file_name(&name));
+        let note = Note {
+            id,
+            name,
+            description: None,
+            folder_id,
+            tags: tag_id.into_iter().collect(),
+            is_favorites: 0,
+            is_deleted: 0,
+            created_at: now,
+            updated_at: now,
+            path,
+            content: String::new(),
+            properties: BTreeMap::new(),
+        };
+        self.write_note_file(&note)?;
+        self.notes.push(note);
+        self.persist()?;
+        Ok(id)
+    }
+
+    /// Create a notes-space tag.
+    ///
+    /// # Errors
+    /// Returns an error for invalid or duplicate names.
+    pub fn create_tag(&mut self, name: &str) -> Result<Id> {
+        let name = validate_entry_name(name, "tag")?;
+        if self
+            .tags
+            .iter()
+            .any(|tag| tag.name.to_lowercase() == name.to_lowercase())
+        {
+            return Err(CoreError::NameConflict(format!(
+                "tag named {name} already exists"
+            )));
+        }
+        let id = {
+            self.counters.tag_id += 1;
+            self.counters.tag_id
+        };
+        let now = now_ms();
+        self.tags.push(Tag {
+            id,
+            name,
+            created_at: now,
+            updated_at: now,
+        });
+        self.persist()?;
+        Ok(id)
+    }
+
+    /// Delete a notes-space tag and remove it from every note.
+    ///
+    /// # Errors
+    /// Returns an error when the tag is missing or note/state persistence fails.
+    pub fn delete_tag(&mut self, id: Id) -> Result<()> {
+        let index = self
+            .tags
+            .iter()
+            .position(|tag| tag.id == id)
+            .ok_or(CoreError::TagNotFound(id))?;
+        self.tags.remove(index);
+        let affected = self
+            .notes
+            .iter()
+            .filter(|note| note.tags.contains(&id))
+            .map(|note| note.id)
+            .collect::<Vec<_>>();
+        for note in &mut self.notes {
+            note.tags.retain(|tag| *tag != id);
+        }
+        for note_id in affected {
+            let note = self
+                .notes
+                .iter()
+                .find(|note| note.id == note_id)
+                .expect("affected note exists")
+                .clone();
+            self.write_note_file(&note)?;
+        }
+        self.persist()
+    }
+
+    /// Update note metadata or Markdown body, moving the real file when the
+    /// note moves to another folder or is renamed.
+    ///
+    /// # Errors
+    /// Returns an error for invalid/conflicting names, missing records, or filesystem failures.
+    pub fn update_note(&mut self, id: Id, patch: NotePatch) -> Result<()> {
+        if patch == NotePatch::default() {
+            return Err(CoreError::InvalidInput("need at least one field to update"));
+        }
+        let index = self
+            .notes
+            .iter()
+            .position(|note| note.id == id)
+            .ok_or(CoreError::NoteNotFound(id))?;
+        let current = self.notes[index].clone();
+        let next_name =
+            validate_entry_name(patch.name.as_deref().unwrap_or(&current.name), "note")?;
+        let next_folder = patch.folder_id.unwrap_or(current.folder_id);
+        if let Some(folder_id) = next_folder
+            && !self.folders.iter().any(|folder| folder.id == folder_id)
+        {
+            return Err(CoreError::FolderNotFound(folder_id));
+        }
+        assert_unique_note_name(&self.notes, next_folder, &next_name, Some(id))?;
+        let mut next = current.clone();
+        next.name = next_name;
+        next.folder_id = next_folder;
+        if let Some(description) = patch.description {
+            next.description = description;
+        }
+        if let Some(tags) = patch.tags {
+            next.tags = tags;
+        }
+        if let Some(is_favorites) = patch.is_favorites {
+            next.is_favorites = is_favorites;
+        }
+        if let Some(is_deleted) = patch.is_deleted {
+            next.is_deleted = is_deleted;
+        }
+        if let Some(content) = patch.content {
+            next.content = content;
+        }
+        if let Some(properties) = patch.properties {
+            next.properties = properties;
+        }
+        next.updated_at = now_ms();
+
+        if (next.name != current.name || next.folder_id != current.folder_id)
+            && next.is_deleted == 0
+        {
+            let new_path = self
+                .note_directory(next.folder_id)
+                .join(note_file_name(&next.name));
+            let old_absolute = self.notes_root.join(&current.path);
+            let new_absolute = self.notes_root.join(&new_path);
+            if let Some(parent) = new_absolute.parent() {
+                fs::create_dir_all(parent).map_err(|error| CoreError::io(parent, error))?;
+            }
+            if new_absolute != old_absolute {
+                if new_absolute.exists() {
+                    return Err(CoreError::NameConflict(
+                        "note file already exists in target folder".into(),
+                    ));
+                }
+                fs::rename(&old_absolute, &new_absolute)
+                    .map_err(|error| CoreError::io(&old_absolute, error))?;
+            }
+            next.path = new_path;
+        }
+
+        self.notes[index] = next.clone();
+        self.write_note_file(&next)?;
+        self.persist()
+    }
+
+    /// Move a note into `.masscode/trash` and clear its folder ownership,
+    /// matching massCode's non-restored-folder semantics.
+    ///
+    /// # Errors
+    /// Returns an error when the note is missing or the file cannot move.
+    pub fn trash_note(&mut self, id: Id) -> Result<()> {
+        self.move_note_to_storage_state(id, true)
+    }
+
+    /// Restore a note from trash into its current logical location (normally inbox).
+    ///
+    /// # Errors
+    /// Returns an error when the note is missing or the file cannot move.
+    pub fn restore_note(&mut self, id: Id) -> Result<()> {
+        self.move_note_to_storage_state(id, false)
+    }
+
+    /// Permanently delete a note Markdown file.
+    ///
+    /// # Errors
+    /// Returns an error when the note is missing or filesystem removal fails.
+    pub fn delete_note_permanently(&mut self, id: Id) -> Result<()> {
+        let index = self
+            .notes
+            .iter()
+            .position(|note| note.id == id)
+            .ok_or(CoreError::NoteNotFound(id))?;
+        let note = self.notes.remove(index);
+        let path = self.notes_root.join(&note.path);
+        if path.exists() {
+            fs::remove_file(&path).map_err(|error| CoreError::io(&path, error))?;
+        }
+        self.persist()
+    }
+
+    #[must_use]
+    pub fn search(&self, query: &NoteQuery) -> Vec<Note> {
+        let needle = query.search.as_deref().map(str::to_lowercase);
+        let mut result = self
+            .notes
+            .iter()
+            .filter(|note| {
+                query.folder_id.is_none_or(|id| note.folder_id == Some(id))
+                    && query.tag_id.is_none_or(|id| note.tags.contains(&id))
+                    && query
+                        .is_favorites
+                        .is_none_or(|flag| note.is_favorites == flag)
+                    && query.is_deleted.is_none_or(|flag| note.is_deleted == flag)
+                    && query
+                        .is_inbox
+                        .is_none_or(|inbox| note.folder_id.is_none() == inbox)
+                    && needle.as_ref().is_none_or(|needle| {
+                        note.name.to_lowercase().contains(needle)
+                            || note.content.to_lowercase().contains(needle)
+                            || note
+                                .description
+                                .as_deref()
+                                .unwrap_or_default()
+                                .to_lowercase()
+                                .contains(needle)
+                    })
+            })
+            .cloned()
+            .collect::<Vec<_>>();
+        result.sort_by(|left, right| {
+            right
+                .updated_at
+                .cmp(&left.updated_at)
+                .then(left.name.cmp(&right.name))
+        });
+        result
+    }
+
+    fn scan_folders(&self, state: &NotesStateFile) -> Result<Vec<Folder>> {
+        let mut folders = Vec::new();
+        let mut ids_by_path = HashMap::<PathBuf, Id>::new();
+        let now = now_ms();
+        let walker = WalkDir::new(&self.notes_root)
+            .min_depth(1)
+            .sort_by_file_name()
+            .into_iter()
+            .filter_entry(|entry| entry.file_name() != META_DIR);
+        for entry in walker {
+            let entry = entry.map_err(|error| {
+                CoreError::Parse(format!("could not scan notes folders: {error}"))
+            })?;
+            if !entry.file_type().is_dir() {
+                continue;
+            }
+            let relative = entry
+                .path()
+                .strip_prefix(&self.notes_root)
+                .map_err(|error| CoreError::Parse(format!("bad notes folder path: {error}")))?
+                .to_path_buf();
+            let meta_path = entry.path().join(FOLDER_META_FILE);
+            let metadata = if meta_path.exists() {
+                parse_folder_metadata(
+                    &fs::read_to_string(&meta_path)
+                        .map_err(|error| CoreError::io(&meta_path, error))?,
+                )?
+            } else {
+                Default::default()
+            };
+            let parent_path = relative
+                .parent()
+                .filter(|path| !path.as_os_str().is_empty())
+                .map(Path::to_path_buf);
+            let parent_id = parent_path
+                .as_ref()
+                .and_then(|path| ids_by_path.get(path))
+                .copied();
+            let state_id = state
+                .folder_id_by_path
+                .get(&relative.to_string_lossy().replace('\\', "/"))
+                .copied();
+            let id = metadata
+                .id
+                .filter(|id| *id > 0)
+                .or(state_id)
+                .unwrap_or_else(|| self.next_scanned_folder_id(&folders));
+            ids_by_path.insert(relative.clone(), id);
+            folders.push(Folder {
+                id,
+                name: metadata
+                    .name
+                    .filter(|name| !name.is_empty())
+                    .unwrap_or_else(|| entry.file_name().to_string_lossy().into_owned()),
+                created_at: metadata.created_at.unwrap_or(now),
+                updated_at: metadata.updated_at.unwrap_or(now),
+                icon: metadata.icon,
+                parent_id,
+                is_open: state
+                    .folder_ui
+                    .get(&relative.to_string_lossy().replace('\\', "/"))
+                    .and_then(|ui| ui.get("isOpen"))
+                    .copied()
+                    .unwrap_or(1),
+                default_language: "markdown".into(),
+                order_index: metadata.order_index.unwrap_or(folders.len() as u64),
+                path: relative,
+            });
+        }
+        Ok(folders)
+    }
+
+    fn scan_notes(&self, state: &NotesStateFile) -> Result<Vec<Note>> {
+        let state_ids = state
+            .notes
+            .iter()
+            .map(|item| (item.file_path.clone(), item.id))
+            .collect::<HashMap<_, _>>();
+        let folder_ids = self
+            .folders
+            .iter()
+            .map(|folder| (folder.path.clone(), folder.id))
+            .collect::<HashMap<_, _>>();
+        let mut notes = Vec::new();
+        for entry in WalkDir::new(&self.notes_root)
+            .min_depth(1)
+            .sort_by_file_name()
+        {
+            let entry = entry
+                .map_err(|error| CoreError::Parse(format!("could not scan notes: {error}")))?;
+            if !entry.file_type().is_file()
+                || entry.path().extension().is_none_or(|ext| ext != "md")
+            {
+                continue;
+            }
+            let relative = entry
+                .path()
+                .strip_prefix(&self.notes_root)
+                .map_err(|error| CoreError::Parse(format!("bad note path: {error}")))?
+                .to_path_buf();
+            if !is_note_markdown_path(&relative) {
+                continue;
+            }
+            let key = relative.to_string_lossy().replace('\\', "/");
+            let fallback_id = state_ids
+                .get(&key)
+                .copied()
+                .unwrap_or_else(|| self.next_scanned_note_id(&notes));
+            let source = fs::read_to_string(entry.path())
+                .map_err(|error| CoreError::io(entry.path(), error))?;
+            notes.push(parse_note_markdown(
+                &source,
+                &relative,
+                fallback_id,
+                &folder_ids,
+            )?);
+        }
+        Ok(notes)
+    }
+
+    fn read_state(&self) -> Result<NotesStateFile> {
+        let path = self.state_path();
+        if !path.exists() {
+            return Ok(NotesStateFile::default());
+        }
+        serde_json::from_str(
+            &fs::read_to_string(&path).map_err(|error| CoreError::io(&path, error))?,
+        )
+        .map_err(|error| CoreError::Parse(format!("invalid notes state: {error}")))
+    }
+
+    fn persist(&self) -> Result<()> {
+        let state = NotesStateFile {
+            counters: self.counters,
+            folder_ui: self
+                .folders
+                .iter()
+                .map(|folder| {
+                    (
+                        folder.path.to_string_lossy().replace('\\', "/"),
+                        HashMap::from([("isOpen".to_string(), folder.is_open)]),
+                    )
+                })
+                .collect(),
+            folder_id_by_path: self
+                .folders
+                .iter()
+                .map(|folder| (folder.path.to_string_lossy().replace('\\', "/"), folder.id))
+                .collect(),
+            folders: self.folders.clone(),
+            notes: self
+                .notes
+                .iter()
+                .map(|note| NoteIndexItem {
+                    file_path: note.path.to_string_lossy().replace('\\', "/"),
+                    id: note.id,
+                })
+                .collect(),
+            tags: self.tags.clone(),
+            version: STATE_VERSION,
+        };
+        let json = serde_json::to_string_pretty(&state).map_err(|error| {
+            CoreError::Serialize(format!("could not serialize notes state: {error}"))
+        })?;
+        write_atomic(self.state_path(), format!("{json}\n"))
+    }
+
+    fn write_note_file(&self, note: &Note) -> Result<()> {
+        let path = self.notes_root.join(&note.path);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(|error| CoreError::io(parent, error))?;
+        }
+        write_atomic(path, serialize_note_markdown(note))
+    }
+
+    fn move_note_to_storage_state(&mut self, id: Id, trash: bool) -> Result<()> {
+        let index = self
+            .notes
+            .iter()
+            .position(|note| note.id == id)
+            .ok_or(CoreError::NoteNotFound(id))?;
+        let mut note = self.notes[index].clone();
+        let file_name = note
+            .path
+            .file_name()
+            .ok_or(CoreError::InvalidInput("note path has no file name"))?
+            .to_os_string();
+        let directory = if trash {
+            PathBuf::from(META_DIR).join(TRASH_DIR)
+        } else {
+            self.note_directory(note.folder_id)
+        };
+        let target = unique_destination(&self.notes_root, &directory.join(file_name));
+        let source_absolute = self.notes_root.join(&note.path);
+        let target_absolute = self.notes_root.join(&target);
+        if let Some(parent) = target_absolute.parent() {
+            fs::create_dir_all(parent).map_err(|error| CoreError::io(parent, error))?;
+        }
+        if source_absolute != target_absolute {
+            fs::rename(&source_absolute, &target_absolute)
+                .map_err(|error| CoreError::io(&source_absolute, error))?;
+        }
+        note.path = target;
+        note.is_deleted = u8::from(trash);
+        if trash {
+            note.folder_id = None;
+        }
+        note.updated_at = now_ms();
+        self.write_note_file(&note)?;
+        self.notes[index] = note;
+        self.persist()
+    }
+
+    fn note_directory(&self, folder_id: Option<Id>) -> PathBuf {
+        folder_id
+            .and_then(|id| self.folders.iter().find(|folder| folder.id == id))
+            .map_or_else(
+                || PathBuf::from(META_DIR).join(INBOX_DIR),
+                |folder| folder.path.clone(),
+            )
+    }
+
+    fn state_path(&self) -> PathBuf {
+        self.notes_root.join(META_DIR).join(STATE_FILE)
+    }
+
+    fn next_folder_id(&mut self) -> Id {
+        self.counters.folder_id += 1;
+        self.counters.folder_id
+    }
+
+    fn next_note_id(&mut self) -> Id {
+        self.counters.note_id += 1;
+        self.counters.note_id
+    }
+
+    fn next_scanned_folder_id(&self, scanned: &[Folder]) -> Id {
+        self.counters
+            .folder_id
+            .max(scanned.iter().map(|folder| folder.id).max().unwrap_or(0))
+            + 1
+    }
+
+    fn next_scanned_note_id(&self, scanned: &[Note]) -> Id {
+        self.counters
+            .note_id
+            .max(scanned.iter().map(|note| note.id).max().unwrap_or(0))
+            + 1
+    }
+}
+
+/// Parse one massCode Markdown note.
+///
+/// # Errors
+/// Returns an error when frontmatter is invalid.
+pub fn parse_note_markdown(
+    source: &str,
+    path: &Path,
+    fallback_id: Id,
+    folder_ids: &HashMap<PathBuf, Id>,
+) -> Result<Note> {
+    let (frontmatter, body) = split_note_frontmatter(source)?;
+    let file_name = path
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "Untitled note".into());
+    let inferred_folder = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty() && !parent.starts_with(META_DIR))
+        .and_then(|parent| folder_ids.get(parent).copied());
+    let in_trash = path.starts_with(PathBuf::from(META_DIR).join(TRASH_DIR));
+    let now = now_ms();
+    Ok(Note {
+        id: frontmatter.id.filter(|id| *id > 0).unwrap_or(fallback_id),
+        name: frontmatter
+            .name
+            .filter(|name| !name.is_empty())
+            .unwrap_or(file_name),
+        description: frontmatter.description,
+        folder_id: frontmatter.folder_id.or(inferred_folder),
+        tags: frontmatter.tags.into_iter().filter(|id| *id > 0).collect(),
+        is_favorites: frontmatter.is_favorites.unwrap_or(0),
+        is_deleted: if in_trash {
+            1
+        } else {
+            frontmatter.is_deleted.unwrap_or(0)
+        },
+        created_at: frontmatter.created_at.unwrap_or(now),
+        updated_at: frontmatter.updated_at.unwrap_or(now),
+        path: path.to_path_buf(),
+        content: body,
+        properties: frontmatter.properties,
+    })
+}
+
+/// Serialize a note in massCode's Markdown format.
+#[must_use]
+pub fn serialize_note_markdown(note: &Note) -> String {
+    let frontmatter = NoteFrontmatter {
+        created_at: Some(note.created_at),
+        description: note.description.clone(),
+        folder_id: note.folder_id,
+        id: Some(note.id),
+        is_deleted: Some(note.is_deleted),
+        is_favorites: Some(note.is_favorites),
+        name: Some(note.name.clone()),
+        tags: note.tags.clone(),
+        updated_at: Some(note.updated_at),
+        properties: note.properties.clone(),
+    };
+    let yaml = serde_yaml::to_string(&frontmatter)
+        .unwrap_or_else(|_| "id: 0\n".into())
+        .trim_end()
+        .to_string();
+    if note.content.is_empty() {
+        format!("---\n{yaml}\n---\n")
+    } else {
+        format!("---\n{yaml}\n---\n{}", note.content)
+    }
+}
+
+fn split_note_frontmatter(source: &str) -> Result<(NoteFrontmatter, String)> {
+    if !source.starts_with("---\n") && !source.starts_with("---\r\n") {
+        return Ok((NoteFrontmatter::default(), source.to_string()));
+    }
+    let normalized = source.replace("\r\n", "\n");
+    let rest = &normalized[4..];
+    let Some(end) = rest.find("\n---") else {
+        return Err(CoreError::Parse("unterminated note frontmatter".into()));
+    };
+    let yaml = &rest[..end];
+    let mut body_start = 4 + end + "\n---".len();
+    if normalized[body_start..].starts_with('\n') {
+        body_start += 1;
+    }
+    let frontmatter = serde_yaml::from_str::<NoteFrontmatter>(yaml)
+        .map_err(|error| CoreError::Parse(format!("invalid note frontmatter: {error}")))?;
+    Ok((frontmatter, normalized[body_start..].to_string()))
+}
+
+fn serialize_notes_folder_metadata(folder: &Folder) -> Result<String> {
+    #[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct NotesFolderMetadata<'a> {
+        id: Id,
+        created_at: u64,
+        icon: Option<&'a str>,
+        name: &'a str,
+        order_index: u64,
+        updated_at: u64,
+    }
+    serde_yaml::to_string(&NotesFolderMetadata {
+        id: folder.id,
+        created_at: folder.created_at,
+        icon: folder.icon.as_deref(),
+        name: &folder.name,
+        order_index: folder.order_index,
+        updated_at: folder.updated_at,
+    })
+    .map(|yaml| format!("{}\n", yaml.trim_end()))
+    .map_err(|error| {
+        CoreError::Serialize(format!(
+            "could not serialize notes folder metadata: {error}"
+        ))
+    })
+}
+
+fn is_note_markdown_path(path: &Path) -> bool {
+    let mut components = path.components();
+    if components
+        .next()
+        .is_some_and(|component| component.as_os_str() == META_DIR)
+    {
+        return matches!(components.next().map(|component| component.as_os_str()), Some(dir) if dir == INBOX_DIR || dir == TRASH_DIR)
+            && components.next().is_some()
+            && components.next().is_none();
+    }
+    true
+}
+
+fn note_file_name(name: &str) -> String {
+    if name.to_lowercase().ends_with(".md") {
+        name.to_string()
+    } else {
+        format!("{name}.md")
+    }
+}
+
+fn assert_unique_folder_name(
+    folders: &[Folder],
+    parent: Option<Id>,
+    name: &str,
+    exclude: Option<Id>,
+) -> Result<()> {
+    if folders.iter().any(|folder| {
+        folder.parent_id == parent
+            && exclude.is_none_or(|id| folder.id != id)
+            && folder.name.to_lowercase() == name.to_lowercase()
+    }) {
+        return Err(CoreError::NameConflict(format!(
+            "folder named {name} already exists"
+        )));
+    }
+    Ok(())
+}
+
+fn assert_unique_note_name(
+    notes: &[Note],
+    folder: Option<Id>,
+    name: &str,
+    exclude: Option<Id>,
+) -> Result<()> {
+    if notes.iter().any(|note| {
+        note.folder_id == folder
+            && note.is_deleted == 0
+            && exclude.is_none_or(|id| note.id != id)
+            && note.name.to_lowercase() == name.to_lowercase()
+    }) {
+        return Err(CoreError::NameConflict(format!(
+            "note named {name} already exists"
+        )));
+    }
+    Ok(())
+}
+
+fn validate_entry_name(name: &str, kind: &str) -> Result<String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(CoreError::InvalidName(format!("{kind} name is empty")));
+    }
+    if name.starts_with('.')
+        || name.ends_with('.')
+        || name.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|'])
+    {
+        return Err(CoreError::InvalidName(format!(
+            "{kind} name contains forbidden characters"
+        )));
+    }
+    Ok(name.to_string())
+}
+
+fn unique_destination(root: &Path, desired: &Path) -> PathBuf {
+    if !root.join(desired).exists() {
+        return desired.to_path_buf();
+    }
+    let stem = desired.file_stem().unwrap_or_default().to_string_lossy();
+    let extension = desired
+        .extension()
+        .map(|ext| format!(".{}", ext.to_string_lossy()))
+        .unwrap_or_default();
+    let parent = desired.parent().unwrap_or_else(|| Path::new(""));
+    for index in 1..10_000 {
+        let candidate = parent.join(format!("{stem} {index}{extension}"));
+        if !root.join(&candidate).exists() {
+            return candidate;
+        }
+    }
+    desired.to_path_buf()
+}
+
+fn write_atomic(path: impl AsRef<Path>, contents: String) -> Result<()> {
+    let path = path.as_ref();
+    let temporary = path.with_extension("tmp");
+    fs::write(&temporary, contents).map_err(|error| CoreError::io(&temporary, error))?;
+    fs::rename(&temporary, path).map_err(|error| CoreError::io(path, error))
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}

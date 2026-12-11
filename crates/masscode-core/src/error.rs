@@ -20,6 +20,8 @@ pub enum CoreError {
     FolderNotFound(u64),
     #[error("snippet not found: {0}")]
     SnippetNotFound(u64),
+    #[error("note not found: {0}")]
+    NoteNotFound(u64),
     #[error("fragment not found: {0}")]
     FragmentNotFound(u64),
     #[error("tag not found: {0}")]

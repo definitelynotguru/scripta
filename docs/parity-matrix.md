@@ -94,17 +94,17 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 | Inbox/trash | hidden `.masscode/inbox` and `.masscode/trash` | **verified** |
 | External changes | watcher-driven incremental reload and conflict handling | **partial**: manual reload only |
 | Vault doctor | duplicate ids, merge markers, invalid frontmatter scan/preview/apply safe fixes | **missing** |
-| Multi-space vault | `code`, `notes`, `http`, `drawings`, `math` spaces coexist under one vault | **partial**: code only |
+| Multi-space vault | `code`, `notes`, `http`, `drawings`, `math` spaces coexist under one vault | **partial**: code and notes coexist in massCode-compatible flat space directories |
 | Cloud placeholders | iCloud/cloud placeholder detection and download orchestration | **missing** |
 
 ## Notes space
 
 | Feature area | massCode behavior | Rust + Rune status |
 | --- | --- | --- |
-| Notes library | inbox/favorites/all/trash, nested folders, tags, counts, custom folder metadata | **missing** |
-| Notes list | search, sorting, tasks state, context operations, multi-select | **missing** |
-| Markdown editor | raw/live-preview/preview modes, typography, tables, callouts, images, tasks, fenced code, Mermaid, drawings embeds | **missing** |
-| Internal links | `[[note]]` parsing, picker, planned links, previews, creation source, backlinks | **missing** |
+| Notes library | inbox/favorites/all/trash, nested folders, tags, counts, custom folder metadata | **partial**: inbox/favorites/all/trash with counts, nested folders, tag rows/filtering, and compatible `.meta.yaml` folder metadata exist; custom icons, expansion controls, context menus, drag/drop, and full folder mutation workflows are missing |
+| Notes list | search, sorting, tasks state, context operations, multi-select | **partial**: debounced search, 61px rows, folder/date metadata, selection, create, favorite, trash/restore exist; full sorting controls, task state rollups, context operations, and multi-select are missing |
+| Markdown editor | raw/live-preview/preview modes, typography, tables, callouts, images, tasks, fenced code, Mermaid, drawings embeds | **partial**: raw edit mode plus rendered preview using Rune Markdown; tables, typography, fenced code, and clickable task checkboxes persist to Markdown; live-preview markup concealment, callouts/images/embeds, and mode parity are missing |
+| Internal links | `[[note]]` parsing, picker, planned links, previews, creation source, backlinks | **partial**: existing `[[note]]` references render as accent pill links through a source-preserving Rune input transform and clicking opens the target note; picker, planned-note creation, previews, and backlinks are missing |
 | Inspector | outline, links/backlinks, annotations, properties/tags, width persistence | **missing** |
 | Dashboard | stats, activity heatmap, recent notes, graph preview, top-linked notes, configurable widgets | **missing** |
 | Graph | force-directed note graph, links, navigation, persistence | **missing** |

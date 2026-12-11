@@ -10,7 +10,7 @@ Command:
 cargo test -p masscode-core --test behavior
 ```
 
-Result: 10 passed, 0 failed.
+Result: 11 passed, 0 failed.
 
 Covered behavior:
 
@@ -131,3 +131,17 @@ rune: frame cpu p99 2041.608 ms, over budget 8 of 19 frames after the first (100
 rune: animating frames 8 (cpu p50 599.056 p95 2041.608 ms), at-rest frames 11 (the window draws none; forced cpu p50 25.259 p95 1765.252 ms), layout nodes 258, glyphs 782
 ```
 
+
+## Scripted notes workflow
+
+`fixtures/scripts/notes-flow.json` switches to the Notes space, selects the seeded Release Rollout Matrix note, enters raw edit mode, presses Enter, types `Verification line`, waits past the 500 ms autosave deadline, and verifies the exact line in `notes/Development/Release Rollout Matrix.md` on disk. Passing output:
+
+```text
+rune-mark done 2.5
+rune: 36 frames at 10 fps, gpu init 221.6 ms, first frame 276.87 ms, frame cpu mean 265.099 ms p50 29.780 p95 1183.014 max 2329.424, 1242 instances
+rune: frame cpu p99 2329.424 ms, over budget 6 of 35 frames after the first (100.00 ms a frame at 10 fps)
+```
+
+`fixtures/scripts/notes-link-flow.json` additionally clicks the rendered `[[QA Smoke Test Matrix]]` pill and verifies persisted `selectedNote` becomes `5`, proving internal-link navigation.
+
+The same run verifies real note-folder creation, massCode-compatible notes state, Markdown frontmatter/body persistence, and notes-space UI navigation. `docs/assets/notes-space.png` is the current offscreen render of the notes workspace.

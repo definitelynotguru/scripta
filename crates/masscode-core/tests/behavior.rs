@@ -375,3 +375,65 @@ fn folder_moves_repath_subtrees_and_reject_cycles() {
         std::path::PathBuf::from("Target/Child/Nested.md")
     );
 }
+
+#[test]
+fn notes_store_real_markdown_folders_and_frontmatter() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut notes = masscode_core::NotesVault::open(temp.path()).unwrap();
+    let folder = notes.create_folder("Projects", None).unwrap();
+    let note = notes
+        .create_note("Architecture", Some(folder), None)
+        .unwrap();
+
+    assert!(temp.path().join("notes/Projects/.meta.yaml").exists());
+    assert!(temp.path().join("notes/Projects/Architecture.md").exists());
+
+    let mut properties = std::collections::BTreeMap::new();
+    properties.insert(
+        "status".to_string(),
+        serde_yaml::Value::String("draft".to_string()),
+    );
+    notes
+        .update_note(
+            note,
+            masscode_core::NotePatch {
+                description: Some(Some("Design notes".into())),
+                content: Some("# Architecture\n\nBody".into()),
+                properties: Some(properties),
+                ..masscode_core::NotePatch::default()
+            },
+        )
+        .unwrap();
+    let markdown = fs::read_to_string(temp.path().join("notes/Projects/Architecture.md")).unwrap();
+    assert!(markdown.contains("description: Design notes"));
+    assert!(markdown.contains("status: draft"));
+    assert!(markdown.ends_with("# Architecture\n\nBody"));
+
+    notes.trash_note(note).unwrap();
+    assert!(
+        temp.path()
+            .join("notes/.masscode/trash/Architecture.md")
+            .exists()
+    );
+    assert_eq!(notes.note(note).unwrap().folder_id, None);
+
+    notes.restore_note(note).unwrap();
+    assert!(
+        temp.path()
+            .join("notes/.masscode/inbox/Architecture.md")
+            .exists()
+    );
+    assert_eq!(notes.note(note).unwrap().is_deleted, 0);
+
+    let reloaded = masscode_core::NotesVault::open(temp.path()).unwrap();
+    assert_eq!(reloaded.note(note).unwrap().id, note);
+    assert_eq!(
+        reloaded
+            .note(note)
+            .unwrap()
+            .properties
+            .get("status")
+            .and_then(|value| value.as_str()),
+        Some("draft")
+    );
+}

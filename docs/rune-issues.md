@@ -72,7 +72,7 @@ Current investigation: Rune has popup/menu/action infrastructure and overlay win
 
 massCode notes need hidden markup, tables, callouts, image blocks, internal links, task checkboxes, Mermaid blocks, drawing embeds, and live-preview/preview modes.
 
-Current investigation: Rune rich text supports concealment/replacement/spans and `rune-mermaid` exists. The missing part may be app composition rather than framework capability.
+Current investigation update: `rune-kit` Markdown is now integrated in the notes preview. It already supplies tables, task checkbox offsets, selectable text, fenced-code rendering, and `InputTransform` raw-source remapping. massCode uses that transform for `[[note]]` links without breaking checkbox byte offsets. The remaining gap is a live Markdown editing surface (WYSIWYG-like concealed markup while editing), not the existence of a Markdown renderer. No upstream issue is justified until a focused prototype proves the editing surface cannot be composed from `rune-edit` rich text and the Markdown parser.
 
 ## Upstream candidates
 

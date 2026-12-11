@@ -15,17 +15,18 @@ use std::sync::LazyLock;
 
 use chrono::{Local, NaiveDate, TimeZone};
 use masscode_core::{
-    ContentSortField, ContentSortOrder, FolderPatch, FragmentPatch, Id, NewFragment, Snippet,
-    SnippetPatch, SnippetQuery, Vault,
+    ContentSortField, ContentSortOrder, FolderPatch, FragmentPatch, Id, NewFragment, Note,
+    NotePatch, NoteQuery, NotesVault, Snippet, SnippetPatch, SnippetQuery, Vault,
 };
 use rune::tok::type_;
 use rune::{
     AppSpec, Block, CodeBlockStyle, Color, Cursor, Cx, DragPayload, El, GrowthSpec, Icon, Key,
-    KeyEvent, PayloadHoverPhase, Phase, PopupItem, PopupMenu, PopupMenuRequest, RichStyle,
-    ScrollSpec, Span, TextEdit, TextHighlight, Tx, col, icon, row, spacer, text, text_input,
+    KeyEvent, PayloadHoverPhase, Phase, PillStyle, PopupItem, PopupMenu, PopupMenuRequest,
+    RichStyle, ScrollSpec, Span, TextEdit, TextHighlight, Tx, col, icon, row, spacer, text,
+    text_input,
 };
 use rune_highlights::{Highlighter, Lang};
-use rune_kit::{Kit, Menu};
+use rune_kit::{InputEdit, InputTransform, Kit, Markdown, Menu};
 use serde::{Deserialize, Serialize};
 
 const APP_ID: &str = "dev.masscode.rune";
@@ -72,6 +73,10 @@ struct PersistedUi {
     selected_folder: Option<Id>,
     selected_tag: Option<Id>,
     selected_snippet: Option<Id>,
+    selected_note: Option<Id>,
+    note_library_mode: Option<LibraryMode>,
+    selected_note_folder: Option<Id>,
+    selected_note_tag: Option<Id>,
     fragment_index: usize,
     sort: Option<ContentSortField>,
     order: Option<ContentSortOrder>,
@@ -89,7 +94,20 @@ enum ConfirmAction {
 struct State {
     root: PathBuf,
     vault: Vault,
+    notes: NotesVault,
     visible: Vec<Snippet>,
+    note_visible: Vec<Note>,
+    note_query: TextEdit,
+    note_editor: TextEdit,
+    note_name_edit: TextEdit,
+    selected_note: Option<Id>,
+    selected_note_folder: Option<Id>,
+    selected_note_tag: Option<Id>,
+    note_library_mode: LibraryMode,
+    note_edit_mode: bool,
+    note_dirty: bool,
+    note_dirty_deadline: Option<f64>,
+    note_search_deadline: Option<f64>,
     query: TextEdit,
     editor: TextEdit,
     name_edit: TextEdit,
@@ -164,11 +182,30 @@ impl State {
                 root.display()
             )
         });
+        let notes = NotesVault::open(&root).unwrap_or_else(|error| {
+            panic!(
+                "could not open Notes Markdown space at {}: {error}",
+                root.display()
+            )
+        });
         let persisted = load_persisted_ui(&root);
         let mut state = Self {
             root,
             vault,
+            notes,
             visible: Vec::new(),
+            note_visible: Vec::new(),
+            note_query: TextEdit::new(""),
+            note_editor: TextEdit::new(""),
+            note_name_edit: TextEdit::new(""),
+            selected_note: None,
+            selected_note_folder: None,
+            selected_note_tag: None,
+            note_library_mode: LibraryMode::Inbox,
+            note_edit_mode: false,
+            note_dirty: false,
+            note_dirty_deadline: None,
+            note_search_deadline: None,
             query: TextEdit::new(""),
             editor: TextEdit::new(""),
             name_edit: TextEdit::new(""),
@@ -243,7 +280,20 @@ impl State {
         });
         state.selected_snippets = state.selected_snippet.into_iter().collect();
         state.last_selected_snippet = state.selected_snippet;
+        if let Some(mode) = persisted.note_library_mode {
+            state.note_library_mode = mode;
+        }
+        state.selected_note_folder = persisted
+            .selected_note_folder
+            .filter(|id| state.notes.folders().iter().any(|folder| folder.id == *id));
+        state.selected_note_tag = persisted
+            .selected_note_tag
+            .filter(|id| state.notes.tags().iter().any(|tag| tag.id == *id));
+        state.selected_note = persisted
+            .selected_note
+            .filter(|id| state.notes.notes().iter().any(|note| note.id == *id));
         state.refresh_visible();
+        state.refresh_note_visible();
         state.load_editor_from_selection();
         state
     }
@@ -272,6 +322,10 @@ impl State {
             selected_folder: self.selected_folder,
             selected_tag: self.selected_tag,
             selected_snippet: self.selected_snippet,
+            selected_note: self.selected_note,
+            note_library_mode: Some(self.note_library_mode),
+            selected_note_folder: self.selected_note_folder,
+            selected_note_tag: self.selected_note_tag,
             fragment_index: self.fragment_index,
             sort: Some(self.sort),
             order: Some(self.order),
@@ -345,8 +399,191 @@ impl State {
     }
 
     fn select_space(&mut self, space: Space) {
+        if self.dirty {
+            self.save_current();
+        }
+        if self.note_dirty {
+            self.save_note_current();
+        }
         self.active_space = space;
         self.persist_ui();
+    }
+
+    fn refresh_note_visible(&mut self) {
+        let search = self.note_query.text.trim().to_string();
+        let mut query = NoteQuery {
+            search: (!search.is_empty()).then_some(search),
+            tag_id: self.selected_note_tag,
+            is_deleted: Some(0),
+            ..NoteQuery::default()
+        };
+        if self.selected_note_folder.is_some() {
+            query.folder_id = self.selected_note_folder;
+        } else {
+            match self.note_library_mode {
+                LibraryMode::Inbox => query.is_inbox = Some(true),
+                LibraryMode::Favorites => query.is_favorites = Some(1),
+                LibraryMode::All => {}
+                LibraryMode::Trash => {
+                    query.is_deleted = Some(1);
+                    query.is_inbox = None;
+                }
+            }
+        }
+        self.note_visible = self.notes.search(&query);
+        if self
+            .selected_note
+            .is_none_or(|id| !self.note_visible.iter().any(|note| note.id == id))
+        {
+            self.selected_note = self.note_visible.first().map(|note| note.id);
+            self.load_note_editor();
+        }
+        self.persist_ui();
+    }
+
+    fn selected_note_obj(&self) -> Option<&Note> {
+        self.selected_note.and_then(|id| self.notes.note(id))
+    }
+
+    fn load_note_editor(&mut self) {
+        if let Some(note) = self.selected_note_obj().cloned() {
+            self.note_editor.replace_text(note.content);
+            self.note_name_edit.replace_text(note.name);
+        } else {
+            self.note_editor.replace_text("");
+            self.note_name_edit.replace_text("");
+        }
+        self.note_dirty = false;
+        self.note_dirty_deadline = None;
+    }
+
+    fn select_note(&mut self, id: Id) {
+        if self.note_dirty {
+            self.save_note_current();
+        }
+        self.selected_note = Some(id);
+        self.load_note_editor();
+        self.persist_ui();
+    }
+
+    fn select_note_library(&mut self, mode: LibraryMode) {
+        self.note_library_mode = mode;
+        self.selected_note_folder = None;
+        self.selected_note_tag = None;
+        self.refresh_note_visible();
+    }
+
+    fn select_note_folder(&mut self, id: Id) {
+        self.selected_note_folder = Some(id);
+        self.selected_note_tag = None;
+        self.note_library_mode = LibraryMode::All;
+        self.refresh_note_visible();
+    }
+
+    fn select_note_tag(&mut self, id: Id) {
+        self.selected_note_tag = Some(id);
+        self.selected_note_folder = None;
+        self.note_library_mode = LibraryMode::All;
+        self.refresh_note_visible();
+    }
+
+    fn remove_note_tag(&mut self, note_id: Id, tag_id: Id) {
+        let Some(note) = self.notes.note(note_id).cloned() else {
+            return;
+        };
+        let tags = note.tags.into_iter().filter(|id| *id != tag_id).collect();
+        if let Err(error) = self.notes.update_note(
+            note_id,
+            NotePatch {
+                tags: Some(tags),
+                ..NotePatch::default()
+            },
+        ) {
+            self.status = format!("Remove tag failed: {error}");
+        } else {
+            self.refresh_note_visible();
+        }
+    }
+
+    fn save_note_current(&mut self) {
+        let Some(id) = self.selected_note else {
+            self.note_dirty = false;
+            self.note_dirty_deadline = None;
+            return;
+        };
+        let name = self.note_name_edit.text.trim().to_string();
+        let content = self.note_editor.text.clone();
+        match self.notes.update_note(
+            id,
+            NotePatch {
+                name: (!name.is_empty()).then_some(name),
+                content: Some(content),
+                ..NotePatch::default()
+            },
+        ) {
+            Ok(()) => {
+                self.note_dirty = false;
+                self.note_dirty_deadline = None;
+                self.status = "Note saved".into();
+                self.refresh_note_visible();
+            }
+            Err(error) => {
+                self.status = format!("Note save failed: {error}");
+            }
+        }
+    }
+
+    fn mark_note_dirty(&mut self, tx: &mut Tx) {
+        self.note_dirty = true;
+        let deadline = tx.clock() + 0.5;
+        self.note_dirty_deadline = Some(deadline);
+        tx.wake_at(deadline);
+    }
+
+    fn new_note(&mut self) {
+        let folder = self.selected_note_folder;
+        match self.notes.create_note("Untitled note", folder, None) {
+            Ok(id) => {
+                self.refresh_note_visible();
+                self.select_note(id);
+                self.note_edit_mode = true;
+                self.status = "Note created".into();
+            }
+            Err(error) => self.status = format!("Create note failed: {error}"),
+        }
+    }
+
+    fn toggle_note_favorite(&mut self, id: Id) {
+        let Some(note) = self.notes.note(id).cloned() else {
+            return;
+        };
+        if let Err(error) = self.notes.update_note(
+            id,
+            NotePatch {
+                is_favorites: Some(u8::from(note.is_favorites == 0)),
+                ..NotePatch::default()
+            },
+        ) {
+            self.status = format!("Favorite failed: {error}");
+        } else {
+            self.refresh_note_visible();
+        }
+    }
+
+    fn trash_or_restore_note(&mut self, id: Id, trash: bool) {
+        let result = if trash {
+            self.notes.trash_note(id)
+        } else {
+            self.notes.restore_note(id)
+        };
+        if let Err(error) = result {
+            self.status = format!("Note move failed: {error}");
+        } else {
+            if self.selected_note == Some(id) {
+                self.selected_note = None;
+            }
+            self.refresh_note_visible();
+        }
     }
 
     fn selected(&self) -> Option<&Snippet> {
@@ -3290,6 +3527,7 @@ fn detail(s: &State) -> El {
         .px(12.0)
         .py(8.0)
         .fill(MC.editor)
+        .return_inserts_newline(true)
         .spans(spans)
         .text_highlights(search_highlights)
         .rich_style(RichStyle {
@@ -3330,6 +3568,597 @@ fn detail(s: &State) -> El {
         detail = detail.child(content_search_panel(s));
     }
     detail.child(editor).child(editor_footer(s, &snippet))
+}
+
+fn note_library_rows(s: &State) -> El {
+    col()
+        .key("note-library-rows")
+        .w_full()
+        .gap(1.0)
+        .child(sidebar_row(
+            "note-library-inbox".into(),
+            &icons::INBOX,
+            format!(
+                "Inbox  {}",
+                s.notes
+                    .search(&NoteQuery {
+                        is_deleted: Some(0),
+                        is_inbox: Some(true),
+                        ..NoteQuery::default()
+                    })
+                    .len()
+            ),
+            s.note_library_mode == LibraryMode::Inbox && s.selected_note_folder.is_none(),
+            0.0,
+            MC.muted,
+            |s: &mut State, _: &mut Tx| s.select_note_library(LibraryMode::Inbox),
+        ))
+        .child(sidebar_row(
+            "note-library-favorites".into(),
+            &icons::STAR,
+            format!(
+                "Favorites  {}",
+                s.notes
+                    .search(&NoteQuery {
+                        is_deleted: Some(0),
+                        is_favorites: Some(1),
+                        ..NoteQuery::default()
+                    })
+                    .len()
+            ),
+            s.note_library_mode == LibraryMode::Favorites && s.selected_note_folder.is_none(),
+            0.0,
+            MC.muted,
+            |s: &mut State, _: &mut Tx| s.select_note_library(LibraryMode::Favorites),
+        ))
+        .child(sidebar_row(
+            "note-library-all".into(),
+            &icons::LIBRARY,
+            format!(
+                "All Notes  {}",
+                s.notes
+                    .search(&NoteQuery {
+                        is_deleted: Some(0),
+                        ..NoteQuery::default()
+                    })
+                    .len()
+            ),
+            s.note_library_mode == LibraryMode::All && s.selected_note_folder.is_none(),
+            0.0,
+            MC.muted,
+            |s: &mut State, _: &mut Tx| s.select_note_library(LibraryMode::All),
+        ))
+        .child(sidebar_row(
+            "note-library-trash".into(),
+            &icons::TRASH,
+            format!(
+                "Trash  {}",
+                s.notes
+                    .search(&NoteQuery {
+                        is_deleted: Some(1),
+                        ..NoteQuery::default()
+                    })
+                    .len()
+            ),
+            s.note_library_mode == LibraryMode::Trash,
+            0.0,
+            MC.muted,
+            |s: &mut State, _: &mut Tx| s.select_note_library(LibraryMode::Trash),
+        ))
+}
+
+fn note_folder_rows(s: &State, parent: Option<Id>, depth: f32) -> Vec<El> {
+    let mut folders = s
+        .notes
+        .folders()
+        .iter()
+        .filter(|folder| folder.parent_id == parent)
+        .collect::<Vec<_>>();
+    folders.sort_by_key(|folder| folder.order_index);
+    let mut rows = Vec::new();
+    for folder in folders {
+        let id = folder.id;
+        let selected = s.selected_note_folder == Some(id);
+        rows.push(sidebar_row(
+            format!("note-folder-{id}"),
+            &icons::FOLDER,
+            folder.name.clone(),
+            selected,
+            depth * 13.0,
+            if selected { MC.accent } else { MC.muted },
+            move |s: &mut State, _: &mut Tx| s.select_note_folder(id),
+        ));
+        rows.extend(note_folder_rows(s, Some(id), depth + 1.0));
+    }
+    rows
+}
+
+fn notes_sidebar(s: &State) -> El {
+    let mut folders = col().key("note-folder-rows").w_full().gap(1.0);
+    for row_el in note_folder_rows(s, None, 0.0) {
+        folders = folders.child(row_el);
+    }
+    let mut tags = col().key("note-tag-rows").w_full().gap(1.0);
+    for tag in s.notes.tags() {
+        let id = tag.id;
+        tags = tags.child(sidebar_row(
+            format!("note-tag-{id}"),
+            &icons::TAG,
+            tag.name.clone(),
+            s.selected_note_tag == Some(id),
+            0.0,
+            MC.muted,
+            move |s: &mut State, _: &mut Tx| s.select_note_tag(id),
+        ));
+    }
+    col()
+        .key("notes-sidebar")
+        .w(if s.sidebar_hidden {
+            0.0
+        } else {
+            s.sidebar_width
+        })
+        .h_full()
+        .fill(if s.sidebar_hidden {
+            Color::TRANSPARENT
+        } else {
+            MC.sidebar
+        })
+        .px(5.0)
+        .py(8.0)
+        .gap(8.0)
+        .child(
+            row()
+                .key("notes-sidebar-title")
+                .h(28.0)
+                .px(8.0)
+                .center_y()
+                .child(
+                    text("Notes")
+                        .font(type_::BODY)
+                        .color(MC.text_strong)
+                        .grow(1.0),
+                ),
+        )
+        .child(
+            col()
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .gap(10.0)
+                .scroll(ScrollSpec::default())
+                .child(
+                    col()
+                        .w_full()
+                        .gap(1.0)
+                        .child(
+                            text("LIBRARY")
+                                .font(type_::SECTION)
+                                .color(MC.faint)
+                                .px(8.0)
+                                .h(22.0),
+                        )
+                        .child(note_library_rows(s)),
+                )
+                .child(
+                    col()
+                        .w_full()
+                        .gap(1.0)
+                        .child(
+                            row()
+                                .key("note-folders-heading")
+                                .h(22.0)
+                                .px(8.0)
+                                .center_y()
+                                .child(
+                                    text("FOLDERS")
+                                        .font(type_::SECTION)
+                                        .color(MC.faint)
+                                        .grow(1.0),
+                                )
+                                .child(small_icon_button(
+                                    "add-note-folder".into(),
+                                    &icons::PLUS,
+                                    "New folder",
+                                    |s: &mut State, _: &mut Tx| match s
+                                        .notes
+                                        .create_folder("New folder", s.selected_note_folder)
+                                    {
+                                        Ok(id) => {
+                                            s.selected_note_folder = Some(id);
+                                            s.status = "Folder created".into();
+                                            s.refresh_note_visible();
+                                        }
+                                        Err(error) => {
+                                            s.status = format!("Create folder failed: {error}")
+                                        }
+                                    },
+                                )),
+                        )
+                        .child(folders),
+                )
+                .child(
+                    col()
+                        .w_full()
+                        .gap(1.0)
+                        .child(
+                            text("TAGS")
+                                .font(type_::SECTION)
+                                .color(MC.faint)
+                                .px(8.0)
+                                .h(22.0),
+                        )
+                        .child(tags),
+                ),
+        )
+        .child(
+            row()
+                .key("notes-version")
+                .h(18.0)
+                .px(8.0)
+                .child(text("v6.4.0").font(type_::LABEL).color(MC.faint)),
+        )
+}
+
+fn note_row(s: &State, note: &Note) -> El {
+    let id = note.id;
+    let selected = s.selected_note == Some(id);
+    let folder_name = note
+        .folder_id
+        .and_then(|folder_id| {
+            s.notes
+                .folders()
+                .iter()
+                .find(|folder| folder.id == folder_id)
+        })
+        .map_or("Inbox", |folder| folder.name.as_str())
+        .to_string();
+    row()
+        .key(format!("note-{id}"))
+        .role("listitem")
+        .label(format!("Note {}", note.name))
+        .focusable(true)
+        .w_full()
+        .h(61.0)
+        .px(12.0)
+        .py(8.0)
+        .gap(5.0)
+        .fill(if selected {
+            MC.selected
+        } else {
+            Color::TRANSPARENT
+        })
+        .hover(if selected { MC.selected } else { MC.hover })
+        .press(MC.selected)
+        .on_press(move |s: &mut State, _: &mut Tx| s.select_note(id))
+        .child(
+            col()
+                .w_full()
+                .gap(6.0)
+                .child(
+                    text(note.name.clone())
+                        .font(type_::BODY)
+                        .color(MC.text_strong)
+                        .truncate(),
+                )
+                .child(
+                    row()
+                        .w_full()
+                        .center_y()
+                        .child(
+                            text(folder_name)
+                                .font(type_::LABEL)
+                                .color(MC.faint)
+                                .grow(1.0)
+                                .truncate(),
+                        )
+                        .child(
+                            text(format_date(note.updated_at))
+                                .font(type_::LABEL)
+                                .color(MC.faint),
+                        ),
+                ),
+        )
+}
+
+fn notes_list(s: &State) -> El {
+    let mut rows = col().key("note-rows").w_full().gap(0.0);
+    for note in &s.note_visible {
+        rows = rows.child(note_row(s, note));
+    }
+    col()
+        .key("notes-list")
+        .w(s.list_width)
+        .h_full()
+        .fill(MC.list)
+        .child(
+            row()
+                .key("notes-list-header")
+                .h(52.0)
+                .px(10.0)
+                .center_y()
+                .gap(6.0)
+                .child(icon(&icons::SEARCH, 14.0).color(MC.faint))
+                .child(
+                    text_input(&s.note_query, type_::BODY)
+                        .key("note-search")
+                        .label("Search notes")
+                        .placeholder("Search notes", MC.faint)
+                        .single_line()
+                        .color(MC.text_strong)
+                        .grow(1.0)
+                        .h(26.0)
+                        .fill(Color::TRANSPARENT)
+                        .on_edit(|s: &mut State| &mut s.note_query)
+                        .on_input_change(|s: &mut State, tx: &mut Tx| {
+                            let deadline = tx.clock() + 0.2;
+                            s.note_search_deadline = Some(deadline);
+                            tx.wake_at(deadline);
+                        }),
+                )
+                .child(small_icon_button(
+                    "new-note".into(),
+                    &icons::PLUS,
+                    "New note",
+                    |s: &mut State, _: &mut Tx| s.new_note(),
+                )),
+        )
+        .child(divider_horizontal("notes-list-header-divider"))
+        .child(
+            col()
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .scroll(ScrollSpec::default())
+                .child(rows),
+        )
+}
+
+fn note_link_transform(s: &State) -> (InputTransform, String) {
+    static WIKILINK: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(r"\[\[([^\[\]|]+)(?:\|[^\[\]]+)?\]\]").expect("wikilink regex")
+    });
+    let links = s
+        .notes
+        .notes()
+        .iter()
+        .filter(|note| note.is_deleted == 0)
+        .map(|note| (note.name.to_lowercase(), note.id))
+        .collect::<std::collections::HashMap<_, _>>();
+    let key = links
+        .iter()
+        .map(|(name, id)| format!("{name}:{id}"))
+        .collect::<Vec<_>>()
+        .join("|");
+    let transform = InputTransform::new(move |source| {
+        WIKILINK
+            .captures_iter(source)
+            .map(|capture| {
+                let whole = capture.get(0).expect("whole wikilink");
+                let name = capture.get(1).map_or("", |name| name.as_str()).trim();
+                let target = links.get(&name.to_lowercase()).copied();
+                let replacement = target.map_or_else(
+                    || format!("[{name}](masscode-note:missing)"),
+                    |id| format!("[{name}](masscode-note:{id})"),
+                );
+                InputEdit::new(whole.start()..whole.end(), replacement)
+            })
+            .collect()
+    })
+    .key(key.clone());
+    (transform, key)
+}
+
+fn note_detail(s: &State) -> El {
+    let Some(note) = s.selected_note_obj().cloned() else {
+        return col()
+            .key("note-empty")
+            .w(0.0)
+            .grow(1.0)
+            .h_full()
+            .center()
+            .fill(MC.editor)
+            .child(
+                text("Select or create a note")
+                    .font(type_::BODY)
+                    .color(MC.muted),
+            );
+    };
+    let id = note.id;
+    let in_trash = note.is_deleted == 1;
+    let mode_label = if s.note_edit_mode { "Preview" } else { "Edit" };
+    let header = row()
+        .key("note-header")
+        .h(52.0)
+        .px(14.0)
+        .center_y()
+        .gap(8.0)
+        .child(
+            text_input(&s.note_name_edit, type_::TITLE)
+                .key("note-title")
+                .label("Note title")
+                .single_line()
+                .color(MC.text_strong)
+                .grow(1.0)
+                .h(30.0)
+                .fill(Color::TRANSPARENT)
+                .on_edit(|s: &mut State| &mut s.note_name_edit)
+                .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_note_dirty(tx)),
+        )
+        .child(small_icon_button(
+            "note-favorite".into(),
+            &icons::STAR,
+            if note.is_favorites == 1 {
+                "Remove from favorites"
+            } else {
+                "Add to favorites"
+            },
+            move |s: &mut State, _: &mut Tx| s.toggle_note_favorite(id),
+        ))
+        .child(
+            row()
+                .key("note-edit-toggle")
+                .role("button")
+                .label(mode_label)
+                .focusable(true)
+                .h(26.0)
+                .px(9.0)
+                .center()
+                .radius(5.0)
+                .fill(MC.hover)
+                .hover(MC.selected)
+                .on_press(|s: &mut State, _: &mut Tx| s.note_edit_mode = !s.note_edit_mode)
+                .child(text(mode_label).font(type_::LABEL).color(MC.text)),
+        )
+        .child(small_icon_button(
+            "note-trash".into(),
+            &icons::TRASH,
+            if in_trash {
+                "Restore note"
+            } else {
+                "Move note to trash"
+            },
+            move |s: &mut State, _: &mut Tx| s.trash_or_restore_note(id, !in_trash),
+        ));
+
+    static KIT: LazyLock<Kit> = LazyLock::new(|| Kit::neutral(true));
+    let (link_transform, link_key) = note_link_transform(s);
+    let body = if s.note_edit_mode {
+        text_input(&s.note_editor, type_::BODY.mono().lh(20.0))
+            .key("note-editor")
+            .label("Markdown note editor")
+            .color(MC.text)
+            .caret(MC.text_strong, MC.accent.alpha(0.25))
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .px(14.0)
+            .py(12.0)
+            .fill(MC.editor)
+            .return_inserts_newline(true)
+            .on_edit(|s: &mut State| &mut s.note_editor)
+            .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_note_dirty(tx))
+    } else {
+        col()
+            .key("note-preview-scroll")
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .scroll(ScrollSpec::default())
+            .child(
+                col()
+                    .key("note-preview-content")
+                    .w_full()
+                    .px(18.0)
+                    .py(16.0)
+                    .child(
+                        Markdown::new(s.note_editor.text.clone())
+                            .input_transform(link_transform)
+                            .link_pill(|url| {
+                                url.starts_with("masscode-note:").then(|| {
+                                    (
+                                        PillStyle::new()
+                                            .bg(MC.accent.alpha(0.22))
+                                            .ring(MC.accent.alpha(0.45), 1.0)
+                                            .radius(999.0),
+                                        None,
+                                    )
+                                })
+                            })
+                            .link_pill_key(link_key)
+                            .selectable(true)
+                            .on_link(|s: &mut State, url| {
+                                if let Some(id) = url
+                                    .strip_prefix("masscode-note:")
+                                    .and_then(|id| id.parse::<Id>().ok())
+                                {
+                                    s.select_note(id);
+                                }
+                            })
+                            .on_task(|s: &mut State, _: &str, offset: usize, checked: bool| {
+                                let marker = offset + 1;
+                                if marker < s.note_editor.text.len() {
+                                    let mut source = s.note_editor.text.clone();
+                                    source.replace_range(
+                                        marker..marker + 1,
+                                        if checked { "x" } else { " " },
+                                    );
+                                    s.note_editor.replace_text(source);
+                                    s.note_dirty = true;
+                                }
+                            })
+                            .build(&KIT),
+                    ),
+            )
+            .into()
+    };
+
+    let words = s.note_editor.text.split_whitespace().count();
+    let symbols = s.note_editor.text.chars().count();
+    let mut detail = col()
+        .key("note-detail")
+        .w(0.0)
+        .grow(1.0)
+        .min_w(0.0)
+        .h_full()
+        .fill(MC.editor)
+        .child(header);
+    if !note.tags.is_empty() {
+        let mut tags_row = row()
+            .key("note-tags-row")
+            .h(32.0)
+            .px(14.0)
+            .center_y()
+            .gap(7.0);
+        for tag_id in &note.tags {
+            let Some(tag) = s.notes.tags().iter().find(|tag| tag.id == *tag_id) else {
+                continue;
+            };
+            let tag_id = *tag_id;
+            tags_row = tags_row.child(
+                row()
+                    .key(format!("note-chip-{tag_id}"))
+                    .role("button")
+                    .label(format!("Remove tag {}", tag.name))
+                    .help("Remove tag")
+                    .focusable(true)
+                    .h(20.0)
+                    .px(7.0)
+                    .center_y()
+                    .gap(4.0)
+                    .radius(4.0)
+                    .fill(MC.hover)
+                    .hover(MC.selected)
+                    .on_press(move |s: &mut State, _: &mut Tx| s.remove_note_tag(id, tag_id))
+                    .child(text(tag.name.clone()).font(type_::LABEL).color(MC.text))
+                    .child(text("×").font(type_::LABEL).color(MC.faint)),
+            );
+        }
+        detail = detail.child(tags_row);
+    }
+    detail
+        .child(divider_horizontal("note-header-divider"))
+        .child(body)
+        .child(
+            row().key("note-footer").h(28.0).px(14.0).center_y().child(
+                text(format!("Words {words}, Symbols {symbols}"))
+                    .font(type_::LABEL)
+                    .color(MC.faint),
+            ),
+        )
+}
+
+fn notes_space(s: &State) -> El {
+    row()
+        .key("notes-space")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .child(notes_sidebar(s))
+        .child(resize_handle("sidebar-resize", true))
+        .child(notes_list(s))
+        .child(resize_handle("list-resize", false))
+        .child(note_detail(s))
 }
 
 fn space_placeholder(space: Space) -> El {
@@ -3396,7 +4225,7 @@ fn language_picker_overlay(s: &State, window_height: f32) -> Option<El> {
         let value = *value;
         rows = rows.child(
             row()
-                .key(format!("language-option-{value}"))
+                .key(format!("language-option-{name}-{value}"))
                 .role("option")
                 .label(format!("Select language {name}"))
                 .focusable(true)
@@ -3642,7 +4471,9 @@ fn confirmation_overlay(s: &State, window_width: f32, window_height: f32) -> Opt
 }
 
 fn view(s: &State, cx: &mut Cx<State>) -> El {
-    let content = if s.active_space == Space::Code {
+    let content = if s.active_space == Space::Notes {
+        notes_space(s)
+    } else if s.active_space == Space::Code {
         row()
             .key("code-space")
             .w_full()
@@ -3723,7 +4554,102 @@ fn seed_snippet(
     snippet
 }
 
+fn seed_notes_demo(s: &mut State) {
+    if !s.notes.notes().is_empty() {
+        return;
+    }
+    let development = s
+        .notes
+        .create_folder("Development", None)
+        .expect("demo notes folder");
+    s.notes
+        .create_folder("Architecture", None)
+        .expect("demo notes folder");
+    let devops = s.notes.create_tag("devops").expect("demo notes tag");
+    let reference = s.notes.create_tag("reference").expect("demo notes tag");
+    let rollout = s
+        .notes
+        .create_note("Release Rollout Matrix", Some(development), None)
+        .expect("demo note");
+    let content = r#"# Release Rollout Matrix
+
+Operational checklist for coordinating the 5.8 release across product, docs, QA, and support.
+
+This note links directly to [[Release Readiness Review]], [[Feature Rollout Timeline]], [[QA Smoke Test Matrix]], [[Git Workflow Guide]], and [[Weekly Ops Review]].
+
+## Rollout Owners
+
+| Area | Owner | Status | Next check |
+| --- | --- | --- | --- |
+| Release branch | Anton | In progress | Confirm final docs commit and tag readiness |
+| Notes editor QA | Maya | Review | Verify context menu commands and table editing |
+| Demo vault | Sam | In progress | Add realistic notes that show editable tables |
+| Website docs | Nina | Review | Check version labels and screenshots before deploy |
+| Support copy | Alex | Todo | Prepare short notes for common upgrade questions |
+
+## Daily Metrics
+
+- [x] Notes storage writes plain Markdown
+- [x] Task checkboxes toggle the source
+- [ ] Backlinks inspector
+- [ ] Graph view
+"#;
+    s.notes
+        .update_note(
+            rollout,
+            NotePatch {
+                description: Some(Some("Operational release checklist".into())),
+                content: Some(content.into()),
+                tags: Some(vec![devops, reference]),
+                ..NotePatch::default()
+            },
+        )
+        .expect("demo note content");
+    for (name, body) in [
+        (
+            "API integration checklist",
+            "# API integration checklist\n\n- [ ] Validate webhook retries\n- [ ] Document token rotation\n",
+        ),
+        (
+            "Review onboarding checklist",
+            "# Review onboarding checklist\n\n- [ ] Create first note\n- [ ] Link it to the project index\n",
+        ),
+        (
+            "Ship notes task properties",
+            "# Ship notes task properties\n\nstatus: active\n",
+        ),
+        (
+            "QA Smoke Test Matrix",
+            "# QA Smoke Test Matrix\n\nCore flows for release validation.\n",
+        ),
+        (
+            "Feature Rollout Timeline",
+            "# Feature Rollout Timeline\n\nMilestones and launch gates.\n",
+        ),
+    ] {
+        let id = s
+            .notes
+            .create_note(name, Some(development), None)
+            .expect("demo note");
+        s.notes
+            .update_note(
+                id,
+                NotePatch {
+                    content: Some(body.into()),
+                    ..NotePatch::default()
+                },
+            )
+            .expect("demo note body");
+    }
+    s.selected_note_folder = Some(development);
+    s.note_library_mode = LibraryMode::All;
+    s.selected_note = Some(rollout);
+    s.refresh_note_visible();
+    s.load_note_editor();
+}
+
 fn seed_demo(s: &mut State) {
+    seed_notes_demo(s);
     if !s.vault.snippets().is_empty() {
         s.refresh_visible();
         return;
@@ -3946,6 +4872,20 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         {
             s.toggle_folder_open(folder_id);
         }
+        return true;
+    }
+    if let Some(deadline) = s.note_search_deadline
+        && clock >= deadline
+    {
+        s.note_search_deadline = None;
+        s.refresh_note_visible();
+        return true;
+    }
+    if s.note_dirty
+        && s.note_dirty_deadline
+            .is_some_and(|deadline| clock >= deadline)
+    {
+        s.save_note_current();
         return true;
     }
     if s.dirty && s.dirty_deadline.is_none() && s.save_retry_attempts > 0 {
