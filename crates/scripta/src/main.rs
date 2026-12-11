@@ -31,6 +31,7 @@ use scripta_core::{
     HttpRequest, HttpRequestPatch, HttpResponseSnapshot, HttpRuntimeEvaluation, HttpVault, Id,
     NewFragment, Note, NotePatch, NoteQuery, NotesVault, Snippet, SnippetPatch, SnippetQuery,
     Vault, evaluate_http_runtime, evaluate_math_lines, execute_http_request_with_cookie_control,
+    export_notes_folder_site,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -1312,6 +1313,27 @@ impl State {
             Command::new("xdg-open")
                 .arg(path.parent().unwrap_or(path.as_path()))
                 .status()
+        };
+        match result {
+            Ok(status) if status.success() => self.status = "Revealed in file manager".into(),
+            Ok(status) => self.status = format!("File manager exited with {status}"),
+            Err(error) => self.status = format!("Reveal failed: {error}"),
+        }
+    }
+
+    fn reveal_note_folder_in_file_manager(&mut self, id: Id) {
+        let Some(folder) = self.notes.folders().iter().find(|folder| folder.id == id).cloned() else {
+            return;
+        };
+        let path = self.notes.notes_root().join(folder.path);
+        let result = if cfg!(target_os = "macos") {
+            Command::new("open").arg("-R").arg(&path).status()
+        } else if cfg!(target_os = "windows") {
+            Command::new("explorer")
+                .arg(format!("/select,{}", path.display()))
+                .status()
+        } else {
+            Command::new("xdg-open").arg(&path).status()
         };
         match result {
             Ok(status) if status.success() => self.status = "Revealed in file manager".into(),
@@ -6992,15 +7014,70 @@ fn note_folder_rows(s: &State, parent: Option<Id>, depth: f32) -> Vec<El> {
     for folder in folders {
         let id = folder.id;
         let selected = s.selected_note_folder == Some(id);
-        rows.push(sidebar_row(
-            format!("note-folder-{id}"),
-            &icons::FOLDER,
-            folder.name.clone(),
-            selected,
-            depth * 13.0,
-            if selected { MC.accent } else { MC.muted },
-            move |s: &mut State, _: &mut Tx| s.select_note_folder(id),
-        ));
+        let has_custom_icon = folder.icon.is_some();
+        rows.push(
+            sidebar_row(
+                format!("note-folder-{id}"),
+                &icons::FOLDER,
+                folder.name.clone(),
+                selected,
+                depth * 13.0,
+                if selected { MC.accent } else { MC.muted },
+                move |s: &mut State, _: &mut Tx| s.select_note_folder(id),
+            )
+            .on_secondary_press(move |s: &mut State, press, tx: &mut Tx| {
+                s.select_note_folder(id);
+                let menu = PopupMenu::new()
+                    .item(PopupItem::new("new-folder", "New Folder"))
+                    .separator()
+                    .item(PopupItem::new("rename", "Rename").enabled(false))
+                    .item(PopupItem::new("reveal", "Reveal in File Manager"))
+                    .item(PopupItem::new("export-site", "Export Folder to HTML Site"))
+                    .separator()
+                    .item(PopupItem::new("delete", "Delete").enabled(false))
+                    .separator()
+                    .item(PopupItem::new("set-custom-icon", "Set Custom Icon").enabled(false))
+                    .item(
+                        PopupItem::new("remove-custom-icon", "Remove Custom Icon")
+                            .enabled(has_custom_icon),
+                    );
+                tx.popup_menu(menu, press, move |s: &mut State, picked, tx: &mut Tx| {
+                    match picked.as_deref() {
+                        Some("new-folder") => {
+                            match s.notes.create_folder("New Folder", Some(id)) {
+                                Ok(child) => {
+                                    s.select_note_folder(child);
+                                    s.status = "Note folder created".into();
+                                }
+                                Err(error) => s.status = format!("New note folder failed: {error}"),
+                            }
+                        }
+                        Some("reveal") => s.reveal_note_folder_in_file_manager(id),
+                        Some("export-site") => {
+                            let mut options = FileDialogOptions::default();
+                            options.title = "Choose Notes Site Export Destination".into();
+                            tx.open_folder(options, move |s: &mut State, result, _tx: &mut Tx| {
+                                match result {
+                                    Ok(Some(parent)) => match export_notes_folder_site(&s.notes, id, &parent) {
+                                        Ok(export) => {
+                                            s.status = format!(
+                                                "Exported {} notes to {}",
+                                                export.notes,
+                                                export.destination.display()
+                                            );
+                                        }
+                                        Err(error) => s.status = format!("Site export failed: {error}"),
+                                    },
+                                    Ok(None) => s.status = "Site export cancelled".into(),
+                                    Err(error) => s.status = format!("Site export dialog failed: {error}"),
+                                }
+                            });
+                        }
+                        _ => {}
+                    }
+                });
+            }),
+        );
         rows.extend(note_folder_rows(s, Some(id), depth + 1.0));
     }
     rows

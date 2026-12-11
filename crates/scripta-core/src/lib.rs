@@ -51,6 +51,6 @@ pub use model::{
 pub use notes::{
     Note, NotePatch, NoteQuery, NotesVault, parse_note_markdown, serialize_note_markdown,
 };
-pub use notes_export::{note_html_document, note_pdf_bytes};
+pub use notes_export::{NotesFolderSiteExport, export_notes_folder_site, note_html_document, note_pdf_bytes};
 pub use preferences::{AppPreferences, PreferencesStore};
 pub use vault::Vault;

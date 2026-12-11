@@ -1663,3 +1663,59 @@ fn note_export_renders_html_and_pdf() {
     assert!(pdf.starts_with(b"%PDF"));
     assert!(pdf.len() > 500);
 }
+
+
+#[test]
+fn notes_folder_site_export_writes_linked_static_pages() {
+    let temp = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let mut notes = scripta_core::NotesVault::open(temp.path()).unwrap();
+    let folder = notes.create_folder("Projects", None).unwrap();
+    let child = notes.create_folder("Guides", Some(folder)).unwrap();
+    let target = notes.create_note("Target Note", Some(folder), None).unwrap();
+    notes
+        .update_note(
+            target,
+            scripta_core::NotePatch {
+                content: Some("# Target\n\nTarget body.".into()),
+                ..scripta_core::NotePatch::default()
+            },
+        )
+        .unwrap();
+    let source = notes.create_note("Guide Home", Some(child), None).unwrap();
+    notes
+        .update_note(
+            source,
+            scripta_core::NotePatch {
+                content: Some("# Guide\n\nSee [[Target Note|the target]].\n\n- [x] shipped".into()),
+                ..scripta_core::NotePatch::default()
+            },
+        )
+        .unwrap();
+
+    let export = scripta_core::export_notes_folder_site(&notes, folder, output.path()).unwrap();
+    assert_eq!(export.notes, 2);
+    assert_eq!(export.folders, 2);
+    assert!(export.destination.join("index.html").exists());
+    let guide_file = export
+        .destination
+        .read_dir()
+        .unwrap()
+        .filter_map(std::result::Result::ok)
+        .find(|entry| entry.file_name().to_string_lossy().starts_with(&format!("{source}-")))
+        .unwrap();
+    let guide = fs::read_to_string(guide_file.path()).unwrap();
+    assert!(guide.contains("site-sidebar"));
+    assert!(guide.contains("Guide Home"));
+    assert!(guide.contains("<span>Guides</span>"));
+    assert!(guide.contains("href=\"2-Target-Note.html\"") || guide.contains("href=\"1-Target-Note.html\""));
+    assert!(guide.contains(">the target</a>"));
+    assert!(guide.contains("checked"));
+    assert!(guide.contains("const notes="));
+    let index = fs::read_to_string(export.destination.join("index.html")).unwrap();
+    assert!(index.contains("Target Note"));
+    assert!(index.contains("Guide Home"));
+
+    let second = scripta_core::export_notes_folder_site(&notes, folder, output.path()).unwrap();
+    assert_ne!(second.destination, export.destination);
+}
