@@ -1,0 +1,6 @@
+[
+  {"t":0.1,"type":"tap","key":"space-http"},
+  {"t":0.5,"type":"tap","key":"http-send"},
+  {"t":2.8,"type":"tap","key":"http-response-cookies"},
+  {"t":3.4,"type":"mark","name":"done"}
+]

@@ -73,6 +73,7 @@ enum HttpEditorTab {
 enum HttpResponseTab {
     Preview,
     Response,
+    Cookies,
     History,
 }
 
@@ -9313,6 +9314,12 @@ fn http_detail(s: &State) -> El {
             s.http_response_tab == HttpResponseTab::Response,
         ))
         .child(http_response_tab_button(
+            "http-response-cookies",
+            "Cookies",
+            HttpResponseTab::Cookies,
+            s.http_response_tab == HttpResponseTab::Cookies,
+        ))
+        .child(http_response_tab_button(
             "http-response-history",
             "History",
             HttpResponseTab::History,
@@ -9437,6 +9444,85 @@ fn http_detail(s: &State) -> El {
                     )
                     .into()
             }
+        }
+        HttpResponseTab::Cookies => {
+            let mut rows = col().key("http-cookie-rows").w_full().gap(1.0);
+            let cookies = s
+                .http_response
+                .as_ref()
+                .map(|response| {
+                    response
+                        .headers
+                        .iter()
+                        .filter(|header| header.key.eq_ignore_ascii_case("set-cookie"))
+                        .cloned()
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default();
+            if cookies.is_empty() {
+                rows = rows.child(
+                    row()
+                        .key("http-cookies-empty")
+                        .h(32.0)
+                        .px(10.0)
+                        .center_y()
+                        .child(
+                            text("No response cookies")
+                                .font(type_::BODY)
+                                .color(MC.faint),
+                        ),
+                );
+            }
+            for (index, header) in cookies.iter().enumerate() {
+                let mut parts = header.value.split(';').map(str::trim);
+                let pair = parts.next().unwrap_or_default();
+                let (name, value) = pair
+                    .split_once('=')
+                    .map_or((pair, ""), |(name, value)| (name, value));
+                let attributes = parts.collect::<Vec<_>>().join(" · ");
+                rows = rows.child(
+                    col()
+                        .key(format!("response-cookie-{index}"))
+                        .w_full()
+                        .px(10.0)
+                        .py(6.0)
+                        .gap(2.0)
+                        .child(
+                            row()
+                                .h(22.0)
+                                .center_y()
+                                .gap(8.0)
+                                .child(
+                                    text(name.to_string())
+                                        .font(type_::BODY.mono())
+                                        .color(MC.text)
+                                        .w(170.0)
+                                        .truncate(),
+                                )
+                                .child(
+                                    text(value.to_string())
+                                        .font(type_::BODY.mono())
+                                        .color(MC.muted)
+                                        .grow(1.0)
+                                        .truncate(),
+                                ),
+                        )
+                        .child(
+                            text(attributes)
+                                .font(type_::LABEL)
+                                .color(MC.faint)
+                                .truncate(),
+                        ),
+                );
+            }
+            col()
+                .key("http-cookies-scroll")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .scroll(ScrollSpec::default())
+                .child(rows)
+                .into()
         }
         HttpResponseTab::History => {
             let mut rows = col().key("http-history-rows").w_full().gap(1.0);
