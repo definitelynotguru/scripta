@@ -464,6 +464,7 @@ struct State {
     note_presentation_pointer: [f32; 2],
     note_link_picker_open: bool,
     note_link_picker_index: usize,
+    note_link_hover: Option<(String, [f32; 4])>,
     note_inspector_open: bool,
     note_properties_edit: TextEdit,
     note_dirty: bool,
@@ -695,6 +696,7 @@ impl State {
             note_presentation_pointer: [0.0, 0.0],
             note_link_picker_open: false,
             note_link_picker_index: 0,
+            note_link_hover: None,
             note_inspector_open: true,
             note_properties_edit: TextEdit::new(""),
             note_dirty: false,
@@ -7797,10 +7799,22 @@ fn http_folder_path(http: &scripta_core::HttpVault, folder_id: Option<Id>) -> St
     parts.join("/")
 }
 
-fn note_link_transform(s: &State) -> (InputTransform, String) {
-    static TYPED_TARGET: LazyLock<regex::Regex> = LazyLock::new(|| {
-        regex::Regex::new(r"^(snippet|note|http-request):(\d+)$").expect("typed link regex")
-    });
+fn snippet_folder_path(vault: &Vault, folder_id: Option<Id>) -> String {
+    let mut parts = Vec::new();
+    let mut current = folder_id;
+    for _ in 0..32 {
+        let Some(id) = current else { break };
+        let Some(folder) = vault.folders().iter().find(|folder| folder.id == id) else {
+            break;
+        };
+        parts.push(folder.name.clone());
+        current = folder.parent_id;
+    }
+    parts.reverse();
+    parts.join("/")
+}
+
+fn internal_link_lookup_items(s: &State) -> Vec<InternalLinkLookupItem> {
     let mut items = Vec::new();
     for snippet in s
         .vault
@@ -7812,7 +7826,7 @@ fn note_link_transform(s: &State) -> (InputTransform, String) {
             id: snippet.id,
             kind: InternalLinkTargetKind::Snippet,
             name: snippet.name.clone(),
-            folder_path: String::new(),
+            folder_path: snippet_folder_path(&s.vault, snippet.folder_id),
         });
     }
     for request in s
@@ -7836,6 +7850,14 @@ fn note_link_transform(s: &State) -> (InputTransform, String) {
             folder_path: note_folder_path(&s.notes, note.folder_id),
         });
     }
+    items
+}
+
+fn note_link_transform(s: &State) -> (InputTransform, String) {
+    static TYPED_TARGET: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(r"^(snippet|note|http-request):(\d+)$").expect("typed link regex")
+    });
+    let items = internal_link_lookup_items(s);
     let linker_folder_path = s
         .selected_note_obj()
         .map(|note| note_folder_path(&s.notes, note.folder_id))
@@ -7930,6 +7952,215 @@ fn note_link_targets(content: &str, notes: &NotesVault) -> Vec<Id> {
     targets
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum NoteOutgoingStatus {
+    Linked,
+    Planned,
+    Missing,
+}
+
+#[derive(Clone, Debug)]
+struct NoteOutgoingLink {
+    status: NoteOutgoingStatus,
+    kind: InternalLinkTargetKind,
+    id: Option<Id>,
+    name: String,
+    path: String,
+    encoded_name: String,
+}
+
+fn outgoing_internal_links(s: &State, note: &Note, content: &str) -> Vec<NoteOutgoingLink> {
+    let items = internal_link_lookup_items(s);
+    let linker_folder_path = note_folder_path(&s.notes, note.folder_id);
+    let mut rows = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for link in find_internal_links(content) {
+        let row = if let Some(kind_name) = link
+            .target
+            .strip_prefix("masscode:planned:")
+            .filter(|kind| matches!(*kind, "note" | "snippet" | "http-request"))
+        {
+            let kind = match kind_name {
+                "snippet" => InternalLinkTargetKind::Snippet,
+                "http-request" => InternalLinkTargetKind::HttpRequest,
+                _ => InternalLinkTargetKind::Note,
+            };
+            let name = link.alias.clone().unwrap_or_else(|| kind_name.to_string());
+            NoteOutgoingLink {
+                status: NoteOutgoingStatus::Planned,
+                kind,
+                id: None,
+                encoded_name: encode_note_link_text(&name),
+                name,
+                path: "Planned link".into(),
+            }
+        } else if let Some((kind_name, id_text)) = link.target.split_once(':')
+            && matches!(kind_name, "note" | "snippet" | "http-request")
+            && let Ok(id) = id_text.parse::<Id>()
+        {
+            let kind = match kind_name {
+                "snippet" => InternalLinkTargetKind::Snippet,
+                "http-request" => InternalLinkTargetKind::HttpRequest,
+                _ => InternalLinkTargetKind::Note,
+            };
+            if let Some(item) = items.iter().find(|item| item.kind == kind && item.id == id) {
+                NoteOutgoingLink {
+                    status: NoteOutgoingStatus::Linked,
+                    kind,
+                    id: Some(id),
+                    name: item.name.clone(),
+                    path: item.folder_path.clone(),
+                    encoded_name: String::new(),
+                }
+            } else {
+                NoteOutgoingLink {
+                    status: NoteOutgoingStatus::Missing,
+                    kind,
+                    id: None,
+                    name: link.alias.clone().unwrap_or_else(|| link.target.clone()),
+                    path: String::new(),
+                    encoded_name: String::new(),
+                }
+            }
+        } else if let Some((kind, id)) =
+            resolve_internal_link_target(&link.target, &items, &linker_folder_path)
+        {
+            let item = items
+                .iter()
+                .find(|item| item.kind == kind && item.id == id)
+                .expect("resolved internal link item");
+            NoteOutgoingLink {
+                status: NoteOutgoingStatus::Linked,
+                kind,
+                id: Some(id),
+                name: item.name.clone(),
+                path: item.folder_path.clone(),
+                encoded_name: String::new(),
+            }
+        } else {
+            let (basename, _) = split_internal_link_target(&link.target);
+            NoteOutgoingLink {
+                status: NoteOutgoingStatus::Missing,
+                kind: InternalLinkTargetKind::Note,
+                id: None,
+                name: link.alias.clone().unwrap_or_else(|| basename.to_string()),
+                path: String::new(),
+                encoded_name: String::new(),
+            }
+        };
+        let key = format!(
+            "{:?}:{:?}:{}:{}",
+            row.status,
+            row.kind,
+            row.id.unwrap_or_default(),
+            row.name
+        );
+        if seen.insert(key) {
+            rows.push(row);
+        }
+    }
+    rows
+}
+
+fn outgoing_internal_link_rows(rows_data: &[NoteOutgoingLink]) -> El {
+    let mut rows = col().key("note-outgoing-internal-rows").w_full().gap(1.0);
+    if rows_data.is_empty() {
+        rows = rows.child(
+            text("No outgoing links")
+                .font(type_::LABEL)
+                .color(MC.faint)
+                .px(2.0),
+        );
+    }
+    for (index, link) in rows_data.iter().enumerate() {
+        let status = link.status;
+        let kind = link.kind;
+        let id = link.id;
+        let encoded_name = link.encoded_name.clone();
+        let glyph = match kind {
+            InternalLinkTargetKind::Snippet => &icons::CODE,
+            InternalLinkTargetKind::HttpRequest => &icons::SEND,
+            InternalLinkTargetKind::Note => &icons::NOTEBOOK,
+        };
+        let status_label = match status {
+            NoteOutgoingStatus::Linked => {
+                if link.path.is_empty() {
+                    "Linked".to_string()
+                } else {
+                    link.path.clone()
+                }
+            }
+            NoteOutgoingStatus::Planned => "Planned".into(),
+            NoteOutgoingStatus::Missing => "Missing".into(),
+        };
+        rows = rows.child(
+            row()
+                .key(format!("note-outgoing-internal-{index}"))
+                .role("button")
+                .label(format!("Open outgoing link {}", link.name))
+                .focusable(true)
+                .w_full()
+                .h(24.0)
+                .px(6.0)
+                .center_y()
+                .gap(5.0)
+                .radius(4.0)
+                .fill(Color::TRANSPARENT)
+                .hover(MC.hover)
+                .on_press(move |s: &mut State, _: &mut Tx| match status {
+                    NoteOutgoingStatus::Linked => match (kind, id) {
+                        (InternalLinkTargetKind::Snippet, Some(id)) => {
+                            s.active_space = Space::Code;
+                            s.select_snippet(id);
+                        }
+                        (InternalLinkTargetKind::HttpRequest, Some(id)) => {
+                            s.active_space = Space::Http;
+                            s.select_http_request(id);
+                        }
+                        (InternalLinkTargetKind::Note, Some(id)) => s.select_note(id),
+                        _ => {}
+                    },
+                    NoteOutgoingStatus::Planned => {
+                        let kind_name = match kind {
+                            InternalLinkTargetKind::Snippet => "snippet",
+                            InternalLinkTargetKind::HttpRequest => "http-request",
+                            InternalLinkTargetKind::Note => "note",
+                        };
+                        s.activate_planned_internal_link(kind_name, &encoded_name);
+                    }
+                    NoteOutgoingStatus::Missing => {
+                        s.status = "Internal link target does not exist".into();
+                    }
+                })
+                .child(
+                    icon(glyph, 11.0).color(if status == NoteOutgoingStatus::Missing {
+                        MC.danger
+                    } else {
+                        MC.accent
+                    }),
+                )
+                .child(
+                    text(link.name.clone())
+                        .font(type_::LABEL)
+                        .color(MC.text)
+                        .grow(1.0)
+                        .truncate(),
+                )
+                .child(
+                    text(status_label)
+                        .font(type_::SECTION)
+                        .color(if status == NoteOutgoingStatus::Missing {
+                            MC.danger
+                        } else {
+                            MC.faint
+                        })
+                        .truncate(),
+                ),
+        );
+    }
+    rows.into()
+}
+
 fn note_link_rows(s: &State, ids: &[Id], empty: &str, section: &str) -> El {
     let mut rows = col().key(format!("note-{section}-rows")).w_full().gap(1.0);
     if ids.is_empty() {
@@ -7972,7 +8203,7 @@ fn notes_note(s: &State, id: Id) -> Option<&Note> {
 }
 
 fn note_inspector(s: &State, note: &Note) -> El {
-    let outgoing = note_link_targets(&s.note_editor.text, &s.notes);
+    let outgoing = outgoing_internal_links(s, note, &s.note_editor.text);
     let mut backlinks = Vec::new();
     for candidate in s.notes.notes() {
         if candidate.id != note.id
@@ -8041,12 +8272,7 @@ fn note_inspector(s: &State, note: &Note) -> El {
                         .font(type_::LABEL)
                         .color(MC.text_strong),
                 )
-                .child(note_link_rows(
-                    s,
-                    &outgoing,
-                    "No outgoing links",
-                    "outgoing",
-                )),
+                .child(outgoing_internal_link_rows(&outgoing)),
         )
 }
 
@@ -9333,6 +9559,134 @@ fn notes_graph_view(s: &State) -> El {
         )
 }
 
+fn plain_excerpt(content: &str, max_chars: usize) -> String {
+    let mut excerpt = String::new();
+    for line in content.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with("---") {
+            continue;
+        }
+        let cleaned = trimmed
+            .trim_start_matches('#')
+            .trim_start()
+            .trim_start_matches("- ")
+            .trim_start_matches("* ")
+            .trim();
+        if cleaned.is_empty() {
+            continue;
+        }
+        if !excerpt.is_empty() {
+            excerpt.push_str("  ");
+        }
+        excerpt.push_str(cleaned);
+        if excerpt.chars().count() >= max_chars {
+            break;
+        }
+    }
+    excerpt.chars().take(max_chars).collect()
+}
+
+fn note_link_hover_content(s: &State, url: &str) -> Option<(String, String, &'static str)> {
+    if let Some(id) = url
+        .strip_prefix("masscode-note:")
+        .and_then(|id| id.parse::<Id>().ok())
+    {
+        let note = s.notes.note(id)?;
+        return Some((note.name.clone(), plain_excerpt(&note.content, 700), "Note"));
+    }
+    if let Some(id) = url
+        .strip_prefix("masscode-snippet:")
+        .and_then(|id| id.parse::<Id>().ok())
+    {
+        let snippet = s.vault.snippet(id)?;
+        return Some((
+            snippet.name.clone(),
+            snippet
+                .fragments
+                .first()
+                .map(|fragment| fragment.value.trim().chars().take(700).collect())
+                .unwrap_or_default(),
+            "Snippet",
+        ));
+    }
+    if let Some(id) = url
+        .strip_prefix("masscode-http:")
+        .and_then(|id| id.parse::<Id>().ok())
+    {
+        let request = s.http.request(id)?;
+        let body = [
+            format!("{} {}", request.method, request.url),
+            request.description.trim().to_string(),
+        ]
+        .into_iter()
+        .filter(|part| !part.trim().is_empty())
+        .collect::<Vec<_>>()
+        .join("\n\n");
+        return Some((request.name.clone(), body, "HTTP request"));
+    }
+    if url.starts_with("masscode-planned:") {
+        return Some((
+            "Planned internal link".into(),
+            "Activate this link to create its target and rewrite the source Markdown.".into(),
+            "Planned",
+        ));
+    }
+    if url.starts_with("masscode-note:missing:") {
+        return Some((
+            "Missing internal link".into(),
+            "No snippet, note, or HTTP request currently resolves this target.".into(),
+            "Missing",
+        ));
+    }
+    None
+}
+
+fn note_link_hover_overlay(s: &State, note_has_tags: bool) -> Option<El> {
+    let (url, rect) = s.note_link_hover.as_ref()?;
+    let (title, body, kind) = note_link_hover_content(s, url)?;
+    let sidebar_width = if s.sidebar_hidden {
+        0.0
+    } else {
+        s.sidebar_width
+    };
+    let origin_x = 72.0 + 1.0 + sidebar_width + 7.0 + s.list_width + 7.0;
+    let origin_y = 52.0 + if note_has_tags { 32.0 } else { 0.0 };
+    let x = (rect[0] - origin_x).max(8.0);
+    let y = (rect[1] + rect[3] + 8.0 - origin_y).max(8.0);
+    Some(
+        col()
+            .key("note-link-hover-preview")
+            .role("tooltip")
+            .label(format!("Internal link preview {title}"))
+            .absolute(x, y)
+            .w(420.0)
+            .max_h(200.0)
+            .px(12.0)
+            .py(10.0)
+            .gap(7.0)
+            .radius(7.0)
+            .fill(MC.list)
+            .border(1.0, MC.border)
+            .scroll(ScrollSpec::default())
+            .child(
+                row()
+                    .w_full()
+                    .center_y()
+                    .gap(7.0)
+                    .child(
+                        text(title)
+                            .font(type_::BODY)
+                            .color(MC.text_strong)
+                            .grow(1.0)
+                            .truncate(),
+                    )
+                    .child(text(kind).font(type_::SECTION).color(MC.faint)),
+            )
+            .child(text(body).font(type_::LABEL.mono()).color(MC.text))
+            .into(),
+    )
+}
+
 fn note_link_picker_overlay(s: &State) -> Option<El> {
     let (_, items) = s.note_link_picker_state()?;
     let mut list = col().key("note-link-picker-list").w_full().gap(2.0);
@@ -9558,7 +9912,7 @@ fn note_detail(s: &State) -> El {
             editor
         }
     } else {
-        col()
+        let preview = col()
             .key("note-preview-scroll")
             .w_full()
             .grow(1.0)
@@ -9597,6 +9951,11 @@ fn note_detail(s: &State) -> El {
                             })
                             .link_pill_key(link_key)
                             .selectable(true)
+                            .on_link_hover(|s: &mut State, url, rect, _: &mut Tx| {
+                                s.note_link_hover =
+                                    url.zip(rect).map(|(url, rect)| (url.to_string(), rect));
+                            })
+                            .on_link_hover_key("notes-internal-links")
                             .on_link(|s: &mut State, url| {
                                 if let Some(planned) = url.strip_prefix("masscode-planned:") {
                                     if let Some((kind, encoded)) = planned.split_once(':') {
@@ -9637,8 +9996,19 @@ fn note_detail(s: &State) -> El {
                             })
                             .build(&KIT),
                     ),
-            )
-            .into()
+            );
+        if let Some(hover) = note_link_hover_overlay(s, !note.tags.is_empty()) {
+            col()
+                .key("note-preview-with-link-hover")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .child(preview)
+                .child(hover)
+                .into()
+        } else {
+            preview.into()
+        }
     };
 
     let body_area: El = if s.note_inspector_open {
