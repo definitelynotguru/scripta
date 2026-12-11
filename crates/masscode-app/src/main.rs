@@ -3,16 +3,43 @@
 
 #![forbid(unsafe_code)]
 
-use std::path::PathBuf;
+mod icons;
 
+use std::cell::RefCell;
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
+use std::path::PathBuf;
+use std::sync::LazyLock;
+
+use chrono::{Local, NaiveDate, TimeZone};
 use masscode_core::{FragmentPatch, Id, NewFragment, Snippet, SnippetPatch, SnippetQuery, Vault};
-use rune::tok::{self, radius, space, type_};
+use rune::tok::type_;
 use rune::{
-    AppSpec, Color, Cx, El, GrowthSpec, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, row, spacer,
-    text, text_input,
+    AppSpec, Block, CodeBlockStyle, Color, Cursor, Cx, El, GrowthSpec, Icon, Key, KeyEvent, Phase,
+    PopupItem, PopupMenu, RichStyle, ScrollSpec, Span, TextEdit, Tx, col, icon, row, spacer, text,
+    text_input,
 };
+use rune_highlights::{Highlighter, Lang};
 
 const APP_ID: &str = "dev.masscode.rune";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Space {
+    Code,
+    Notes,
+    Http,
+    Math,
+    Drawings,
+    Tools,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum LibraryMode {
+    Inbox,
+    Favorites,
+    All,
+    Trash,
+}
 
 struct State {
     vault: Vault,
@@ -22,11 +49,15 @@ struct State {
     name_edit: TextEdit,
     fragment_label_edit: TextEdit,
     fragment_language_edit: TextEdit,
+    active_space: Space,
+    library_mode: LibraryMode,
+    sidebar_hidden: bool,
+    sidebar_width: f32,
+    list_width: f32,
     selected_folder: Option<Id>,
     selected_tag: Option<Id>,
     selected_snippet: Option<Id>,
     selected_fragment: Option<Id>,
-    show_trash: bool,
     dirty: bool,
     status: String,
 }
@@ -59,11 +90,15 @@ impl State {
             name_edit: TextEdit::new(""),
             fragment_label_edit: TextEdit::new(""),
             fragment_language_edit: TextEdit::new(""),
+            active_space: Space::Code,
+            library_mode: LibraryMode::Inbox,
+            sidebar_hidden: false,
+            sidebar_width: 200.0,
+            list_width: 300.0,
             selected_folder: None,
             selected_tag: None,
             selected_snippet: None,
             selected_fragment: None,
-            show_trash: false,
             dirty: false,
             status: "Ready".into(),
         };
@@ -73,19 +108,30 @@ impl State {
 
     fn refresh_visible(&mut self) {
         let search = self.query.text.trim().to_string();
-        let result = self.vault.search(&SnippetQuery {
+        let mut query = SnippetQuery {
             search: (!search.is_empty()).then_some(search),
-            folder_id: if self.show_trash {
-                None
-            } else {
-                self.selected_folder
-            },
             tag_id: self.selected_tag,
-            is_deleted: Some(u8::from(self.show_trash)),
-            is_inbox: (self.selected_folder.is_none() && !self.show_trash).then_some(true),
+            is_deleted: Some(0),
             ..SnippetQuery::default()
-        });
-        self.visible = result;
+        };
+        if self.selected_folder.is_some() {
+            query.folder_id = self.selected_folder;
+        } else {
+            match self.library_mode {
+                LibraryMode::Inbox => query.is_inbox = Some(true),
+                LibraryMode::Favorites => query.is_favorites = Some(1),
+                LibraryMode::All => {}
+                LibraryMode::Trash => {
+                    query.is_deleted = Some(1);
+                    query.is_inbox = None;
+                }
+            }
+        }
+        if self.library_mode == LibraryMode::Trash && self.selected_folder.is_none() {
+            query.folder_id = None;
+            query.tag_id = None;
+        }
+        self.visible = self.vault.search(&query);
         if self
             .selected_snippet
             .is_none_or(|id| !self.visible.iter().any(|snippet| snippet.id == id))
@@ -94,6 +140,31 @@ impl State {
             self.selected_snippet = first;
             self.load_editor_from_selection();
         }
+    }
+
+    fn select_library(&mut self, mode: LibraryMode) {
+        self.library_mode = mode;
+        self.selected_folder = None;
+        self.selected_tag = None;
+        self.refresh_visible();
+    }
+
+    fn select_folder(&mut self, id: Id) {
+        self.selected_folder = Some(id);
+        self.selected_tag = None;
+        self.library_mode = LibraryMode::All;
+        self.refresh_visible();
+    }
+
+    fn select_tag(&mut self, id: Id) {
+        self.selected_tag = Some(id);
+        self.selected_folder = None;
+        self.library_mode = LibraryMode::All;
+        self.refresh_visible();
+    }
+
+    fn select_space(&mut self, space: Space) {
+        self.active_space = space;
     }
 
     fn selected(&self) -> Option<&Snippet> {
@@ -111,13 +182,23 @@ impl State {
         self.load_editor_from_selection();
     }
 
+    fn replace_editor_text(&mut self, value: impl Into<String>) {
+        self.editor.replace_text(value.into());
+        let lines = 1 + self
+            .editor
+            .text
+            .bytes()
+            .filter(|byte| *byte == b'\n')
+            .count();
+        self.editor.set_blocks(vec![Block::Code; lines]);
+    }
+
     fn load_editor_from_selection(&mut self) {
         let selected = self.selected().cloned();
         if let Some(snippet) = selected {
             let fragment = snippet.fragments.first();
             self.selected_fragment = fragment.map(|fragment| fragment.id);
-            self.editor
-                .replace_text(fragment.map_or_default(|fragment| fragment.value.as_str()));
+            self.replace_editor_text(fragment.map_or_default(|fragment| fragment.value.as_str()));
             self.name_edit.replace_text(snippet.name.clone());
             self.fragment_label_edit
                 .replace_text(fragment.map_or_default(|fragment| fragment.label.as_str()));
@@ -126,7 +207,7 @@ impl State {
             self.dirty = false;
         } else {
             self.selected_fragment = None;
-            self.editor.replace_text("");
+            self.replace_editor_text("");
             self.dirty = false;
         }
     }
@@ -240,7 +321,7 @@ impl State {
                         value: String::new(),
                     },
                 );
-                self.show_trash = false;
+                self.library_mode = LibraryMode::All;
                 self.refresh_visible();
                 self.selected_snippet = Some(id);
                 self.load_editor_from_selection();
@@ -270,7 +351,7 @@ impl State {
         ) {
             Ok(fragment_id) => {
                 self.selected_fragment = Some(fragment_id);
-                self.editor.replace_text("");
+                self.replace_editor_text("");
                 self.dirty = false;
                 self.status = "Fragment added".into();
                 self.refresh_visible();
@@ -302,7 +383,7 @@ impl State {
                 })
         });
         if let Some((value, label, language)) = fragment_state {
-            self.editor.replace_text(value);
+            self.replace_editor_text(value);
             self.fragment_label_edit.replace_text(label);
             self.fragment_language_edit.replace_text(language);
         }
@@ -408,42 +489,245 @@ impl State {
     }
 }
 
-fn action_button(
+#[derive(Clone, Copy)]
+struct Mc {
+    app_bg: Color,
+    rail: Color,
+    sidebar: Color,
+    list: Color,
+    editor: Color,
+    border: Color,
+    hover: Color,
+    selected: Color,
+    text: Color,
+    text_strong: Color,
+    muted: Color,
+    faint: Color,
+    accent: Color,
+}
+
+fn channel(v: u8) -> f32 {
+    let v = v as f32 / 255.0;
+    if v <= 0.04045 {
+        v / 12.92
+    } else {
+        ((v + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+fn rgb(r: u8, g: u8, b: u8) -> Color {
+    Color {
+        r: channel(r),
+        g: channel(g),
+        b: channel(b),
+        a: 1.0,
+    }
+}
+
+static MC: LazyLock<Mc> = LazyLock::new(|| Mc {
+    app_bg: rgb(33, 33, 33),
+    rail: rgb(33, 33, 33),
+    sidebar: rgb(33, 33, 33),
+    list: rgb(46, 46, 46),
+    editor: rgb(33, 33, 33),
+    border: rgb(51, 51, 51),
+    hover: rgb(51, 51, 51),
+    selected: rgb(60, 60, 60),
+    text: rgb(190, 190, 190),
+    text_strong: rgb(225, 225, 225),
+    muted: rgb(139, 139, 139),
+    faint: rgb(105, 105, 105),
+    accent: rgb(87, 157, 211),
+});
+
+fn resize_handle(key: &'static str, sidebar: bool) -> El {
+    row()
+        .key(key)
+        .role("separator")
+        .label(if sidebar {
+            "Resize sidebar"
+        } else {
+            "Resize snippet list"
+        })
+        .w(7.0)
+        .h_full()
+        .center()
+        .cursor(Cursor::ResizeColumn)
+        .help("Drag to resize; double-click for the default width")
+        .on_drag(move |s: &mut State, d: &mut rune::Drag, tx: &mut Tx| {
+            tx.instant();
+            let min = if sidebar { 120.0 } else { 150.0 };
+            match d.phase {
+                Phase::Down => {
+                    d.data = if sidebar {
+                        s.sidebar_width
+                    } else {
+                        s.list_width
+                    }
+                }
+                Phase::Move => {
+                    let width = (d.data + d.dx).clamp(min, 520.0).round();
+                    if sidebar {
+                        s.sidebar_width = width;
+                    } else {
+                        s.list_width = width;
+                    }
+                }
+                Phase::Up if d.cancelled() => {
+                    if sidebar {
+                        s.sidebar_width = d.data;
+                    } else {
+                        s.list_width = d.data;
+                    }
+                }
+                Phase::Up => {}
+            }
+        })
+        .on_double_press(move |s: &mut State, tx: &mut Tx| {
+            tx.instant();
+            if sidebar {
+                s.sidebar_width = 200.0;
+            } else {
+                s.list_width = 300.0;
+            }
+        })
+        .child(row().w(1.0).h_full().fill(MC.border))
+}
+
+fn divider_vertical(key: &'static str) -> El {
+    row().key(key).w(1.0).h_full().fill(MC.border)
+}
+
+fn divider_horizontal(key: &'static str) -> El {
+    row().key(key).h(1.0).w_full().fill(MC.border)
+}
+
+fn rail_button(
     key: &'static str,
+    glyph: &'static Icon,
     label: &'static str,
-    emphasized: bool,
-    t: tok::Theme,
-    on_press: impl Fn(&mut State, &mut Tx) + 'static,
+    space: Space,
+    active: Space,
 ) -> El {
-    let accent = tok::accent(0, true);
+    let selected = active == space;
     row()
         .key(key)
         .role("button")
         .label(label)
+        .help(label)
         .focusable(true)
-        .h(28.0)
-        .px(space::S3)
+        .size(42.0, 42.0)
         .center()
-        .radius(radius::SM)
-        .fill(if emphasized { accent } else { t.control_off })
-        .hover(t.hover)
-        .press(t.press)
-        .on_press(on_press)
+        .radius(10.0)
+        .fill(if selected {
+            MC.selected
+        } else {
+            Color::TRANSPARENT
+        })
+        .hover(if selected { MC.selected } else { MC.hover })
+        .press(MC.selected)
+        .on_press(move |s: &mut State, _: &mut Tx| s.select_space(space))
+        .child(icon(glyph, 21.0).color(if selected { MC.text_strong } else { MC.muted }))
+}
+
+fn space_rail(s: &State) -> El {
+    col()
+        .key("space-rail")
+        .w(72.0)
+        .h_full()
+        .fill(MC.rail)
+        .py(8.0)
+        .gap(2.0)
+        .child(rail_button(
+            "space-code",
+            &icons::CODE,
+            "Code snippets",
+            Space::Code,
+            s.active_space,
+        ))
+        .child(rail_button(
+            "space-notes",
+            &icons::NOTEBOOK,
+            "Notes",
+            Space::Notes,
+            s.active_space,
+        ))
+        .child(rail_button(
+            "space-http",
+            &icons::SEND,
+            "HTTP client",
+            Space::Http,
+            s.active_space,
+        ))
+        .child(rail_button(
+            "space-math",
+            &icons::CALCULATOR,
+            "Math",
+            Space::Math,
+            s.active_space,
+        ))
+        .child(rail_button(
+            "space-drawings",
+            &icons::PEN_TOOL,
+            "Drawings",
+            Space::Drawings,
+            s.active_space,
+        ))
+        .child(rail_button(
+            "space-tools",
+            &icons::BLOCKS,
+            "Tools",
+            Space::Tools,
+            s.active_space,
+        ))
+        .child(spacer())
         .child(
-            text(label)
-                .font(type_::LABEL)
-                .color(if emphasized { Color::WHITE } else { t.text })
-                .a11y_hidden(),
+            row()
+                .key("open-preferences")
+                .role("button")
+                .label("Preferences")
+                .help("Preferences")
+                .focusable(true)
+                .size(42.0, 42.0)
+                .center()
+                .radius(10.0)
+                .hover(MC.hover)
+                .press(MC.selected)
+                .on_press(|s: &mut State, _: &mut Tx| {
+                    s.status = "Preferences are not ported yet".into()
+                })
+                .child(icon(&icons::SETTINGS, 21.0).color(MC.muted)),
         )
 }
 
-fn nav_row(
+fn small_icon_button(
     key: String,
+    glyph: &'static Icon,
+    label: &'static str,
+    on_press: impl Fn(&mut State, &mut Tx) + 'static,
+) -> El {
+    row()
+        .key(key)
+        .role("button")
+        .label(label)
+        .help(label)
+        .focusable(true)
+        .size(24.0, 24.0)
+        .center()
+        .radius(5.0)
+        .hover(MC.hover)
+        .press(MC.selected)
+        .on_press(on_press)
+        .child(icon(glyph, 14.0).color(MC.muted))
+}
+
+fn sidebar_row(
+    key: String,
+    glyph: &'static Icon,
     title: String,
-    count: usize,
     selected: bool,
-    t: tok::Theme,
-    accent: Color,
+    indent: f32,
+    icon_color: Color,
     on_press: impl Fn(&mut State, &mut Tx) + 'static,
 ) -> El {
     row()
@@ -452,90 +736,368 @@ fn nav_row(
         .label(title.clone())
         .focusable(true)
         .w_full()
-        .h(30.0)
-        .px(space::S2)
+        .h(28.0)
+        .px(8.0 + indent)
         .center_y()
-        .gap(space::S2)
-        .radius(radius::SM)
+        .gap(8.0)
+        .radius(6.0)
         .fill(if selected {
-            accent.alpha(0.20)
+            MC.selected
         } else {
             Color::TRANSPARENT
         })
-        .hover(if selected {
-            Color::TRANSPARENT
-        } else {
-            t.hover
-        })
+        .hover(if selected { MC.selected } else { MC.hover })
+        .press(MC.selected)
         .on_press(on_press)
+        .child(icon(glyph, 15.0).color(icon_color))
         .child(
             text(title)
                 .font(type_::BODY)
-                .color(if selected { accent } else { t.text })
+                .color(if selected { MC.text_strong } else { MC.text })
                 .grow(1.0)
                 .shrink()
                 .truncate(),
         )
+}
+
+fn sidebar_heading(label: &'static str, action_key: &'static str) -> El {
+    row()
+        .key(format!("heading-{label}"))
+        .w_full()
+        .h(24.0)
+        .px(8.0)
+        .center_y()
+        .child(text(label).font(type_::SECTION).color(MC.faint).grow(1.0))
+        .child(small_icon_button(
+            action_key.into(),
+            &icons::PLUS,
+            "Add",
+            |s: &mut State, _: &mut Tx| {
+                s.status = "Creation dialogs are not ported yet".into();
+            },
+        ))
+}
+
+fn folder_color(name: &str) -> Color {
+    let lower = name.to_ascii_lowercase();
+    if lower.contains("javascript") || lower == "js" {
+        rgb(240, 219, 79)
+    } else if lower.contains("typescript") || lower == "ts" {
+        rgb(87, 157, 211)
+    } else if lower.contains("python") {
+        rgb(82, 162, 197)
+    } else if lower.contains("css") || lower.contains("html") {
+        rgb(147, 105, 184)
+    } else if lower.contains("go") {
+        rgb(85, 190, 204)
+    } else if lower.contains("shell") {
+        rgb(126, 190, 108)
+    } else if lower.contains("api") {
+        rgb(222, 151, 83)
+    } else {
+        MC.muted
+    }
+}
+
+fn folder_rows(s: &State, parent: Option<Id>, depth: f32) -> Vec<El> {
+    let mut folders = s
+        .vault
+        .folders()
+        .iter()
+        .filter(|folder| folder.parent_id == parent)
+        .cloned()
+        .collect::<Vec<_>>();
+    folders.sort_by_key(|folder| folder.order_index);
+    let mut rows = Vec::new();
+    for folder in folders {
+        let id = folder.id;
+        let name = folder.name.clone();
+        let color = folder_color(&name);
+        rows.push(sidebar_row(
+            format!("folder-{id}"),
+            &icons::FOLDER,
+            name,
+            s.selected_folder == Some(id),
+            depth * 13.0,
+            color,
+            move |s: &mut State, _: &mut Tx| s.select_folder(id),
+        ));
+        if folder.is_open == 1 {
+            rows.extend(folder_rows(s, Some(id), depth + 1.0));
+        }
+    }
+    rows
+}
+
+fn sidebar(s: &State) -> El {
+    if s.sidebar_hidden {
+        return col()
+            .key("sidebar")
+            .w(0.0)
+            .h_full()
+            .fill(Color::TRANSPARENT);
+    }
+
+    let library_rows = col()
+        .key("library-rows")
+        .w_full()
+        .gap(1.0)
+        .child(sidebar_row(
+            "library-inbox".into(),
+            &icons::INBOX,
+            "Inbox".into(),
+            s.selected_folder.is_none()
+                && s.selected_tag.is_none()
+                && s.library_mode == LibraryMode::Inbox,
+            0.0,
+            MC.muted,
+            |s: &mut State, _: &mut Tx| s.select_library(LibraryMode::Inbox),
+        ))
+        .child(sidebar_row(
+            "library-favorites".into(),
+            &icons::STAR,
+            "Favorites".into(),
+            s.selected_folder.is_none()
+                && s.selected_tag.is_none()
+                && s.library_mode == LibraryMode::Favorites,
+            0.0,
+            MC.muted,
+            |s: &mut State, _: &mut Tx| s.select_library(LibraryMode::Favorites),
+        ))
+        .child(sidebar_row(
+            "library-all".into(),
+            &icons::LIBRARY,
+            "All Snippets".into(),
+            s.selected_folder.is_none()
+                && s.selected_tag.is_none()
+                && s.library_mode == LibraryMode::All,
+            0.0,
+            MC.muted,
+            |s: &mut State, _: &mut Tx| s.select_library(LibraryMode::All),
+        ))
+        .child(sidebar_row(
+            "library-trash".into(),
+            &icons::TRASH,
+            "Trash".into(),
+            s.library_mode == LibraryMode::Trash,
+            0.0,
+            MC.muted,
+            |s: &mut State, _: &mut Tx| s.select_library(LibraryMode::Trash),
+        ));
+
+    let mut folder_col = col().key("folder-rows").w_full().gap(1.0);
+    for row_el in folder_rows(s, None, 0.0) {
+        folder_col = folder_col.child(row_el);
+    }
+
+    let mut tag_col = col().key("tag-rows").w_full().gap(1.0);
+    for tag in s.vault.tags() {
+        let id = tag.id;
+        tag_col = tag_col.child(sidebar_row(
+            format!("tag-{id}"),
+            &icons::TAG,
+            tag.name.clone(),
+            s.selected_tag == Some(id),
+            0.0,
+            MC.muted,
+            move |s: &mut State, _: &mut Tx| s.select_tag(id),
+        ));
+    }
+
+    col()
+        .key("sidebar")
+        .w(if s.sidebar_hidden {
+            0.0
+        } else {
+            s.sidebar_width
+        })
+        .h_full()
+        .fill(if s.sidebar_hidden {
+            Color::TRANSPARENT
+        } else {
+            MC.sidebar
+        })
+        .px(5.0)
+        .py(8.0)
+        .gap(2.0)
         .child(
-            text(count.to_string())
-                .font(type_::LABEL)
-                .color(t.text_secondary),
+            row()
+                .key("sidebar-title")
+                .h(28.0)
+                .px(8.0)
+                .center_y()
+                .child(
+                    text("Code Snippets")
+                        .font(type_::BODY)
+                        .color(MC.text_strong)
+                        .grow(1.0),
+                )
+                .child(small_icon_button(
+                    "import-vault".into(),
+                    &icons::UPLOAD,
+                    "Import",
+                    |s: &mut State, _: &mut Tx| s.status = "Import is not ported yet".into(),
+                )),
+        )
+        .child(
+            col()
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .gap(8.0)
+                .scroll(ScrollSpec::default())
+                .child(
+                    col()
+                        .w_full()
+                        .gap(1.0)
+                        .child(
+                            text("LIBRARY")
+                                .font(type_::SECTION)
+                                .color(MC.faint)
+                                .px(8.0)
+                                .h(22.0),
+                        )
+                        .child(library_rows),
+                )
+                .child(
+                    col()
+                        .w_full()
+                        .gap(1.0)
+                        .child(sidebar_heading("FOLDERS", "add-folder"))
+                        .child(folder_col),
+                ),
+        )
+        .child(divider_horizontal("sidebar-tags-divider"))
+        .child(
+            col()
+                .w_full()
+                .h(180.0)
+                .gap(1.0)
+                .py(4.0)
+                .child(sidebar_heading("TAGS", "add-tag"))
+                .child(
+                    col()
+                        .w_full()
+                        .grow(1.0)
+                        .min_h(0.0)
+                        .scroll(ScrollSpec::default())
+                        .child(tag_col),
+                ),
+        )
+        .child(
+            row()
+                .key("sidebar-version")
+                .h(18.0)
+                .px(8.0)
+                .child(text("v6.4.0").font(type_::LABEL).color(MC.faint)),
         )
 }
 
-fn snippet_row(s: &State, index: usize, t: tok::Theme, accent: Color) -> El {
+fn format_date(ms: u64) -> String {
+    Local
+        .timestamp_millis_opt(ms as i64)
+        .single()
+        .map_or_else(|| "-".into(), |date| date.format("%d.%m.%Y").to_string())
+}
+
+fn snippet_context_menu(favorited: bool, in_trash: bool) -> PopupMenu {
+    let mut menu = PopupMenu::new();
+    if !in_trash {
+        menu = menu
+            .item(PopupItem::new(
+                "favorite",
+                if favorited {
+                    "Remove from Favorites"
+                } else {
+                    "Add to Favorites"
+                },
+            ))
+            .separator()
+            .item(PopupItem::new("reveal", "Reveal in File Manager").enabled(false))
+            .item(PopupItem::new("copy", "Copy Snippet").enabled(false))
+            .item(PopupItem::new("copy-link", "Copy Snippet Link").enabled(false))
+            .separator()
+            .item(PopupItem::new("duplicate", "Duplicate").enabled(false));
+    }
+    menu = menu.item(
+        PopupItem::new("trash", if in_trash { "Delete" } else { "Move to Trash" })
+            .enabled(!in_trash),
+    );
+    if in_trash {
+        menu = menu.item(PopupItem::new("restore", "Restore"));
+    }
+    menu
+}
+
+fn snippet_row(s: &State, index: usize) -> El {
     let snippet = &s.visible[index];
     let id = snippet.id;
     let selected = s.selected_snippet == Some(id);
-    let language = snippet
-        .fragments
-        .first()
-        .map_or("empty", |fragment| fragment.language.as_str());
-    let fragment_count = snippet.fragments.len();
-    let tag_names = snippet
-        .tags
-        .iter()
-        .filter_map(|tag_id| s.vault.tags().iter().find(|tag| tag.id == *tag_id))
-        .map(|tag| tag.name.as_str())
-        .collect::<Vec<_>>()
-        .join("  ");
-    let title_color = if selected { accent } else { t.text };
-    col()
+    let location = snippet
+        .folder_id
+        .and_then(|folder_id| {
+            s.vault
+                .folders()
+                .iter()
+                .find(|folder| folder.id == folder_id)
+        })
+        .map_or_else(
+            || {
+                if snippet.is_deleted == 1 {
+                    "Trash".into()
+                } else {
+                    "Inbox".into()
+                }
+            },
+            |folder| folder.name.clone(),
+        );
+    let favorited = snippet.is_favorites == 1;
+    let in_trash = s.library_mode == LibraryMode::Trash;
+    let card = col()
         .key(format!("snippet-card-{id}"))
         .role("listitem")
         .label(snippet.name.clone())
         .focusable(true)
         .w_full()
-        .min_h(58.0)
-        .px(space::S3)
-        .py(space::S2)
-        .gap(3.0)
+        .h_full()
+        .px(10.0)
+        .py(7.0)
+        .gap(6.0)
+        .radius(6.0)
         .fill(if selected {
-            accent.alpha(0.14)
+            MC.selected
         } else {
             Color::TRANSPARENT
         })
-        .hover(if selected {
-            Color::TRANSPARENT
-        } else {
-            t.hover
-        })
+        .hover(if selected { MC.selected } else { MC.hover })
         .on_press(move |s: &mut State, _: &mut Tx| s.select_snippet(id))
+        .on_secondary_press(move |s: &mut State, press, tx: &mut Tx| {
+            s.select_snippet(id);
+            tx.popup_menu(
+                snippet_context_menu(favorited, in_trash),
+                press,
+                move |s: &mut State, picked, _: &mut Tx| match picked {
+                    Some("favorite") => s.toggle_favorite(),
+                    Some("trash") | Some("restore") => s.toggle_trash(),
+                    _ => {}
+                },
+            );
+        })
         .child(
             row()
                 .w_full()
                 .center_y()
-                .gap(space::S2)
+                .gap(6.0)
                 .child(
                     text(snippet.name.clone())
                         .font(type_::BODY)
-                        .color(title_color)
+                        .color(MC.text_strong)
                         .grow(1.0)
                         .shrink()
                         .truncate(),
                 )
                 .child(if snippet.is_favorites == 1 {
-                    text("Favorite").font(type_::LABEL).color(accent)
+                    icon(&icons::STAR, 12.0).color(rgb(230, 190, 80))
                 } else {
                     text("").font(type_::LABEL)
                 }),
@@ -544,169 +1106,350 @@ fn snippet_row(s: &State, index: usize, t: tok::Theme, accent: Color) -> El {
             row()
                 .w_full()
                 .center_y()
-                .gap(space::S2)
+                .child(text(location).font(type_::LABEL).color(MC.faint).grow(1.0))
                 .child(
-                    text(language)
-                        .font(type_::MONO_CAPTION.mono())
-                        .color(t.text_secondary),
-                )
-                .child(
-                    text(if fragment_count == 1 {
-                        "1 fragment".into()
-                    } else {
-                        format!("{fragment_count} fragments")
-                    })
-                    .font(type_::LABEL)
-                    .color(t.text_secondary),
-                )
-                .child(spacer())
-                .child(
-                    text(tag_names)
+                    text(format_date(snippet.created_at))
                         .font(type_::LABEL)
-                        .color(t.text_secondary)
-                        .shrink()
-                        .truncate(),
+                        .color(MC.faint),
                 ),
-        )
+        );
+    col()
+        .key(format!("snippet-row-{id}"))
+        .w_full()
+        .h(61.0)
+        .px(8.0)
+        .child(card.h(60.0))
+        .child(row().h(1.0).w_full().fill(if selected {
+            Color::TRANSPARENT
+        } else {
+            MC.border
+        }))
 }
 
-fn section_label(label: &'static str, t: tok::Theme) -> El {
-    text(label)
-        .font(type_::SECTION)
-        .color(t.text_secondary)
-        .px(space::S2)
-        .h(24.0)
+fn search_placeholder(s: &State) -> String {
+    if let Some(id) = s.selected_folder {
+        if let Some(folder) = s.vault.folders().iter().find(|folder| folder.id == id) {
+            return format!("Search in {}", folder.name);
+        }
+    }
+    match s.library_mode {
+        LibraryMode::Inbox => "Search in Inbox".into(),
+        LibraryMode::Favorites => "Search in Favorites".into(),
+        LibraryMode::All => "Search in All Snippets".into(),
+        LibraryMode::Trash => "Search in Trash".into(),
+    }
 }
 
-#[allow(clippy::too_many_lines)]
-fn sidebar(s: &State, t: tok::Theme, accent: Color) -> El {
-    let folders = s.vault.folders().to_vec();
-    let tags = s.vault.tags().to_vec();
-    let mut folder_rows = col().key("folder-rows").w_full().gap(2.0);
-    folder_rows = folder_rows.child(nav_row(
-        "inbox".into(),
-        "Inbox".into(),
-        s.vault
-            .snippets()
-            .iter()
-            .filter(|snippet| snippet.folder_id.is_none() && snippet.is_deleted == 0)
-            .count(),
-        s.selected_folder.is_none() && !s.show_trash,
-        t,
-        accent,
-        |s: &mut State, _: &mut Tx| {
-            s.selected_folder = None;
-            s.selected_tag = None;
-            s.show_trash = false;
-            s.refresh_visible();
-        },
-    ));
-    for folder in folders.iter().filter(|folder| folder.parent_id.is_none()) {
-        let id = folder.id;
-        folder_rows = folder_rows.child(nav_row(
-            format!("folder-{id}"),
-            folder.name.clone(),
-            s.vault
-                .snippets()
-                .iter()
-                .filter(|snippet| snippet.folder_id == Some(id) && snippet.is_deleted == 0)
-                .count(),
-            s.selected_folder == Some(id) && !s.show_trash,
-            t,
-            accent,
-            move |s: &mut State, _: &mut Tx| {
-                s.selected_folder = Some(id);
-                s.selected_tag = None;
-                s.show_trash = false;
-                s.refresh_visible();
-            },
-        ));
-    }
+fn snippet_list(s: &State) -> El {
+    let placeholder = search_placeholder(s);
+    let search = text_input(&s.query, type_::BODY)
+        .key("search")
+        .label("Search snippets")
+        .placeholder(placeholder, MC.faint)
+        .single_line()
+        .color(MC.text_strong)
+        .w(0.0)
+        .grow(1.0)
+        .h(26.0)
+        .px(2.0)
+        .fill(Color::TRANSPARENT)
+        .on_edit(|s: &mut State| &mut s.query)
+        .on_input_change(|s: &mut State, _: &mut Tx| s.refresh_visible());
 
-    let mut tag_rows = col().key("tag-rows").w_full().gap(2.0);
-    for tag in tags {
-        let id = tag.id;
-        tag_rows = tag_rows.child(nav_row(
-            format!("tag-{id}"),
-            tag.name.clone(),
-            s.vault
-                .snippets()
-                .iter()
-                .filter(|snippet| snippet.tags.contains(&id) && snippet.is_deleted == 0)
-                .count(),
-            s.selected_tag == Some(id) && !s.show_trash,
-            t,
-            accent,
-            move |s: &mut State, _: &mut Tx| {
-                s.selected_tag = Some(id);
-                s.show_trash = false;
-                s.refresh_visible();
-            },
-        ));
-    }
+    let rows = col()
+        .key("snippet-rows")
+        .growth(GrowthSpec::default())
+        .virtual_rows(
+            s.visible.len(),
+            61.0,
+            |s: &State, index| format!("snippet-{}", s.visible[index].id).into(),
+            move |s: &State, index| snippet_row(s, index),
+        );
 
     col()
-        .key("sidebar")
-        .w(214.0)
+        .key("snippet-list")
+        .w(s.list_width)
         .h_full()
-        .padding(space::S2)
-        .gap(space::S2)
-        .fill(t.card)
-        .child(section_label("LIBRARY", t))
-        .child(folder_rows)
-        .child(section_label("TAGS", t))
+        .fill(MC.list)
         .child(
+            row()
+                .key("snippet-list-search")
+                .w_full()
+                .h(37.0)
+                .px(10.0)
+                .center_y()
+                .gap(7.0)
+                .child(icon(&icons::SEARCH, 14.0).color(MC.faint))
+                .child(search)
+                .child(if s.query.text.is_empty() {
+                    text("").font(type_::LABEL)
+                } else {
+                    small_icon_button(
+                        "clear-search".into(),
+                        &icons::X,
+                        "Clear search",
+                        |s: &mut State, _: &mut Tx| {
+                            s.query.replace_text("");
+                            s.refresh_visible();
+                        },
+                    )
+                })
+                .child(small_icon_button(
+                    "new-snippet".into(),
+                    &icons::PLUS,
+                    "New snippet",
+                    |s: &mut State, _: &mut Tx| s.new_snippet(),
+                )),
+        )
+        .child(divider_horizontal("list-header-divider"))
+        .child(if s.visible.is_empty() {
+            col()
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .center()
+                .child(text("No snippets").font(type_::BODY).color(MC.muted))
+        } else {
             col()
                 .w_full()
                 .grow(1.0)
                 .min_h(0.0)
                 .scroll(ScrollSpec::default())
-                .child(tag_rows),
-        )
+                .child(rows)
+        })
+}
+
+fn syntax_color(token: &str) -> Color {
+    if token.starts_with("comment") {
+        rgb(106, 153, 85)
+    } else if token.starts_with("string") {
+        rgb(206, 145, 120)
+    } else if token.starts_with("number") || token.starts_with("constant") {
+        rgb(181, 206, 168)
+    } else if token.starts_with("keyword") || token.starts_with("control") {
+        rgb(87, 157, 211)
+    } else if token.starts_with("type")
+        || token.starts_with("entity")
+        || token.starts_with("constructor")
+    {
+        rgb(78, 201, 176)
+    } else if token.starts_with("function") || token.starts_with("support.function") {
+        rgb(220, 220, 170)
+    } else if token.starts_with("property")
+        || token.starts_with("attribute")
+        || token.starts_with("variable")
+    {
+        rgb(156, 220, 254)
+    } else if token.starts_with("operator") || token.starts_with("punctuation") {
+        rgb(212, 212, 212)
+    } else {
+        MC.text
+    }
+}
+
+thread_local! {
+    static HIGHLIGHTER: RefCell<Highlighter> = RefCell::new(Highlighter::new());
+    static HIGHLIGHT_CACHE: RefCell<Option<(u64, String, Vec<Span>)>> = const { RefCell::new(None) };
+}
+
+fn syntax_spans(source: &str, language: &str) -> Vec<Span> {
+    let normalized = match language {
+        "plain_text" | "plaintext" | "text" => "text",
+        "shell" => "bash",
+        other => other,
+    };
+    let mut hash = DefaultHasher::new();
+    source.hash(&mut hash);
+    let key = hash.finish();
+    if let Some(cached) = HIGHLIGHT_CACHE.with(|cache| {
+        cache
+            .borrow()
+            .as_ref()
+            .filter(|(cached_key, cached_language, _)| {
+                *cached_key == key && cached_language == normalized
+            })
+            .map(|(_, _, spans)| spans.clone())
+    }) {
+        return cached;
+    }
+    let Some(lang) = Lang::from_name(normalized) else {
+        return Vec::new();
+    };
+    let spans = HIGHLIGHTER.with(|highlighter| {
+        highlighter
+            .borrow_mut()
+            .highlight(lang, source)
+            .into_iter()
+            .map(|(range, token)| {
+                Span::new(range.start, range.end).color(syntax_color(token.name()))
+            })
+            .collect::<Vec<_>>()
+    });
+    HIGHLIGHT_CACHE.with(|cache| {
+        *cache.borrow_mut() = Some((key, normalized.to_owned(), spans.clone()));
+    });
+    spans
+}
+
+fn line_col(source: &str, position: usize) -> (usize, usize) {
+    let position = position.min(source.len());
+    let before = &source[..position];
+    let line = before.bytes().filter(|byte| *byte == b'\n').count() + 1;
+    let column = before
+        .rsplit('\n')
+        .next()
+        .map_or(1, |tail| tail.chars().count() + 1);
+    (line, column)
+}
+
+fn fragment_tab(label: String, id: Id, selected: bool) -> El {
+    row()
+        .key(format!("fragment-tab-{id}"))
+        .role("tab")
+        .label(label.clone())
+        .focusable(true)
+        .h(24.0)
+        .px(8.0)
+        .center_y()
+        .gap(6.0)
+        .radius(5.0)
+        .fill(if selected {
+            MC.hover
+        } else {
+            Color::TRANSPARENT
+        })
+        .hover(MC.hover)
+        .on_press(move |s: &mut State, _: &mut Tx| s.select_fragment(id))
+        .child(text(label).font(type_::BODY).color(if selected {
+            MC.text_strong
+        } else {
+            MC.muted
+        }))
+        .child(icon(&icons::X, 10.0).color(MC.faint))
+}
+
+fn editor_header(s: &State, snippet: &Snippet) -> El {
+    let mut tabs = row().key("fragment-tabs").center_y().gap(2.0);
+    for fragment in &snippet.fragments {
+        tabs = tabs.child(fragment_tab(
+            fragment.label.clone(),
+            fragment.id,
+            s.selected_fragment == Some(fragment.id),
+        ));
+    }
+    tabs = tabs.child(small_icon_button(
+        "add-fragment".into(),
+        &icons::PLUS,
+        "Add fragment",
+        |s: &mut State, _: &mut Tx| s.add_fragment(),
+    ));
+
+    let name = text_input(&s.name_edit, type_::BODY)
+        .key("snippet-name")
+        .label("Snippet name")
+        .placeholder("Untitled snippet", MC.faint)
+        .single_line()
+        .color(MC.text_strong)
+        .w(340.0)
+        .h(26.0)
+        .px(2.0)
+        .fill(Color::TRANSPARENT)
+        .on_edit(|s: &mut State| &mut s.name_edit)
+        .on_submit(|s: &mut State, _: &mut Tx| s.rename_current());
+
+    col()
+        .key("editor-header")
+        .w_full()
         .child(
             row()
-                .key("trash-row")
-                .role("button")
-                .label("Trash")
-                .focusable(true)
-                .h(32.0)
-                .px(space::S2)
+                .w_full()
+                .h(36.0)
+                .px(12.0)
                 .center_y()
-                .radius(radius::SM)
-                .fill(if s.show_trash {
-                    accent.alpha(0.20)
-                } else {
-                    Color::TRANSPARENT
-                })
-                .hover(t.hover)
-                .on_press(|s: &mut State, _: &mut Tx| {
-                    s.show_trash = true;
-                    s.selected_folder = None;
-                    s.refresh_visible();
-                })
+                .gap(4.0)
+                .child(name)
+                .child(spacer())
+                .child(small_icon_button(
+                    "editor-image".into(),
+                    &icons::IMAGE,
+                    "Screenshot preview",
+                    |s: &mut State, _: &mut Tx| {
+                        s.status = "Screenshot preview is not ported yet".into()
+                    },
+                ))
+                .child(small_icon_button(
+                    "editor-description".into(),
+                    &icons::TEXT,
+                    "Add description",
+                    |s: &mut State, _: &mut Tx| s.status = "Descriptions are not ported yet".into(),
+                ))
+                .child(small_icon_button(
+                    "toggle-sidebar".into(),
+                    &icons::PANEL_LEFT,
+                    "Hide sidebar",
+                    |s: &mut State, _: &mut Tx| s.sidebar_hidden = !s.sidebar_hidden,
+                ))
+                .child(small_icon_button(
+                    "toggle-secondary".into(),
+                    &icons::PANEL_RIGHT,
+                    "Secondary sidebar",
+                    |s: &mut State, _: &mut Tx| {
+                        s.status = "AI secondary sidebar is not ported yet".into()
+                    },
+                )),
+        )
+        .child(divider_horizontal("editor-title-divider"))
+        .child(
+            row()
+                .w_full()
+                .h(32.0)
+                .px(8.0)
+                .center_y()
+                .child(tabs)
+                .child(spacer())
                 .child(
-                    text("Trash")
-                        .font(type_::BODY)
-                        .color(if s.show_trash { accent } else { t.text })
-                        .grow(1.0),
-                )
+                    text(if s.dirty { "Unsaved" } else { "" })
+                        .font(type_::LABEL)
+                        .color(if s.dirty { MC.accent } else { MC.faint }),
+                ),
+        )
+        .child(divider_horizontal("editor-tabs-divider"))
+}
+
+fn editor_footer(s: &State, snippet: &Snippet) -> El {
+    let fragment = snippet
+        .fragments
+        .iter()
+        .find(|fragment| s.selected_fragment == Some(fragment.id))
+        .or_else(|| snippet.fragments.first());
+    let language = fragment.map_or("Plain Text".into(), |fragment| {
+        let lower = fragment.language.replace('_', " ");
+        let mut chars = lower.chars();
+        chars.next().map_or_else(String::new, |first| {
+            first.to_uppercase().collect::<String>() + chars.as_str()
+        })
+    });
+    let (line, column) = line_col(&s.editor.text, s.editor.focus);
+    col()
+        .key("editor-footer")
+        .w_full()
+        .child(divider_horizontal("editor-footer-divider"))
+        .child(
+            row()
+                .w_full()
+                .h(22.0)
+                .px(12.0)
+                .center_y()
+                .child(text(language).font(type_::LABEL).color(MC.faint).grow(1.0))
                 .child(
-                    text(
-                        s.vault
-                            .snippets()
-                            .iter()
-                            .filter(|snippet| snippet.is_deleted == 1)
-                            .count()
-                            .to_string(),
-                    )
-                    .font(type_::LABEL)
-                    .color(t.text_secondary),
+                    text(format!("Ln {line}, Col {column}"))
+                        .font(type_::LABEL)
+                        .color(MC.faint),
                 ),
         )
 }
 
-#[allow(clippy::too_many_lines)]
-fn detail(s: &State, t: tok::Theme, accent: Color) -> El {
+fn detail(s: &State) -> El {
     let Some(snippet) = s.selected().cloned() else {
         return col()
             .key("empty-detail")
@@ -715,93 +1458,52 @@ fn detail(s: &State, t: tok::Theme, accent: Color) -> El {
             .min_w(0.0)
             .h_full()
             .center()
-            .gap(space::S3)
-            .fill(t.bg)
-            .child(text("No snippet selected").font(type_::TITLE).color(t.text))
+            .fill(MC.editor)
+            .child(
+                text("No snippet selected")
+                    .font(type_::TITLE)
+                    .color(MC.text),
+            )
             .child(
                 text("Create a snippet or choose one from the list.")
                     .font(type_::BODY)
-                    .color(t.text_secondary),
+                    .color(MC.muted),
             );
     };
 
-    let mut fragment_tabs = row().key("fragment-tabs").gap(space::S1);
-    for fragment in &snippet.fragments {
-        let id = fragment.id;
-        let selected = s.selected_fragment == Some(id);
-        fragment_tabs = fragment_tabs.child(
-            row()
-                .key(format!("fragment-{id}"))
-                .role("tab")
-                .label(fragment.label.clone())
-                .focusable(true)
-                .h(26.0)
-                .px(space::S2)
-                .center()
-                .radius(radius::SM)
-                .fill(if selected {
-                    accent.alpha(0.20)
-                } else {
-                    t.control_track
-                })
-                .hover(t.hover)
-                .on_press(move |s: &mut State, _: &mut Tx| s.select_fragment(id))
-                .child(
-                    text(fragment.label.clone())
-                        .font(type_::LABEL)
-                        .color(if selected { accent } else { t.text_secondary }),
-                ),
-        );
-    }
-
-    let favorite_label = if snippet.is_favorites == 1 {
-        "Unfavorite"
-    } else {
-        "Favorite"
-    };
-    let trash_label = if snippet.is_deleted == 1 {
-        "Restore"
-    } else {
-        "Trash"
-    };
-    let label_input = text_input(&s.fragment_label_edit, type_::LABEL)
-        .key("fragment-label")
-        .label("Fragment label")
-        .placeholder("Label", t.text_secondary)
-        .single_line()
-        .color(t.text)
-        .w(104.0)
-        .h(26.0)
-        .px(space::S2)
-        .radius(radius::SM)
-        .fill(t.control_track)
-        .on_edit(|s: &mut State| &mut s.fragment_label_edit)
-        .on_submit(|s: &mut State, _: &mut Tx| s.apply_fragment_meta());
-    let language_input = text_input(&s.fragment_language_edit, type_::LABEL.mono())
-        .key("fragment-language")
-        .label("Fragment language")
-        .placeholder("language", t.text_secondary)
-        .single_line()
-        .color(t.text)
-        .w(92.0)
-        .h(26.0)
-        .px(space::S2)
-        .radius(radius::SM)
-        .fill(t.control_track)
-        .on_edit(|s: &mut State| &mut s.fragment_language_edit)
-        .on_submit(|s: &mut State, _: &mut Tx| s.apply_fragment_meta());
+    let language = snippet
+        .fragments
+        .iter()
+        .find(|fragment| s.selected_fragment == Some(fragment.id))
+        .or_else(|| snippet.fragments.first())
+        .map_or("text", |fragment| fragment.language.as_str());
+    let spans = syntax_spans(&s.editor.text, language);
     let editor = text_input(&s.editor, type_::BODY.mono().lh(20.0))
         .key("snippet-editor")
         .label("Snippet editor")
-        .placeholder("Write code or notes here. Ctrl+S saves.", t.text_secondary)
-        .color(t.text)
+        .placeholder("", MC.faint)
+        .color(MC.text)
+        .caret(MC.text_strong, MC.accent.alpha(0.25))
         .w_full()
         .grow(1.0)
         .min_h(0.0)
-        .padding(space::S3)
-        .radius(radius::MD)
-        .fill(t.card)
-        .border(1.0, t.card_border)
+        .px(12.0)
+        .py(8.0)
+        .fill(MC.editor)
+        .spans(spans)
+        .rich_style(RichStyle {
+            code_bg: Color::TRANSPARENT,
+            code_block_bg: Color::TRANSPARENT,
+            ..RichStyle::default()
+        })
+        .code_block_style(
+            CodeBlockStyle::new()
+                .line_numbers(true)
+                .padding(0.0, 0.0)
+                .spacing(0.0)
+                .line_number_color(MC.faint)
+                .gutter_divider(Color::TRANSPARENT),
+        )
         .on_edit(|s: &mut State| &mut s.editor)
         .on_input_change(|s: &mut State, _: &mut Tx| {
             s.dirty = true;
@@ -814,199 +1516,92 @@ fn detail(s: &State, t: tok::Theme, accent: Color) -> El {
         .grow(1.0)
         .min_w(0.0)
         .h_full()
-        .padding(space::S3)
-        .gap(space::S3)
-        .fill(t.bg)
-        .child(
-            row()
-                .w_full()
-                .center_y()
-                .gap(space::S2)
-                .child(
-                    col()
-                        .grow(1.0)
-                        .shrink()
-                        .gap(2.0)
-                        .child(
-                            text_input(&s.name_edit, type_::TITLE)
-                                .key("snippet-name")
-                                .label("Snippet name")
-                                .placeholder("Snippet name", t.text_secondary)
-                                .single_line()
-                                .color(t.text)
-                                .w(280.0)
-                                .h(30.0)
-                                .px(space::S2)
-                                .radius(radius::SM)
-                                .fill(t.control_track)
-                                .on_edit(|s: &mut State| &mut s.name_edit)
-                                .on_submit(|s: &mut State, _: &mut Tx| s.rename_current()),
-                        )
-                        .child(
-                            text(snippet.path.to_string_lossy())
-                                .font(type_::MONO_CAPTION.mono())
-                                .color(t.text_secondary)
-                                .shrink()
-                                .truncate(),
-                        ),
-                )
-                .child(action_button(
-                    "rename",
-                    "Rename",
-                    false,
-                    t,
-                    |s: &mut State, _: &mut Tx| s.rename_current(),
-                ))
-                .child(action_button(
-                    "save",
-                    "Save",
-                    s.dirty,
-                    t,
-                    |s: &mut State, _: &mut Tx| s.save_current(),
-                ))
-                .child(action_button(
-                    "favorite",
-                    favorite_label,
-                    false,
-                    t,
-                    |s: &mut State, _: &mut Tx| s.toggle_favorite(),
-                ))
-                .child(action_button(
-                    "trash",
-                    trash_label,
-                    false,
-                    t,
-                    |s: &mut State, _: &mut Tx| s.toggle_trash(),
-                )),
-        )
-        .child(
-            col()
-                .w_full()
-                .gap(space::S2)
-                .child(
-                    row()
-                        .w_full()
-                        .center_y()
-                        .gap(space::S2)
-                        .child(fragment_tabs.shrink())
-                        .child(spacer())
-                        .child(action_button(
-                            "add-fragment",
-                            "Add fragment",
-                            false,
-                            t,
-                            |s: &mut State, _: &mut Tx| s.add_fragment(),
-                        )),
-                )
-                .child(
-                    row()
-                        .w_full()
-                        .center_y()
-                        .gap(space::S2)
-                        .child(label_input)
-                        .child(language_input),
-                ),
-        )
+        .fill(MC.editor)
+        .child(editor_header(s, &snippet))
         .child(editor)
+        .child(editor_footer(s, &snippet))
 }
 
-#[allow(clippy::too_many_lines)]
-fn view(s: &State, cx: &mut Cx<State>) -> El {
-    let dark = cx.system_dark();
-    let t = tok::theme(dark);
-    let accent = tok::accent(0, dark);
-
-    let search = text_input(&s.query, type_::BODY)
-        .key("search")
-        .label("Search snippets")
-        .placeholder("Search snippets", t.text_secondary)
-        .single_line()
-        .color(t.text)
-        .w(320.0)
-        .h(30.0)
-        .px(space::S2)
-        .radius(radius::SM)
-        .fill(t.control_track)
-        .on_edit(|s: &mut State| &mut s.query)
-        .on_input_change(|s: &mut State, _: &mut Tx| s.refresh_visible());
-
-    let header = row()
-        .key("header")
-        .w_full()
-        .h(48.0)
-        .px(space::S3)
-        .gap(space::S3)
-        .center_y()
-        .fill(t.card)
-        .child(text("massCode").font(type_::TITLE).color(t.text))
-        .child(search)
-        .child(spacer())
-        .child(
-            text(if s.dirty { "Unsaved" } else { &s.status })
-                .font(type_::LABEL)
-                .color(if s.dirty { accent } else { t.text_secondary }),
-        )
-        .child(action_button(
-            "reload",
-            "Reload",
-            false,
-            t,
-            |s: &mut State, _: &mut Tx| s.reload(),
-        ))
-        .child(action_button(
-            "new-snippet",
-            "New snippet",
-            true,
-            t,
-            |s: &mut State, _: &mut Tx| s.new_snippet(),
-        ));
-
-    let rows = col()
-        .key("snippet-rows")
-        .growth(GrowthSpec::default())
-        .virtual_rows(
-            s.visible.len(),
-            62.0,
-            |s: &State, index| format!("snippet-{}", s.visible[index].id).into(),
-            move |s: &State, index| snippet_row(s, index, t, accent),
-        );
-
-    let list = col()
-        .key("snippet-list")
-        .w(330.0)
-        .h_full()
-        .fill(t.bg)
-        .child(
-            row().h(34.0).px(space::S3).center_y().child(
-                text(format!("{} snippets", s.visible.len()))
-                    .font(type_::SECTION)
-                    .color(t.text_secondary),
-            ),
-        )
-        .child(
-            col()
-                .w_full()
-                .grow(1.0)
-                .min_h(0.0)
-                .scroll(ScrollSpec::default())
-                .child(rows),
-        );
-
+fn space_placeholder(space: Space) -> El {
+    let (title, description) = match space {
+        Space::Code => ("Code", "Snippet workspace"),
+        Space::Notes => ("Notes", "Markdown notes workspace"),
+        Space::Http => ("HTTP", "HTTP client workspace"),
+        Space::Math => ("Math", "Calculation notebook workspace"),
+        Space::Drawings => ("Drawings", "Drawing workspace"),
+        Space::Tools => ("Tools", "Developer tools workspace"),
+    };
     col()
+        .key("space-placeholder")
+        .w(0.0)
+        .grow(1.0)
+        .h_full()
+        .center()
+        .gap(8.0)
+        .fill(MC.editor)
+        .child(text(title).font(type_::TITLE).color(MC.text_strong))
+        .child(
+            text(format!("{description} is being ported."))
+                .font(type_::BODY)
+                .color(MC.muted),
+        )
+}
+
+fn view(s: &State, _cx: &mut Cx<State>) -> El {
+    let content = if s.active_space == Space::Code {
+        row()
+            .key("code-space")
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .child(sidebar(s))
+            .child(resize_handle("sidebar-resize", true))
+            .child(snippet_list(s))
+            .child(resize_handle("list-resize", false))
+            .child(detail(s))
+    } else {
+        row()
+            .key("unported-space")
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .child(space_placeholder(s.active_space))
+    };
+
+    row()
         .key("app")
         .w_full()
         .h_full()
-        .fill(t.bg)
-        .child(header)
-        .child(
-            row()
-                .w_full()
-                .grow(1.0)
-                .min_h(0.0)
-                .child(sidebar(s, t, accent))
-                .child(list)
-                .child(detail(s, t, accent)),
+        .fill(MC.app_bg)
+        .child(space_rail(s))
+        .child(divider_vertical("rail-divider"))
+        .child(content)
+}
+
+fn seed_snippet(
+    s: &mut State,
+    name: &str,
+    folder: Option<Id>,
+    tag: Option<Id>,
+    label: &str,
+    language: &str,
+    value: &str,
+) -> Id {
+    let snippet = s
+        .vault
+        .create_snippet(name, folder, tag)
+        .expect("demo snippet");
+    s.vault
+        .create_fragment(
+            snippet,
+            NewFragment {
+                label: label.into(),
+                language: language.into(),
+                value: value.into(),
+            },
         )
+        .expect("demo fragment");
+    snippet
 }
 
 fn seed_demo(s: &mut State) {
@@ -1014,36 +1609,196 @@ fn seed_demo(s: &mut State) {
         s.refresh_visible();
         return;
     }
-    let rust = s.vault.create_folder("Rust", None).expect("demo folder");
-    let backend = s.vault.create_tag("backend").expect("demo tag");
-    let snippet = s
+
+    let javascript = s
         .vault
-        .create_snippet("HTTP client", Some(rust), Some(backend))
-        .expect("demo snippet");
-    s.vault.create_fragment(
-        snippet,
-        NewFragment {
-            label: "Client".into(),
-            language: "rust".into(),
-            value: "use reqwest::Client;\n\npub fn client() -> Client {\n    Client::builder()\n        .user_agent(\"masscode-rune\")\n        .build()\n        .expect(\"client\")\n}".into(),
-        },
-    ).expect("demo fragment");
-    let second = s
+        .create_folder("JavaScript", None)
+        .expect("demo folder");
+    let typescript = s
         .vault
-        .create_snippet("SQL index audit", None, Some(backend))
-        .expect("demo snippet");
-    s.vault.create_fragment(
-        second,
-        NewFragment {
-            label: "Missing indexes".into(),
-            language: "sql".into(),
-            value: "select schemaname, relname, seq_scan, idx_scan\nfrom pg_stat_user_tables\nwhere seq_scan > idx_scan\norder by seq_scan desc;".into(),
-        },
-    ).expect("demo fragment");
-    s.selected_folder = Some(rust);
+        .create_folder("TypeScript", None)
+        .expect("demo folder");
+    s.vault.create_folder("Python", None).expect("demo folder");
+    s.vault
+        .create_folder("CSS & HTML", None)
+        .expect("demo folder");
+    s.vault.create_folder("Go", None).expect("demo folder");
+    s.vault.create_folder("Shell", None).expect("demo folder");
+    s.vault
+        .create_folder("Blog API", None)
+        .expect("demo folder");
+    let api = s.vault.create_tag("api").expect("demo tag");
+    s.vault.create_tag("async").expect("demo tag");
+    s.vault.create_tag("concurrency").expect("demo tag");
+    s.vault.create_tag("devops").expect("demo tag");
+    let pattern = s.vault.create_tag("pattern").expect("demo tag");
+
+    seed_snippet(
+        s,
+        "API Response Example",
+        Some(typescript),
+        Some(api),
+        "response",
+        "typescript",
+        "interface ApiResponse<T> {\n  data: T\n  status: number\n  message?: string\n}\n\nexport function ok<T>(data: T): ApiResponse<T> {\n  return { data, status: 200 }\n}",
+    );
+    seed_snippet(
+        s,
+        "Discriminated Union Helpers",
+        Some(typescript),
+        None,
+        "helpers",
+        "typescript",
+        "type Result<T, E> =\n  | { ok: true; value: T }\n  | { ok: false; error: E }\n\nexport const isOk = <T, E>(result: Result<T, E>) => result.ok",
+    );
+    seed_snippet(
+        s,
+        "Retry with Exponential Backoff",
+        Some(typescript),
+        Some(api),
+        "retry",
+        "typescript",
+        "export async function retry<T>(fn: () => Promise<T>, tries = 3): Promise<T> {\n  let delay = 100\n  for (let attempt = 1; attempt <= tries; attempt++) {\n    try {\n      return await fn()\n    } catch (error) {\n      if (attempt === tries) throw error\n      await new Promise(resolve => setTimeout(resolve, delay))\n      delay *= 2\n    }\n  }\n  throw new Error('unreachable')\n}",
+    );
+    seed_snippet(
+        s,
+        "Command Pattern with Undo",
+        Some(typescript),
+        Some(pattern),
+        "command",
+        "typescript",
+        "interface Command {\n  execute(): void\n  undo(): void\n}\n\nclass CommandHistory {\n  private commands: Command[] = []\n\n  run(command: Command) {\n    command.execute()\n    this.commands.push(command)\n  }\n}",
+    );
+    seed_snippet(
+        s,
+        "Type-Safe Config Loader",
+        Some(typescript),
+        None,
+        "config",
+        "typescript",
+        "type ConfigSchema<T> = {\n  [K in keyof T]: (value: string | undefined) => T[K]\n}\n\nexport function loadConfig<T>(schema: ConfigSchema<T>): T {\n  return Object.fromEntries(\n    Object.entries(schema).map(([key, parse]) => [key, parse(process.env[key])]),\n  ) as T\n}",
+    );
+    let plugin_system = seed_snippet(
+        s,
+        "Plugin System",
+        Some(typescript),
+        Some(pattern),
+        "pattern",
+        "typescript",
+        "interface PluginContext {\n  config: Record<string, unknown>\n  hooks: HookRegistry\n  logger: Logger\n}\n\ninterface Plugin {\n  name: string\n  version: string\n  setup(ctx: PluginContext): void | Promise<void>\n  teardown?(): void | Promise<void>\n}\n\ntype HookCallback = (...args: any[]) => any | Promise<any>\n\nclass HookRegistry {\n  private hooks = new Map<string, HookCallback[]>()\n\n  register(name: string, callback: HookCallback) {\n    if (!this.hooks.has(name)) {\n      this.hooks.set(name, [])\n    }\n    this.hooks.get(name)!.push(callback)\n  }\n\n  async call<T = void>(name: string, ...args: any[]): Promise<T[]> {\n    const callbacks = this.hooks.get(name) ?? []\n    const results: T[] = []\n    for (const cb of callbacks) {\n      results.push(await cb(...args))\n    }\n    return results\n  }\n\n  async waterfall<T>(name: string, initial: T): Promise<T> {\n    let value = initial\n    for (const cb of this.hooks.get(name) ?? []) {\n      value = await cb(value)\n    }\n    return value\n  }\n}",
+    );
+    seed_snippet(
+        s,
+        "Mapped Types Utilities",
+        Some(typescript),
+        None,
+        "types",
+        "typescript",
+        "type Mutable<T> = {\n  -readonly [K in keyof T]: T[K]\n}\n\ntype Nullable<T> = {\n  [K in keyof T]: T[K] | null\n}",
+    );
+    seed_snippet(
+        s,
+        "Type Guards Collection",
+        Some(typescript),
+        None,
+        "guards",
+        "typescript",
+        "export const isString = (value: unknown): value is string => typeof value === 'string'\nexport const isNumber = (value: unknown): value is number => typeof value === 'number'\nexport const isRecord = (value: unknown): value is Record<string, unknown> =>\n  typeof value === 'object' && value !== null && !Array.isArray(value)",
+    );
+    seed_snippet(
+        s,
+        "Middleware Pipeline",
+        Some(typescript),
+        Some(pattern),
+        "pipeline",
+        "typescript",
+        "type Middleware<T> = (ctx: T, next: () => Promise<void>) => Promise<void>\n\nexport function compose<T>(middleware: Middleware<T>[]): (ctx: T) => Promise<void> {\n  return async ctx => {\n    const dispatch = async (index: number): Promise<void> => {\n      if (index >= middleware.length) return\n      await middleware[index](ctx, () => dispatch(index + 1))\n    }\n    await dispatch(0)\n  }\n}",
+    );
+    seed_snippet(
+        s,
+        "Type-Safe Router",
+        Some(typescript),
+        None,
+        "router",
+        "typescript",
+        "type Route<Path extends string, Params> = {\n  path: Path\n  parse: (input: string) => Params | null\n}\n\nexport function route<Path extends string, Params>(route: Route<Path, Params>) {\n  return route\n}",
+    );
+    seed_snippet(
+        s,
+        "Observable Store",
+        Some(typescript),
+        Some(pattern),
+        "store",
+        "typescript",
+        "type Listener<T> = (value: T) => void\n\nexport class Store<T> {\n  private listeners = new Set<Listener<T>>()\n\n  constructor(private value: T) {}\n\n  subscribe(listener: Listener<T>) {\n    this.listeners.add(listener)\n    return () => this.listeners.delete(listener)\n  }\n}",
+    );
+    seed_snippet(
+        s,
+        "Async Queue",
+        Some(typescript),
+        Some(api),
+        "queue",
+        "typescript",
+        "export class AsyncQueue<T> {\n  private queue: T[] = []\n  private waiting: Array<(value: T) => void> = []\n\n  push(value: T) {\n    const resolve = this.waiting.shift()\n    if (resolve) resolve(value)\n    else this.queue.push(value)\n  }\n}",
+    );
+    seed_snippet(
+        s,
+        "Branded Types",
+        Some(typescript),
+        None,
+        "brand",
+        "typescript",
+        "declare const brand: unique symbol\n\ntype Brand<T, Name extends string> = T & { readonly [brand]: Name }\n\ntype UserId = Brand<string, 'UserId'>\ntype Email = Brand<string, 'Email'>",
+    );
+    seed_snippet(
+        s,
+        "Debounce Search Input",
+        Some(javascript),
+        None,
+        "debounce",
+        "javascript",
+        "function debounce(fn, delay) {\n  let timer\n  return (...args) => {\n    clearTimeout(timer)\n    timer = setTimeout(() => fn(...args), delay)\n  }\n}",
+    );
+
+    let demo_time = |day: u32| {
+        NaiveDate::from_ymd_opt(2026, 3, day)
+            .and_then(|date| date.and_hms_opt(12, 0, 0))
+            .expect("demo date")
+            .and_utc()
+            .timestamp_millis() as u64
+    };
+    for (name, day) in [
+        ("API Response Example", 28),
+        ("Discriminated Union Helpers", 27),
+        ("Retry with Exponential Backoff", 25),
+        ("Command Pattern with Undo", 23),
+        ("Type-Safe Config Loader", 22),
+        ("Plugin System", 20),
+        ("Mapped Types Utilities", 19),
+        ("Type Guards Collection", 17),
+        ("Middleware Pipeline", 16),
+        ("Type-Safe Router", 14),
+        ("Observable Store", 13),
+        ("Async Queue", 11),
+        ("Branded Types", 10),
+    ] {
+        let id = s
+            .vault
+            .snippets()
+            .iter()
+            .find(|snippet| snippet.name == name)
+            .expect("demo snippet")
+            .id;
+        let timestamp = demo_time(day);
+        s.vault
+            .set_snippet_times(id, timestamp, timestamp)
+            .expect("demo timestamp");
+    }
+
+    s.selected_folder = Some(typescript);
     s.selected_tag = None;
     s.refresh_visible();
-    s.selected_snippet = Some(snippet);
+    s.selected_snippet = Some(plugin_system);
     s.load_editor_from_selection();
     s.status = "Demo vault seeded".into();
 }
@@ -1056,6 +1811,18 @@ fn on_key(s: &mut State, ev: &KeyEvent, _: &mut Tx) -> bool {
         }
         Key::Command('n') => {
             s.new_snippet();
+            true
+        }
+        Key::Command('r') => {
+            s.reload();
+            true
+        }
+        Key::Command('b') => {
+            s.sidebar_hidden = !s.sidebar_hidden;
+            true
+        }
+        Key::Delete => {
+            s.toggle_trash();
             true
         }
         _ => false,

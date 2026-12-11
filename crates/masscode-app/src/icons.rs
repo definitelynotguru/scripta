@@ -1,0 +1,96 @@
+use rune::Icon;
+
+const fn stroke(name: &'static str, body: &'static str) -> Icon {
+    Icon {
+        name,
+        view: 24.0,
+        body,
+    }
+}
+
+pub static CODE: Icon = stroke(
+    "code",
+    r#"<path d="M16 18L22 12L16 6M8 6L2 12L8 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+);
+pub static NOTEBOOK: Icon = stroke(
+    "notebook",
+    r#"<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5V19.5ZM4 19.5A2.5 2.5 0 0 0 6.5 22H20V17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+);
+pub static SEND: Icon = stroke(
+    "send",
+    r#"<path d="M22 2L11 13M22 2L15 22L11 13L2 9L22 2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+);
+pub static CALCULATOR: Icon = stroke(
+    "calculator",
+    r#"<rect x="4" y="2" width="16" height="20" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 6H16M8 12H8.01M12 12H12.01M16 12H16.01M8 16H8.01M12 16H12.01M16 16H16.01M8 20H8.01M12 20H12.01M16 20H16.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>"#,
+);
+pub static PEN_TOOL: Icon = stroke(
+    "pen-tool",
+    r#"<path d="M12 19L19 12L22 15L15 22L12 19Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M18 13L13 18M14 5L19 10M14 5L11 2L2 11L5 14M14 5L5 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+);
+pub static BLOCKS: Icon = stroke(
+    "blocks",
+    r#"<rect x="3" y="3" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="2"/><rect x="14" y="3" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="2"/><rect x="3" y="14" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="2"/><rect x="14" y="14" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="2"/>"#,
+);
+pub static SETTINGS: Icon = stroke(
+    "settings",
+    r#"<circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M19.4 15A1.65 1.65 0 0 0 21 13.6V10.4A1.65 1.65 0 0 0 19.4 9L18.36 8.74A1.65 1.65 0 0 1 17.11 7.49L17.37 6.45A1.65 1.65 0 0 0 16.35 4.63L13.62 3.86A1.65 1.65 0 0 0 11.69 4.5L10.91 5.28A1.65 1.65 0 0 1 9.28 5.28L8.5 4.5A1.65 1.65 0 0 0 6.57 3.86L3.84 4.63A1.65 1.65 0 0 0 2.81 6.45L3.07 7.49A1.65 1.65 0 0 1 1.82 8.74L0.78 9A1.65 1.65 0 0 0 0 10.4V13.6A1.65 1.65 0 0 0 0.78 15L1.82 15.26A1.65 1.65 0 0 1 3.07 16.51L2.81 17.55A1.65 1.65 0 0 0 3.84 19.37L6.57 20.14A1.65 1.65 0 0 0 8.5 19.5L9.28 18.72A1.65 1.65 0 0 1 10.91 18.72L11.69 19.5A1.65 1.65 0 0 0 13.62 20.14L16.35 19.37A1.65 1.65 0 0 0 17.37 17.55L17.11 16.51A1.65 1.65 0 0 1 18.36 15.26L19.4 15Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>"#,
+);
+pub static INBOX: Icon = stroke(
+    "inbox",
+    r#"<path d="M22 12H16L14 15H10L8 12H2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.45 5.11L2 12V18A2 2 0 0 0 4 20H20A2 2 0 0 0 22 18V12L18.55 5.11A2 2 0 0 0 16.76 4H7.24A2 2 0 0 0 5.45 5.11Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>"#,
+);
+pub static STAR: Icon = stroke(
+    "star",
+    r#"<path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>"#,
+);
+pub static LIBRARY: Icon = stroke(
+    "library",
+    r#"<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20M4 19.5A2.5 2.5 0 0 0 6.5 22H20V2H6.5A2.5 2.5 0 0 0 4 4.5V19.5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>"#,
+);
+pub static TRASH: Icon = stroke(
+    "trash",
+    r#"<path d="M3 6H5H21M8 6V4A2 2 0 0 1 10 2H14A2 2 0 0 1 16 4V6M19 6V20A2 2 0 0 1 17 22H7A2 2 0 0 1 5 20V6M10 11V17M14 11V17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+);
+pub static FOLDER: Icon = stroke(
+    "folder",
+    r#"<path d="M20 20A2 2 0 0 0 22 18V8A2 2 0 0 0 20 6H12L10 4H4A2 2 0 0 0 2 6V18A2 2 0 0 0 4 20H20Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>"#,
+);
+pub static TAG: Icon = stroke(
+    "tag",
+    r#"<path d="M12 2H2V12L12 22L22 12L12 2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="7" cy="7" r="1.5" fill="currentColor"/>"#,
+);
+pub static PLUS: Icon = stroke(
+    "plus",
+    r#"<path d="M12 5V19M5 12H19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>"#,
+);
+pub static SEARCH: Icon = stroke(
+    "search",
+    r#"<circle cx="11" cy="11" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M21 21L16.65 16.65" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>"#,
+);
+pub static UPLOAD: Icon = stroke(
+    "upload",
+    r#"<path d="M21 15V19A2 2 0 0 1 19 21H5A2 2 0 0 1 3 19V15M17 8L12 3L7 8M12 3V15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+);
+pub static X: Icon = stroke(
+    "x",
+    r#"<path d="M18 6L6 18M6 6L18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>"#,
+);
+
+pub static IMAGE: Icon = stroke(
+    "image",
+    r#"<rect x="3" y="3" width="18" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="9" r="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M21 15L16 10L5 21" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>"#,
+);
+pub static TEXT: Icon = stroke(
+    "text",
+    r#"<path d="M4 7V5H20V7M12 5V19M9 19H15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>"#,
+);
+
+pub static PANEL_LEFT: Icon = stroke(
+    "panel-left",
+    r#"<rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 4V20" fill="none" stroke="currentColor" stroke-width="2"/>"#,
+);
+pub static PANEL_RIGHT: Icon = stroke(
+    "panel-right",
+    r#"<rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15 4V20" fill="none" stroke="currentColor" stroke-width="2"/>"#,
+);

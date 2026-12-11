@@ -19,69 +19,23 @@
             "bounds": [
               0.0,
               0.0,
-              1180.0,
-              48.0
+              72.0,
+              760.0
             ],
             "children": [
               {
-                "bounds": [
-                  12.0,
-                  15.9,
-                  66.8,
-                  16.3
-                ],
-                "name": "massCode",
-                "role": "label"
-              },
-              {
-                "actions": [
-                  "click",
-                  "focus",
-                  "set-value",
-                  "replace-selected-text",
-                  "set-text-selection"
-                ],
-                "bounds": [
-                  90.8,
-                  9.0,
-                  320.0,
-                  30.0
-                ],
-                "key": "search",
-                "name": "Search snippets",
-                "placeholder": "Search snippets",
-                "role": "text-input",
-                "selection": [
-                  1,
-                  4,
-                  1,
-                  4
-                ],
-                "value": "HTTP"
-              },
-              {
-                "bounds": [
-                  879.4,
-                  16.5,
-                  105.6,
-                  15.0
-                ],
-                "name": "Added to favorites",
-                "role": "label"
-              },
-              {
                 "actions": [
                   "click",
                   "focus"
                 ],
                 "bounds": [
-                  997.0,
-                  10.0,
-                  63.3,
-                  28.0
+                  0.0,
+                  8.0,
+                  42.0,
+                  42.0
                 ],
-                "key": "reload",
-                "name": "Reload",
+                "key": "space-code",
+                "name": "Code snippets",
                 "role": "button"
               },
               {
@@ -90,589 +44,1117 @@
                   "focus"
                 ],
                 "bounds": [
-                  1072.3,
-                  10.0,
-                  95.8,
-                  28.0
+                  0.0,
+                  52.0,
+                  42.0,
+                  42.0
                 ],
-                "key": "new-snippet",
-                "name": "New snippet",
+                "key": "space-notes",
+                "name": "Notes",
+                "role": "button"
+              },
+              {
+                "actions": [
+                  "click",
+                  "focus"
+                ],
+                "bounds": [
+                  0.0,
+                  96.0,
+                  42.0,
+                  42.0
+                ],
+                "key": "space-http",
+                "name": "HTTP client",
+                "role": "button"
+              },
+              {
+                "actions": [
+                  "click",
+                  "focus"
+                ],
+                "bounds": [
+                  0.0,
+                  140.0,
+                  42.0,
+                  42.0
+                ],
+                "key": "space-math",
+                "name": "Math",
+                "role": "button"
+              },
+              {
+                "actions": [
+                  "click",
+                  "focus"
+                ],
+                "bounds": [
+                  0.0,
+                  184.0,
+                  42.0,
+                  42.0
+                ],
+                "key": "space-drawings",
+                "name": "Drawings",
+                "role": "button"
+              },
+              {
+                "actions": [
+                  "click",
+                  "focus"
+                ],
+                "bounds": [
+                  0.0,
+                  228.0,
+                  42.0,
+                  42.0
+                ],
+                "key": "space-tools",
+                "name": "Tools",
+                "role": "button"
+              },
+              {
+                "actions": [
+                  "click",
+                  "focus"
+                ],
+                "bounds": [
+                  0.0,
+                  710.0,
+                  42.0,
+                  42.0
+                ],
+                "key": "open-preferences",
+                "name": "Preferences",
                 "role": "button"
               }
             ],
-            "key": "header",
+            "key": "space-rail",
             "role": "group"
           },
           {
             "bounds": [
+              72.0,
               0.0,
-              48.0,
-              214.0,
-              712.0
+              1.0,
+              760.0
+            ],
+            "key": "rail-divider",
+            "role": "group"
+          },
+          {
+            "bounds": [
+              73.0,
+              0.0,
+              1107.0,
+              760.0
             ],
             "children": [
               {
                 "bounds": [
-                  8.0,
-                  56.0,
-                  198.0,
-                  24.0
-                ],
-                "name": "LIBRARY",
-                "role": "label"
-              },
-              {
-                "bounds": [
-                  8.0,
-                  88.0,
-                  198.0,
-                  62.0
+                  73.0,
+                  0.0,
+                  200.0,
+                  760.0
                 ],
                 "children": [
                   {
-                    "actions": [
-                      "click",
-                      "focus"
-                    ],
                     "bounds": [
+                      78.0,
                       8.0,
-                      88.0,
-                      198.0,
-                      30.0
+                      190.0,
+                      28.0
                     ],
                     "children": [
                       {
                         "bounds": [
-                          193.0,
-                          95.5,
-                          5.0,
-                          15.0
+                          86.0,
+                          13.9,
+                          150.0,
+                          16.3
                         ],
-                        "name": "1",
+                        "name": "Code Snippets",
+                        "role": "label"
+                      },
+                      {
+                        "actions": [
+                          "click",
+                          "focus"
+                        ],
+                        "bounds": [
+                          236.0,
+                          10.0,
+                          24.0,
+                          24.0
+                        ],
+                        "key": "import-vault",
+                        "name": "Import",
+                        "role": "button"
+                      }
+                    ],
+                    "key": "sidebar-title",
+                    "role": "group"
+                  },
+                  {
+                    "actions": [
+                      "scroll-up",
+                      "scroll-down",
+                      "set-scroll-offset"
+                    ],
+                    "bounds": [
+                      78.0,
+                      38.0,
+                      190.0,
+                      509.0
+                    ],
+                    "children": [
+                      {
+                        "actions": [
+                          "scroll-into-view"
+                        ],
+                        "bounds": [
+                          78.0,
+                          38.0,
+                          190.0,
+                          22.0
+                        ],
+                        "name": "LIBRARY",
+                        "role": "label"
+                      },
+                      {
+                        "actions": [
+                          "scroll-into-view"
+                        ],
+                        "bounds": [
+                          78.0,
+                          61.0,
+                          190.0,
+                          115.0
+                        ],
+                        "children": [
+                          {
+                            "actions": [
+                              "click",
+                              "focus",
+                              "scroll-into-view"
+                            ],
+                            "bounds": [
+                              78.0,
+                              61.0,
+                              190.0,
+                              28.0
+                            ],
+                            "key": "library-inbox",
+                            "name": "Inbox",
+                            "role": "button"
+                          },
+                          {
+                            "actions": [
+                              "click",
+                              "focus",
+                              "scroll-into-view"
+                            ],
+                            "bounds": [
+                              78.0,
+                              90.0,
+                              190.0,
+                              28.0
+                            ],
+                            "key": "library-favorites",
+                            "name": "Favorites",
+                            "role": "button"
+                          },
+                          {
+                            "actions": [
+                              "click",
+                              "focus",
+                              "scroll-into-view"
+                            ],
+                            "bounds": [
+                              78.0,
+                              119.0,
+                              190.0,
+                              28.0
+                            ],
+                            "key": "library-all",
+                            "name": "All Snippets",
+                            "role": "button"
+                          },
+                          {
+                            "actions": [
+                              "click",
+                              "focus",
+                              "scroll-into-view"
+                            ],
+                            "bounds": [
+                              78.0,
+                              148.0,
+                              190.0,
+                              28.0
+                            ],
+                            "key": "library-trash",
+                            "name": "Trash",
+                            "role": "button"
+                          }
+                        ],
+                        "key": "library-rows",
+                        "role": "group"
+                      },
+                      {
+                        "actions": [
+                          "scroll-into-view"
+                        ],
+                        "bounds": [
+                          78.0,
+                          184.0,
+                          190.0,
+                          24.0
+                        ],
+                        "children": [
+                          {
+                            "actions": [
+                              "scroll-into-view"
+                            ],
+                            "bounds": [
+                              86.0,
+                              188.8,
+                              150.0,
+                              14.4
+                            ],
+                            "name": "FOLDERS",
+                            "role": "label"
+                          },
+                          {
+                            "actions": [
+                              "click",
+                              "focus",
+                              "scroll-into-view"
+                            ],
+                            "bounds": [
+                              236.0,
+                              184.0,
+                              24.0,
+                              24.0
+                            ],
+                            "key": "add-folder",
+                            "name": "Add",
+                            "role": "button"
+                          }
+                        ],
+                        "key": "heading-FOLDERS",
+                        "role": "group"
+                      },
+                      {
+                        "actions": [
+                          "scroll-into-view"
+                        ],
+                        "bounds": [
+                          78.0,
+                          209.0,
+                          190.0,
+                          202.0
+                        ],
+                        "children": [
+                          {
+                            "actions": [
+                              "click",
+                              "focus",
+                              "scroll-into-view"
+                            ],
+                            "bounds": [
+                              78.0,
+                              209.0,
+                              190.0,
+                              28.0
+                            ],
+                            "key": "folder-1",
+                            "name": "JavaScript",
+                            "role": "button"
+                          },
+                          {
+                            "actions": [
+                              "click",
+                              "focus",
+                              "scroll-into-view"
+                            ],
+                            "bounds": [
+                              78.0,
+                              238.0,
+                              190.0,
+                              28.0
+                            ],
+                            "key": "folder-2",
+                            "name": "TypeScript",
+                            "role": "button"
+                          },
+                          {
+                            "actions": [
+                              "click",
+                              "focus",
+                              "scroll-into-view"
+                            ],
+                            "bounds": [
+                              78.0,
+                              267.0,
+                              190.0,
+                              28.0
+                            ],
+                            "key": "folder-3",
+                            "name": "Python",
+                            "role": "button"
+                          },
+                          {
+                            "actions": [
+                              "click",
+                              "focus",
+                              "scroll-into-view"
+                            ],
+                            "bounds": [
+                              78.0,
+                              296.0,
+                              190.0,
+                              28.0
+                            ],
+                            "key": "folder-4",
+                            "name": "CSS & HTML",
+                            "role": "button"
+                          },
+                          {
+                            "actions": [
+                              "click",
+                              "focus",
+                              "scroll-into-view"
+                            ],
+                            "bounds": [
+                              78.0,
+                              325.0,
+                              190.0,
+                              28.0
+                            ],
+                            "key": "folder-5",
+                            "name": "Go",
+                            "role": "button"
+                          },
+                          {
+                            "actions": [
+                              "click",
+                              "focus",
+                              "scroll-into-view"
+                            ],
+                            "bounds": [
+                              78.0,
+                              354.0,
+                              190.0,
+                              28.0
+                            ],
+                            "key": "folder-6",
+                            "name": "Shell",
+                            "role": "button"
+                          },
+                          {
+                            "actions": [
+                              "click",
+                              "focus",
+                              "scroll-into-view"
+                            ],
+                            "bounds": [
+                              78.0,
+                              383.0,
+                              190.0,
+                              28.0
+                            ],
+                            "key": "folder-7",
+                            "name": "Blog API",
+                            "role": "button"
+                          }
+                        ],
+                        "key": "folder-rows",
+                        "role": "group"
+                      }
+                    ],
+                    "role": "scroll-view",
+                    "scroll": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "states": [
+                      "clips"
+                    ]
+                  },
+                  {
+                    "bounds": [
+                      78.0,
+                      549.0,
+                      190.0,
+                      1.0
+                    ],
+                    "key": "sidebar-tags-divider",
+                    "role": "group"
+                  },
+                  {
+                    "bounds": [
+                      78.0,
+                      556.0,
+                      190.0,
+                      24.0
+                    ],
+                    "children": [
+                      {
+                        "bounds": [
+                          86.0,
+                          560.8,
+                          150.0,
+                          14.4
+                        ],
+                        "name": "TAGS",
+                        "role": "label"
+                      },
+                      {
+                        "actions": [
+                          "click",
+                          "focus"
+                        ],
+                        "bounds": [
+                          236.0,
+                          556.0,
+                          24.0,
+                          24.0
+                        ],
+                        "key": "add-tag",
+                        "name": "Add",
+                        "role": "button"
+                      }
+                    ],
+                    "key": "heading-TAGS",
+                    "role": "group"
+                  },
+                  {
+                    "actions": [
+                      "scroll-up",
+                      "scroll-down",
+                      "set-scroll-offset"
+                    ],
+                    "bounds": [
+                      78.0,
+                      581.0,
+                      190.0,
+                      147.0
+                    ],
+                    "children": [
+                      {
+                        "actions": [
+                          "scroll-into-view"
+                        ],
+                        "bounds": [
+                          78.0,
+                          581.0,
+                          190.0,
+                          144.0
+                        ],
+                        "children": [
+                          {
+                            "actions": [
+                              "click",
+                              "focus",
+                              "scroll-into-view"
+                            ],
+                            "bounds": [
+                              78.0,
+                              581.0,
+                              190.0,
+                              28.0
+                            ],
+                            "key": "tag-1",
+                            "name": "api",
+                            "role": "button"
+                          },
+                          {
+                            "actions": [
+                              "click",
+                              "focus",
+                              "scroll-into-view"
+                            ],
+                            "bounds": [
+                              78.0,
+                              610.0,
+                              190.0,
+                              28.0
+                            ],
+                            "key": "tag-2",
+                            "name": "async",
+                            "role": "button"
+                          },
+                          {
+                            "actions": [
+                              "click",
+                              "focus",
+                              "scroll-into-view"
+                            ],
+                            "bounds": [
+                              78.0,
+                              639.0,
+                              190.0,
+                              28.0
+                            ],
+                            "key": "tag-3",
+                            "name": "concurrency",
+                            "role": "button"
+                          },
+                          {
+                            "actions": [
+                              "click",
+                              "focus",
+                              "scroll-into-view"
+                            ],
+                            "bounds": [
+                              78.0,
+                              668.0,
+                              190.0,
+                              28.0
+                            ],
+                            "key": "tag-4",
+                            "name": "devops",
+                            "role": "button"
+                          },
+                          {
+                            "actions": [
+                              "click",
+                              "focus",
+                              "scroll-into-view"
+                            ],
+                            "bounds": [
+                              78.0,
+                              697.0,
+                              190.0,
+                              28.0
+                            ],
+                            "key": "tag-5",
+                            "name": "pattern",
+                            "role": "button"
+                          }
+                        ],
+                        "key": "tag-rows",
+                        "role": "group"
+                      }
+                    ],
+                    "role": "scroll-view",
+                    "scroll": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "states": [
+                      "clips"
+                    ]
+                  },
+                  {
+                    "bounds": [
+                      78.0,
+                      734.0,
+                      190.0,
+                      18.0
+                    ],
+                    "children": [
+                      {
+                        "bounds": [
+                          86.0,
+                          734.0,
+                          36.3,
+                          18.0
+                        ],
+                        "name": "v6.4.0",
                         "role": "label"
                       }
                     ],
-                    "key": "inbox",
-                    "name": "Inbox",
-                    "role": "button"
+                    "key": "sidebar-version",
+                    "role": "group"
+                  }
+                ],
+                "key": "sidebar",
+                "role": "group"
+              },
+              {
+                "bounds": [
+                  273.0,
+                  0.0,
+                  7.0,
+                  760.0
+                ],
+                "description": "Drag to resize; double-click for the default width",
+                "key": "sidebar-resize",
+                "name": "Resize sidebar",
+                "role": "splitter"
+              },
+              {
+                "bounds": [
+                  280.0,
+                  0.0,
+                  300.0,
+                  760.0
+                ],
+                "children": [
+                  {
+                    "bounds": [
+                      280.0,
+                      0.0,
+                      300.0,
+                      37.0
+                    ],
+                    "children": [
+                      {
+                        "actions": [
+                          "click",
+                          "focus",
+                          "set-value",
+                          "replace-selected-text",
+                          "set-text-selection"
+                        ],
+                        "bounds": [
+                          311.0,
+                          5.5,
+                          197.0,
+                          26.0
+                        ],
+                        "key": "search",
+                        "name": "Search snippets",
+                        "placeholder": "Search in TypeScript",
+                        "role": "text-input",
+                        "selection": [
+                          1,
+                          6,
+                          1,
+                          6
+                        ],
+                        "value": "Plugin"
+                      },
+                      {
+                        "actions": [
+                          "click",
+                          "focus"
+                        ],
+                        "bounds": [
+                          515.0,
+                          6.5,
+                          24.0,
+                          24.0
+                        ],
+                        "key": "clear-search",
+                        "name": "Clear search",
+                        "role": "button"
+                      },
+                      {
+                        "actions": [
+                          "click",
+                          "focus"
+                        ],
+                        "bounds": [
+                          546.0,
+                          6.5,
+                          24.0,
+                          24.0
+                        ],
+                        "key": "new-snippet",
+                        "name": "New snippet",
+                        "role": "button"
+                      }
+                    ],
+                    "key": "snippet-list-search",
+                    "role": "group"
+                  },
+                  {
+                    "bounds": [
+                      280.0,
+                      37.0,
+                      300.0,
+                      1.0
+                    ],
+                    "key": "list-header-divider",
+                    "role": "group"
+                  },
+                  {
+                    "actions": [
+                      "scroll-up",
+                      "scroll-down",
+                      "set-scroll-offset"
+                    ],
+                    "bounds": [
+                      280.0,
+                      38.0,
+                      300.0,
+                      722.0
+                    ],
+                    "children": [
+                      {
+                        "actions": [
+                          "scroll-into-view"
+                        ],
+                        "bounds": [
+                          280.0,
+                          38.0,
+                          300.0,
+                          61.0
+                        ],
+                        "children": [
+                          {
+                            "actions": [
+                              "scroll-into-view"
+                            ],
+                            "bounds": [
+                              280.0,
+                              38.0,
+                              300.0,
+                              61.0
+                            ],
+                            "children": [
+                              {
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "context-menu",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  288.0,
+                                  38.0,
+                                  284.0,
+                                  60.0
+                                ],
+                                "children": [
+                                  {
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      298.0,
+                                      45.0,
+                                      246.0,
+                                      16.3
+                                    ],
+                                    "name": "Plugin System scripted",
+                                    "role": "label"
+                                  },
+                                  {
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      298.0,
+                                      67.3,
+                                      197.1,
+                                      15.0
+                                    ],
+                                    "name": "TypeScript",
+                                    "role": "label"
+                                  },
+                                  {
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      495.1,
+                                      67.3,
+                                      66.9,
+                                      15.0
+                                    ],
+                                    "name": "20.03.2026",
+                                    "role": "label"
+                                  }
+                                ],
+                                "key": "snippet-card-6",
+                                "name": "Plugin System scripted",
+                                "role": "list-item"
+                              }
+                            ],
+                            "key": "snippet-6",
+                            "role": "group"
+                          }
+                        ],
+                        "key": "snippet-rows",
+                        "role": "group",
+                        "setSize": 1
+                      }
+                    ],
+                    "role": "scroll-view",
+                    "scroll": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "states": [
+                      "clips"
+                    ]
+                  }
+                ],
+                "key": "snippet-list",
+                "role": "group"
+              },
+              {
+                "bounds": [
+                  580.0,
+                  0.0,
+                  7.0,
+                  760.0
+                ],
+                "description": "Drag to resize; double-click for the default width",
+                "key": "list-resize",
+                "name": "Resize snippet list",
+                "role": "splitter"
+              },
+              {
+                "bounds": [
+                  587.0,
+                  0.0,
+                  593.0,
+                  760.0
+                ],
+                "children": [
+                  {
+                    "bounds": [
+                      587.0,
+                      0.0,
+                      593.0,
+                      70.0
+                    ],
+                    "children": [
+                      {
+                        "actions": [
+                          "click",
+                          "focus",
+                          "set-value",
+                          "replace-selected-text",
+                          "set-text-selection"
+                        ],
+                        "bounds": [
+                          599.0,
+                          5.0,
+                          340.0,
+                          26.0
+                        ],
+                        "key": "snippet-name",
+                        "name": "Snippet name",
+                        "placeholder": "Untitled snippet",
+                        "role": "text-input",
+                        "selection": [
+                          1,
+                          22,
+                          1,
+                          22
+                        ],
+                        "states": [
+                          "focused"
+                        ],
+                        "value": "Plugin System scripted"
+                      },
+                      {
+                        "actions": [
+                          "click",
+                          "focus"
+                        ],
+                        "bounds": [
+                          1060.0,
+                          6.0,
+                          24.0,
+                          24.0
+                        ],
+                        "key": "editor-image",
+                        "name": "Screenshot preview",
+                        "role": "button"
+                      },
+                      {
+                        "actions": [
+                          "click",
+                          "focus"
+                        ],
+                        "bounds": [
+                          1088.0,
+                          6.0,
+                          24.0,
+                          24.0
+                        ],
+                        "key": "editor-description",
+                        "name": "Add description",
+                        "role": "button"
+                      },
+                      {
+                        "actions": [
+                          "click",
+                          "focus"
+                        ],
+                        "bounds": [
+                          1116.0,
+                          6.0,
+                          24.0,
+                          24.0
+                        ],
+                        "key": "toggle-sidebar",
+                        "name": "Hide sidebar",
+                        "role": "button"
+                      },
+                      {
+                        "actions": [
+                          "click",
+                          "focus"
+                        ],
+                        "bounds": [
+                          1144.0,
+                          6.0,
+                          24.0,
+                          24.0
+                        ],
+                        "key": "toggle-secondary",
+                        "name": "Secondary sidebar",
+                        "role": "button"
+                      },
+                      {
+                        "bounds": [
+                          587.0,
+                          36.0,
+                          593.0,
+                          1.0
+                        ],
+                        "key": "editor-title-divider",
+                        "role": "group"
+                      },
+                      {
+                        "bounds": [
+                          595.0,
+                          41.0,
+                          102.1,
+                          24.0
+                        ],
+                        "children": [
+                          {
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              595.0,
+                              41.0,
+                              76.1,
+                              24.0
+                            ],
+                            "key": "fragment-tab-6",
+                            "name": "pattern",
+                            "role": "tab"
+                          },
+                          {
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              673.1,
+                              41.0,
+                              24.0,
+                              24.0
+                            ],
+                            "key": "add-fragment",
+                            "name": "Add fragment",
+                            "role": "button"
+                          }
+                        ],
+                        "key": "fragment-tabs",
+                        "role": "group"
+                      },
+                      {
+                        "bounds": [
+                          1168.8,
+                          45.5,
+                          3.2,
+                          15.0
+                        ],
+                        "name": "",
+                        "role": "label"
+                      },
+                      {
+                        "bounds": [
+                          587.0,
+                          69.0,
+                          593.0,
+                          1.0
+                        ],
+                        "key": "editor-tabs-divider",
+                        "role": "group"
+                      }
+                    ],
+                    "key": "editor-header",
+                    "role": "group"
                   },
                   {
                     "actions": [
                       "click",
-                      "focus"
+                      "focus",
+                      "set-value",
+                      "replace-selected-text",
+                      "set-text-selection"
                     ],
                     "bounds": [
-                      8.0,
-                      120.0,
-                      198.0,
-                      30.0
+                      587.0,
+                      70.0,
+                      593.0,
+                      667.0
+                    ],
+                    "key": "snippet-editor",
+                    "name": "Snippet editor",
+                    "role": "multiline-text-input",
+                    "selection": [
+                      43,
+                      16,
+                      43,
+                      16
+                    ],
+                    "value": "interface PluginContext {\n  config: Record<string, unknown>\n  hooks: HookRegistry\n  logger: Logger\n}\n\ninterface Plugin {\n  name: string\n  version: string\n  setup(ctx: PluginContext): void | Promise<void>\n  teardown?(): void | Promise<void>\n}\n\ntype HookCallback = (...args: any[]) => any | Promise<any>\n\nclass HookRegistry {\n  private hooks = new Map<string, HookCallback[]>()\n\n  register(name: string, callback: HookCallback) {\n    if (!this.hooks.has(name)) {\n      this.hooks.set(name, [])\n    }\n    this.hooks.get(name)!.push(callback)\n  }\n\n  async call<T = void>(name: string, ...args: any[]): Promise<T[]> {\n    const callbacks = this.hooks.get(name) ?? []\n    const results: T[] = []\n    for (const cb of callbacks) {\n      results.push(await cb(...args))\n    }\n    return results\n  }\n\n  async waterfall<T>(name: string, initial: T): Promise<T> {\n    let value = initial\n    for (const cb of this.hooks.get(name) ?? []) {\n      value = await cb(value)\n    }\n    return value\n  }\n}\n// scripted edit"
+                  },
+                  {
+                    "bounds": [
+                      587.0,
+                      737.0,
+                      593.0,
+                      23.0
                     ],
                     "children": [
                       {
                         "bounds": [
-                          193.0,
-                          127.5,
-                          5.0,
+                          587.0,
+                          737.0,
+                          593.0,
+                          1.0
+                        ],
+                        "key": "editor-footer-divider",
+                        "role": "group"
+                      },
+                      {
+                        "bounds": [
+                          599.0,
+                          741.5,
+                          495.8,
                           15.0
                         ],
-                        "name": "1",
+                        "name": "Typescript",
+                        "role": "label"
+                      },
+                      {
+                        "bounds": [
+                          1094.8,
+                          741.5,
+                          73.2,
+                          15.0
+                        ],
+                        "name": "Ln 43, Col 17",
                         "role": "label"
                       }
                     ],
-                    "key": "folder-1",
-                    "name": "Rust",
-                    "role": "button"
-                  }
-                ],
-                "key": "folder-rows",
-                "role": "group"
-              },
-              {
-                "bounds": [
-                  8.0,
-                  158.0,
-                  198.0,
-                  24.0
-                ],
-                "name": "TAGS",
-                "role": "label"
-              },
-              {
-                "actions": [
-                  "scroll-up",
-                  "scroll-down",
-                  "set-scroll-offset"
-                ],
-                "bounds": [
-                  8.0,
-                  190.0,
-                  198.0,
-                  522.0
-                ],
-                "children": [
-                  {
-                    "actions": [
-                      "scroll-into-view"
-                    ],
-                    "bounds": [
-                      8.0,
-                      190.0,
-                      198.0,
-                      30.0
-                    ],
-                    "children": [
-                      {
-                        "actions": [
-                          "click",
-                          "focus",
-                          "scroll-into-view"
-                        ],
-                        "bounds": [
-                          8.0,
-                          190.0,
-                          198.0,
-                          30.0
-                        ],
-                        "children": [
-                          {
-                            "actions": [
-                              "scroll-into-view"
-                            ],
-                            "bounds": [
-                              190.6,
-                              197.5,
-                              7.4,
-                              15.0
-                            ],
-                            "name": "2",
-                            "role": "label"
-                          }
-                        ],
-                        "key": "tag-1",
-                        "name": "backend",
-                        "role": "button"
-                      }
-                    ],
-                    "key": "tag-rows",
+                    "key": "editor-footer",
                     "role": "group"
                   }
                 ],
-                "role": "scroll-view",
-                "scroll": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "states": [
-                  "clips"
-                ]
-              },
-              {
-                "actions": [
-                  "click",
-                  "focus"
-                ],
-                "bounds": [
-                  8.0,
-                  720.0,
-                  198.0,
-                  32.0
-                ],
-                "children": [
-                  {
-                    "bounds": [
-                      190.3,
-                      728.5,
-                      7.8,
-                      15.0
-                    ],
-                    "name": "0",
-                    "role": "label"
-                  }
-                ],
-                "key": "trash-row",
-                "name": "Trash",
-                "role": "button"
-              }
-            ],
-            "key": "sidebar",
-            "role": "group"
-          },
-          {
-            "bounds": [
-              214.0,
-              48.0,
-              330.0,
-              712.0
-            ],
-            "children": [
-              {
-                "bounds": [
-                  226.0,
-                  57.8,
-                  55.6,
-                  14.4
-                ],
-                "name": "1 snippets",
-                "role": "label"
-              },
-              {
-                "actions": [
-                  "scroll-up",
-                  "scroll-down",
-                  "set-scroll-offset"
-                ],
-                "bounds": [
-                  214.0,
-                  82.0,
-                  330.0,
-                  678.0
-                ],
-                "children": [
-                  {
-                    "actions": [
-                      "scroll-into-view"
-                    ],
-                    "bounds": [
-                      214.0,
-                      82.0,
-                      330.0,
-                      58.0
-                    ],
-                    "children": [
-                      {
-                        "actions": [
-                          "click",
-                          "focus",
-                          "scroll-into-view"
-                        ],
-                        "bounds": [
-                          214.0,
-                          82.0,
-                          330.0,
-                          58.0
-                        ],
-                        "children": [
-                          {
-                            "actions": [
-                              "scroll-into-view"
-                            ],
-                            "bounds": [
-                              226.0,
-                              90.0,
-                              251.9,
-                              16.3
-                            ],
-                            "name": "HTTP client scripted",
-                            "role": "label"
-                          },
-                          {
-                            "actions": [
-                              "scroll-into-view"
-                            ],
-                            "bounds": [
-                              485.9,
-                              90.6,
-                              46.1,
-                              15.0
-                            ],
-                            "name": "Favorite",
-                            "role": "label"
-                          },
-                          {
-                            "actions": [
-                              "scroll-into-view"
-                            ],
-                            "bounds": [
-                              226.0,
-                              109.3,
-                              28.9,
-                              15.0
-                            ],
-                            "name": "rust",
-                            "role": "label"
-                          },
-                          {
-                            "actions": [
-                              "scroll-into-view"
-                            ],
-                            "bounds": [
-                              262.9,
-                              109.3,
-                              60.6,
-                              15.0
-                            ],
-                            "name": "1 fragment",
-                            "role": "label"
-                          },
-                          {
-                            "actions": [
-                              "scroll-into-view"
-                            ],
-                            "bounds": [
-                              482.6,
-                              109.3,
-                              49.4,
-                              15.0
-                            ],
-                            "name": "backend",
-                            "role": "label"
-                          }
-                        ],
-                        "key": "snippet-1",
-                        "name": "HTTP client scripted",
-                        "position": 1,
-                        "role": "list-item"
-                      }
-                    ],
-                    "key": "snippet-rows",
-                    "role": "group",
-                    "setSize": 1
-                  }
-                ],
-                "role": "scroll-view",
-                "scroll": [
-                  0.0,
-                  0.0,
-                  0.0
-                ],
-                "states": [
-                  "clips"
-                ]
-              }
-            ],
-            "key": "snippet-list",
-            "role": "group"
-          },
-          {
-            "bounds": [
-              544.0,
-              48.0,
-              636.0,
-              712.0
-            ],
-            "children": [
-              {
-                "actions": [
-                  "click",
-                  "focus",
-                  "set-value",
-                  "replace-selected-text",
-                  "set-text-selection"
-                ],
-                "bounds": [
-                  556.0,
-                  60.0,
-                  280.0,
-                  30.0
-                ],
-                "key": "snippet-name",
-                "name": "Snippet name",
-                "placeholder": "Snippet name",
-                "role": "text-input",
-                "selection": [
-                  1,
-                  20,
-                  1,
-                  20
-                ],
-                "value": "HTTP client scripted"
-              },
-              {
-                "bounds": [
-                  556.0,
-                  92.0,
-                  317.5,
-                  15.0
-                ],
-                "name": "Rust/HTTP client scripted.md",
-                "role": "label"
-              },
-              {
-                "actions": [
-                  "click",
-                  "focus"
-                ],
-                "bounds": [
-                  881.5,
-                  69.5,
-                  70.4,
-                  28.0
-                ],
-                "key": "rename",
-                "name": "Rename",
-                "role": "button"
-              },
-              {
-                "actions": [
-                  "click",
-                  "focus"
-                ],
-                "bounds": [
-                  959.9,
-                  69.5,
-                  52.1,
-                  28.0
-                ],
-                "key": "save",
-                "name": "Save",
-                "role": "button"
-              },
-              {
-                "actions": [
-                  "click",
-                  "focus"
-                ],
-                "bounds": [
-                  1020.0,
-                  69.5,
-                  83.8,
-                  28.0
-                ],
-                "key": "favorite",
-                "name": "Unfavorite",
-                "role": "button",
-                "states": [
-                  "focused"
-                ]
-              },
-              {
-                "actions": [
-                  "click",
-                  "focus"
-                ],
-                "bounds": [
-                  1111.8,
-                  69.5,
-                  56.3,
-                  28.0
-                ],
-                "key": "trash",
-                "name": "Trash",
-                "role": "button"
-              },
-              {
-                "bounds": [
-                  556.0,
-                  120.0,
-                  49.2,
-                  26.0
-                ],
-                "children": [
-                  {
-                    "actions": [
-                      "click",
-                      "focus"
-                    ],
-                    "bounds": [
-                      556.0,
-                      120.0,
-                      49.2,
-                      26.0
-                    ],
-                    "key": "fragment-1",
-                    "name": "Client",
-                    "role": "tab"
-                  }
-                ],
-                "key": "fragment-tabs",
+                "key": "detail",
                 "role": "group"
-              },
-              {
-                "actions": [
-                  "click",
-                  "focus"
-                ],
-                "bounds": [
-                  1065.2,
-                  119.0,
-                  102.8,
-                  28.0
-                ],
-                "key": "add-fragment",
-                "name": "Add fragment",
-                "role": "button"
-              },
-              {
-                "actions": [
-                  "click",
-                  "focus",
-                  "set-value",
-                  "replace-selected-text",
-                  "set-text-selection"
-                ],
-                "bounds": [
-                  556.0,
-                  155.0,
-                  104.0,
-                  26.0
-                ],
-                "key": "fragment-label",
-                "name": "Fragment label",
-                "placeholder": "Label",
-                "role": "text-input",
-                "selection": [
-                  1,
-                  6,
-                  1,
-                  6
-                ],
-                "value": "Client"
-              },
-              {
-                "actions": [
-                  "click",
-                  "focus",
-                  "set-value",
-                  "replace-selected-text",
-                  "set-text-selection"
-                ],
-                "bounds": [
-                  668.0,
-                  155.0,
-                  92.0,
-                  26.0
-                ],
-                "key": "fragment-language",
-                "name": "Fragment language",
-                "placeholder": "language",
-                "role": "text-input",
-                "selection": [
-                  1,
-                  4,
-                  1,
-                  4
-                ],
-                "value": "rust"
-              },
-              {
-                "actions": [
-                  "click",
-                  "focus",
-                  "set-value",
-                  "replace-selected-text",
-                  "set-text-selection"
-                ],
-                "bounds": [
-                  556.0,
-                  193.0,
-                  612.0,
-                  555.0
-                ],
-                "key": "snippet-editor",
-                "name": "Snippet editor",
-                "placeholder": "Write code or notes here. Ctrl+S saves.",
-                "role": "multiline-text-input",
-                "selection": [
-                  9,
-                  16,
-                  9,
-                  16
-                ],
-                "value": "use reqwest::Client;\n\npub fn client() -> Client {\n    Client::builder()\n        .user_agent(\"masscode-rune\")\n        .build()\n        .expect(\"client\")\n}\n// scripted edit"
               }
             ],
-            "key": "detail",
+            "key": "code-space",
             "role": "group"
           }
         ],
@@ -695,15 +1177,15 @@
     "name": "massCode",
     "role": "window"
   },
-  "anim_t": 2.899999999999995,
-  "animating": true,
+  "anim_t": 3.999999999999991,
+  "animating": false,
   "dark_system": true,
   "elements": [
     {
       "backdropBlur": 0.0,
-      "baseline": 28.38,
+      "baseline": 39.5,
       "blur": 0.0,
-      "fill": "#121314ff",
+      "fill": "#212121ff",
       "focusVisible": false,
       "focusable": false,
       "focused": false,
@@ -725,33 +1207,58 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 28.38,
+      "baseline": 39.5,
       "blur": 0.0,
-      "fill": "#1c1d20ff",
+      "fill": "#212121ff",
       "focusVisible": false,
       "focusable": false,
       "focused": false,
       "inert": false,
-      "key": "header",
+      "key": "space-rail",
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/header",
+      "path": "app/space-rail",
       "radius": 0.0,
       "rect": [
         0.0,
         0.0,
-        1180.0,
-        48.0
+        72.0,
+        760.0
       ],
       "role": "group",
       "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 28.38,
+      "baseline": 39.5,
       "blur": 0.0,
-      "color": "#eff0f2ff",
+      "fill": "#3c3c3cff",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Code snippets",
+      "inert": false,
+      "key": "space-code",
+      "label": "Code snippets",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/space-rail/space-code",
+      "radius": 10.0,
+      "rect": [
+        0.0,
+        8.0,
+        42.0,
+        42.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#e1e1e1ff",
       "fill": "#00000000",
       "focusVisible": false,
       "focusable": false,
@@ -760,58 +1267,454 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/header/#0",
+      "path": "app/space-rail/space-code/#0",
       "radius": 0.0,
       "rect": [
-        12.0,
-        15.88,
-        66.75,
+        10.5,
+        18.5,
+        21.0,
+        21.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 83.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Notes",
+      "inert": false,
+      "key": "space-notes",
+      "label": "Notes",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/space-rail/space-notes",
+      "radius": 10.0,
+      "rect": [
+        0.0,
+        52.0,
+        42.0,
+        42.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/space-rail/space-notes/#0",
+      "radius": 0.0,
+      "rect": [
+        10.5,
+        62.5,
+        21.0,
+        21.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 127.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "HTTP client",
+      "inert": false,
+      "key": "space-http",
+      "label": "HTTP client",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/space-rail/space-http",
+      "radius": 10.0,
+      "rect": [
+        0.0,
+        96.0,
+        42.0,
+        42.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/space-rail/space-http/#0",
+      "radius": 0.0,
+      "rect": [
+        10.5,
+        106.5,
+        21.0,
+        21.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 171.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Math",
+      "inert": false,
+      "key": "space-math",
+      "label": "Math",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/space-rail/space-math",
+      "radius": 10.0,
+      "rect": [
+        0.0,
+        140.0,
+        42.0,
+        42.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/space-rail/space-math/#0",
+      "radius": 0.0,
+      "rect": [
+        10.5,
+        150.5,
+        21.0,
+        21.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 215.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Drawings",
+      "inert": false,
+      "key": "space-drawings",
+      "label": "Drawings",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/space-rail/space-drawings",
+      "radius": 10.0,
+      "rect": [
+        0.0,
+        184.0,
+        42.0,
+        42.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/space-rail/space-drawings/#0",
+      "radius": 0.0,
+      "rect": [
+        10.5,
+        194.5,
+        21.0,
+        21.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 259.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Tools",
+      "inert": false,
+      "key": "space-tools",
+      "label": "Tools",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/space-rail/space-tools",
+      "radius": 10.0,
+      "rect": [
+        0.0,
+        228.0,
+        42.0,
+        42.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/space-rail/space-tools/#0",
+      "radius": 0.0,
+      "rect": [
+        10.5,
+        238.5,
+        21.0,
+        21.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/space-rail/#6",
+      "radius": 0.0,
+      "rect": [
+        0.0,
+        272.0,
+        72.0,
+        436.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 741.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Preferences",
+      "inert": false,
+      "key": "open-preferences",
+      "label": "Preferences",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/space-rail/open-preferences",
+      "radius": 10.0,
+      "rect": [
+        0.0,
+        710.0,
+        42.0,
+        42.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/space-rail/open-preferences/#0",
+      "radius": 0.0,
+      "rect": [
+        10.5,
+        720.5,
+        21.0,
+        21.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "fill": "#333333ff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "rail-divider",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/rail-divider",
+      "radius": 0.0,
+      "rect": [
+        72.0,
+        0.0,
+        1.0,
+        760.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 26.38,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "code-space",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space",
+      "radius": 0.0,
+      "rect": [
+        73.0,
+        0.0,
+        1107.0,
+        760.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 26.38,
+      "blur": 0.0,
+      "fill": "#212121ff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "sidebar",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar",
+      "radius": 0.0,
+      "rect": [
+        73.0,
+        0.0,
+        200.0,
+        760.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 26.38,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "sidebar-title",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/sidebar-title",
+      "radius": 0.0,
+      "rect": [
+        78.0,
+        8.0,
+        190.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 26.38,
+      "blur": 0.0,
+      "color": "#e1e1e1ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/sidebar-title/#0",
+      "radius": 0.0,
+      "rect": [
+        86.0,
+        13.88,
+        150.0,
         16.25
       ],
       "role": "text",
       "scale": 1.0,
-      "text": "massCode",
+      "text": "Code Snippets",
       "textSize": [
-        66.75,
-        16.25
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 16.25,
-        "size": 13.0,
-        "tracking": 0.0,
-        "weight": 600.0
-      }
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 21.5,
-      "blur": 0.0,
-      "color": "#eff0f2ff",
-      "fill": "#ffffff0d",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "inert": false,
-      "key": "search",
-      "label": "Search snippets",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "app/header/search",
-      "radius": 6.0,
-      "rect": [
-        90.75,
-        9.0,
-        320.0,
-        30.0
-      ],
-      "role": "textbox",
-      "scale": 1.0,
-      "text": "HTTP",
-      "textSize": [
-        34.75,
+        90.15,
         16.25
       ],
       "textStyle": {
@@ -825,268 +1728,120 @@
     },
     {
       "backdropBlur": 0.0,
+      "baseline": 29.0,
       "blur": 0.0,
       "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "moving": true,
-      "opacity": 1.0,
-      "path": "app/header/#2",
-      "radius": 0.0,
-      "rect": [
-        422.75,
-        24.0,
-        444.66,
-        0.0
-      ],
-      "role": "group",
-      "scale": 1.0,
-      "target": [
-        422.75,
-        24.0,
-        444.76,
-        0.0
-      ]
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 28.0,
-      "blur": 0.0,
-      "color": "#a2a5aaff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "moving": true,
-      "opacity": 1.0,
-      "path": "app/header/#3",
-      "radius": 0.0,
-      "rect": [
-        879.41,
-        16.5,
-        105.55,
-        15.0
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "target": [
-        879.51,
-        16.5,
-        105.46,
-        15.0
-      ],
-      "text": "Added to favorites",
-      "textSize": [
-        105.46,
-        15.0
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 15.0,
-        "size": 12.0,
-        "tracking": 0.0,
-        "weight": 500.0
-      }
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 28.0,
-      "blur": 0.0,
-      "fill": "#ffffff16",
       "focusVisible": false,
       "focusable": true,
       "focused": false,
+      "help": "Import",
       "inert": false,
-      "key": "reload",
-      "label": "Reload",
+      "key": "import-vault",
+      "label": "Import",
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/header/reload",
-      "radius": 6.0,
+      "path": "app/code-space/sidebar/sidebar-title/import-vault",
+      "radius": 5.0,
       "rect": [
-        996.97,
+        236.0,
         10.0,
-        63.28,
-        28.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 28.0,
-      "blur": 0.0,
-      "color": "#eff0f2ff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "app/header/reload/#0",
-      "radius": 0.0,
-      "rect": [
-        1008.97,
-        16.5,
-        39.28,
-        15.0
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "Reload",
-      "textSize": [
-        39.28,
-        15.0
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 15.0,
-        "size": 12.0,
-        "tracking": 0.0,
-        "weight": 500.0
-      }
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 28.0,
-      "blur": 0.0,
-      "fill": "#4392f7ff",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "inert": false,
-      "key": "new-snippet",
-      "label": "New snippet",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "app/header/new-snippet",
-      "radius": 6.0,
-      "rect": [
-        1072.25,
-        10.0,
-        95.75,
-        28.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 28.0,
-      "blur": 0.0,
-      "color": "#ffffffff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "app/header/new-snippet/#0",
-      "radius": 0.0,
-      "rect": [
-        1084.25,
-        16.5,
-        71.75,
-        15.0
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "New snippet",
-      "textSize": [
-        71.75,
-        15.0
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 15.0,
-        "size": 12.0,
-        "tracking": 0.0,
-        "weight": 500.0
-      }
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 67.0,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "app/#1",
-      "radius": 0.0,
-      "rect": [
-        0.0,
-        48.0,
-        1180.0,
-        712.0
-      ],
-      "role": "group",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 67.0,
-      "blur": 0.0,
-      "fill": "#1c1d20ff",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "key": "sidebar",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "app/#1/sidebar",
-      "radius": 0.0,
-      "rect": [
-        0.0,
-        48.0,
-        214.0,
-        712.0
-      ],
-      "role": "group",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 67.0,
-      "blur": 0.0,
-      "color": "#a2a5aaff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "app/#1/sidebar/#0",
-      "radius": 0.0,
-      "rect": [
-        8.0,
-        56.0,
-        198.0,
+        24.0,
         24.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/sidebar-title/import-vault/#0",
+      "radius": 0.0,
+      "rect": [
+        241.0,
+        15.0,
+        14.0,
+        14.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 49.0,
+      "blur": 0.0,
+      "clips": true,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#1",
+      "radius": 0.0,
+      "rect": [
+        78.0,
+        38.0,
+        190.0,
+        509.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 49.0,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#1/#0",
+      "radius": 0.0,
+      "rect": [
+        78.0,
+        38.0,
+        190.0,
+        138.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 49.0,
+      "blur": 0.0,
+      "color": "#696969ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#1/#0/#0",
+      "radius": 0.0,
+      "rect": [
+        78.0,
+        38.0,
+        190.0,
+        22.0
       ],
       "role": "text",
       "scale": 1.0,
@@ -1106,58 +1861,57 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 107.38,
+      "baseline": 82.5,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
       "focusable": false,
       "focused": false,
       "inert": false,
-      "key": "folder-rows",
+      "key": "library-rows",
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/#1/sidebar/folder-rows",
+      "path": "app/code-space/sidebar/#1/#0/library-rows",
       "radius": 0.0,
       "rect": [
-        8.0,
-        88.0,
-        198.0,
-        62.0
+        78.0,
+        61.0,
+        190.0,
+        115.0
       ],
       "role": "group",
       "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 107.38,
+      "baseline": 82.5,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
       "focusable": true,
       "focused": false,
       "inert": false,
-      "key": "inbox",
+      "key": "library-inbox",
       "label": "Inbox",
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/#1/sidebar/folder-rows/inbox",
+      "path": "app/code-space/sidebar/#1/#0/library-rows/library-inbox",
       "radius": 6.0,
       "rect": [
-        8.0,
-        88.0,
-        198.0,
-        30.0
+        78.0,
+        61.0,
+        190.0,
+        28.0
       ],
       "role": "button",
       "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 107.38,
       "blur": 0.0,
-      "color": "#eff0f2ff",
+      "color": "#8b8b8bff",
       "fill": "#00000000",
       "focusVisible": false,
       "focusable": false,
@@ -1166,12 +1920,36 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/#1/sidebar/folder-rows/inbox/#0",
+      "path": "app/code-space/sidebar/#1/#0/library-rows/library-inbox/#0",
       "radius": 0.0,
       "rect": [
-        16.0,
-        94.88,
-        169.02,
+        86.0,
+        67.5,
+        15.0,
+        15.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 79.38,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#1/#0/library-rows/library-inbox/#1",
+      "radius": 0.0,
+      "rect": [
+        109.0,
+        66.88,
+        151.0,
         16.25
       ],
       "role": "text",
@@ -1193,71 +1971,33 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 107.0,
+      "baseline": 111.5,
       "blur": 0.0,
-      "color": "#a2a5aaff",
       "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "app/#1/sidebar/folder-rows/inbox/#1",
-      "radius": 0.0,
-      "rect": [
-        193.02,
-        95.5,
-        4.98,
-        15.0
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "1",
-      "textSize": [
-        4.98,
-        15.0
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 15.0,
-        "size": 12.0,
-        "tracking": 0.0,
-        "weight": 500.0
-      }
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 139.38,
-      "blur": 0.0,
-      "fill": "#4392f733",
       "focusVisible": false,
       "focusable": true,
       "focused": false,
       "inert": false,
-      "key": "folder-1",
-      "label": "Rust",
+      "key": "library-favorites",
+      "label": "Favorites",
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/#1/sidebar/folder-rows/folder-1",
+      "path": "app/code-space/sidebar/#1/#0/library-rows/library-favorites",
       "radius": 6.0,
       "rect": [
-        8.0,
-        120.0,
-        198.0,
-        30.0
+        78.0,
+        90.0,
+        190.0,
+        28.0
       ],
       "role": "button",
       "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 139.38,
       "blur": 0.0,
-      "color": "#4392f7ff",
+      "color": "#8b8b8bff",
       "fill": "#00000000",
       "focusVisible": false,
       "focusable": false,
@@ -1266,19 +2006,43 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/#1/sidebar/folder-rows/folder-1/#0",
+      "path": "app/code-space/sidebar/#1/#0/library-rows/library-favorites/#0",
       "radius": 0.0,
       "rect": [
-        16.0,
-        126.88,
-        169.02,
+        86.0,
+        96.5,
+        15.0,
+        15.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 108.38,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#1/#0/library-rows/library-favorites/#1",
+      "radius": 0.0,
+      "rect": [
+        109.0,
+        95.88,
+        151.0,
         16.25
       ],
       "role": "text",
       "scale": 1.0,
-      "text": "Rust",
+      "text": "Favorites",
       "textSize": [
-        27.17,
+        56.05,
         16.25
       ],
       "textStyle": {
@@ -1293,9 +2057,33 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 139.0,
+      "baseline": 140.5,
       "blur": 0.0,
-      "color": "#a2a5aaff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "library-all",
+      "label": "All Snippets",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#1/#0/library-rows/library-all",
+      "radius": 6.0,
+      "rect": [
+        78.0,
+        119.0,
+        190.0,
+        28.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
       "fill": "#00000000",
       "focusVisible": false,
       "focusable": false,
@@ -1304,35 +2092,84 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/#1/sidebar/folder-rows/folder-1/#1",
+      "path": "app/code-space/sidebar/#1/#0/library-rows/library-all/#0",
       "radius": 0.0,
       "rect": [
-        193.02,
-        127.5,
-        4.98,
+        86.0,
+        125.5,
+        15.0,
         15.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 137.38,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#1/#0/library-rows/library-all/#1",
+      "radius": 0.0,
+      "rect": [
+        109.0,
+        124.88,
+        151.0,
+        16.25
       ],
       "role": "text",
       "scale": 1.0,
-      "text": "1",
+      "text": "All Snippets",
       "textSize": [
-        4.98,
-        15.0
+        72.59,
+        16.25
       ],
       "textStyle": {
         "family": "Inter",
         "italic": false,
-        "lineHeight": 15.0,
-        "size": 12.0,
+        "lineHeight": 16.25,
+        "size": 13.0,
         "tracking": 0.0,
-        "weight": 500.0
-      }
+        "weight": 400.0
+      },
+      "truncate": true
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 169.0,
+      "baseline": 169.5,
       "blur": 0.0,
-      "color": "#a2a5aaff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "library-trash",
+      "label": "Trash",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#1/#0/library-rows/library-trash",
+      "radius": 6.0,
+      "rect": [
+        78.0,
+        148.0,
+        190.0,
+        28.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
       "fill": "#00000000",
       "focusVisible": false,
       "focusable": false,
@@ -1341,13 +2178,904 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/#1/sidebar/#2",
+      "path": "app/code-space/sidebar/#1/#0/library-rows/library-trash/#0",
       "radius": 0.0,
       "rect": [
-        8.0,
-        158.0,
-        198.0,
+        86.0,
+        154.5,
+        15.0,
+        15.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 166.38,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#1/#0/library-rows/library-trash/#1",
+      "radius": 0.0,
+      "rect": [
+        109.0,
+        153.88,
+        151.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Trash",
+      "textSize": [
+        34.4,
+        16.25
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      },
+      "truncate": true
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 199.81,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#1/#1",
+      "radius": 0.0,
+      "rect": [
+        78.0,
+        184.0,
+        190.0,
+        227.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 199.81,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "heading-FOLDERS",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#1/#1/heading-FOLDERS",
+      "radius": 0.0,
+      "rect": [
+        78.0,
+        184.0,
+        190.0,
         24.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 199.81,
+      "blur": 0.0,
+      "color": "#696969ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#1/#1/heading-FOLDERS/#0",
+      "radius": 0.0,
+      "rect": [
+        86.0,
+        188.81,
+        150.0,
+        14.38
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "FOLDERS",
+      "textSize": [
+        52.35,
+        14.38
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 14.38,
+        "size": 11.5,
+        "tracking": 0.0,
+        "weight": 600.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 203.0,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Add",
+      "inert": false,
+      "key": "add-folder",
+      "label": "Add",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#1/#1/heading-FOLDERS/add-folder",
+      "radius": 5.0,
+      "rect": [
+        236.0,
+        184.0,
+        24.0,
+        24.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#1/#1/heading-FOLDERS/add-folder/#0",
+      "radius": 0.0,
+      "rect": [
+        241.0,
+        189.0,
+        14.0,
+        14.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 230.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "folder-rows",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#1/#1/folder-rows",
+      "radius": 0.0,
+      "rect": [
+        78.0,
+        209.0,
+        190.0,
+        202.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 230.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "folder-1",
+      "label": "JavaScript",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#1/#1/folder-rows/folder-1",
+      "radius": 6.0,
+      "rect": [
+        78.0,
+        209.0,
+        190.0,
+        28.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#f0db4fff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#1/#1/folder-rows/folder-1/#0",
+      "radius": 0.0,
+      "rect": [
+        86.0,
+        215.5,
+        15.0,
+        15.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 227.38,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#1/#1/folder-rows/folder-1/#1",
+      "radius": 0.0,
+      "rect": [
+        109.0,
+        214.88,
+        151.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "JavaScript",
+      "textSize": [
+        65.23,
+        16.25
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      },
+      "truncate": true
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 259.5,
+      "blur": 0.0,
+      "fill": "#3c3c3cff",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "folder-2",
+      "label": "TypeScript",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#1/#1/folder-rows/folder-2",
+      "radius": 6.0,
+      "rect": [
+        78.0,
+        238.0,
+        190.0,
+        28.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#579dd3ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#1/#1/folder-rows/folder-2/#0",
+      "radius": 0.0,
+      "rect": [
+        86.0,
+        244.5,
+        15.0,
+        15.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 256.38,
+      "blur": 0.0,
+      "color": "#e1e1e1ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#1/#1/folder-rows/folder-2/#1",
+      "radius": 0.0,
+      "rect": [
+        109.0,
+        243.88,
+        151.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "TypeScript",
+      "textSize": [
+        66.58,
+        16.25
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      },
+      "truncate": true
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 288.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "folder-3",
+      "label": "Python",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#1/#1/folder-rows/folder-3",
+      "radius": 6.0,
+      "rect": [
+        78.0,
+        267.0,
+        190.0,
+        28.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#52a2c5ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#1/#1/folder-rows/folder-3/#0",
+      "radius": 0.0,
+      "rect": [
+        86.0,
+        273.5,
+        15.0,
+        15.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 285.38,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#1/#1/folder-rows/folder-3/#1",
+      "radius": 0.0,
+      "rect": [
+        109.0,
+        272.88,
+        151.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Python",
+      "textSize": [
+        43.22,
+        16.25
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      },
+      "truncate": true
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 317.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "folder-4",
+      "label": "CSS & HTML",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#1/#1/folder-rows/folder-4",
+      "radius": 6.0,
+      "rect": [
+        78.0,
+        296.0,
+        190.0,
+        28.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#9369b8ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#1/#1/folder-rows/folder-4/#0",
+      "radius": 0.0,
+      "rect": [
+        86.0,
+        302.5,
+        15.0,
+        15.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 314.38,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#1/#1/folder-rows/folder-4/#1",
+      "radius": 0.0,
+      "rect": [
+        109.0,
+        301.88,
+        151.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "CSS & HTML",
+      "textSize": [
+        79.02,
+        16.25
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      },
+      "truncate": true
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 346.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "folder-5",
+      "label": "Go",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#1/#1/folder-rows/folder-5",
+      "radius": 6.0,
+      "rect": [
+        78.0,
+        325.0,
+        190.0,
+        28.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#55beccff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#1/#1/folder-rows/folder-5/#0",
+      "radius": 0.0,
+      "rect": [
+        86.0,
+        331.5,
+        15.0,
+        15.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 343.38,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#1/#1/folder-rows/folder-5/#1",
+      "radius": 0.0,
+      "rect": [
+        109.0,
+        330.88,
+        151.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Go",
+      "textSize": [
+        17.5,
+        16.25
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      },
+      "truncate": true
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 375.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "folder-6",
+      "label": "Shell",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#1/#1/folder-rows/folder-6",
+      "radius": 6.0,
+      "rect": [
+        78.0,
+        354.0,
+        190.0,
+        28.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#7ebe6cff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#1/#1/folder-rows/folder-6/#0",
+      "radius": 0.0,
+      "rect": [
+        86.0,
+        360.5,
+        15.0,
+        15.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 372.38,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#1/#1/folder-rows/folder-6/#1",
+      "radius": 0.0,
+      "rect": [
+        109.0,
+        359.88,
+        151.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Shell",
+      "textSize": [
+        29.91,
+        16.25
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      },
+      "truncate": true
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 404.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "folder-7",
+      "label": "Blog API",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#1/#1/folder-rows/folder-7",
+      "radius": 6.0,
+      "rect": [
+        78.0,
+        383.0,
+        190.0,
+        28.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#de9753ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#1/#1/folder-rows/folder-7/#0",
+      "radius": 0.0,
+      "rect": [
+        86.0,
+        389.5,
+        15.0,
+        15.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 401.38,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#1/#1/folder-rows/folder-7/#1",
+      "radius": 0.0,
+      "rect": [
+        109.0,
+        388.88,
+        151.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Blog API",
+      "textSize": [
+        51.84,
+        16.25
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      },
+      "truncate": true
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "fill": "#333333ff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "sidebar-tags-divider",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/sidebar-tags-divider",
+      "radius": 0.0,
+      "rect": [
+        78.0,
+        549.0,
+        190.0,
+        1.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 571.81,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#3",
+      "radius": 0.0,
+      "rect": [
+        78.0,
+        552.0,
+        190.0,
+        180.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 571.81,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "heading-TAGS",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#3/heading-TAGS",
+      "radius": 0.0,
+      "rect": [
+        78.0,
+        556.0,
+        190.0,
+        24.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 571.81,
+      "blur": 0.0,
+      "color": "#696969ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#3/heading-TAGS/#0",
+      "radius": 0.0,
+      "rect": [
+        86.0,
+        560.81,
+        150.0,
+        14.38
       ],
       "role": "text",
       "scale": 1.0,
@@ -1367,7 +3095,56 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 209.38,
+      "baseline": 575.0,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Add",
+      "inert": false,
+      "key": "add-tag",
+      "label": "Add",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#3/heading-TAGS/add-tag",
+      "radius": 5.0,
+      "rect": [
+        236.0,
+        556.0,
+        24.0,
+        24.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#3/heading-TAGS/add-tag/#0",
+      "radius": 0.0,
+      "rect": [
+        241.0,
+        561.0,
+        14.0,
+        14.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 602.5,
       "blur": 0.0,
       "clips": true,
       "fill": "#00000000",
@@ -1378,20 +3155,20 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/#1/sidebar/#3",
+      "path": "app/code-space/sidebar/#3/#1",
       "radius": 0.0,
       "rect": [
-        8.0,
+        78.0,
+        581.0,
         190.0,
-        198.0,
-        522.0
+        147.0
       ],
       "role": "group",
       "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 209.38,
+      "baseline": 602.5,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -1402,20 +3179,20 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/#1/sidebar/#3/tag-rows",
+      "path": "app/code-space/sidebar/#3/#1/tag-rows",
       "radius": 0.0,
       "rect": [
-        8.0,
+        78.0,
+        581.0,
         190.0,
-        198.0,
-        30.0
+        144.0
       ],
       "role": "group",
       "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 209.38,
+      "baseline": 602.5,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -1423,26 +3200,25 @@
       "focused": false,
       "inert": false,
       "key": "tag-1",
-      "label": "backend",
+      "label": "api",
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/#1/sidebar/#3/tag-rows/tag-1",
+      "path": "app/code-space/sidebar/#3/#1/tag-rows/tag-1",
       "radius": 6.0,
       "rect": [
-        8.0,
+        78.0,
+        581.0,
         190.0,
-        198.0,
-        30.0
+        28.0
       ],
       "role": "button",
       "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 209.38,
       "blur": 0.0,
-      "color": "#eff0f2ff",
+      "color": "#8b8b8bff",
       "fill": "#00000000",
       "focusVisible": false,
       "focusable": false,
@@ -1451,19 +3227,43 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/#1/sidebar/#3/tag-rows/tag-1/#0",
+      "path": "app/code-space/sidebar/#3/#1/tag-rows/tag-1/#0",
       "radius": 0.0,
       "rect": [
-        16.0,
-        196.88,
-        166.6,
+        86.0,
+        587.5,
+        15.0,
+        15.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 599.38,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#3/#1/tag-rows/tag-1/#1",
+      "radius": 0.0,
+      "rect": [
+        109.0,
+        586.88,
+        151.0,
         16.25
       ],
       "role": "text",
       "scale": 1.0,
-      "text": "backend",
+      "text": "api",
       "textSize": [
-        52.88,
+        18.41,
         16.25
       ],
       "textStyle": {
@@ -1478,9 +3278,33 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 209.0,
+      "baseline": 631.5,
       "blur": 0.0,
-      "color": "#a2a5aaff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "tag-2",
+      "label": "async",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#3/#1/tag-rows/tag-2",
+      "radius": 6.0,
+      "rect": [
+        78.0,
+        610.0,
+        190.0,
+        28.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
       "fill": "#00000000",
       "focusVisible": false,
       "focusable": false,
@@ -1489,19 +3313,363 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/#1/sidebar/#3/tag-rows/tag-1/#1",
+      "path": "app/code-space/sidebar/#3/#1/tag-rows/tag-2/#0",
       "radius": 0.0,
       "rect": [
-        190.6,
-        197.5,
-        7.4,
+        86.0,
+        616.5,
+        15.0,
         15.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 628.38,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#3/#1/tag-rows/tag-2/#1",
+      "radius": 0.0,
+      "rect": [
+        109.0,
+        615.88,
+        151.0,
+        16.25
       ],
       "role": "text",
       "scale": 1.0,
-      "text": "2",
+      "text": "async",
       "textSize": [
-        7.4,
+        36.58,
+        16.25
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      },
+      "truncate": true
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 660.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "tag-3",
+      "label": "concurrency",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#3/#1/tag-rows/tag-3",
+      "radius": 6.0,
+      "rect": [
+        78.0,
+        639.0,
+        190.0,
+        28.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#3/#1/tag-rows/tag-3/#0",
+      "radius": 0.0,
+      "rect": [
+        86.0,
+        645.5,
+        15.0,
+        15.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 657.38,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#3/#1/tag-rows/tag-3/#1",
+      "radius": 0.0,
+      "rect": [
+        109.0,
+        644.88,
+        151.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "concurrency",
+      "textSize": [
+        77.53,
+        16.25
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      },
+      "truncate": true
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 689.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "tag-4",
+      "label": "devops",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#3/#1/tag-rows/tag-4",
+      "radius": 6.0,
+      "rect": [
+        78.0,
+        668.0,
+        190.0,
+        28.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#3/#1/tag-rows/tag-4/#0",
+      "radius": 0.0,
+      "rect": [
+        86.0,
+        674.5,
+        15.0,
+        15.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 686.38,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#3/#1/tag-rows/tag-4/#1",
+      "radius": 0.0,
+      "rect": [
+        109.0,
+        673.88,
+        151.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "devops",
+      "textSize": [
+        44.96,
+        16.25
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      },
+      "truncate": true
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 718.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "tag-5",
+      "label": "pattern",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#3/#1/tag-rows/tag-5",
+      "radius": 6.0,
+      "rect": [
+        78.0,
+        697.0,
+        190.0,
+        28.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#3/#1/tag-rows/tag-5/#0",
+      "radius": 0.0,
+      "rect": [
+        86.0,
+        703.5,
+        15.0,
+        15.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 715.38,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/#3/#1/tag-rows/tag-5/#1",
+      "radius": 0.0,
+      "rect": [
+        109.0,
+        702.88,
+        151.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "pattern",
+      "textSize": [
+        44.13,
+        16.25
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      },
+      "truncate": true
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 745.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "sidebar-version",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/sidebar-version",
+      "radius": 0.0,
+      "rect": [
+        78.0,
+        734.0,
+        190.0,
+        18.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 745.5,
+      "blur": 0.0,
+      "color": "#696969ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar/sidebar-version/#0",
+      "radius": 0.0,
+      "rect": [
+        86.0,
+        734.0,
+        36.24,
+        18.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "v6.4.0",
+      "textSize": [
+        36.24,
         15.0
       ],
       "textStyle": {
@@ -1515,34 +3683,104 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 740.38,
+      "baseline": 760.0,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
-      "focusable": true,
+      "focusable": false,
       "focused": false,
+      "help": "Drag to resize; double-click for the default width",
       "inert": false,
-      "key": "trash-row",
-      "label": "Trash",
+      "key": "sidebar-resize",
+      "label": "Resize sidebar",
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/#1/sidebar/trash-row",
-      "radius": 6.0,
+      "path": "app/code-space/sidebar-resize",
+      "radius": 0.0,
       "rect": [
-        8.0,
-        720.0,
-        198.0,
-        32.0
+        273.0,
+        0.0,
+        7.0,
+        760.0
       ],
-      "role": "button",
+      "role": "separator",
       "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 740.38,
       "blur": 0.0,
-      "color": "#eff0f2ff",
+      "fill": "#333333ff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/sidebar-resize/#0",
+      "radius": 0.0,
+      "rect": [
+        276.0,
+        0.0,
+        1.0,
+        760.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 25.5,
+      "blur": 0.0,
+      "fill": "#2e2e2eff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "snippet-list",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/snippet-list",
+      "radius": 0.0,
+      "rect": [
+        280.0,
+        0.0,
+        300.0,
+        760.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 25.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "snippet-list-search",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/snippet-list/snippet-list-search",
+      "radius": 0.0,
+      "rect": [
+        280.0,
+        0.0,
+        300.0,
+        37.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#696969ff",
       "fill": "#00000000",
       "focusVisible": false,
       "focusable": false,
@@ -1551,19 +3789,45 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/#1/sidebar/trash-row/#0",
+      "path": "app/code-space/snippet-list/snippet-list-search/#0",
       "radius": 0.0,
       "rect": [
-        16.0,
-        727.88,
-        174.25,
-        16.25
+        290.0,
+        11.5,
+        14.0,
+        14.0
       ],
-      "role": "text",
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 18.0,
+      "blur": 0.0,
+      "color": "#e1e1e1ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "search",
+      "label": "Search snippets",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/snippet-list/snippet-list-search/search",
+      "radius": 0.0,
+      "rect": [
+        311.0,
+        5.5,
+        197.0,
+        26.0
+      ],
+      "role": "textbox",
       "scale": 1.0,
-      "text": "Trash",
+      "text": "Plugin",
       "textSize": [
-        34.4,
+        37.95,
         16.25
       ],
       "textStyle": {
@@ -1577,9 +3841,34 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 740.0,
+      "baseline": 25.5,
       "blur": 0.0,
-      "color": "#a2a5aaff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Clear search",
+      "inert": false,
+      "key": "clear-search",
+      "label": "Clear search",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/snippet-list/snippet-list-search/clear-search",
+      "radius": 5.0,
+      "rect": [
+        515.0,
+        6.5,
+        24.0,
+        24.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
       "fill": "#00000000",
       "focusVisible": false,
       "focusable": false,
@@ -1588,117 +3877,92 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/#1/sidebar/trash-row/#1",
+      "path": "app/code-space/snippet-list/snippet-list-search/clear-search/#0",
       "radius": 0.0,
       "rect": [
-        190.25,
-        728.5,
-        7.75,
-        15.0
+        520.0,
+        11.5,
+        14.0,
+        14.0
       ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "0",
-      "textSize": [
-        7.75,
-        15.0
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 15.0,
-        "size": 12.0,
-        "tracking": 0.0,
-        "weight": 500.0
-      }
+      "role": "icon",
+      "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 68.81,
+      "baseline": 25.5,
       "blur": 0.0,
-      "fill": "#121314ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "New snippet",
+      "inert": false,
+      "key": "new-snippet",
+      "label": "New snippet",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/snippet-list/snippet-list-search/new-snippet",
+      "radius": 5.0,
+      "rect": [
+        546.0,
+        6.5,
+        24.0,
+        24.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
       "focusVisible": false,
       "focusable": false,
       "focused": false,
       "inert": false,
-      "key": "snippet-list",
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/#1/snippet-list",
+      "path": "app/code-space/snippet-list/snippet-list-search/new-snippet/#0",
       "radius": 0.0,
       "rect": [
-        214.0,
-        48.0,
-        330.0,
-        712.0
+        551.0,
+        11.5,
+        14.0,
+        14.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "fill": "#333333ff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "list-header-divider",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/snippet-list/list-header-divider",
+      "radius": 0.0,
+      "rect": [
+        280.0,
+        37.0,
+        300.0,
+        1.0
       ],
       "role": "group",
       "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 68.81,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "app/#1/snippet-list/#0",
-      "radius": 0.0,
-      "rect": [
-        214.0,
-        48.0,
-        330.0,
-        34.0
-      ],
-      "role": "group",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 68.81,
-      "blur": 0.0,
-      "color": "#a2a5aaff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "app/#1/snippet-list/#0/#0",
-      "radius": 0.0,
-      "rect": [
-        226.0,
-        57.81,
-        55.56,
-        14.38
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "1 snippets",
-      "textSize": [
-        55.56,
-        14.38
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 14.38,
-        "size": 11.5,
-        "tracking": 0.0,
-        "weight": 600.0
-      }
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 102.5,
+      "baseline": 57.5,
       "blur": 0.0,
       "clips": true,
       "fill": "#00000000",
@@ -1709,20 +3973,20 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/#1/snippet-list/#1",
+      "path": "app/code-space/snippet-list/#2",
       "radius": 0.0,
       "rect": [
-        214.0,
-        82.0,
-        330.0,
-        678.0
+        280.0,
+        38.0,
+        300.0,
+        722.0
       ],
       "role": "group",
       "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 102.5,
+      "baseline": 57.5,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -1733,45 +3997,69 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/#1/snippet-list/#1/snippet-rows",
+      "path": "app/code-space/snippet-list/#2/snippet-rows",
       "radius": 0.0,
       "rect": [
-        214.0,
-        82.0,
-        330.0,
-        58.0
+        280.0,
+        38.0,
+        300.0,
+        61.0
       ],
       "role": "group",
       "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 102.5,
+      "baseline": 57.5,
       "blur": 0.0,
-      "fill": "#4392f724",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "snippet-6",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/snippet-list/#2/snippet-rows/snippet-6",
+      "radius": 0.0,
+      "rect": [
+        280.0,
+        38.0,
+        300.0,
+        61.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 57.5,
+      "blur": 0.0,
+      "fill": "#3c3c3cff",
       "focusVisible": false,
       "focusable": true,
       "focused": false,
       "inert": false,
-      "key": "snippet-1",
-      "label": "HTTP client scripted",
+      "key": "snippet-card-6",
+      "label": "Plugin System scripted",
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/#1/snippet-list/#1/snippet-rows/snippet-1",
-      "radius": 0.0,
+      "path": "app/code-space/snippet-list/#2/snippet-rows/snippet-6/snippet-card-6",
+      "radius": 6.0,
       "rect": [
-        214.0,
-        82.0,
-        330.0,
-        58.0
+        288.0,
+        38.0,
+        284.0,
+        60.0
       ],
       "role": "listitem",
       "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 102.5,
+      "baseline": 57.5,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -1781,12 +4069,12 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/#1/snippet-list/#1/snippet-rows/snippet-1/#0",
+      "path": "app/code-space/snippet-list/#2/snippet-rows/snippet-6/snippet-card-6/#0",
       "radius": 0.0,
       "rect": [
-        226.0,
-        90.0,
-        306.0,
+        298.0,
+        45.0,
+        264.0,
         16.25
       ],
       "role": "group",
@@ -1794,9 +4082,9 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 102.5,
+      "baseline": 57.5,
       "blur": 0.0,
-      "color": "#4392f7ff",
+      "color": "#e1e1e1ff",
       "fill": "#00000000",
       "focusVisible": false,
       "focusable": false,
@@ -1805,19 +4093,19 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/#1/snippet-list/#1/snippet-rows/snippet-1/#0/#0",
+      "path": "app/code-space/snippet-list/#2/snippet-rows/snippet-6/snippet-card-6/#0/#0",
       "radius": 0.0,
       "rect": [
-        226.0,
-        90.0,
-        251.88,
+        298.0,
+        45.0,
+        246.0,
         16.25
       ],
       "role": "text",
       "scale": 1.0,
-      "text": "HTTP client scripted",
+      "text": "Plugin System scripted",
       "textSize": [
-        125.38,
+        140.94,
         16.25
       ],
       "textStyle": {
@@ -1832,9 +4120,8 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 102.13,
       "blur": 0.0,
-      "color": "#4392f7ff",
+      "color": "#e6be50ff",
       "fill": "#00000000",
       "focusVisible": false,
       "focusable": false,
@@ -1843,33 +4130,20 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/#1/snippet-list/#1/snippet-rows/snippet-1/#0/#1",
+      "path": "app/code-space/snippet-list/#2/snippet-rows/snippet-6/snippet-card-6/#0/#1",
       "radius": 0.0,
       "rect": [
-        485.88,
-        90.63,
-        46.13,
-        15.0
+        550.0,
+        47.13,
+        12.0,
+        12.0
       ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "Favorite",
-      "textSize": [
-        46.13,
-        15.0
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 15.0,
-        "size": 12.0,
-        "tracking": 0.0,
-        "weight": 500.0
-      }
+      "role": "icon",
+      "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 120.75,
+      "baseline": 78.75,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -1879,12 +4153,12 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/#1/snippet-list/#1/snippet-rows/snippet-1/#1",
+      "path": "app/code-space/snippet-list/#2/snippet-rows/snippet-6/snippet-card-6/#1",
       "radius": 0.0,
       "rect": [
-        226.0,
-        109.25,
-        306.0,
+        298.0,
+        67.25,
+        264.0,
         15.0
       ],
       "role": "group",
@@ -1892,9 +4166,9 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 120.75,
+      "baseline": 78.75,
       "blur": 0.0,
-      "color": "#a2a5aaff",
+      "color": "#696969ff",
       "fill": "#00000000",
       "focusVisible": false,
       "focusable": false,
@@ -1903,23 +4177,23 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/#1/snippet-list/#1/snippet-rows/snippet-1/#1/#0",
+      "path": "app/code-space/snippet-list/#2/snippet-rows/snippet-6/snippet-card-6/#1/#0",
       "radius": 0.0,
       "rect": [
-        226.0,
-        109.25,
-        28.9,
+        298.0,
+        67.25,
+        197.13,
         15.0
       ],
       "role": "text",
       "scale": 1.0,
-      "text": "rust",
+      "text": "TypeScript",
       "textSize": [
-        28.9,
+        62.39,
         15.0
       ],
       "textStyle": {
-        "family": "DejaVu Sans Mono",
+        "family": "Inter",
         "italic": false,
         "lineHeight": 15.0,
         "size": 12.0,
@@ -1929,9 +4203,9 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 120.75,
+      "baseline": 78.75,
       "blur": 0.0,
-      "color": "#a2a5aaff",
+      "color": "#696969ff",
       "fill": "#00000000",
       "focusVisible": false,
       "focusable": false,
@@ -1940,19 +4214,19 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/#1/snippet-list/#1/snippet-rows/snippet-1/#1/#1",
+      "path": "app/code-space/snippet-list/#2/snippet-rows/snippet-6/snippet-card-6/#1/#1",
       "radius": 0.0,
       "rect": [
-        262.9,
-        109.25,
-        60.59,
+        495.13,
+        67.25,
+        66.88,
         15.0
       ],
       "role": "text",
       "scale": 1.0,
-      "text": "1 fragment",
+      "text": "20.03.2026",
       "textSize": [
-        60.59,
+        66.88,
         15.0
       ],
       "textStyle": {
@@ -1975,23 +4249,47 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/#1/snippet-list/#1/snippet-rows/snippet-1/#1/#2",
+      "path": "app/code-space/snippet-list/#2/snippet-rows/snippet-6/#1",
       "radius": 0.0,
       "rect": [
-        331.48,
-        116.75,
-        143.11,
-        0.0
+        288.0,
+        98.0,
+        284.0,
+        1.0
       ],
       "role": "group",
       "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 120.75,
+      "baseline": 760.0,
       "blur": 0.0,
-      "color": "#a2a5aaff",
       "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "help": "Drag to resize; double-click for the default width",
+      "inert": false,
+      "key": "list-resize",
+      "label": "Resize snippet list",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/list-resize",
+      "radius": 0.0,
+      "rect": [
+        580.0,
+        0.0,
+        7.0,
+        760.0
+      ],
+      "role": "separator",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "fill": "#333333ff",
       "focusVisible": false,
       "focusable": false,
       "focused": false,
@@ -1999,36 +4297,22 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/#1/snippet-list/#1/snippet-rows/snippet-1/#1/#3",
+      "path": "app/code-space/list-resize/#0",
       "radius": 0.0,
       "rect": [
-        482.59,
-        109.25,
-        49.41,
-        15.0
+        583.0,
+        0.0,
+        1.0,
+        760.0
       ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "backend",
-      "textSize": [
-        49.41,
-        15.0
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 15.0,
-        "size": 12.0,
-        "tracking": 0.0,
-        "weight": 500.0
-      },
-      "truncate": true
+      "role": "group",
+      "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 72.5,
+      "baseline": 17.5,
       "blur": 0.0,
-      "fill": "#121314ff",
+      "fill": "#212121ff",
       "focusVisible": false,
       "focusable": false,
       "focused": false,
@@ -2037,20 +4321,44 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/#1/detail",
+      "path": "app/code-space/detail",
       "radius": 0.0,
       "rect": [
-        544.0,
-        48.0,
-        636.0,
-        712.0
+        587.0,
+        0.0,
+        593.0,
+        760.0
       ],
       "role": "group",
       "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 72.5,
+      "baseline": 17.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "editor-header",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/detail/editor-header",
+      "radius": 0.0,
+      "rect": [
+        587.0,
+        0.0,
+        593.0,
+        70.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 17.5,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -2060,76 +4368,55 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/#1/detail/#0",
+      "path": "app/code-space/detail/editor-header/#0",
       "radius": 0.0,
       "rect": [
-        556.0,
-        60.0,
-        612.0,
-        47.0
+        587.0,
+        0.0,
+        593.0,
+        36.0
       ],
       "role": "group",
       "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 72.5,
+      "baseline": 17.5,
       "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "moving": true,
-      "opacity": 1.0,
-      "path": "app/#1/detail/#0/#0",
-      "radius": 0.0,
-      "rect": [
-        556.0,
-        60.0,
-        317.5,
-        47.0
+      "caret": [
+        741.94,
+        5.0,
+        1.5,
+        16.5
       ],
-      "role": "group",
-      "scale": 1.0,
-      "target": [
-        556.0,
-        60.0,
-        317.48,
-        47.0
-      ]
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 72.5,
-      "blur": 0.0,
-      "color": "#eff0f2ff",
-      "fill": "#ffffff0d",
+      "color": "#e1e1e1ff",
+      "fill": "#00000000",
       "focusVisible": false,
       "focusable": true,
-      "focused": false,
+      "focused": true,
       "inert": false,
       "key": "snippet-name",
       "label": "Snippet name",
       "layerOpacity": 1.0,
       "loopPhase": null,
-      "moving": true,
       "opacity": 1.0,
-      "path": "app/#1/detail/#0/#0/snippet-name",
-      "radius": 6.0,
+      "path": "app/code-space/detail/editor-header/#0/snippet-name",
+      "radius": 0.0,
       "rect": [
-        556.0,
-        60.0,
-        280.0,
-        30.0
+        599.0,
+        5.0,
+        340.0,
+        26.0
       ],
       "role": "textbox",
       "scale": 1.0,
-      "text": "HTTP client scripted",
+      "selection": [
+        22,
+        22
+      ],
+      "text": "Plugin System scripted",
       "textSize": [
-        128.14,
+        140.94,
         16.25
       ],
       "textStyle": {
@@ -2138,349 +4425,11 @@
         "lineHeight": 16.25,
         "size": 13.0,
         "tracking": 0.0,
-        "weight": 600.0
+        "weight": 400.0
       }
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 103.5,
-      "blur": 0.0,
-      "color": "#a2a5aaff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "moving": true,
-      "opacity": 1.0,
-      "path": "app/#1/detail/#0/#0/#1",
-      "radius": 0.0,
-      "rect": [
-        556.0,
-        92.0,
-        317.5,
-        15.0
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "target": [
-        556.0,
-        92.0,
-        317.48,
-        15.0
-      ],
-      "text": "Rust/HTTP client scripted.md",
-      "textSize": [
-        202.29,
-        15.0
-      ],
-      "textStyle": {
-        "family": "DejaVu Sans Mono",
-        "italic": false,
-        "lineHeight": 15.0,
-        "size": 12.0,
-        "tracking": 0.0,
-        "weight": 500.0
-      },
-      "truncate": true
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 87.5,
-      "blur": 0.0,
-      "fill": "#ffffff16",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "inert": false,
-      "key": "rename",
-      "label": "Rename",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "moving": true,
-      "opacity": 1.0,
-      "path": "app/#1/detail/#0/rename",
-      "radius": 6.0,
-      "rect": [
-        881.5,
-        69.5,
-        70.41,
-        28.0
-      ],
-      "role": "button",
-      "scale": 1.0,
-      "target": [
-        881.48,
-        69.5,
-        70.41,
-        28.0
-      ]
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 87.5,
-      "blur": 0.0,
-      "color": "#eff0f2ff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "moving": true,
-      "opacity": 1.0,
-      "path": "app/#1/detail/#0/rename/#0",
-      "radius": 0.0,
-      "rect": [
-        893.5,
-        76.0,
-        46.41,
-        15.0
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "target": [
-        893.48,
-        76.0,
-        46.41,
-        15.0
-      ],
-      "text": "Rename",
-      "textSize": [
-        46.41,
-        15.0
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 15.0,
-        "size": 12.0,
-        "tracking": 0.0,
-        "weight": 500.0
-      }
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 87.5,
-      "blur": 0.0,
-      "fill": "#ffffff16",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "inert": false,
-      "key": "save",
-      "label": "Save",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "moving": true,
-      "opacity": 1.0,
-      "path": "app/#1/detail/#0/save",
-      "radius": 6.0,
-      "rect": [
-        959.91,
-        69.5,
-        52.1,
-        28.0
-      ],
-      "role": "button",
-      "scale": 1.0,
-      "target": [
-        959.89,
-        69.5,
-        52.1,
-        28.0
-      ]
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 87.5,
-      "blur": 0.0,
-      "color": "#eff0f2ff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "moving": true,
-      "opacity": 1.0,
-      "path": "app/#1/detail/#0/save/#0",
-      "radius": 0.0,
-      "rect": [
-        971.91,
-        76.0,
-        28.1,
-        15.0
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "target": [
-        971.89,
-        76.0,
-        28.1,
-        15.0
-      ],
-      "text": "Save",
-      "textSize": [
-        28.1,
-        15.0
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 15.0,
-        "size": 12.0,
-        "tracking": 0.0,
-        "weight": 500.0
-      }
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 87.5,
-      "blur": 0.0,
-      "cursor": "default",
-      "fill": "#ffffff16",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": true,
-      "hover": 1.0,
-      "inert": false,
-      "key": "favorite",
-      "label": "Unfavorite",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "moving": true,
-      "opacity": 1.0,
-      "path": "app/#1/detail/#0/favorite",
-      "radius": 6.0,
-      "rect": [
-        1020.01,
-        69.5,
-        83.75,
-        28.0
-      ],
-      "role": "button",
-      "scale": 1.0,
-      "target": [
-        1019.99,
-        69.5,
-        83.77,
-        28.0
-      ]
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 87.5,
-      "blur": 0.0,
-      "color": "#eff0f2ff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "moving": true,
-      "opacity": 1.0,
-      "path": "app/#1/detail/#0/favorite/#0",
-      "radius": 0.0,
-      "rect": [
-        1032.01,
-        76.0,
-        59.75,
-        15.0
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "target": [
-        1031.99,
-        76.0,
-        59.77,
-        15.0
-      ],
-      "text": "Unfavorite",
-      "textSize": [
-        59.77,
-        15.0
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 15.0,
-        "size": 12.0,
-        "tracking": 0.0,
-        "weight": 500.0
-      }
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 87.5,
-      "blur": 0.0,
-      "fill": "#ffffff16",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "inert": false,
-      "key": "trash",
-      "label": "Trash",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "app/#1/detail/#0/trash",
-      "radius": 6.0,
-      "rect": [
-        1111.76,
-        69.5,
-        56.24,
-        28.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 87.5,
-      "blur": 0.0,
-      "color": "#eff0f2ff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "app/#1/detail/#0/trash/#0",
-      "radius": 0.0,
-      "rect": [
-        1123.76,
-        76.0,
-        32.24,
-        15.0
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "Trash",
-      "textSize": [
-        32.24,
-        15.0
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 15.0,
-        "size": 12.0,
-        "tracking": 0.0,
-        "weight": 500.0
-      }
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 137.0,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -2490,20 +4439,239 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/#1/detail/#1",
+      "path": "app/code-space/detail/editor-header/#0/#1",
       "radius": 0.0,
       "rect": [
-        556.0,
-        119.0,
-        612.0,
-        62.0
+        943.0,
+        18.0,
+        113.0,
+        0.0
       ],
       "role": "group",
       "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 137.0,
+      "baseline": 25.0,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Screenshot preview",
+      "inert": false,
+      "key": "editor-image",
+      "label": "Screenshot preview",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/detail/editor-header/#0/editor-image",
+      "radius": 5.0,
+      "rect": [
+        1060.0,
+        6.0,
+        24.0,
+        24.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/detail/editor-header/#0/editor-image/#0",
+      "radius": 0.0,
+      "rect": [
+        1065.0,
+        11.0,
+        14.0,
+        14.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 25.0,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Add description",
+      "inert": false,
+      "key": "editor-description",
+      "label": "Add description",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/detail/editor-header/#0/editor-description",
+      "radius": 5.0,
+      "rect": [
+        1088.0,
+        6.0,
+        24.0,
+        24.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/detail/editor-header/#0/editor-description/#0",
+      "radius": 0.0,
+      "rect": [
+        1093.0,
+        11.0,
+        14.0,
+        14.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 25.0,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Hide sidebar",
+      "inert": false,
+      "key": "toggle-sidebar",
+      "label": "Hide sidebar",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/detail/editor-header/#0/toggle-sidebar",
+      "radius": 5.0,
+      "rect": [
+        1116.0,
+        6.0,
+        24.0,
+        24.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/detail/editor-header/#0/toggle-sidebar/#0",
+      "radius": 0.0,
+      "rect": [
+        1121.0,
+        11.0,
+        14.0,
+        14.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 25.0,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Secondary sidebar",
+      "inert": false,
+      "key": "toggle-secondary",
+      "label": "Secondary sidebar",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/detail/editor-header/#0/toggle-secondary",
+      "radius": 5.0,
+      "rect": [
+        1144.0,
+        6.0,
+        24.0,
+        24.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/detail/editor-header/#0/toggle-secondary/#0",
+      "radius": 0.0,
+      "rect": [
+        1149.0,
+        11.0,
+        14.0,
+        14.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "fill": "#333333ff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "editor-title-divider",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/detail/editor-header/editor-title-divider",
+      "radius": 0.0,
+      "rect": [
+        587.0,
+        36.0,
+        593.0,
+        1.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 57.38,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -2513,20 +4681,20 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/#1/detail/#1/#0",
+      "path": "app/code-space/detail/editor-header/#2",
       "radius": 0.0,
       "rect": [
-        556.0,
-        119.0,
-        612.0,
-        28.0
+        587.0,
+        37.0,
+        593.0,
+        32.0
       ],
       "role": "group",
       "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 137.0,
+      "baseline": 57.38,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -2537,47 +4705,47 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/#1/detail/#1/#0/fragment-tabs",
+      "path": "app/code-space/detail/editor-header/#2/fragment-tabs",
       "radius": 0.0,
       "rect": [
-        556.0,
-        120.0,
-        49.2,
-        26.0
+        595.0,
+        41.0,
+        102.13,
+        24.0
       ],
       "role": "group",
       "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 137.0,
+      "baseline": 57.38,
       "blur": 0.0,
-      "fill": "#4392f733",
+      "fill": "#333333ff",
       "focusVisible": false,
       "focusable": true,
       "focused": false,
       "inert": false,
-      "key": "fragment-1",
-      "label": "Client",
+      "key": "fragment-tab-6",
+      "label": "pattern",
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/#1/detail/#1/#0/fragment-tabs/fragment-1",
-      "radius": 6.0,
+      "path": "app/code-space/detail/editor-header/#2/fragment-tabs/fragment-tab-6",
+      "radius": 5.0,
       "rect": [
-        556.0,
-        120.0,
-        49.2,
-        26.0
+        595.0,
+        41.0,
+        76.13,
+        24.0
       ],
       "role": "tab",
       "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 137.0,
+      "baseline": 57.38,
       "blur": 0.0,
-      "color": "#4392f7ff",
+      "color": "#e1e1e1ff",
       "fill": "#00000000",
       "focusVisible": false,
       "focusable": false,
@@ -2586,29 +4754,101 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/#1/detail/#1/#0/fragment-tabs/fragment-1/#0",
+      "path": "app/code-space/detail/editor-header/#2/fragment-tabs/fragment-tab-6/#0",
       "radius": 0.0,
       "rect": [
-        564.0,
-        125.5,
-        33.2,
-        15.0
+        603.0,
+        44.88,
+        44.13,
+        16.25
       ],
       "role": "text",
       "scale": 1.0,
-      "text": "Client",
+      "text": "pattern",
       "textSize": [
-        33.2,
-        15.0
+        44.13,
+        16.25
       ],
       "textStyle": {
         "family": "Inter",
         "italic": false,
-        "lineHeight": 15.0,
-        "size": 12.0,
+        "lineHeight": 16.25,
+        "size": 13.0,
         "tracking": 0.0,
-        "weight": 500.0
+        "weight": 400.0
       }
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#696969ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/detail/editor-header/#2/fragment-tabs/fragment-tab-6/#1",
+      "radius": 0.0,
+      "rect": [
+        653.13,
+        48.0,
+        10.0,
+        10.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 60.0,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Add fragment",
+      "inert": false,
+      "key": "add-fragment",
+      "label": "Add fragment",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/detail/editor-header/#2/fragment-tabs/add-fragment",
+      "radius": 5.0,
+      "rect": [
+        673.13,
+        41.0,
+        24.0,
+        24.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/detail/editor-header/#2/fragment-tabs/add-fragment/#0",
+      "radius": 0.0,
+      "rect": [
+        678.13,
+        46.0,
+        14.0,
+        14.0
+      ],
+      "role": "icon",
+      "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
@@ -2621,12 +4861,12 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/#1/detail/#1/#0/#1",
+      "path": "app/code-space/detail/editor-header/#2/#1",
       "radius": 0.0,
       "rect": [
-        613.2,
-        133.0,
-        443.95,
+        697.13,
+        53.0,
+        471.67,
         0.0
       ],
       "role": "group",
@@ -2634,34 +4874,9 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 137.0,
+      "baseline": 57.0,
       "blur": 0.0,
-      "fill": "#ffffff16",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "inert": false,
-      "key": "add-fragment",
-      "label": "Add fragment",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "app/#1/detail/#1/#0/add-fragment",
-      "radius": 6.0,
-      "rect": [
-        1065.15,
-        119.0,
-        102.85,
-        28.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 137.0,
-      "blur": 0.0,
-      "color": "#eff0f2ff",
+      "color": "#696969ff",
       "fill": "#00000000",
       "focusVisible": false,
       "focusable": false,
@@ -2670,19 +4885,19 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/#1/detail/#1/#0/add-fragment/#0",
+      "path": "app/code-space/detail/editor-header/#2/#2",
       "radius": 0.0,
       "rect": [
-        1077.15,
-        125.5,
-        78.85,
+        1168.8,
+        45.5,
+        3.2,
         15.0
       ],
       "role": "text",
       "scale": 1.0,
-      "text": "Add fragment",
+      "text": "",
       "textSize": [
-        78.85,
+        0.0,
         15.0
       ],
       "textStyle": {
@@ -2696,112 +4911,33 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 166.5,
       "blur": 0.0,
-      "fill": "#00000000",
+      "fill": "#333333ff",
       "focusVisible": false,
       "focusable": false,
       "focused": false,
       "inert": false,
+      "key": "editor-tabs-divider",
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/#1/detail/#1/#1",
+      "path": "app/code-space/detail/editor-header/editor-tabs-divider",
       "radius": 0.0,
       "rect": [
-        556.0,
-        155.0,
-        612.0,
-        26.0
+        587.0,
+        69.0,
+        593.0,
+        1.0
       ],
       "role": "group",
       "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 166.5,
+      "baseline": 92.5,
       "blur": 0.0,
-      "color": "#eff0f2ff",
-      "fill": "#ffffff0d",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "inert": false,
-      "key": "fragment-label",
-      "label": "Fragment label",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "app/#1/detail/#1/#1/fragment-label",
-      "radius": 6.0,
-      "rect": [
-        556.0,
-        155.0,
-        104.0,
-        26.0
-      ],
-      "role": "textbox",
-      "scale": 1.0,
-      "text": "Client",
-      "textSize": [
-        33.2,
-        15.0
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 15.0,
-        "size": 12.0,
-        "tracking": 0.0,
-        "weight": 500.0
-      }
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 166.5,
-      "blur": 0.0,
-      "color": "#eff0f2ff",
-      "fill": "#ffffff0d",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "inert": false,
-      "key": "fragment-language",
-      "label": "Fragment language",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "app/#1/detail/#1/#1/fragment-language",
-      "radius": 6.0,
-      "rect": [
-        668.0,
-        155.0,
-        92.0,
-        26.0
-      ],
-      "role": "textbox",
-      "scale": 1.0,
-      "text": "rust",
-      "textSize": [
-        28.9,
-        15.0
-      ],
-      "textStyle": {
-        "family": "DejaVu Sans Mono",
-        "italic": false,
-        "lineHeight": 15.0,
-        "size": 12.0,
-        "tracking": 0.0,
-        "weight": 500.0
-      }
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 219.5,
-      "blur": 0.0,
-      "borderColor": "#ffffff0d",
-      "color": "#eff0f2ff",
-      "fill": "#1c1d20ff",
+      "color": "#bebebeff",
+      "fill": "#212121ff",
       "focusVisible": false,
       "focusable": true,
       "focused": false,
@@ -2811,20 +4947,20 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "app/#1/detail/snippet-editor",
-      "radius": 8.0,
+      "path": "app/code-space/detail/snippet-editor",
+      "radius": 0.0,
       "rect": [
-        556.0,
-        193.0,
-        612.0,
-        555.0
+        587.0,
+        70.0,
+        593.0,
+        667.0
       ],
       "role": "textbox",
       "scale": 1.0,
-      "text": "use reqwest::Client;\n\npub fn client() -> Client {\n    Client::builder()\n        .user_agent(\"masscode-rune\")\n        .build()\n        .expect(\"client\")\n}\n// scripted edit",
+      "text": "interface PluginContext {\n  config: Record<string, unknown>\n  hooks: HookRegistry\n  logger: Logger\n}\n\ninterface Plugin {\n  name: string\n  version: string\n  setup(ctx: PluginContext): void | Promise<void>\n  teardown?(): void | Promise<void>\n}\n\ntype HookCallback = (...args: any[]) => any | Promise<any>\n\nclass HookRegistry {\n  private hooks = new Map<string, HookCallback[]>()\n\n  register(name: string, callback: HookCallback) {\n    if (!this.hooks.has(name)) {\n      this.hooks.set(name, [])\n    }\n    this.hooks.get(name)!.push(callback)\n  }\n\n  async call<T = void>(name: string, ...args: any[]): Promise<T[]> {\n    const callbacks = this.hooks.get(name) ?? []\n    const results: T[] = []\n    for (const cb of callbacks) {\n      results.push(await cb(...args))\n    }\n    return results\n  }\n\n  async waterfall<T>(name: string, initial: T): Promise<T> {\n    let value = initial\n    for (const cb of this.hooks.get(name) ?? []) {\n      value = await cb(value)\n    }\n    return value\n  }\n}\n// scripted edit",
       "textSize": [
-        281.77,
-        180.0
+        565.22,
+        860.0
       ],
       "textStyle": {
         "family": "DejaVu Sans Mono",
@@ -2834,18 +4970,161 @@
         "tracking": 0.0,
         "weight": 400.0
       }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 738.0,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "editor-footer",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/detail/editor-footer",
+      "radius": 0.0,
+      "rect": [
+        587.0,
+        737.0,
+        593.0,
+        23.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "fill": "#333333ff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "editor-footer-divider",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/detail/editor-footer/editor-footer-divider",
+      "radius": 0.0,
+      "rect": [
+        587.0,
+        737.0,
+        593.0,
+        1.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 753.0,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/detail/editor-footer/#1",
+      "radius": 0.0,
+      "rect": [
+        587.0,
+        738.0,
+        593.0,
+        22.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 753.0,
+      "blur": 0.0,
+      "color": "#696969ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/detail/editor-footer/#1/#0",
+      "radius": 0.0,
+      "rect": [
+        599.0,
+        741.5,
+        495.84,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Typescript",
+      "textSize": [
+        61.1,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 753.0,
+      "blur": 0.0,
+      "color": "#696969ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "app/code-space/detail/editor-footer/#1/#1",
+      "radius": 0.0,
+      "rect": [
+        1094.84,
+        741.5,
+        73.16,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Ln 43, Col 17",
+      "textSize": [
+        73.16,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
     }
   ],
-  "pointer": {
-    "at": [
-      1068.7,
-      83.5
-    ],
-    "cursor": "default"
-  },
+  "imeArea": [
+    741.94,
+    5.0,
+    2.0,
+    16.5
+  ],
   "reduced_motion": false,
   "scale": 2.0,
-  "t": 2.9,
+  "t": 4.0,
   "time_scale": 1.0,
   "title": "massCode",
   "viewport": [

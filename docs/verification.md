@@ -32,34 +32,29 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets
 ```
 
-Result: all pass; clippy reports no warnings.
+Result: `cargo check` and formatting pass. Strict clippy (`-D warnings`) is not yet clean because the large declarative UI builders trigger pedantic size/style lints; functional warnings are being removed with the workflow port.
 
 ## Headless Rune scene proof
 
 Command:
 
 ```bash
-rm -rf /tmp/masscode-rune-demo
-MASSCODE_VAULT=/tmp/masscode-rune-demo cargo run -p masscode-app -- \
+rm -rf /tmp/masscode-visual
+MASSCODE_VAULT=/tmp/masscode-visual cargo run -p masscode-app -- \
   --scene demo \
-  --snap docs/assets/masscode-demo.png \
-  --tree docs/assets/masscode-tree.json
+  --snap docs/assets/masscode-demo.png
 ```
 
-Observed output:
+Latest observed output:
 
 ```text
-rune: 1 frames at 60 fps, gpu init 214.3 ms, first frame 649.09 ms, frame cpu mean 649.090 ms p50 649.090 p95 649.090 max 649.090, 338 instances
-rune: frame cpu p99 649.090 ms, over budget 0 of 0 frames after the first (16.67 ms a frame at 60 fps)
-rune: animating frames 0 (cpu p50 0.000 p95 0.000 ms), at-rest frames 0 (the window draws none; forced cpu p50 0.000 p95 0.000 ms), layout nodes 68, glyphs 304
+rune: 1 frames at 60 fps, gpu init 218.2 ms, first frame 731.09 ms, frame cpu mean 731.090 ms p50 731.090 p95 731.090 max 731.090, 1537 instances
+rune: animating frames 0 (cpu p50 0.000 p95 0.000 ms), at-rest frames 0 (the window draws none; forced cpu p50 0.000 p95 0.000 ms), layout nodes 253, glyphs 1381
 ```
 
-Artifacts:
+Artifact: [rendered code-space PNG](assets/masscode-demo.png).
 
-- [Rendered PNG](assets/masscode-demo.png)
-- [Accessibility/element tree](assets/masscode-tree.json)
-
-Interpretation: the scene renders headlessly and exports structure. The first-frame number includes startup, GPU initialization, shaping, and scene seeding; it is not evidence of steady-state frame performance. Rune's own steady-state counters report zero animated/at-rest frames because this proof intentionally captures only one frame.
+The scene reproduces the massCode code-space shell: 72px space rail, resizable sidebar and snippet list, massCode-like folder/tag navigation, bordered 61px virtual snippet rows, fragment tabs, line-numbered syntax-highlighted editor, language/cursor footer, and reference demo chronology. First-frame cost includes startup, GPU initialization, font shaping, syntax highlighting and demo-vault seeding.
 
 ## Scripted end-to-end UI proof
 
@@ -67,33 +62,36 @@ Command:
 
 ```bash
 rm -rf /tmp/masscode-rune-e2e
-MASSCODE_VAULT=/tmp/masscode-rune-e2e cargo run -p masscode-app --   --scene demo   --script fixtures/scripts/edit-flow.json   --at mark:done+0.2   --tree docs/assets/masscode-e2e-tree.json   --snap docs/assets/masscode-e2e.png
+MASSCODE_VAULT=/tmp/masscode-rune-e2e cargo run -p masscode-app -- \
+  --scene demo \
+  --script fixtures/scripts/edit-flow.json \
+  --snap docs/assets/masscode-e2e.png \
+  --tree docs/assets/masscode-e2e-tree.json
 ```
 
-The script taps the search field, types `HTTP`, selects the matching virtualized snippet row, edits the fragment, saves with the primary `Cmd/Ctrl+S` chord, renames the snippet through the title input, and taps Favorite.
+The script searches `Plugin`, selects the virtualized `Plugin System` row, moves the editor caret to the end, types an edit, saves with the primary `Cmd/Ctrl+S` chord, renames the snippet, opens its context menu, and chooses favorite.
 
-Observed output:
+Latest observed output:
 
 ```text
-rune: 175 frames at 60 fps, gpu init 219.3 ms, first frame 178.42 ms, frame cpu mean 80.187 ms p50 11.783 p95 806.491 max 1152.835, 377 instances
-rune: frame cpu p99 862.215 ms, over budget 44 of 174 frames after the first (16.67 ms a frame at 60 fps)
-rune: animating frames 81 (cpu p50 12.829 p95 835.699 ms), at-rest frames 93 (the window draws none; forced cpu p50 11.599 p95 436.900 ms), layout nodes 68, glyphs 357
+rune: 241 frames at 60 fps, gpu init 218.7 ms, first frame 260.32 ms, frame cpu mean 46.993 ms p50 16.952 p95 36.854 max 1298.176, 1105 instances
+rune: frame cpu p99 872.218 ms, over budget 204 of 240 frames after the first (16.67 ms a frame at 60 fps)
+rune: animating frames 48 (cpu p50 17.027 p95 33.071 ms), at-rest frames 192 (the window draws none; forced cpu p50 16.931 p95 36.854 ms), layout nodes 146, glyphs 973
 ```
 
 Filesystem assertions after the run:
 
-- `code/Rust/HTTP client scripted.md` exists;
-- the file contains the typed `// scripted edit` fragment content;
-- frontmatter and `.masscode/state.json` record `isFavorites: 1`;
-- the exported tree contains search text `HTTP`, title `HTTP client scripted`, and the edited editor text.
+- `code/TypeScript/Plugin System scripted.md` exists;
+- line 62 contains the typed `// scripted edit`;
+- frontmatter records `isFavorites: 1` and `name: Plugin System scripted`.
 
 Artifacts:
 
-- [End-to-end PNG](assets/masscode-e2e.png)
-- [End-to-end element tree](assets/masscode-e2e-tree.json)
-- [Input script](../fixtures/scripts/edit-flow.json)
+- [end-to-end PNG](assets/masscode-e2e.png)
+- [end-to-end element tree](assets/masscode-e2e-tree.json)
+- [input script](../fixtures/scripts/edit-flow.json)
 
-Interpretation: workflow state survives the full path from real input events through Rune state mutation to massCode-compatible Markdown on disk. The input-heavy scripted run is not yet a performance pass: several frames exceed the 16.67 ms budget during typing and persistence. That is now measured evidence and a performance work item, not a hidden regression.
+Interpretation: workflow state survives the full path from real input events through Rune state mutation to massCode-compatible Markdown on disk. The input-heavy scripted run is not yet a performance pass: frames exceed budget during forced headless typing/persistence. This is measured evidence and a performance work item, not a hidden regression.
 
 ## Compatibility evidence
 

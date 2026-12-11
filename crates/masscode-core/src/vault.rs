@@ -396,6 +396,30 @@ impl Vault {
         Ok(())
     }
 
+    /// Set created/modified timestamps while importing or migrating an existing vault.
+    ///
+    /// Normal edits use [`Self::update_snippet`], which always refreshes `updated_at`; this
+    /// method exists for importers that must preserve the source vault's user-visible chronology.
+    ///
+    /// # Errors
+    /// Returns an error when the snippet is missing or the Markdown file cannot be written.
+    pub fn set_snippet_times(&mut self, id: Id, created_at: u64, updated_at: u64) -> Result<()> {
+        let index = self
+            .snippets
+            .iter()
+            .position(|snippet| snippet.id == id)
+            .ok_or(CoreError::SnippetNotFound(id))?;
+        {
+            let snippet = &mut self.snippets[index];
+            snippet.created_at = created_at;
+            snippet.updated_at = updated_at;
+        }
+        let snippet = self.snippets[index].clone();
+        self.write_snippet_file(&snippet)?;
+        self.persist()?;
+        Ok(())
+    }
+
     /// # Errors
     /// Returns an error when the snippet/fragment is missing or the Markdown file cannot be written.
     pub fn update_fragment(
