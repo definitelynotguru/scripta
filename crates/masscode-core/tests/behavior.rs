@@ -327,3 +327,51 @@ fn folder_rename_delete_and_tag_delete_keep_markdown_layout_consistent() {
     assert_eq!(deleted.folder_id, None);
     assert!(temp.path().join("code/.masscode/trash/Nested.md").exists());
 }
+
+#[test]
+fn folder_moves_repath_subtrees_and_reject_cycles() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut vault = Vault::open(temp.path()).unwrap();
+    let parent = vault.create_folder("Parent", None).unwrap();
+    let child = vault.create_folder("Child", Some(parent)).unwrap();
+    let target = vault.create_folder("Target", None).unwrap();
+    let snippet = vault.create_snippet("Nested", Some(child), None).unwrap();
+
+    let err = vault
+        .update_folder(
+            parent,
+            masscode_core::FolderPatch {
+                parent_id: Some(Some(child)),
+                ..masscode_core::FolderPatch::default()
+            },
+        )
+        .unwrap_err();
+    assert!(err.to_string().contains("descendant"));
+
+    vault
+        .update_folder(
+            child,
+            masscode_core::FolderPatch {
+                parent_id: Some(Some(target)),
+                order_index: Some(0),
+                ..masscode_core::FolderPatch::default()
+            },
+        )
+        .unwrap();
+
+    assert_eq!(
+        vault
+            .folders()
+            .iter()
+            .find(|folder| folder.id == child)
+            .unwrap()
+            .parent_id,
+        Some(target)
+    );
+    assert!(temp.path().join("code/Target/Child/Nested.md").exists());
+    assert!(!temp.path().join("code/Parent/Child").exists());
+    assert_eq!(
+        vault.snippet(snippet).unwrap().path,
+        std::path::PathBuf::from("Target/Child/Nested.md")
+    );
+}

@@ -48,6 +48,12 @@ enum LibraryMode {
     Trash,
 }
 
+#[derive(Clone, Debug)]
+struct SnippetDrag(Vec<Id>);
+
+#[derive(Clone, Debug)]
+struct FolderDrag(Vec<Id>);
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 struct PersistedUi {
@@ -674,6 +680,43 @@ impl State {
         self.content_search_index = None;
     }
 
+    fn move_folders_into(&mut self, ids: &[Id], target_id: Id) {
+        let mut moved = 0_usize;
+        let mut order_index = self
+            .vault
+            .folders()
+            .iter()
+            .filter(|folder| folder.parent_id == Some(target_id))
+            .count() as u64;
+        for id in ids {
+            if *id == target_id {
+                continue;
+            }
+            match self.vault.update_folder(
+                *id,
+                FolderPatch {
+                    parent_id: Some(Some(target_id)),
+                    order_index: Some(order_index),
+                    ..FolderPatch::default()
+                },
+            ) {
+                Ok(()) => {
+                    moved += 1;
+                    order_index += 1;
+                }
+                Err(error) => self.status = format!("Folder move failed: {error}"),
+            }
+        }
+        if moved > 0 {
+            self.status = if moved == 1 {
+                "Folder moved".into()
+            } else {
+                format!("{moved} folders moved")
+            };
+            self.refresh_visible();
+        }
+    }
+
     fn move_snippets_to_folder(&mut self, ids: &[Id], folder_id: Option<Id>) {
         if !self.save_dirty_before_metadata() {
             return;
@@ -683,7 +726,16 @@ impl State {
             let Some(snippet) = self.vault.snippet(*id) else {
                 continue;
             };
-            if snippet.is_deleted == 1 || snippet.folder_id == folder_id {
+            if snippet.is_deleted == 1 {
+                if let Err(error) = self.vault.restore_snippet(*id) {
+                    self.status = format!("Restore failed: {error}");
+                    continue;
+                }
+                if folder_id.is_none() {
+                    moved += 1;
+                    continue;
+                }
+            } else if snippet.folder_id == folder_id {
                 continue;
             }
             match self.vault.update_snippet(
@@ -1898,10 +1950,23 @@ fn folder_sidebar_row(s: &State, folder: &masscode_core::Folder, depth: f32) -> 
             Color::TRANSPARENT
         })
         .hover(if selected { MC.selected } else { MC.hover })
-        .accepts_payload(|_: &State, payload: &DragPayload| payload.is::<Vec<Id>>())
-        .on_payload_drop_as(move |s: &mut State, ids: &Vec<Id>, _, _: &mut Tx| {
-            s.move_snippets_to_folder(ids, Some(id));
+        .accepts_payload(|_: &State, payload: &DragPayload| {
+            payload.is::<SnippetDrag>() || payload.is::<FolderDrag>()
         })
+        .on_payload_drop(move |s: &mut State, payload: &DragPayload, _, _: &mut Tx| {
+            if let Some(drag) = payload.downcast_ref::<SnippetDrag>() {
+                s.move_snippets_to_folder(&drag.0, Some(id));
+            } else if let Some(drag) = payload.downcast_ref::<FolderDrag>() {
+                s.move_folders_into(&drag.0, id);
+            }
+        })
+        .on_drag_payload(move |_: &State| {
+            Some(DragPayload::tagged(
+                "masscode/folders",
+                FolderDrag(vec![id]),
+            ))
+        })
+        .drag_preview_label(name.clone())
         .on_press(move |s: &mut State, _: &mut Tx| s.select_folder(id))
         .on_double_press(move |s: &mut State, tx: &mut Tx| {
             if let Some(folder) = s
@@ -2007,9 +2072,9 @@ fn sidebar(s: &State) -> El {
                 MC.muted,
                 |s: &mut State, _: &mut Tx| s.select_library(LibraryMode::Inbox),
             )
-            .accepts_payload(|_: &State, payload: &DragPayload| payload.is::<Vec<Id>>())
-            .on_payload_drop_as(|s: &mut State, ids: &Vec<Id>, _, _: &mut Tx| {
-                s.move_snippets_to_folder(ids, None);
+            .accepts_payload(|_: &State, payload: &DragPayload| payload.is::<SnippetDrag>())
+            .on_payload_drop_as(|s: &mut State, drag: &SnippetDrag, _, _: &mut Tx| {
+                s.move_snippets_to_folder(&drag.0, None);
             }),
         )
         .child(sidebar_row(
@@ -2224,7 +2289,7 @@ fn snippet_row(s: &State, index: usize) -> El {
             } else {
                 vec![id]
             };
-            Some(DragPayload::tagged("masscode/snippets", ids))
+            Some(DragPayload::tagged("masscode/snippets", SnippetDrag(ids)))
         })
         .drag_preview_label(snippet.name.clone())
         .on_press(move |s: &mut State, tx: &mut Tx| s.select_snippet_click(id, tx))

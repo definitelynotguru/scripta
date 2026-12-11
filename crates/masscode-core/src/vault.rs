@@ -85,6 +85,50 @@ impl Default for StateFile {
     }
 }
 
+fn folder_is_descendant(folders: &[Folder], folder_id: Id, possible_descendant: Id) -> bool {
+    let mut parent = folders
+        .iter()
+        .find(|folder| folder.id == possible_descendant)
+        .and_then(|folder| folder.parent_id);
+    while let Some(parent_id) = parent {
+        if parent_id == folder_id {
+            return true;
+        }
+        parent = folders
+            .iter()
+            .find(|folder| folder.id == parent_id)
+            .and_then(|folder| folder.parent_id);
+    }
+    false
+}
+
+fn unique_folder_name(
+    folders: &[Folder],
+    parent_id: Option<Id>,
+    name: &str,
+    exclude_id: Option<Id>,
+) -> Result<String> {
+    let sibling_names = folders
+        .iter()
+        .filter(|folder| {
+            folder.parent_id == parent_id && exclude_id.is_none_or(|exclude| folder.id != exclude)
+        })
+        .map(|folder| folder.name.to_lowercase())
+        .collect::<std::collections::HashSet<_>>();
+    if !sibling_names.contains(&name.to_lowercase()) {
+        return Ok(name.to_string());
+    }
+    for suffix in 1..=10_000 {
+        let candidate = format!("{name} {suffix}");
+        if !sibling_names.contains(&candidate.to_lowercase()) {
+            return Ok(candidate);
+        }
+    }
+    Err(CoreError::NameConflict(
+        "cannot generate unique folder name on this level".into(),
+    ))
+}
+
 /// A massCode Markdown Vault. The type owns the whole storage interface:
 /// callers work with domain records and never need to know where frontmatter,
 /// folder metadata, inbox, trash, or the state index live.
@@ -254,28 +298,55 @@ impl Vault {
             .position(|folder| folder.id == id)
             .ok_or(CoreError::FolderNotFound(id))?;
         let current = self.folders[index].clone();
-        let next_name = patch.name.as_deref().unwrap_or(&current.name);
-        let next_name = validate_entry_name(next_name, "folder")?;
-        assert_unique_folder_name(&self.folders, current.parent_id, &next_name, Some(id))?;
+        let target_parent = patch.parent_id.unwrap_or(current.parent_id);
+        if patch.parent_id.is_some() {
+            if target_parent == Some(id)
+                || target_parent
+                    .is_some_and(|parent| folder_is_descendant(&self.folders, id, parent))
+            {
+                return Err(CoreError::InvalidInput(
+                    "folder cannot be moved into itself or a descendant",
+                ));
+            }
+            if let Some(parent) = target_parent
+                && !self.folders.iter().any(|folder| folder.id == parent)
+            {
+                return Err(CoreError::FolderNotFound(parent));
+            }
+        }
 
-        let renaming = next_name != current.name;
-        let new_path = if renaming {
-            current
-                .parent_id
-                .and_then(|parent_id| self.folders.iter().find(|folder| folder.id == parent_id))
-                .map_or_default(|folder| folder.path.clone())
-                .join(&next_name)
+        let requested_name =
+            validate_entry_name(patch.name.as_deref().unwrap_or(&current.name), "folder")?;
+        let parent_changed = target_parent != current.parent_id;
+        let next_name = if parent_changed {
+            unique_folder_name(&self.folders, target_parent, &requested_name, Some(id))?
+        } else {
+            assert_unique_folder_name(&self.folders, target_parent, &requested_name, Some(id))?;
+            requested_name
+        };
+
+        let moving = parent_changed || next_name != current.name;
+        let parent_path = target_parent
+            .and_then(|parent_id| self.folders.iter().find(|folder| folder.id == parent_id))
+            .map_or_else(PathBuf::new, |folder| folder.path.clone());
+        let new_path = if moving {
+            parent_path.join(&next_name)
         } else {
             current.path.clone()
         };
 
-        if renaming {
+        if moving {
             let old_absolute = self.code_root.join(&current.path);
             let new_absolute = self.code_root.join(&new_path);
-            if new_absolute.exists() {
+            if new_absolute.exists() && old_absolute != new_absolute {
                 return Err(CoreError::NameConflict(
                     "folder directory already exists".into(),
                 ));
+            }
+            if let Some(parent) = new_absolute.parent()
+                && !parent.exists()
+            {
+                fs::create_dir_all(parent).map_err(|error| CoreError::io(parent, error))?;
             }
             fs::rename(&old_absolute, &new_absolute)
                 .map_err(|error| CoreError::io(&old_absolute, error))?;
@@ -285,22 +356,7 @@ impl Vault {
                 .folders
                 .iter()
                 .filter(|folder| {
-                    folder.id == id || {
-                        let mut parent = folder.parent_id;
-                        let mut descendant = false;
-                        while let Some(parent_id) = parent {
-                            if parent_id == id {
-                                descendant = true;
-                                break;
-                            }
-                            parent = self
-                                .folders
-                                .iter()
-                                .find(|candidate| candidate.id == parent_id)
-                                .and_then(|candidate| candidate.parent_id);
-                        }
-                        descendant
-                    }
+                    folder.id == id || folder_is_descendant(&self.folders, id, folder.id)
                 })
                 .map(|folder| folder.id)
                 .collect::<Vec<_>>();
@@ -323,6 +379,7 @@ impl Vault {
             let folder = &mut self.folders[index];
             folder.name = next_name;
             folder.path = new_path;
+            folder.parent_id = target_parent;
             if let Some(icon) = patch.icon {
                 folder.icon = icon;
             }
@@ -331,6 +388,9 @@ impl Vault {
             }
             if let Some(default_language) = patch.default_language {
                 folder.default_language = default_language;
+            }
+            if let Some(order_index) = patch.order_index {
+                folder.order_index = order_index;
             }
             folder.updated_at = now_ms();
         }

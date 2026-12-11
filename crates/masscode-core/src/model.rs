@@ -72,8 +72,10 @@ pub struct Tag {
 pub struct FolderPatch {
     pub name: Option<String>,
     pub icon: Option<Option<String>>,
+    pub parent_id: Option<Option<Id>>,
     pub is_open: Option<u8>,
     pub default_language: Option<String>,
+    pub order_index: Option<u64>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
