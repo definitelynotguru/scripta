@@ -9,5 +9,6 @@
   {"t":1.95,"type":"type","text":"2"},
   {"t":2.35,"type":"tap","key":"setting-http-follow-redirects"},
   {"t":2.65,"type":"tap","key":"setting-http-skip-certificate"},
-  {"t":3.0,"type":"mark","name":"done"}
+  {"t":2.9,"type":"tap","key":"setting-http-encode-url"},
+  {"t":3.25,"type":"mark","name":"done"}
 ]

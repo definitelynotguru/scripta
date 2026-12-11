@@ -277,7 +277,7 @@
                           304.0,
                           20.0,
                           852.0,
-                          303.3
+                          351.3
                         ],
                         "children": [
                           {
@@ -466,10 +466,7 @@
                             ],
                             "key": "setting-http-skip-certificate",
                             "name": "Toggle certificate verification",
-                            "role": "button",
-                            "states": [
-                              "focused"
-                            ]
+                            "role": "button"
                           },
                           {
                             "actions": [
@@ -487,6 +484,46 @@
                                 "bounds": [
                                   314.0,
                                   296.1,
+                                  814.2,
+                                  16.3
+                                ],
+                                "name": "Encode URL",
+                                "role": "label"
+                              },
+                              {
+                                "bounds": [
+                                  1128.2,
+                                  296.8,
+                                  17.8,
+                                  15.0
+                                ],
+                                "name": "Off",
+                                "role": "label"
+                              }
+                            ],
+                            "key": "setting-http-encode-url",
+                            "name": "Toggle URL encoding",
+                            "role": "button",
+                            "states": [
+                              "focused"
+                            ]
+                          },
+                          {
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              304.0,
+                              333.3,
+                              852.0,
+                              38.0
+                            ],
+                            "children": [
+                              {
+                                "bounds": [
+                                  314.0,
+                                  344.1,
                                   809.3,
                                   16.3
                                 ],
@@ -496,7 +533,7 @@
                               {
                                 "bounds": [
                                   1123.3,
-                                  296.8,
+                                  344.8,
                                   22.8,
                                   15.0
                                 ],
@@ -544,7 +581,7 @@
     "name": "Scripta",
     "role": "window"
   },
-  "anim_t": 3.0000000000000013,
+  "anim_t": 3.3000000000000016,
   "animating": true,
   "dark_system": true,
   "elements": [
@@ -1479,7 +1516,7 @@
         304.0,
         20.0,
         852.0,
-        303.25
+        351.25
       ],
       "role": "group",
       "scale": 1.0
@@ -1863,12 +1900,10 @@
       "backdropBlur": 0.0,
       "baseline": 260.63,
       "blur": 0.0,
-      "cursor": "default",
       "fill": "#2e2e2eff",
       "focusVisible": false,
       "focusable": true,
-      "focused": true,
-      "hover": 1.0,
+      "focused": false,
       "inert": false,
       "key": "setting-http-skip-certificate",
       "label": "Toggle certificate verification",
@@ -1898,24 +1933,17 @@
       "inert": false,
       "layerOpacity": 1.0,
       "loopPhase": null,
-      "moving": true,
       "opacity": 1.0,
       "path": "kit-root/app/settings-space/settings-content/settings-http/setting-http-skip-certificate/#0",
       "radius": 0.0,
       "rect": [
         314.0,
         248.13,
-        815.56,
+        815.58,
         16.25
       ],
       "role": "text",
       "scale": 1.0,
-      "target": [
-        314.0,
-        248.13,
-        815.58,
-        16.25
-      ],
       "text": "Skip certificate verification",
       "textSize": [
         164.41,
@@ -1942,24 +1970,17 @@
       "inert": false,
       "layerOpacity": 1.0,
       "loopPhase": null,
-      "moving": true,
       "opacity": 1.0,
       "path": "kit-root/app/settings-space/settings-content/settings-http/setting-http-skip-certificate/#1",
       "radius": 0.0,
       "rect": [
-        1129.56,
-        248.75,
-        16.44,
-        15.0
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "target": [
         1129.58,
         248.75,
         16.42,
         15.0
       ],
+      "role": "text",
+      "scale": 1.0,
       "text": "On",
       "textSize": [
         16.42,
@@ -1978,17 +1999,19 @@
       "backdropBlur": 0.0,
       "baseline": 308.63,
       "blur": 0.0,
+      "cursor": "default",
       "fill": "#2e2e2eff",
       "focusVisible": false,
       "focusable": true,
-      "focused": false,
+      "focused": true,
+      "hover": 1.0,
       "inert": false,
-      "key": "setting-http-preview-format",
-      "label": "Cycle default preview format",
+      "key": "setting-http-encode-url",
+      "label": "Toggle URL encoding",
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/settings-space/settings-content/settings-http/setting-http-preview-format",
+      "path": "kit-root/app/settings-space/settings-content/settings-http/setting-http-encode-url",
       "radius": 5.0,
       "rect": [
         304.0,
@@ -2011,12 +2034,113 @@
       "inert": false,
       "layerOpacity": 1.0,
       "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-content/settings-http/setting-http-encode-url/#0",
+      "radius": 0.0,
+      "rect": [
+        314.0,
+        296.13,
+        814.17,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Encode URL",
+      "textSize": [
+        75.3,
+        16.25
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 308.25,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-content/settings-http/setting-http-encode-url/#1",
+      "radius": 0.0,
+      "rect": [
+        1128.17,
+        296.75,
+        17.83,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Off",
+      "textSize": [
+        17.83,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 356.63,
+      "blur": 0.0,
+      "fill": "#2e2e2eff",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "setting-http-preview-format",
+      "label": "Cycle default preview format",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-content/settings-http/setting-http-preview-format",
+      "radius": 5.0,
+      "rect": [
+        304.0,
+        333.25,
+        852.0,
+        38.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 356.63,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
       "opacity": 1.0,
       "path": "kit-root/app/settings-space/settings-content/settings-http/setting-http-preview-format/#0",
       "radius": 0.0,
       "rect": [
         314.0,
-        296.13,
+        344.13,
         809.23,
         16.25
       ],
@@ -2038,7 +2162,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 308.25,
+      "baseline": 356.25,
       "blur": 0.0,
       "color": "#5bb872ff",
       "fill": "#00000000",
@@ -2053,7 +2177,7 @@
       "radius": 0.0,
       "rect": [
         1123.23,
-        296.75,
+        344.75,
         22.77,
         15.0
       ],
@@ -2077,13 +2201,13 @@
   "pointer": {
     "at": [
       730.0,
-      256.25
+      304.25
     ],
     "cursor": "default"
   },
   "reduced_motion": false,
   "scale": 2.0,
-  "t": 3.0,
+  "t": 3.3000000000000003,
   "time_scale": 1.0,
   "title": "Scripta",
   "viewport": [

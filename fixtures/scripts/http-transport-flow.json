@@ -12,5 +12,7 @@
   {"t":3.05,"type":"tap","key":"http-transport-authorization"},
   {"t":3.35,"type":"tap","key":"http-transport-referer"},
   {"t":3.65,"type":"tap","key":"http-transport-skip-certificate"},
-  {"t":4.7,"type":"mark","name":"done"}
+  {"t":3.95,"type":"tap","key":"http-transport-encode-url"},
+  {"t":4.2,"type":"tap","key":"http-transport-encode-url"},
+  {"t":5.2,"type":"mark","name":"done"}
 ]

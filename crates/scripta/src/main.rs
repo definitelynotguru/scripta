@@ -406,6 +406,7 @@ struct State {
     http_transport_max_redirects_edit: TextEdit,
     http_transport_follow_redirects: u8,
     http_transport_skip_certificate_verification: u8,
+    http_transport_encode_url: u8,
     http_transport_follow_original_method: u8,
     http_transport_follow_authorization_header: u8,
     http_transport_remove_referer_header: u8,
@@ -649,6 +650,7 @@ impl State {
             http_transport_max_redirects_edit: TextEdit::new(""),
             http_transport_follow_redirects: 0,
             http_transport_skip_certificate_verification: 0,
+            http_transport_encode_url: 0,
             http_transport_follow_original_method: 0,
             http_transport_follow_authorization_header: 0,
             http_transport_remove_referer_header: 0,
@@ -1892,6 +1894,10 @@ impl State {
                 .and_then(|transport| transport.get("skipCertificateVerification"))
                 .and_then(serde_yaml::Value::as_bool)
                 .map_or(0, |value| if value { 1 } else { 2 });
+            self.http_transport_encode_url = transport
+                .and_then(|transport| transport.get("encodeUrl"))
+                .and_then(serde_yaml::Value::as_bool)
+                .map_or(0, |value| if value { 1 } else { 2 });
             self.http_transport_follow_original_method = transport
                 .and_then(|transport| transport.get("followOriginalHttpMethod"))
                 .and_then(serde_yaml::Value::as_bool)
@@ -2027,6 +2033,7 @@ impl State {
             self.http_transport_max_redirects_edit.replace_text("");
             self.http_transport_follow_redirects = 0;
             self.http_transport_skip_certificate_verification = 0;
+            self.http_transport_encode_url = 0;
             self.http_transport_follow_original_method = 0;
             self.http_transport_follow_authorization_header = 0;
             self.http_transport_remove_referer_header = 0;
@@ -2568,6 +2575,13 @@ runtime:
         });
     }
 
+    fn toggle_preferred_encode_url(&mut self) {
+        let encode = !self.preferences.preferences().http_encode_url;
+        self.update_preferences(move |preferences| {
+            preferences.http_encode_url = encode;
+        });
+    }
+
     fn cycle_preferred_preview_format(&mut self) {
         let current = self.preferences.preferences().http_preview_format.clone();
         let next = match current.as_str() {
@@ -2622,6 +2636,13 @@ runtime:
             transport.insert(
                 certificate_key,
                 serde_yaml::Value::Bool(preferences.http_skip_certificate_verification),
+            );
+        }
+        let encode_key = serde_yaml::Value::String("encodeUrl".into());
+        if !transport.contains_key(&encode_key) {
+            transport.insert(
+                encode_key,
+                serde_yaml::Value::Bool(preferences.http_encode_url),
             );
         }
         request.runtime = Some(serde_yaml::Value::Mapping(runtime));
@@ -3767,6 +3788,11 @@ runtime:
             1 => transport.insert("skipCertificateVerification".into(), true.into()),
             2 => transport.insert("skipCertificateVerification".into(), false.into()),
             _ => transport.remove("skipCertificateVerification"),
+        };
+        match self.http_transport_encode_url {
+            1 => transport.insert("encodeUrl".into(), true.into()),
+            2 => transport.insert("encodeUrl".into(), false.into()),
+            _ => transport.remove("encodeUrl"),
         };
         match self.http_transport_follow_original_method {
             1 => transport.insert("followOriginalHttpMethod".into(), true.into()),
@@ -13774,6 +13800,11 @@ fn http_detail(s: &State) -> El {
                                             &mut s.http_transport_skip_certificate_verification,
                                         );
                                     }
+                                    "http-transport-encode-url" => {
+                                        State::cycle_http_transport_option(
+                                            &mut s.http_transport_encode_url,
+                                        );
+                                    }
                                     _ => State::cycle_http_transport_option(
                                         &mut s.http_transport_remove_referer_header,
                                     ),
@@ -13851,6 +13882,12 @@ fn http_detail(s: &State) -> El {
                     "Skip TLS verify",
                     s.http_transport_skip_certificate_verification,
                     "Disable certificate verification for this request",
+                ))
+                .child(transport_bool_row(
+                    "http-transport-encode-url",
+                    "Encode URL",
+                    s.http_transport_encode_url,
+                    "Percent-encode query keys and values",
                 ))
                 .child(transport_bool_row(
                     "http-transport-referer",
@@ -15535,6 +15572,26 @@ fn settings_space(s: &State) -> El {
                         text(if preferences.http_skip_certificate_verification { "On" } else { "Off" })
                             .font(type_::LABEL)
                             .color(if preferences.http_skip_certificate_verification { MC.danger } else { MC.muted }),
+                    ),
+            )
+            .child(
+                row()
+                    .key("setting-http-encode-url")
+                    .role("button")
+                    .label("Toggle URL encoding")
+                    .focusable(true)
+                    .h(38.0)
+                    .px(10.0)
+                    .center_y()
+                    .radius(5.0)
+                    .fill(MC.list)
+                    .hover(MC.hover)
+                    .on_press(|s: &mut State, _: &mut Tx| s.toggle_preferred_encode_url())
+                    .child(text("Encode URL").font(type_::BODY).color(MC.text).grow(1.0))
+                    .child(
+                        text(if preferences.http_encode_url { "On" } else { "Off" })
+                            .font(type_::LABEL)
+                            .color(if preferences.http_encode_url { MC.success } else { MC.muted }),
                     ),
             )
             .child(

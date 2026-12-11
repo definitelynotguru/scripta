@@ -486,6 +486,7 @@ struct HttpTransportOptions {
     follow_authorization_header: Option<bool>,
     remove_referer_header_on_redirect: Option<bool>,
     skip_certificate_verification: Option<bool>,
+    encode_url: Option<bool>,
 }
 
 fn transport_options(runtime: Option<&serde_yaml::Value>) -> HttpTransportOptions {
@@ -501,6 +502,7 @@ fn transport_options(runtime: Option<&serde_yaml::Value>) -> HttpTransportOption
             follow_authorization_header: None,
             remove_referer_header_on_redirect: None,
             skip_certificate_verification: None,
+            encode_url: None,
         })
 }
 
@@ -571,6 +573,7 @@ fn execute_http_request_inner(
             .disable_verification(true)
             .build()
     });
+    let encode_url = transport.encode_url.unwrap_or(true);
 
     let mut initial_headers = Vec::<(String, String)>::new();
     for header in &request.headers {
@@ -632,13 +635,21 @@ fn execute_http_request_inner(
         cookie_agent_for_scope,
     );
 
-    let mut target = initial_url.clone();
+    let mut initial_query = request.query.clone();
+    if request.auth.kind == "apikey" && request.auth.location.as_deref() == Some("query") {
+        initial_query.push(HttpKeyValue {
+            key: request.auth.key.clone().unwrap_or_default(),
+            value: request.auth.value.clone().unwrap_or_default(),
+            description: None,
+            enabled: Some(true),
+        });
+    }
+    let mut target = append_query_entries(&initial_url, &initial_query, variables, encode_url);
     let mut method = initial_method;
     let mut body = initial_body;
     let mut send_body = request.body_type != "none";
     let mut headers = initial_headers;
     let mut redirects = 0_u32;
-    let mut first_hop = true;
     let final_response_url;
 
     loop {
@@ -676,27 +687,6 @@ fn execute_http_request_inner(
                 let mut builder = config.build();
                 for (key, value) in &hop_headers {
                     builder = builder.header(key.clone(), value.clone());
-                }
-                if first_hop {
-                    for entry in &request.query {
-                        if entry.enabled.unwrap_or(true) && !entry.key.trim().is_empty() {
-                            builder = builder
-                                .query(entry.key.clone(), interpolate(&entry.value, variables));
-                        }
-                    }
-                    if request.auth.kind == "apikey"
-                        && request.auth.location.as_deref() == Some("query")
-                    {
-                        let key =
-                            interpolate(request.auth.key.as_deref().unwrap_or_default(), variables);
-                        let value = interpolate(
-                            request.auth.value.as_deref().unwrap_or_default(),
-                            variables,
-                        );
-                        if !key.is_empty() {
-                            builder = builder.query(key, value);
-                        }
-                    }
                 }
                 builder
             }};
@@ -854,7 +844,6 @@ fn execute_http_request_inner(
             send_body = false;
         }
         target = next.to_string();
-        first_hop = false;
     }
 }
 
@@ -2405,20 +2394,40 @@ fn shell_ansi_c_quote(value: &str) -> String {
     format!("$'{}'", value.replace('\\', "\\\\").replace('\'', "\\'"))
 }
 
+fn percent_encode_query_component(input: &str) -> String {
+    let variables = Regex::new(r"\{\{[^{}]*\}\}").expect("variable token regex");
+    let mut output = String::new();
+    let mut last = 0;
+    for token in variables.find_iter(input) {
+        output.push_str(&percent_encode(&input[last..token.start()]));
+        output.push_str(token.as_str());
+        last = token.end();
+    }
+    output.push_str(&percent_encode(&input[last..]));
+    output
+}
+
 fn append_query_entries(
     url: &str,
     query: &[HttpKeyValue],
     variables: &BTreeMap<String, String>,
+    encode_url: bool,
 ) -> String {
     let entries = query
         .iter()
         .filter(|entry| entry.enabled.unwrap_or(true) && !entry.key.trim().is_empty())
         .map(|entry| {
-            format!(
-                "{}={}",
-                percent_encode(&interpolate(&entry.key, variables)),
-                percent_encode(&interpolate(&entry.value, variables))
-            )
+            let key = interpolate(&entry.key, variables);
+            let value = interpolate(&entry.value, variables);
+            if encode_url {
+                format!(
+                    "{}={}",
+                    percent_encode_query_component(&key),
+                    percent_encode_query_component(&value)
+                )
+            } else {
+                format!("{key}={value}")
+            }
         })
         .collect::<Vec<_>>();
     if entries.is_empty() {
@@ -2451,7 +2460,13 @@ pub fn build_http_websocket_connect_input(
             enabled: Some(true),
         });
     }
-    let url = append_query_entries(&request.url, &query, variables);
+    let transport = transport_options(request.runtime.as_ref());
+    let url = append_query_entries(
+        &request.url,
+        &query,
+        variables,
+        transport.encode_url.unwrap_or(true),
+    );
     let parsed = url::Url::parse(&url).map_err(|_| "WS_INVALID".to_string())?;
     if !matches!(parsed.scheme(), "ws" | "wss")
         || !parsed.username().is_empty()
@@ -2547,7 +2562,13 @@ fn http_preview_parts(
             enabled: Some(true),
         });
     }
-    let url = append_query_entries(&request.url, &query, variables);
+    let transport = transport_options(request.runtime.as_ref());
+    let url = append_query_entries(
+        &request.url,
+        &query,
+        variables,
+        transport.encode_url.unwrap_or(true),
+    );
     let mut headers = request
         .headers
         .iter()

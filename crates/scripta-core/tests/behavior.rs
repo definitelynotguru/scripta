@@ -2091,3 +2091,74 @@ Grg0TIFz0gLhTNb9vm2K6do=
     assert_eq!(skipped.0.error, None);
     assert_eq!(skipped.0.body, "{\"ok\":true}");
 }
+
+#[test]
+fn http_encode_url_transport_controls_query_encoding() {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let server = std::thread::spawn(move || {
+        let mut requests = Vec::new();
+        for _ in 0..2 {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buffer = [0_u8; 8192];
+            let read = stream.read(&mut buffer).unwrap();
+            requests.push(String::from_utf8_lossy(&buffer[..read]).to_string());
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\nok")
+                .unwrap();
+        }
+        requests
+    });
+
+    let temp = tempfile::tempdir().unwrap();
+    let mut http = scripta_core::HttpVault::open(temp.path()).unwrap();
+    let id = http.create_request("Encoded query", None).unwrap();
+    http.update_request(
+        id,
+        scripta_core::HttpRequestPatch {
+            url: Some(format!("http://127.0.0.1:{port}/items")),
+            query: Some(vec![scripta_core::HttpKeyValue {
+                key: "slug".into(),
+                value: "a/b%25".into(),
+                enabled: Some(true),
+                ..scripta_core::HttpKeyValue::default()
+            }]),
+            ..scripta_core::HttpRequestPatch::default()
+        },
+    )
+    .unwrap();
+    let variables = std::collections::BTreeMap::new();
+    let encoded = scripta_core::execute_http_request(http.request(id).unwrap(), &variables);
+    assert_eq!(encoded.0.status, Some(200));
+    assert!(encoded.1.contains("slug=a%2Fb%2525"));
+    assert!(
+        scripta_core::build_http_raw_preview(http.request(id).unwrap(), &variables, None,)
+            .unwrap()
+            .contains("slug=a%2Fb%2525")
+    );
+
+    let runtime = serde_yaml::from_str("transport:\n  encodeUrl: false\n").unwrap();
+    http.update_request(
+        id,
+        scripta_core::HttpRequestPatch {
+            runtime: Some(Some(runtime)),
+            ..scripta_core::HttpRequestPatch::default()
+        },
+    )
+    .unwrap();
+    let raw = scripta_core::execute_http_request(http.request(id).unwrap(), &variables);
+    assert_eq!(raw.0.status, Some(200));
+    assert!(raw.1.contains("slug=a/b%25"));
+    assert!(
+        scripta_core::build_http_raw_preview(http.request(id).unwrap(), &variables, None,)
+            .unwrap()
+            .contains("slug=a/b%25")
+    );
+
+    let captured = server.join().unwrap();
+    assert!(captured[0].starts_with("GET /items?slug=a%2Fb%2525"));
+    assert!(captured[1].starts_with("GET /items?slug=a/b%25"));
+}
