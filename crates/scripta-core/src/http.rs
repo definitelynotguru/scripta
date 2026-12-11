@@ -2098,16 +2098,21 @@ fn append_query_entries(
     format!("{}?{}{}", path, entries.join("&"), fragment)
 }
 
-/// Build massCode's Paw-style cURL preview for a request. Binary bodies are
-/// intentionally unsupported, matching the upstream preview contract.
-pub fn build_http_curl_preview(
+struct HttpPreviewParts {
+    method: String,
+    url: String,
+    headers: Vec<(String, String)>,
+    body: Vec<u8>,
+}
+
+fn http_preview_parts(
     request: &HttpRequest,
     variables: &BTreeMap<String, String>,
-) -> std::result::Result<String, String> {
+) -> std::result::Result<HttpPreviewParts, String> {
     if request.body_type == "binary" {
         return Err("HTTP_PREVIEW_BINARY_UNSUPPORTED".into());
     }
-    let (body_bytes, content_type) = build_http_body(request, variables)?;
+    let (body, content_type) = build_http_body(request, variables)?;
     let method = normalize_method(&request.method);
     let mut query = request.query.clone();
     if request.auth.kind == "apikey" && request.auth.location.as_deref() == Some("query") {
@@ -2119,11 +2124,6 @@ pub fn build_http_curl_preview(
         });
     }
     let url = append_query_entries(&request.url, &query, variables);
-    let mut lines = vec![format!(
-        "curl -X {} {}",
-        shell_double_quote(&method),
-        shell_double_quote(&url)
-    )];
     let mut headers = request
         .headers
         .iter()
@@ -2135,10 +2135,11 @@ pub fn build_http_curl_preview(
             )
         })
         .collect::<Vec<_>>();
+    let mut generated_auth = Vec::new();
     match request.auth.kind.as_str() {
         "bearer" => {
             if let Some(token) = &request.auth.token {
-                headers.push((
+                generated_auth.push((
                     "Authorization".into(),
                     format!("Bearer {}", interpolate(token, variables)),
                 ));
@@ -2153,7 +2154,7 @@ pub fn build_http_curl_preview(
                 request.auth.password.as_deref().unwrap_or_default(),
                 variables,
             );
-            headers.push((
+            generated_auth.push((
                 "Authorization".into(),
                 format!(
                     "Basic {}",
@@ -2165,10 +2166,14 @@ pub fn build_http_curl_preview(
             let key = interpolate(request.auth.key.as_deref().unwrap_or_default(), variables);
             let value = interpolate(request.auth.value.as_deref().unwrap_or_default(), variables);
             if !key.is_empty() {
-                headers.push((key, value));
+                generated_auth.push((key, value));
             }
         }
         _ => {}
+    }
+    if !generated_auth.is_empty() {
+        headers.retain(|(key, _)| !key.eq_ignore_ascii_case("authorization"));
+        headers.extend(generated_auth);
     }
     if let Some(content_type) = content_type
         && request.body_type != "multipart"
@@ -2178,7 +2183,96 @@ pub fn build_http_curl_preview(
     {
         headers.push(("Content-Type".into(), content_type));
     }
-    for (key, value) in headers {
+    Ok(HttpPreviewParts {
+        method,
+        url,
+        headers,
+        body,
+    })
+}
+
+fn preview_url_parts(url: &str) -> (String, String) {
+    let without_scheme = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"))
+        .unwrap_or(url);
+    let (host, target) = match without_scheme.find('/') {
+        Some(index) => (
+            without_scheme[..index].to_string(),
+            without_scheme[index..].to_string(),
+        ),
+        None => (without_scheme.to_string(), "/".to_string()),
+    };
+    if url.starts_with("http://") || url.starts_with("https://") {
+        (host, target)
+    } else {
+        (String::new(), url.to_string())
+    }
+}
+
+/// Build massCode's raw HTTP request preview.
+pub fn build_http_raw_preview(
+    request: &HttpRequest,
+    variables: &BTreeMap<String, String>,
+) -> std::result::Result<String, String> {
+    let parts = http_preview_parts(request, variables)?;
+    let (host, target) = preview_url_parts(&parts.url);
+    let mut lines = vec![format!("{} {} HTTP/1.1", parts.method, target)];
+    if !host.is_empty()
+        && !parts
+            .headers
+            .iter()
+            .any(|(key, _)| key.eq_ignore_ascii_case("host"))
+    {
+        lines.push(format!("Host: {host}"));
+    }
+    for (key, value) in parts.headers {
+        lines.push(format!("{key}: {value}"));
+    }
+    if request.body_type == "multipart" {
+        let body = request
+            .form_data
+            .iter()
+            .filter(|entry| entry.enabled.unwrap_or(true) && !entry.key.trim().is_empty())
+            .map(|entry| {
+                let key = interpolate(&entry.key, variables);
+                let value = interpolate(&entry.value, variables);
+                if entry.kind.as_deref() == Some("file") {
+                    format!("{key}=@{value}")
+                } else {
+                    format!("{key}={value}")
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        if !body.is_empty() {
+            lines.push(String::new());
+            lines.extend(body.lines().map(str::to_string));
+        }
+    } else if request.body_type != "none" && !parts.body.is_empty() {
+        lines.push(String::new());
+        lines.extend(
+            String::from_utf8_lossy(&parts.body)
+                .lines()
+                .map(str::to_string),
+        );
+    }
+    Ok(lines.join("\n"))
+}
+
+/// Build massCode's Paw-style cURL preview for a request. Binary bodies are
+/// intentionally unsupported, matching the upstream preview contract.
+pub fn build_http_curl_preview(
+    request: &HttpRequest,
+    variables: &BTreeMap<String, String>,
+) -> std::result::Result<String, String> {
+    let parts = http_preview_parts(request, variables)?;
+    let mut lines = vec![format!(
+        "curl -X {} {}",
+        shell_double_quote(&parts.method),
+        shell_double_quote(&parts.url)
+    )];
+    for (key, value) in parts.headers {
         lines.push(format!(
             "     -H {}",
             shell_single_quote(&format!("{key}: {value}"))
@@ -2205,8 +2299,8 @@ pub fn build_http_curl_preview(
                 ));
             }
         }
-    } else if request.body_type != "none" && !body_bytes.is_empty() {
-        let body = String::from_utf8_lossy(&body_bytes);
+    } else if request.body_type != "none" && !parts.body.is_empty() {
+        let body = String::from_utf8_lossy(&parts.body);
         lines.push(format!("     --data-raw {}", shell_ansi_c_quote(&body)));
     }
     Ok(lines
@@ -2221,6 +2315,138 @@ pub fn build_http_curl_preview(
         })
         .collect::<Vec<_>>()
         .join("\n"))
+}
+
+fn js_string(value: &str) -> String {
+    serde_json::to_string(value).unwrap_or_else(|_| "\"\"".into())
+}
+
+fn build_http_javascript_preview(
+    request: &HttpRequest,
+    variables: &BTreeMap<String, String>,
+    axios: bool,
+) -> std::result::Result<String, String> {
+    let parts = http_preview_parts(request, variables)?;
+    let multipart = request.body_type == "multipart";
+    let mut headers = Vec::<(String, String)>::new();
+    for (key, value) in parts.headers {
+        if multipart && key.eq_ignore_ascii_case("content-type") {
+            continue;
+        }
+        if let Some((_, existing)) = headers
+            .iter_mut()
+            .find(|(existing, _)| existing.eq_ignore_ascii_case(&key))
+        {
+            *existing = value;
+        } else {
+            headers.push((key, value));
+        }
+    }
+    let mut lines = Vec::new();
+    let mut file_count = 0usize;
+    if multipart {
+        lines.push("const body = new FormData();".into());
+        for entry in request
+            .form_data
+            .iter()
+            .filter(|entry| entry.enabled.unwrap_or(true) && !entry.key.trim().is_empty())
+        {
+            let key = interpolate(&entry.key, variables);
+            let value = interpolate(&entry.value, variables);
+            let value = if entry.kind.as_deref() == Some("file") {
+                file_count += 1;
+                format!("file{file_count}")
+            } else {
+                js_string(&value)
+            };
+            lines.push(format!("body.append({}, {value});", js_string(&key)));
+        }
+        lines.push(String::new());
+    }
+    let mut config = format!(
+        "{{\n  \"method\": {},\n  \"headers\": {{\n{}\n  }}",
+        js_string(&parts.method),
+        headers
+            .iter()
+            .map(|(key, value)| format!("    {}: {}", js_string(key), js_string(value)))
+            .collect::<Vec<_>>()
+            .join(",\n")
+    );
+    if axios {
+        config = format!(
+            "{{\n  \"url\": {},\n  \"method\": {},\n  \"headers\": {{\n{}\n  }}",
+            js_string(&parts.url),
+            js_string(&parts.method),
+            headers
+                .iter()
+                .map(|(key, value)| format!("    {}: {}", js_string(key), js_string(value)))
+                .collect::<Vec<_>>()
+                .join(",\n")
+        );
+    }
+    if request.body_type != "none" && (multipart || !parts.body.is_empty()) {
+        let body = if multipart {
+            "body".into()
+        } else {
+            js_string(&String::from_utf8_lossy(&parts.body))
+        };
+        config.push_str(&format!(
+            ",\n  \"{}\": {body}\n}}",
+            if axios { "data" } else { "body" }
+        ));
+    } else {
+        config.push_str("\n}");
+    }
+    let call = if axios {
+        format!("axios({config})")
+    } else {
+        format!("fetch({}, {config})", js_string(&parts.url))
+    };
+    lines.push(format!("const response = await {call};"));
+    let imports = if axios {
+        "import axios from \"axios\";\n\n"
+    } else {
+        ""
+    };
+    if file_count > 0 {
+        let files = (1..=file_count)
+            .map(|index| format!("file{index}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        lines.push("return response;".into());
+        let body = lines
+            .join("\n")
+            .lines()
+            .map(|line| {
+                if line.is_empty() {
+                    String::new()
+                } else {
+                    format!("  {line}")
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        return Ok(format!(
+            "{imports}async function sendRequest({files}) {{\n{body}\n}}"
+        ));
+    }
+    Ok(format!("{imports}{}", lines.join("\n")))
+}
+
+/// Build massCode's browser fetch preview.
+pub fn build_http_fetch_preview(
+    request: &HttpRequest,
+    variables: &BTreeMap<String, String>,
+) -> std::result::Result<String, String> {
+    build_http_javascript_preview(request, variables, false)
+}
+
+/// Build massCode's Axios preview.
+pub fn build_http_axios_preview(
+    request: &HttpRequest,
+    variables: &BTreeMap<String, String>,
+) -> std::result::Result<String, String> {
+    build_http_javascript_preview(request, variables, true)
 }
 
 fn read_collection_config(

@@ -1814,6 +1814,19 @@ runtime:
         });
     }
 
+    fn cycle_preferred_preview_format(&mut self) {
+        let current = self.preferences.preferences().http_preview_format.clone();
+        let next = match current.as_str() {
+            "http" => "curl",
+            "curl" => "fetch",
+            "fetch" => "axios",
+            _ => "http",
+        };
+        self.update_preferences(move |preferences| {
+            preferences.http_preview_format = next.into();
+        });
+    }
+
     fn apply_http_preferences(&self, request: &mut HttpRequest) {
         let preferences = self.preferences.preferences();
         let mut runtime = match request.runtime.take() {
@@ -3145,6 +3158,22 @@ runtime:
         } else {
             self.ensure_http_selection();
         }
+    }
+
+    fn http_preview_source(&self) -> Option<(HttpRequest, BTreeMap<String, String>)> {
+        let id = self.http_selected?;
+        let request = self.http.request(id)?.clone();
+        let collection = self.http.resolve_collection(request.folder_id).ok()?;
+        let collection_config = collection
+            .as_ref()
+            .and_then(|collection| collection.config.clone());
+        let collection_variables =
+            scripta_core::http_collection_variables(collection_config.as_ref());
+        let mut effective = request;
+        scripta_core::apply_http_collection(&mut effective, collection_config.as_ref());
+        let mut variables = collection_variables;
+        variables.extend(self.active_http_execution_variables());
+        Some((effective, variables))
     }
 
     fn active_http_execution_variables(&self) -> BTreeMap<String, String> {
@@ -9328,24 +9357,208 @@ fn http_detail(s: &State) -> El {
 
     static KIT: LazyLock<Kit> = LazyLock::new(|| Kit::neutral(true));
     let response_body: El = match s.http_response_tab {
-        HttpResponseTab::Preview | HttpResponseTab::Response => {
+        HttpResponseTab::Preview => {
+            let format = match s.preferences.preferences().http_preview_format.as_str() {
+                "curl" | "fetch" | "axios" => {
+                    s.preferences.preferences().http_preview_format.clone()
+                }
+                _ => "http".to_string(),
+            };
+            let generated =
+                s.http_preview_source()
+                    .map(|(request, variables)| match format.as_str() {
+                        "curl" => scripta_core::build_http_curl_preview(&request, &variables),
+                        "fetch" => scripta_core::build_http_fetch_preview(&request, &variables),
+                        "axios" => scripta_core::build_http_axios_preview(&request, &variables),
+                        _ => scripta_core::build_http_raw_preview(&request, &variables),
+                    });
+            let (content, error) = match generated {
+                Some(Ok(content)) => (content, String::new()),
+                Some(Err(error)) => (String::new(), error),
+                None => (String::new(), "Select a request".into()),
+            };
+            let mut format_row = row()
+                .key("http-preview-formats")
+                .h(32.0)
+                .px(8.0)
+                .center_y()
+                .gap(4.0)
+                .fill(MC.list);
+            for candidate in ["http", "curl", "fetch", "axios"] {
+                let active = format == candidate;
+                format_row = format_row.child(
+                    row()
+                        .key(format!("http-preview-format-{candidate}"))
+                        .role("button")
+                        .label(format!("Use {candidate} preview format"))
+                        .focusable(true)
+                        .h(24.0)
+                        .px(8.0)
+                        .center()
+                        .radius(4.0)
+                        .fill(if active {
+                            MC.editor
+                        } else {
+                            Color::TRANSPARENT
+                        })
+                        .hover(MC.hover)
+                        .on_press(move |s: &mut State, _: &mut Tx| {
+                            s.update_preferences(move |preferences| {
+                                preferences.http_preview_format = candidate.into();
+                            });
+                        })
+                        .child(text(candidate).font(type_::LABEL).color(if active {
+                            MC.text_strong
+                        } else {
+                            MC.muted
+                        })),
+                );
+            }
+            let copy_content = content.clone();
+            format_row = format_row.child(
+                row()
+                    .key("http-preview-copy")
+                    .role("button")
+                    .label("Copy request preview")
+                    .focusable(true)
+                    .h(24.0)
+                    .px(8.0)
+                    .center()
+                    .radius(4.0)
+                    .fill(MC.hover)
+                    .hover(MC.selected)
+                    .on_press(move |s: &mut State, tx: &mut Tx| {
+                        if copy_content.is_empty() {
+                            s.status = "No request preview to copy".into();
+                        } else {
+                            tx.copy(copy_content.clone());
+                            s.status = "Request preview copied".into();
+                        }
+                    })
+                    .child(text("Copy").font(type_::LABEL).color(MC.text)),
+            );
+            let body: El = if error.is_empty() {
+                col()
+                    .key("http-request-preview-scroll")
+                    .w_full()
+                    .grow(1.0)
+                    .min_h(0.0)
+                    .scroll(ScrollSpec::default())
+                    .child(
+                        col()
+                            .key("http-request-preview-markdown")
+                            .w_full()
+                            .px(12.0)
+                            .py(10.0)
+                            .child(
+                                Markdown::new(format!(
+                                    "```{}
+{}
+```",
+                                    match format.as_str() {
+                                        "curl" => "bash",
+                                        "fetch" | "axios" => "javascript",
+                                        _ => "http",
+                                    },
+                                    content
+                                ))
+                                .build(&KIT),
+                            ),
+                    )
+                    .into()
+            } else {
+                col()
+                    .key("http-request-preview-error")
+                    .w_full()
+                    .grow(1.0)
+                    .min_h(0.0)
+                    .center()
+                    .child(text(error).font(type_::BODY).color(MC.muted))
+                    .into()
+            };
+            col()
+                .key("http-request-preview")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .child(format_row)
+                .child(body)
+                .into()
+        }
+        HttpResponseTab::Response => {
             if let Some(response) = &s.http_response {
-                if s.http_response_tab == HttpResponseTab::Preview {
-                    col()
-                        .key("http-response-markdown-scroll")
-                        .w_full()
-                        .grow(1.0)
-                        .min_h(0.0)
-                        .scroll(ScrollSpec::default())
-                        .child(
-                            col()
-                                .key("http-response-markdown")
-                                .w_full()
-                                .px(12.0)
-                                .py(10.0)
-                                .child(
+                let mut rows = col().key("http-response-header-rows").w_full().gap(1.0);
+                for (index, header) in response.headers.iter().enumerate() {
+                    rows = rows.child(
+                        row()
+                            .key(format!("response-header-{index}"))
+                            .h(26.0)
+                            .px(10.0)
+                            .center_y()
+                            .gap(8.0)
+                            .child(
+                                text(header.key.clone())
+                                    .font(type_::BODY.mono())
+                                    .color(MC.text)
+                                    .w(190.0)
+                                    .truncate(),
+                            )
+                            .child(
+                                text(header.value.clone())
+                                    .font(type_::BODY.mono())
+                                    .color(MC.muted)
+                                    .grow(1.0)
+                                    .truncate(),
+                            ),
+                    );
+                }
+                col()
+                    .key("http-response-scroll")
+                    .w_full()
+                    .grow(1.0)
+                    .min_h(0.0)
+                    .scroll(ScrollSpec::default())
+                    .child(
+                        col()
+                            .w_full()
+                            .gap(8.0)
+                            .py(6.0)
+                            .child(
+                                row()
+                                    .h(24.0)
+                                    .px(10.0)
+                                    .center_y()
+                                    .gap(8.0)
+                                    .child(
+                                        text(format!(
+                                            "Status {}",
+                                            response.status.map_or_else(
+                                                || "error".into(),
+                                                |status| status.to_string()
+                                            )
+                                        ))
+                                        .font(type_::BODY)
+                                        .color(
+                                            if response.status.is_some_and(|status| status < 400) {
+                                                rgb(78, 178, 112)
+                                            } else {
+                                                rgb(215, 91, 91)
+                                            },
+                                        ),
+                                    )
+                                    .child(
+                                        text(if response.truncated { "truncated" } else { "" })
+                                            .font(type_::LABEL)
+                                            .color(MC.faint),
+                                    ),
+                            )
+                            .child(text("Body").font(type_::LABEL).color(MC.faint).px(10.0))
+                            .child(
+                                col().key("http-response-body").w_full().px(10.0).child(
                                     Markdown::new(format!(
-                                        "```{}\n{}\n```",
+                                        "```{}
+{}
+```",
                                         if response.body_kind == "json" {
                                             "json"
                                         } else {
@@ -9355,81 +9568,11 @@ fn http_detail(s: &State) -> El {
                                     ))
                                     .build(&KIT),
                                 ),
-                        )
-                        .into()
-                } else {
-                    let mut rows = col().key("http-response-header-rows").w_full().gap(1.0);
-                    for (index, header) in response.headers.iter().enumerate() {
-                        rows = rows.child(
-                            row()
-                                .key(format!("response-header-{index}"))
-                                .h(26.0)
-                                .px(10.0)
-                                .center_y()
-                                .gap(8.0)
-                                .child(
-                                    text(header.key.clone())
-                                        .font(type_::BODY.mono())
-                                        .color(MC.text)
-                                        .w(190.0)
-                                        .truncate(),
-                                )
-                                .child(
-                                    text(header.value.clone())
-                                        .font(type_::BODY.mono())
-                                        .color(MC.muted)
-                                        .grow(1.0)
-                                        .truncate(),
-                                ),
-                        );
-                    }
-                    col()
-                        .key("http-response-scroll")
-                        .w_full()
-                        .grow(1.0)
-                        .min_h(0.0)
-                        .scroll(ScrollSpec::default())
-                        .child(
-                            col()
-                                .w_full()
-                                .gap(8.0)
-                                .py(6.0)
-                                .child(
-                                    row()
-                                        .h(24.0)
-                                        .px(10.0)
-                                        .center_y()
-                                        .gap(8.0)
-                                        .child(
-                                            text(format!(
-                                                "Status {}",
-                                                response.status.map_or_else(
-                                                    || "error".into(),
-                                                    |status| status.to_string()
-                                                )
-                                            ))
-                                            .font(type_::BODY)
-                                            .color(
-                                                if response
-                                                    .status
-                                                    .is_some_and(|status| status < 400)
-                                                {
-                                                    rgb(78, 178, 112)
-                                                } else {
-                                                    rgb(215, 91, 91)
-                                                },
-                                            ),
-                                        )
-                                        .child(
-                                            text(if response.truncated { "truncated" } else { "" })
-                                                .font(type_::LABEL)
-                                                .color(MC.faint),
-                                        ),
-                                )
-                                .child(rows),
-                        )
-                        .into()
-                }
+                            )
+                            .child(text("Headers").font(type_::LABEL).color(MC.faint).px(10.0))
+                            .child(rows),
+                    )
+                    .into()
             } else {
                 col()
                     .key("http-response-empty")
@@ -10382,6 +10525,26 @@ fn settings_space(s: &State) -> El {
                         text(if preferences.http_follow_redirects { "On" } else { "Off" })
                             .font(type_::LABEL)
                             .color(if preferences.http_follow_redirects { MC.success } else { MC.muted }),
+                    ),
+            )
+            .child(
+                row()
+                    .key("setting-http-preview-format")
+                    .role("button")
+                    .label("Cycle default preview format")
+                    .focusable(true)
+                    .h(38.0)
+                    .px(10.0)
+                    .center_y()
+                    .radius(5.0)
+                    .fill(MC.list)
+                    .hover(MC.hover)
+                    .on_press(|s: &mut State, _: &mut Tx| s.cycle_preferred_preview_format())
+                    .child(text("Default request preview").font(type_::BODY).color(MC.text).grow(1.0))
+                    .child(
+                        text(preferences.http_preview_format.clone())
+                            .font(type_::LABEL)
+                            .color(MC.success),
                     ),
             )
             .into(),

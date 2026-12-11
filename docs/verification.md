@@ -174,6 +174,8 @@ The same run verifies real note-folder creation, massCode-compatible notes state
 
 `fixtures/scripts/http-response-cookies-flow.json` sends a request to a loopback server returning `Set-Cookie: session=abc; Path=/; Max-Age=3600`, then opens the response Cookies tab and verifies the parsed cookie name/value/attributes in the accessibility tree. `docs/assets/http-response-cookies.png` is the capture. This is response-cookie inspection only; full cookie-jar editing/deletion remains missing.
 
+`fixtures/scripts/http-preview-flow.json` switches the bottom-panel Preview tab from cURL to Axios and verifies generated Axios source in the accessibility tree plus persisted `httpPreviewFormat` preference JSON. `docs/assets/http-preview.png` is the capture. Preview generation now covers massCode's local `http`, `curl`, `fetch`, and `axios` formats using effective collection headers/auth/variables; the broader `httpsnippet` target matrix, automatic-cookie composition in previews, interpolation toggle, binary/multipart warning UI, and upstream client-tabs preferences remain missing.
+
 `fixtures/scripts/http-import-openapi-flow.json` imports `fixtures/http/openapi-petstore.yaml` through the real file dialog, creating tagged folders, executable operations, bearer auth placeholders, schema-derived JSON bodies, and a massCode-compatible examples environment. `docs/assets/http-import-openapi.png` is the capture.
 
 `fixtures/scripts/notes-inspector-flow.json` opens the Notes inspector, enters YAML properties, and verifies the property is persisted into note frontmatter while backlinks/outgoing wiki links render in the inspector. `docs/assets/notes-inspector.png` is the capture.

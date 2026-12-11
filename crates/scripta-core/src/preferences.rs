@@ -13,6 +13,7 @@ pub struct AppPreferences {
     pub http_timeout_ms: u64,
     pub http_max_redirects: u32,
     pub http_follow_redirects: bool,
+    pub http_preview_format: String,
     pub show_snippet_descriptions: bool,
 }
 
@@ -22,6 +23,7 @@ impl Default for AppPreferences {
             http_timeout_ms: 30_000,
             http_max_redirects: 5,
             http_follow_redirects: true,
+            http_preview_format: "http".into(),
             show_snippet_descriptions: false,
         }
     }

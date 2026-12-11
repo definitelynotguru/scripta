@@ -1,0 +1,7 @@
+[
+  {"t":0.1,"type":"tap","key":"space-http"},
+  {"t":0.5,"type":"tap","key":"http-preview-format-curl"},
+  {"t":0.9,"type":"tap","key":"http-preview-format-axios"},
+  {"t":1.15,"type":"tap","key":"http-preview-copy"},
+  {"t":1.7,"type":"mark","name":"done"}
+]
