@@ -9658,6 +9658,130 @@ fn http_detail(s: &State) -> El {
                         ),
                 );
             }
+            let cookie_scope = s.root.to_string_lossy().into_owned();
+            let jar_records = scripta_core::list_http_cookie_records(&cookie_scope);
+            let clear_scope = cookie_scope.clone();
+            rows = rows.child(
+                row()
+                    .key("http-cookie-jar-header")
+                    .h(34.0)
+                    .px(10.0)
+                    .center_y()
+                    .gap(8.0)
+                    .child(
+                        text(format!("Cookie jar · {} stored", jar_records.len()))
+                            .font(type_::LABEL)
+                            .color(MC.text)
+                            .grow(1.0),
+                    )
+                    .child(
+                        row()
+                            .key("http-cookie-jar-clear")
+                            .role("button")
+                            .label("Clear cookie jar")
+                            .focusable(true)
+                            .h(23.0)
+                            .px(8.0)
+                            .center()
+                            .radius(4.0)
+                            .fill(MC.hover)
+                            .hover(MC.selected)
+                            .on_press(move |s: &mut State, _: &mut Tx| {
+                                if scripta_core::clear_http_cookies(&clear_scope) {
+                                    s.status = "Cookie jar cleared".into();
+                                } else {
+                                    s.status = "Cookie jar is not initialized".into();
+                                }
+                            })
+                            .child(text("Clear").font(type_::LABEL).color(MC.text)),
+                    ),
+            );
+            if jar_records.is_empty() {
+                rows = rows.child(
+                    row()
+                        .key("http-cookie-jar-empty")
+                        .h(28.0)
+                        .px(10.0)
+                        .center_y()
+                        .child(text("No stored cookies").font(type_::BODY).color(MC.faint)),
+                );
+            }
+            for (index, record) in jar_records.iter().enumerate() {
+                let mut parts = record.cookie.split(';').map(str::trim);
+                let pair = parts.next().unwrap_or_default();
+                let (name, value) = pair
+                    .split_once('=')
+                    .map_or((pair, ""), |(name, value)| (name, value));
+                let host = record
+                    .url
+                    .strip_prefix("https://")
+                    .or_else(|| record.url.strip_prefix("http://"))
+                    .unwrap_or(&record.url)
+                    .split('/')
+                    .next()
+                    .unwrap_or_default()
+                    .to_string();
+                let attributes = parts.collect::<Vec<_>>().join(" · ");
+                let delete_scope = cookie_scope.clone();
+                rows = rows.child(
+                    col()
+                        .key(format!("cookie-jar-record-{index}"))
+                        .w_full()
+                        .px(10.0)
+                        .py(5.0)
+                        .gap(2.0)
+                        .child(
+                            row()
+                                .h(22.0)
+                                .center_y()
+                                .gap(8.0)
+                                .child(
+                                    text(name.to_string())
+                                        .font(type_::BODY.mono())
+                                        .color(MC.text)
+                                        .w(150.0)
+                                        .truncate(),
+                                )
+                                .child(
+                                    text(value.to_string())
+                                        .font(type_::BODY.mono())
+                                        .color(MC.muted)
+                                        .grow(1.0)
+                                        .truncate(),
+                                )
+                                .child(
+                                    row()
+                                        .key(format!("cookie-jar-delete-{index}"))
+                                        .role("button")
+                                        .label("Delete stored cookie")
+                                        .focusable(true)
+                                        .w(24.0)
+                                        .h(22.0)
+                                        .center()
+                                        .radius(4.0)
+                                        .fill(MC.hover)
+                                        .hover(MC.selected)
+                                        .on_press(move |s: &mut State, _: &mut Tx| {
+                                            if scripta_core::delete_http_cookie_record(
+                                                &delete_scope,
+                                                index,
+                                            ) {
+                                                s.status = "Stored cookie deleted".into();
+                                            } else {
+                                                s.status = "Stored cookie was not found".into();
+                                            }
+                                        })
+                                        .child(text("×").font(type_::LABEL).color(MC.text)),
+                                ),
+                        )
+                        .child(
+                            text(format!("{host} · {attributes}"))
+                                .font(type_::LABEL)
+                                .color(MC.faint)
+                                .truncate(),
+                        ),
+                );
+            }
             col()
                 .key("http-cookies-scroll")
                 .w_full()

@@ -711,10 +711,13 @@ fn execute_http_request_inner(
     (snapshot, url, duration_ms)
 }
 
+/// One persisted cookie receipt used to rebuild a vault cookie jar.
 #[derive(Clone, Debug, Serialize, Deserialize)]
-struct HttpCookieRecord {
-    url: String,
-    cookie: String,
+pub struct HttpCookieRecord {
+    /// URL whose response carried the cookie.
+    pub url: String,
+    /// Raw `Set-Cookie` value.
+    pub cookie: String,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -802,6 +805,23 @@ fn persist_cookie_records(scope: &str, url: &str, headers: &[HttpKeyValue]) {
     }
     let records = entry.records.clone();
     drop(agents);
+    write_cookie_records(scope, &records);
+}
+
+fn rebuild_cookie_jar(entry: &HttpCookieAgent) {
+    let mut jar = entry.agent.cookie_jar_lock();
+    jar.clear();
+    for record in &entry.records {
+        if let Ok(uri) = record.url.parse::<ureq::http::Uri>()
+            && let Ok(cookie) = ureq::Cookie::parse(record.cookie.clone(), &uri)
+        {
+            let _ = jar.insert(cookie, &uri);
+        }
+    }
+    jar.release();
+}
+
+fn write_cookie_records(scope: &str, records: &[HttpCookieRecord]) {
     let path = cookie_store_path(scope);
     let Some(parent) = path.parent() else {
         return;
@@ -810,11 +830,62 @@ fn persist_cookie_records(scope: &str, url: &str, headers: &[HttpKeyValue]) {
         return;
     }
     let temporary = path.with_extension("json.tmp");
-    if let Ok(json) = serde_json::to_string_pretty(&HttpCookieStoreFile { cookies: records })
-        && fs::write(&temporary, json).is_ok()
+    if let Ok(json) = serde_json::to_string_pretty(&HttpCookieStoreFile {
+        cookies: records.to_vec(),
+    }) && fs::write(&temporary, json).is_ok()
     {
         let _ = fs::rename(&temporary, &path);
     }
+}
+
+/// List persisted cookie receipts for one vault scope.
+#[must_use]
+pub fn list_http_cookie_records(scope: &str) -> Vec<HttpCookieRecord> {
+    let _ = cookie_agent_for_scope(scope);
+    http_cookie_agents()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get(scope)
+        .map(|entry| entry.records.clone())
+        .unwrap_or_default()
+}
+
+/// Delete one persisted cookie receipt and rebuild the live jar from the rest.
+pub fn delete_http_cookie_record(scope: &str, index: usize) -> bool {
+    let _ = cookie_agent_for_scope(scope);
+    let agents = http_cookie_agents();
+    let mut agents = agents
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Some(entry) = agents.get_mut(scope) else {
+        return false;
+    };
+    if index >= entry.records.len() {
+        return false;
+    }
+    entry.records.remove(index);
+    rebuild_cookie_jar(entry);
+    let records = entry.records.clone();
+    drop(agents);
+    write_cookie_records(scope, &records);
+    true
+}
+
+/// Clear all cookies for one vault scope.
+pub fn clear_http_cookies(scope: &str) -> bool {
+    let _ = cookie_agent_for_scope(scope);
+    let agents = http_cookie_agents();
+    let mut agents = agents
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Some(entry) = agents.get_mut(scope) else {
+        return false;
+    };
+    entry.records.clear();
+    rebuild_cookie_jar(entry);
+    drop(agents);
+    write_cookie_records(scope, &[]);
+    true
 }
 
 fn cookie_store_path(scope: &str) -> PathBuf {

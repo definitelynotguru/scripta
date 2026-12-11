@@ -1541,7 +1541,7 @@
                               280.0,
                               330.0,
                               900.0,
-                              51.0
+                              136.0
                             ],
                             "children": [
                               {
@@ -1596,6 +1596,135 @@
                                   }
                                 ],
                                 "key": "response-cookie-0",
+                                "role": "group"
+                              },
+                              {
+                                "actions": [
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  280.0,
+                                  382.0,
+                                  900.0,
+                                  34.0
+                                ],
+                                "children": [
+                                  {
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      290.0,
+                                      391.5,
+                                      825.6,
+                                      15.0
+                                    ],
+                                    "name": "Cookie jar · 1 stored",
+                                    "role": "label"
+                                  },
+                                  {
+                                    "actions": [
+                                      "click",
+                                      "focus",
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      1123.6,
+                                      387.5,
+                                      46.4,
+                                      23.0
+                                    ],
+                                    "key": "http-cookie-jar-clear",
+                                    "name": "Clear cookie jar",
+                                    "role": "button"
+                                  }
+                                ],
+                                "key": "http-cookie-jar-header",
+                                "role": "group"
+                              },
+                              {
+                                "actions": [
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  280.0,
+                                  417.0,
+                                  900.0,
+                                  49.0
+                                ],
+                                "children": [
+                                  {
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      290.0,
+                                      424.9,
+                                      150.0,
+                                      16.3
+                                    ],
+                                    "name": "session",
+                                    "role": "label"
+                                  },
+                                  {
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      448.0,
+                                      424.9,
+                                      690.0,
+                                      16.3
+                                    ],
+                                    "name": "abc",
+                                    "role": "label"
+                                  },
+                                  {
+                                    "actions": [
+                                      "click",
+                                      "focus",
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      1146.0,
+                                      422.0,
+                                      24.0,
+                                      22.0
+                                    ],
+                                    "children": [
+                                      {
+                                        "actions": [
+                                          "scroll-into-view"
+                                        ],
+                                        "bounds": [
+                                          1154.0,
+                                          425.5,
+                                          8.0,
+                                          15.0
+                                        ],
+                                        "name": "×",
+                                        "role": "label"
+                                      }
+                                    ],
+                                    "key": "cookie-jar-delete-0",
+                                    "name": "Delete stored cookie",
+                                    "role": "button"
+                                  },
+                                  {
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      290.0,
+                                      446.0,
+                                      880.0,
+                                      15.0
+                                    ],
+                                    "name": "127.0.0.1:19001 · Path=/ · Max-Age=3600",
+                                    "role": "label"
+                                  }
+                                ],
+                                "key": "cookie-jar-record-0",
                                 "role": "group"
                               }
                             ],
@@ -6060,7 +6189,7 @@
         280.0,
         330.0,
         900.0,
-        51.0
+        136.0
       ],
       "role": "group",
       "scale": 1.0
@@ -6214,6 +6343,352 @@
       "text": "Path=/ · Max-Age=3600",
       "textSize": [
         139.07,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      },
+      "truncate": true
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 403.0,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "http-cookie-jar-header",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/http-space/http-detail/http-cookies-scroll/http-cookie-rows/http-cookie-jar-header",
+      "radius": 0.0,
+      "rect": [
+        280.0,
+        382.0,
+        900.0,
+        34.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 403.0,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/http-space/http-detail/http-cookies-scroll/http-cookie-rows/http-cookie-jar-header/#0",
+      "radius": 0.0,
+      "rect": [
+        290.0,
+        391.5,
+        825.55,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Cookie jar · 1 stored",
+      "textSize": [
+        112.53,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 403.0,
+      "blur": 0.0,
+      "fill": "#333333ff",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "http-cookie-jar-clear",
+      "label": "Clear cookie jar",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/http-space/http-detail/http-cookies-scroll/http-cookie-rows/http-cookie-jar-header/http-cookie-jar-clear",
+      "radius": 4.0,
+      "rect": [
+        1123.55,
+        387.5,
+        46.45,
+        23.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 403.0,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/http-space/http-detail/http-cookies-scroll/http-cookie-rows/http-cookie-jar-header/http-cookie-jar-clear/#0",
+      "radius": 0.0,
+      "rect": [
+        1131.55,
+        391.5,
+        30.45,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Clear",
+      "textSize": [
+        30.45,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 437.38,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "cookie-jar-record-0",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/http-space/http-detail/http-cookies-scroll/http-cookie-rows/cookie-jar-record-0",
+      "radius": 0.0,
+      "rect": [
+        280.0,
+        417.0,
+        900.0,
+        49.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 437.38,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/http-space/http-detail/http-cookies-scroll/http-cookie-rows/cookie-jar-record-0/#0",
+      "radius": 0.0,
+      "rect": [
+        290.0,
+        422.0,
+        880.0,
+        22.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 437.38,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/http-space/http-detail/http-cookies-scroll/http-cookie-rows/cookie-jar-record-0/#0/#0",
+      "radius": 0.0,
+      "rect": [
+        290.0,
+        424.88,
+        150.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "session",
+      "textSize": [
+        54.79,
+        16.25
+      ],
+      "textStyle": {
+        "family": "DejaVu Sans Mono",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      },
+      "truncate": true
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 437.38,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/http-space/http-detail/http-cookies-scroll/http-cookie-rows/cookie-jar-record-0/#0/#1",
+      "radius": 0.0,
+      "rect": [
+        448.0,
+        424.88,
+        690.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "abc",
+      "textSize": [
+        23.48,
+        16.25
+      ],
+      "textStyle": {
+        "family": "DejaVu Sans Mono",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      },
+      "truncate": true
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 437.0,
+      "blur": 0.0,
+      "fill": "#333333ff",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "cookie-jar-delete-0",
+      "label": "Delete stored cookie",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/http-space/http-detail/http-cookies-scroll/http-cookie-rows/cookie-jar-record-0/#0/cookie-jar-delete-0",
+      "radius": 4.0,
+      "rect": [
+        1146.0,
+        422.0,
+        24.0,
+        22.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 437.0,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/http-space/http-detail/http-cookies-scroll/http-cookie-rows/cookie-jar-record-0/#0/cookie-jar-delete-0/#0",
+      "radius": 0.0,
+      "rect": [
+        1153.99,
+        425.5,
+        8.02,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "×",
+      "textSize": [
+        8.02,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 457.5,
+      "blur": 0.0,
+      "color": "#696969ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/http-space/http-detail/http-cookies-scroll/http-cookie-rows/cookie-jar-record-0/#1",
+      "radius": 0.0,
+      "rect": [
+        290.0,
+        446.0,
+        880.0,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "127.0.0.1:19001 · Path=/ · Max-Age=3600",
+      "textSize": [
+        232.53,
         15.0
       ],
       "textStyle": {
