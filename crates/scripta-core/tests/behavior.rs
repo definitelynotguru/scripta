@@ -963,27 +963,39 @@ fn http_curl_preview_interpolates_and_quotes() {
         .unwrap();
     drop(request);
     let request = vault.request(id).unwrap();
-    let preview = scripta_core::build_http_curl_preview(request, &variables).unwrap();
+    let preview = scripta_core::build_http_curl_preview(request, &variables, None).unwrap();
     assert!(preview.starts_with("curl -X \"POST\" \"https://api.example.com/users?name=Anton\""));
     assert!(preview.contains("-H 'x-token: a token'"));
     assert!(preview.contains("-H 'Content-Type: application/json'"));
     assert!(preview.contains("--data-raw $'{\"name\":\"Anton\"}'"));
 
-    let raw = scripta_core::build_http_raw_preview(request, &variables).unwrap();
+    let raw = scripta_core::build_http_raw_preview(request, &variables, None).unwrap();
     assert!(raw.starts_with("POST /users?name=Anton HTTP/1.1"));
     assert!(raw.contains("Host: api.example.com"));
     assert!(raw.contains("x-token: a token"));
     assert!(raw.ends_with("{\"name\":\"Anton\"}"));
 
-    let fetch = scripta_core::build_http_fetch_preview(request, &variables).unwrap();
+    let fetch = scripta_core::build_http_fetch_preview(request, &variables, None).unwrap();
     assert!(fetch.contains("fetch(\"https://api.example.com/users?name=Anton\""));
     assert!(fetch.contains("\"method\": \"POST\""));
     assert!(fetch.contains("\"body\": \"{\\\"name\\\":\\\"Anton\\\"}\""));
 
-    let axios = scripta_core::build_http_axios_preview(request, &variables).unwrap();
+    let axios = scripta_core::build_http_axios_preview(request, &variables, None).unwrap();
     assert!(axios.starts_with("import axios from \"axios\";"));
     assert!(axios.contains("\"url\": \"https://api.example.com/users?name=Anton\""));
     assert!(axios.contains("\"data\":"));
+
+    let mut cookie_request = request.clone();
+    cookie_request.headers.push(scripta_core::HttpKeyValue {
+        key: "Cookie".into(),
+        value: "manual=1".into(),
+        ..scripta_core::HttpKeyValue::default()
+    });
+    let preview =
+        scripta_core::build_http_curl_preview(&cookie_request, &variables, Some("session=abc"))
+            .unwrap();
+    assert!(preview.contains("-H 'Cookie: session=abc; manual=1'"));
+    assert_eq!(preview.matches("Cookie:").count(), 1);
 }
 
 #[test]

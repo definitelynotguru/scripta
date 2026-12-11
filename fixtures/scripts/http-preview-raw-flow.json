@@ -1,0 +1,5 @@
+[
+  {"t":0.1,"type":"tap","key":"space-http"},
+  {"t":0.5,"type":"tap","key":"http-preview-interpolate"},
+  {"t":1.2,"type":"mark","name":"done"}
+]

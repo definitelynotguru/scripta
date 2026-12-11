@@ -847,6 +847,39 @@ fn write_cookie_records(scope: &str, records: &[HttpCookieRecord], disabled_requ
     }
 }
 
+fn cookie_store_from_records(records: &[HttpCookieRecord]) -> cookie_store::CookieStore {
+    let mut store = cookie_store::CookieStore::default();
+    for record in records {
+        if let Ok(url) = record.url.parse::<url::Url>()
+            && let Ok(cookie) = cookie_store::Cookie::parse(record.cookie.clone(), &url)
+        {
+            let _ = store.insert(cookie, &url);
+        }
+    }
+    store
+}
+
+/// Compose the automatic `Cookie` header value for a URL from a vault cookie jar.
+#[must_use]
+pub fn http_cookie_header_for_url(scope: &str, url: &str) -> String {
+    let _ = cookie_agent_for_scope(scope);
+    let records = http_cookie_agents()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get(scope)
+        .map(|entry| entry.records.clone())
+        .unwrap_or_default();
+    let Ok(url) = url.parse::<url::Url>() else {
+        return String::new();
+    };
+    let store = cookie_store_from_records(&records);
+    store
+        .get_request_values(&url)
+        .map(|(name, value)| format!("{name}={value}"))
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
 /// List persisted cookie receipts for one vault scope.
 #[must_use]
 pub fn list_http_cookie_records(scope: &str) -> Vec<HttpCookieRecord> {
@@ -2292,6 +2325,7 @@ struct HttpPreviewParts {
 fn http_preview_parts(
     request: &HttpRequest,
     variables: &BTreeMap<String, String>,
+    automatic_cookie: Option<&str>,
 ) -> std::result::Result<HttpPreviewParts, String> {
     if request.body_type == "binary" {
         return Err("HTTP_PREVIEW_BINARY_UNSUPPORTED".into());
@@ -2359,6 +2393,20 @@ fn http_preview_parts(
         headers.retain(|(key, _)| !key.eq_ignore_ascii_case("authorization"));
         headers.extend(generated_auth);
     }
+    if let Some(automatic_cookie) = automatic_cookie.filter(|value| !value.is_empty()) {
+        let manual = headers
+            .iter()
+            .filter(|(key, _)| key.eq_ignore_ascii_case("cookie"))
+            .map(|(_, value)| value.clone())
+            .collect::<Vec<_>>();
+        headers.retain(|(key, _)| !key.eq_ignore_ascii_case("cookie"));
+        let value = std::iter::once(automatic_cookie.to_string())
+            .chain(manual)
+            .filter(|value| !value.is_empty())
+            .collect::<Vec<_>>()
+            .join("; ");
+        headers.push(("Cookie".into(), value));
+    }
     if let Some(content_type) = content_type
         && request.body_type != "multipart"
         && !headers
@@ -2398,8 +2446,9 @@ fn preview_url_parts(url: &str) -> (String, String) {
 pub fn build_http_raw_preview(
     request: &HttpRequest,
     variables: &BTreeMap<String, String>,
+    automatic_cookie: Option<&str>,
 ) -> std::result::Result<String, String> {
-    let parts = http_preview_parts(request, variables)?;
+    let parts = http_preview_parts(request, variables, automatic_cookie)?;
     let (host, target) = preview_url_parts(&parts.url);
     let mut lines = vec![format!("{} {} HTTP/1.1", parts.method, target)];
     if !host.is_empty()
@@ -2449,8 +2498,9 @@ pub fn build_http_raw_preview(
 pub fn build_http_curl_preview(
     request: &HttpRequest,
     variables: &BTreeMap<String, String>,
+    automatic_cookie: Option<&str>,
 ) -> std::result::Result<String, String> {
-    let parts = http_preview_parts(request, variables)?;
+    let parts = http_preview_parts(request, variables, automatic_cookie)?;
     let mut lines = vec![format!(
         "curl -X {} {}",
         shell_double_quote(&parts.method),
@@ -2508,9 +2558,10 @@ fn js_string(value: &str) -> String {
 fn build_http_javascript_preview(
     request: &HttpRequest,
     variables: &BTreeMap<String, String>,
+    automatic_cookie: Option<&str>,
     axios: bool,
 ) -> std::result::Result<String, String> {
-    let parts = http_preview_parts(request, variables)?;
+    let parts = http_preview_parts(request, variables, automatic_cookie)?;
     let multipart = request.body_type == "multipart";
     let mut headers = Vec::<(String, String)>::new();
     for (key, value) in parts.headers {
@@ -2621,16 +2672,18 @@ fn build_http_javascript_preview(
 pub fn build_http_fetch_preview(
     request: &HttpRequest,
     variables: &BTreeMap<String, String>,
+    automatic_cookie: Option<&str>,
 ) -> std::result::Result<String, String> {
-    build_http_javascript_preview(request, variables, false)
+    build_http_javascript_preview(request, variables, automatic_cookie, false)
 }
 
 /// Build massCode's Axios preview.
 pub fn build_http_axios_preview(
     request: &HttpRequest,
     variables: &BTreeMap<String, String>,
+    automatic_cookie: Option<&str>,
 ) -> std::result::Result<String, String> {
-    build_http_javascript_preview(request, variables, true)
+    build_http_javascript_preview(request, variables, automatic_cookie, true)
 }
 
 fn read_collection_config(

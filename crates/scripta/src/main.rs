@@ -398,6 +398,7 @@ struct State {
     http_editor_scratch: TextEdit,
     http_editor_tab: HttpEditorTab,
     http_response_tab: HttpResponseTab,
+    http_preview_interpolate: bool,
     http_response: Option<HttpResponseSnapshot>,
     http_response_duration_ms: Option<u64>,
     http_response_size_bytes: Option<u64>,
@@ -607,6 +608,7 @@ impl State {
             http_editor_scratch: TextEdit::new(""),
             http_editor_tab: HttpEditorTab::Params,
             http_response_tab: HttpResponseTab::Preview,
+            http_preview_interpolate: true,
             http_response: None,
             http_response_duration_ms: None,
             http_response_size_bytes: None,
@@ -7355,9 +7357,18 @@ fn http_request_sidebar_row(s: &State, request: &HttpRequest, depth: f32) -> El 
                     Some("reveal") => s.reveal_http_request_in_file_manager(id),
                     Some("copy-request") => {
                         if let Some(request) = s.http.request(id) {
+                            let variables = s.active_http_preview_variables();
+                            let url =
+                                scripta_core::interpolate_http_variables(&request.url, &variables);
+                            let scope = s.root.to_string_lossy().into_owned();
+                            let automatic = scripta_core::http_cookie_header_for_url(&scope, &url);
+                            let automatic = if automatic.is_empty() {
+                                None
+                            } else {
+                                Some(automatic.as_str())
+                            };
                             match scripta_core::build_http_curl_preview(
-                                request,
-                                &s.active_http_preview_variables(),
+                                request, &variables, automatic,
                             ) {
                                 Ok(command) => {
                                     tx.copy(command);
@@ -9453,14 +9464,43 @@ fn http_detail(s: &State) -> El {
                 }
                 _ => "http".to_string(),
             };
-            let generated =
-                s.http_preview_source()
-                    .map(|(request, variables)| match format.as_str() {
-                        "curl" => scripta_core::build_http_curl_preview(&request, &variables),
-                        "fetch" => scripta_core::build_http_fetch_preview(&request, &variables),
-                        "axios" => scripta_core::build_http_axios_preview(&request, &variables),
-                        _ => scripta_core::build_http_raw_preview(&request, &variables),
-                    });
+            let generated = s.http_preview_source().map(|(request, variables)| {
+                let resolution_url =
+                    scripta_core::interpolate_http_variables(&request.url, &variables);
+                let cookie_scope = s.root.to_string_lossy().into_owned();
+                let automatic_cookie =
+                    scripta_core::http_cookie_header_for_url(&cookie_scope, &resolution_url);
+                let automatic_cookie = if automatic_cookie.is_empty() {
+                    None
+                } else {
+                    Some(automatic_cookie.as_str())
+                };
+                let variables = if s.http_preview_interpolate {
+                    variables
+                } else {
+                    BTreeMap::new()
+                };
+                match format.as_str() {
+                    "curl" => scripta_core::build_http_curl_preview(
+                        &request,
+                        &variables,
+                        automatic_cookie,
+                    ),
+                    "fetch" => scripta_core::build_http_fetch_preview(
+                        &request,
+                        &variables,
+                        automatic_cookie,
+                    ),
+                    "axios" => scripta_core::build_http_axios_preview(
+                        &request,
+                        &variables,
+                        automatic_cookie,
+                    ),
+                    _ => {
+                        scripta_core::build_http_raw_preview(&request, &variables, automatic_cookie)
+                    }
+                }
+            });
             let (content, error) = match generated {
                 Some(Ok(content)) => (content, String::new()),
                 Some(Err(error)) => (String::new(), error),
@@ -9503,6 +9543,36 @@ fn http_detail(s: &State) -> El {
                         })),
                 );
             }
+            format_row = format_row.child(
+                row()
+                    .key("http-preview-interpolate")
+                    .role("button")
+                    .label("Toggle variable interpolation")
+                    .focusable(true)
+                    .h(24.0)
+                    .px(7.0)
+                    .center()
+                    .radius(4.0)
+                    .fill(if s.http_preview_interpolate {
+                        MC.editor
+                    } else {
+                        Color::TRANSPARENT
+                    })
+                    .hover(MC.hover)
+                    .on_press(|s: &mut State, _: &mut Tx| {
+                        s.http_preview_interpolate = !s.http_preview_interpolate;
+                    })
+                    .child(
+                        text(if s.http_preview_interpolate {
+                            "☑"
+                        } else {
+                            "☐"
+                        })
+                        .font(type_::LABEL)
+                        .color(MC.text),
+                    )
+                    .child(text("variables").font(type_::LABEL).color(MC.muted)),
+            );
             let copy_content = content.clone();
             format_row = format_row.child(
                 row()
