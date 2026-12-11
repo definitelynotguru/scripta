@@ -826,7 +826,7 @@ impl State {
                 .map(|request| request.id);
         }
         if let Some(request) = self.selected_http_request().cloned() {
-            let script_trusted = self.http_scripts_are_trusted(&request);
+            let script_trusted = self.http_request_scripts_are_trusted(&request);
             self.http_url_edit.replace_text(request.url);
             self.http_body_edit
                 .replace_text(request.body.clone().unwrap_or_default());
@@ -1324,6 +1324,15 @@ runtime:
         subjects
     }
 
+    fn http_request_scripts_are_trusted(&self, request: &HttpRequest) -> bool {
+        let grants = std::fs::read_to_string(Self::http_script_trust_file())
+            .ok()
+            .and_then(|text| serde_json::from_str::<BTreeMap<String, String>>(&text).ok())
+            .unwrap_or_default();
+        let scripts = scripta_core::read_http_runtime_scripts(request.runtime.as_ref());
+        self.http_script_grant(&grants, "request", request.id, request.created_at, &scripts)
+    }
+
     fn http_scripts_are_trusted(&self, request: &HttpRequest) -> bool {
         let grants = std::fs::read_to_string(Self::http_script_trust_file())
             .ok()
@@ -1340,20 +1349,23 @@ runtime:
         let Some(request) = self.selected_http_request().cloned() else {
             return;
         };
-        let subjects = self.http_script_subjects(&request);
-        if subjects
-            .iter()
-            .all(|(_, _, _, scripts)| scripts.0.trim().is_empty() && scripts.1.trim().is_empty())
-        {
-            self.status = "No scripts to trust".into();
+        let scripts = scripta_core::read_http_runtime_scripts(request.runtime.as_ref());
+        if scripts.0.trim().is_empty() && scripts.1.trim().is_empty() {
+            self.status = "No request scripts to trust".into();
             return;
         }
+        let subjects = vec![(
+            "request".to_string(),
+            request.id,
+            request.created_at,
+            scripts,
+        )];
         let path = Self::http_script_trust_file();
         let mut grants = std::fs::read_to_string(&path)
             .ok()
             .and_then(|text| serde_json::from_str::<BTreeMap<String, String>>(&text).ok())
             .unwrap_or_default();
-        let trusted = self.http_scripts_are_trusted(&request);
+        let trusted = self.http_request_scripts_are_trusted(&request);
         for (subject, id, created_at, scripts) in subjects {
             if scripts.0.trim().is_empty() && scripts.1.trim().is_empty() {
                 continue;
@@ -1382,7 +1394,72 @@ runtime:
                 self.status = if trusted {
                     "Scripts untrusted".into()
                 } else {
-                    "Scripts trusted for this request and collection chain".into()
+                    "Request scripts trusted".into()
+                };
+            }
+            Err(error) => self.status = format!("Trust update failed: {error}"),
+        }
+    }
+
+    fn http_collection_scripts(&self, id: Id) -> Option<(u64, (String, String))> {
+        let folder = self.http.folders().iter().find(|folder| folder.id == id)?;
+        let config = folder.collection_config.as_ref()?;
+        Some((
+            folder.created_at,
+            scripta_core::read_http_runtime_scripts(config.get("runtime")),
+        ))
+    }
+
+    fn http_collection_scripts_are_trusted(&self, id: Id) -> bool {
+        let Some((created_at, scripts)) = self.http_collection_scripts(id) else {
+            return false;
+        };
+        let grants = std::fs::read_to_string(Self::http_script_trust_file())
+            .ok()
+            .and_then(|text| serde_json::from_str::<BTreeMap<String, String>>(&text).ok())
+            .unwrap_or_default();
+        self.http_script_grant(&grants, "collection", id, created_at, &scripts)
+    }
+
+    fn toggle_http_collection_script_trust(&mut self) {
+        let Some(id) = self.http_selected_folder else {
+            return;
+        };
+        let Some((created_at, scripts)) = self.http_collection_scripts(id) else {
+            self.status = "No collection scripts to trust".into();
+            return;
+        };
+        if scripts.0.trim().is_empty() && scripts.1.trim().is_empty() {
+            self.status = "No collection scripts to trust".into();
+            return;
+        }
+        let path = Self::http_script_trust_file();
+        let mut grants = std::fs::read_to_string(&path)
+            .ok()
+            .and_then(|text| serde_json::from_str::<BTreeMap<String, String>>(&text).ok())
+            .unwrap_or_default();
+        let trusted = self.http_collection_scripts_are_trusted(id);
+        let key = self.http_script_key("collection", id, created_at);
+        if trusted {
+            grants.remove(&key);
+        } else {
+            grants.insert(
+                key,
+                Self::sha256_text(&serde_json::to_string(&scripts).unwrap_or_else(|_| "[]".into())),
+            );
+        }
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        match serde_json::to_string_pretty(&grants)
+            .map_err(|error| error.to_string())
+            .and_then(|json| std::fs::write(&path, json).map_err(|error| error.to_string()))
+        {
+            Ok(()) => {
+                self.status = if trusted {
+                    "Collection scripts untrusted".into()
+                } else {
+                    "Collection scripts trusted".into()
                 };
             }
             Err(error) => self.status = format!("Trust update failed: {error}"),
@@ -8469,6 +8546,10 @@ fn http_collection_panel(s: &State) -> El {
         .map(|(method, count)| format!("{method} {count}"))
         .collect::<Vec<_>>()
         .join("  ");
+    let scripts_present = s
+        .http_collection_scripts(folder_id)
+        .is_some_and(|(_, (pre, post))| !pre.trim().is_empty() || !post.trim().is_empty());
+    let scripts_trusted = scripts_present && s.http_collection_scripts_are_trusted(folder_id);
     col()
         .key("http-collection-panel")
         .w(0.0)
@@ -8490,6 +8571,37 @@ fn http_collection_panel(s: &State) -> El {
                         .color(MC.text_strong)
                         .grow(1.0)
                         .truncate(),
+                )
+                .child(
+                    row()
+                        .key("http-collection-script-trust")
+                        .role("button")
+                        .label("Toggle collection script trust")
+                        .focusable(true)
+                        .h(23.0)
+                        .px(7.0)
+                        .center()
+                        .radius(4.0)
+                        .fill(if scripts_trusted {
+                            MC.success.alpha(0.18)
+                        } else {
+                            Color::TRANSPARENT
+                        })
+                        .hover(MC.hover)
+                        .on_press(|s: &mut State, _: &mut Tx| {
+                            s.toggle_http_collection_script_trust()
+                        })
+                        .child(
+                            text(if !scripts_present {
+                                "No scripts"
+                            } else if scripts_trusted {
+                                "Scripts trusted"
+                            } else {
+                                "Trust scripts"
+                            })
+                            .font(type_::LABEL)
+                            .color(if scripts_trusted { MC.success } else { MC.muted }),
+                        ),
                 )
                 .child(
                     text(if s.http_collection_dirty {

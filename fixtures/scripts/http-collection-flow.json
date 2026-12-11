@@ -1,7 +1,42 @@
 [
-  {"t":0.1,"type":"tap","key":"space-http"},
-  {"t":0.45,"type":"tap","key":"http-tab-scripts"},
-  {"t":0.8,"type":"tap","key":"http-script-trust"},
-  {"t":1.2,"type":"tap","key":"http-send"},
-  {"t":3.4,"type":"mark","name":"done"}
+  {
+    "t": 0.1,
+    "type": "tap",
+    "key": "space-http"
+  },
+  {
+    "t": 0.4,
+    "type": "tap",
+    "key": "http-folder-1"
+  },
+  {
+    "t": 0.65,
+    "type": "tap",
+    "key": "http-collection-script-trust"
+  },
+  {
+    "t": 0.95,
+    "type": "tap",
+    "key": "http-request-1"
+  },
+  {
+    "t": 1.2,
+    "type": "tap",
+    "key": "http-tab-scripts"
+  },
+  {
+    "t": 1.45,
+    "type": "tap",
+    "key": "http-script-trust"
+  },
+  {
+    "t": 1.8,
+    "type": "tap",
+    "key": "http-send"
+  },
+  {
+    "t": 4.0,
+    "type": "mark",
+    "name": "done"
+  }
 ]
