@@ -1413,6 +1413,39 @@ impl HttpVault {
             .unwrap_or_default()
     }
 
+    /// Read a persisted response snapshot for a history record.
+    ///
+    /// # Errors
+    /// Returns an error when the referenced snapshot cannot be read or decoded.
+    pub fn history_snapshot(&self, entry: &HttpHistoryRecord) -> Result<HttpResponseSnapshot> {
+        let request_id = entry
+            .request_id
+            .ok_or(CoreError::InvalidInput("history record has no request id"))?;
+        let file = entry
+            .snapshot_file
+            .as_deref()
+            .ok_or(CoreError::InvalidInput(
+                "history record has no snapshot file",
+            ))?;
+        if file.contains('/') || file.contains('\\') || file == ".." {
+            return Err(CoreError::InvalidInput("invalid history snapshot file"));
+        }
+        let path = self
+            .http_root
+            .join(HISTORY_DIR)
+            .join(request_id.to_string())
+            .join(file);
+        let source = fs::read_to_string(&path).map_err(|error| CoreError::io(&path, error))?;
+        let snapshot = serde_json::from_str::<serde_json::Value>(&source)
+            .map_err(|error| CoreError::Serialize(format!("{}: {error}", path.display())))?;
+        let response = snapshot
+            .get("response")
+            .cloned()
+            .ok_or(CoreError::InvalidInput("history snapshot response missing"))?;
+        serde_json::from_value(response)
+            .map_err(|error| CoreError::Serialize(format!("{}: {error}", path.display())))
+    }
+
     /// Execute one HTTP request with active-environment `{{variable}}` interpolation.
     ///
     /// # Errors

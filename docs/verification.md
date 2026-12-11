@@ -169,3 +169,7 @@ The same run verifies real note-folder creation, massCode-compatible notes state
 `fixtures/scripts/http-collection-edit-flow.json` opens a collection folder, edits its massCode-compatible YAML configuration, autosaves it, and verifies documentation, headers, auth, and runtime mappings in `http/.state.yaml`. `docs/assets/http-collection-edit.png` is the capture.
 
 `fixtures/scripts/http-destination-flow.json` trusts a pre-request script that rewrites `baseUrl` to another origin. The accessibility tree records massCode's `destination` script error and no network request is attempted. `docs/assets/http-destination.png` is the capture.
+
+`fixtures/scripts/http-history-flow.json` opens History and restores a persisted massCode snapshot; the tree then contains decoded response headers/body rather than the empty response state. `docs/assets/http-history.png` is the capture.
+
+`fixtures/scripts/http-environment-rename-flow.json` renames the active environment through the Variables tab and verifies `name: Renamed local` in `http/.state.yaml`. `docs/assets/http-environment-rename.png` is the capture.

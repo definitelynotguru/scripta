@@ -503,6 +503,11 @@ fn http_space_stores_and_executes_markdown_requests() {
             .join(format!("http/.history/{request}/index.yaml"))
             .exists()
     );
+    let entries = http.history_entries(request);
+    assert_eq!(entries.len(), 1);
+    let snapshot = http.history_snapshot(&entries[0]).unwrap();
+    assert_eq!(snapshot.status, Some(200));
+    assert!(snapshot.body.contains("\"ok\":true"));
 
     let reloaded = masscode_core::HttpVault::open(temp.path()).unwrap();
     assert_eq!(reloaded.request(request).unwrap().name, "Filter bags");

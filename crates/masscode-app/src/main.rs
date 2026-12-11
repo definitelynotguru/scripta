@@ -125,6 +125,7 @@ enum ConfirmAction {
     DeleteFolder(Id),
     DeleteTag(Id),
     DeleteFragment(Id),
+    DeleteHttpEnvironment(Id),
 }
 
 type HttpJobResult = (
@@ -169,6 +170,7 @@ struct State {
     http_transport_max_response_edit: TextEdit,
     http_transport_max_redirects_edit: TextEdit,
     http_transport_follow_redirects: u8,
+    http_env_name_edit: TextEdit,
     http_env_key_edits: Vec<TextEdit>,
     http_env_value_edits: Vec<TextEdit>,
     http_form_key_edits: Vec<TextEdit>,
@@ -331,6 +333,7 @@ impl State {
             http_transport_max_response_edit: TextEdit::new(""),
             http_transport_max_redirects_edit: TextEdit::new(""),
             http_transport_follow_redirects: 0,
+            http_env_name_edit: TextEdit::new(""),
             http_env_key_edits: Vec::new(),
             http_env_value_edits: Vec::new(),
             http_form_key_edits: Vec::new(),
@@ -1392,8 +1395,15 @@ runtime:
                     .iter()
                     .find(|environment| environment.id == id)
             })
-            .map(|environment| environment.variables.clone())
+            .map(|environment| {
+                self.http_env_name_edit
+                    .replace_text(environment.name.clone());
+                environment.variables.clone()
+            })
             .unwrap_or_default();
+        if self.http.active_environment_id().is_none() {
+            self.http_env_name_edit.replace_text("");
+        }
         self.http_env_key_edits = variables
             .keys()
             .map(|key| TextEdit::new(key.clone()))
@@ -1417,7 +1427,9 @@ runtime:
                 (!key.is_empty()).then(|| (key.to_string(), value.text.clone()))
             })
             .collect::<BTreeMap<_, _>>();
-        if let Err(error) = self.http.update_environment(id, None, Some(variables)) {
+        let name = self.http_env_name_edit.text.trim();
+        let name = (!name.is_empty()).then(|| name.to_string());
+        if let Err(error) = self.http.update_environment(id, name, Some(variables)) {
             self.status = format!("Environment save failed: {error}");
         }
     }
@@ -1435,6 +1447,39 @@ runtime:
             self.http_env_value_edits.remove(index);
         }
         self.write_http_environment_editor();
+    }
+
+    fn restore_http_history_entry(
+        &mut self,
+        request_id: Id,
+        entry: masscode_core::HttpHistoryRecord,
+    ) {
+        if self.http_selected != Some(request_id) {
+            return;
+        }
+        match self.http.history_snapshot(&entry) {
+            Ok(snapshot) => {
+                self.http_response = Some(snapshot);
+                self.http_response_tab = HttpResponseTab::Response;
+                self.status = format!(
+                    "History snapshot restored ({})",
+                    entry
+                        .status
+                        .map_or_else(|| "error".into(), |status| status.to_string())
+                );
+            }
+            Err(error) => self.status = format!("History restore failed: {error}"),
+        }
+    }
+
+    fn delete_http_environment(&mut self, id: Id) {
+        match self.http.delete_environment(id) {
+            Ok(()) => {
+                self.load_http_environment_editor();
+                self.status = "Environment deleted".into();
+            }
+            Err(error) => self.status = format!("Environment delete failed: {error}"),
+        }
     }
 
     fn create_http_environment(&mut self) {
@@ -3208,6 +3253,22 @@ runtime:
                         .into(),
                 )
             }
+            ConfirmAction::DeleteHttpEnvironment(id) => {
+                let name = self
+                    .http
+                    .environments()
+                    .iter()
+                    .find(|environment| environment.id == *id)
+                    .map_or_else(
+                        || "environment".into(),
+                        |environment| environment.name.clone(),
+                    );
+                (
+                    format!("Delete \"{name}\"?"),
+                    "Environment variables will be permanently deleted. This action cannot be undone."
+                        .into(),
+                )
+            }
             ConfirmAction::DeleteFragment(id) => {
                 let name = self
                     .selected()
@@ -3233,6 +3294,7 @@ runtime:
             ConfirmAction::DeleteFolder(id) => self.delete_folder(id),
             ConfirmAction::DeleteTag(id) => self.delete_tag(id),
             ConfirmAction::DeleteFragment(_) => self.delete_selected_fragment(),
+            ConfirmAction::DeleteHttpEnvironment(id) => self.delete_http_environment(id),
         }
     }
 
@@ -7212,16 +7274,52 @@ fn http_detail(s: &State) -> El {
                     .px(8.0),
             );
             if let Some(environment) = active {
+                let environment_id = environment.id;
                 rows = rows.child(
                     row()
                         .key("http-environment-name-row")
-                        .h(24.0)
-                        .px(10.0)
+                        .h(30.0)
+                        .px(8.0)
                         .center_y()
+                        .gap(6.0)
                         .child(
-                            text(format!("{} variables", environment.name))
+                            text_input(&s.http_env_name_edit, type_::BODY)
+                                .key("http-environment-name")
+                                .label("Environment name")
+                                .placeholder("Environment name", MC.faint)
+                                .single_line()
+                                .color(MC.text)
+                                .w(190.0)
+                                .h(27.0)
+                                .px(5.0)
+                                .fill(Color::TRANSPARENT)
+                                .on_edit(|s: &mut State| &mut s.http_env_name_edit)
+                                .on_input_change(|s: &mut State, _: &mut Tx| {
+                                    s.write_http_environment_editor()
+                                }),
+                        )
+                        .child(
+                            text("variables")
                                 .font(type_::LABEL)
-                                .color(MC.muted),
+                                .color(MC.muted)
+                                .grow(1.0),
+                        )
+                        .child(
+                            row()
+                                .key("http-environment-delete")
+                                .role("button")
+                                .label("Delete environment")
+                                .focusable(true)
+                                .w(24.0)
+                                .h(24.0)
+                                .center()
+                                .radius(4.0)
+                                .hover(MC.hover)
+                                .on_press(move |s: &mut State, _: &mut Tx| {
+                                    s.confirm_action =
+                                        Some(ConfirmAction::DeleteHttpEnvironment(environment_id))
+                                })
+                                .child(icon(&icons::TRASH, 11.0).color(MC.danger)),
                         ),
                 );
                 for index in 0..s.http_env_key_edits.len() {
@@ -7868,14 +7966,22 @@ fn http_detail(s: &State) -> El {
                         .child(text("No history yet").font(type_::BODY).color(MC.faint)),
                 );
             }
-            for entry in entries.iter().take(50) {
+            for entry in entries.iter().take(50).cloned() {
+                let restore_entry = entry.clone();
                 rows = rows.child(
                     row()
                         .key(format!("http-history-{}", entry.id))
+                        .role("button")
+                        .label("Restore history snapshot")
+                        .focusable(true)
                         .h(29.0)
                         .px(10.0)
                         .center_y()
                         .gap(8.0)
+                        .hover(MC.hover)
+                        .on_press(move |s: &mut State, _: &mut Tx| {
+                            s.restore_http_history_entry(id, restore_entry.clone())
+                        })
                         .child(
                             text(entry.method.clone())
                                 .font(type_::LABEL)

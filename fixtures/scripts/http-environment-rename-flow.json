@@ -1,0 +1,8 @@
+[
+  {"t":0.1,"type":"tap","key":"space-http"},
+  {"t":0.45,"type":"tap","key":"http-tab-variables"},
+  {"t":0.8,"type":"tap","key":"http-environment-name"},
+  {"t":0.95,"type":"key","name":"a","cmd":true},
+  {"t":1.1,"type":"type","text":"Renamed local","every":0.02},
+  {"t":2.3,"type":"mark","name":"done"}
+]
