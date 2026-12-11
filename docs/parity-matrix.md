@@ -152,27 +152,14 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 
 ## DevTools space
 
-All of these routes exist upstream and are currently **missing** here:
-
-- Case Converter
-- Text to Unicode
-- Text to ASCII/Binary
-- Line Break Normalizer
-- Base64 Converter
-- JSON to YAML
-- JSON to TOML
-- JSON to XML
-- Hash
-- HMAC
-- Password generator
-- UUID generator
-- URL parser
-- Slugify
-- URL encoder
-- Color converter
-- JSON generator
-- Lorem ipsum generator
-- JSON diff with rich tree comparison
+| Feature | massCode behavior | Rust + Rune status |
+| --- | --- | --- |
+| Tool shell | routed tools list, input/output editors, copy/generate actions | **partial**: 16 tool routes in a native two-pane workspace with copy/generate actions; route-specific options, persistent input state, and upstream visual detail missing |
+| Text tools | case, Unicode, ASCII/binary, line breaks, slugify, URL encoding | **partial**: implemented as live transformations, exact route options absent |
+| Encoding/data | Base64, JSON→YAML/TOML/XML | **partial**: implemented with error reporting; edge-case formatting parity unverified |
+| Crypto/generators | hash/HMAC/password/UUID | **partial**: SHA-256/SHA-512, password, UUID implemented; HMAC and configurable generators missing |
+| Inspectors | URL parser, color converter | **partial**: basic host/path/query and hex/RGB/HSL conversion implemented |
+| Advanced tools | JSON generator, lorem ipsum, rich JSON diff | **partial**: fixed lorem ipsum generation implemented; schema-driven JSON generation and rich diff missing |
 
 ## Preferences
 

@@ -164,6 +164,8 @@ The same run verifies real note-folder creation, massCode-compatible notes state
 
 `fixtures/scripts/http-collection-flow.json` seeds a collection config with inherited headers/variables plus pre/post scripts and a status assertion. The flow separately trusts the collection script in the collection panel and the request script in the Scripts tab, matching massCode's scoped trust model; the run shows `collection preRequest`, `request preRequest`, `request postResponse`, and `collection postResponse` passing in massCode's child-first post-response order against a real HTTP 200. `docs/assets/http-collection.png` is the capture; the accessibility tree contains the fourth scrolled result even when the compact viewport clips it visually. Core behavior coverage verifies nested collection variable override, nearer-scope header replacement, inherited bearer auth, transport scalar merging, extraction override-by-name, and parent-before-child assertion order.
 
+`fixtures/scripts/tools-flow.json` opens DevTools, types `Hello World`, switches to Base64 Converter, and verifies live encoded/decoded output in the accessibility tree. `docs/assets/tools.png` is the capture.
+
 `fixtures/scripts/math-flow.json` creates a math sheet, enters assignment arithmetic plus `sqrt(16)`, waits for autosave, and verifies per-line results plus persistence in `math/.state.yaml`. `docs/assets/math.png` is the capture.
 
 `fixtures/scripts/drawings-flow.json` creates a drawing, drags a native freehand stroke on the Rune vector canvas, waits for autosave, and verifies a massCode-compatible `.excalidraw` JSON file containing a freedraw element. `docs/assets/drawings.png` is the capture.

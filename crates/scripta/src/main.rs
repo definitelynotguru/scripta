@@ -213,6 +213,9 @@ struct State {
     drawing_current: Vec<[f32; 2]>,
     drawing_dirty: bool,
     drawing_dirty_deadline: Option<f64>,
+    tool_selected: usize,
+    tool_input: TextEdit,
+    tool_output: TextEdit,
     note_visible: Vec<Note>,
     note_query: TextEdit,
     note_editor: TextEdit,
@@ -402,6 +405,9 @@ impl State {
             drawing_current: Vec::new(),
             drawing_dirty: false,
             drawing_dirty_deadline: None,
+            tool_selected: 0,
+            tool_input: TextEdit::new(""),
+            tool_output: TextEdit::new(""),
             note_visible: Vec::new(),
             note_query: TextEdit::new(""),
             note_editor: TextEdit::new(""),
@@ -1694,6 +1700,16 @@ runtime:
                 self.drawing_current.clear();
             }
         }
+    }
+
+    fn select_tool(&mut self, index: usize) {
+        self.tool_selected = index;
+        self.run_tool();
+    }
+
+    fn run_tool(&mut self) {
+        let output = transform_tool(self.tool_selected, &self.tool_input.text);
+        self.tool_output.replace_text(output);
     }
 
     fn import_http_postman(&mut self, tx: &mut Tx) {
@@ -9212,6 +9228,217 @@ fn drawings_space(s: &State) -> El {
         )
 }
 
+fn tools_space(s: &State) -> El {
+    let mut tool_rows = col().key("tool-rows").w_full().gap(1.0);
+    for (index, name) in DEV_TOOLS.iter().enumerate() {
+        let active = s.tool_selected == index;
+        tool_rows = tool_rows.child(
+            row()
+                .key(format!("tool-{index}"))
+                .role("button")
+                .label(format!("Open developer tool {name}"))
+                .focusable(true)
+                .w_full()
+                .h(28.0)
+                .px(8.0)
+                .center_y()
+                .gap(6.0)
+                .radius(4.0)
+                .fill(if active {
+                    MC.selected
+                } else {
+                    Color::TRANSPARENT
+                })
+                .hover(MC.hover)
+                .on_press(move |s: &mut State, _: &mut Tx| s.select_tool(index))
+                .child(icon(&icons::BLOCKS, 13.0).color(if active { MC.accent } else { MC.faint }))
+                .child(
+                    text(*name)
+                        .font(type_::BODY)
+                        .color(MC.text)
+                        .grow(1.0)
+                        .truncate(),
+                ),
+        );
+    }
+    let tool_name = DEV_TOOLS.get(s.tool_selected).copied().unwrap_or("Tool");
+    let generator = matches!(s.tool_selected, 9 | 10 | 15);
+    let input_panel: El = if generator {
+        col().key("tool-input-empty").w(0.0).into()
+    } else {
+        col()
+            .key("tool-input-panel")
+            .w(0.0)
+            .grow(1.0)
+            .h_full()
+            .fill(MC.editor)
+            .child(
+                row()
+                    .key("tool-input-title")
+                    .h(34.0)
+                    .px(10.0)
+                    .center_y()
+                    .child(text("INPUT").font(type_::SECTION).color(MC.faint)),
+            )
+            .child(
+                text_input(&s.tool_input, type_::BODY.mono())
+                    .key("tool-input")
+                    .label("Developer tool input")
+                    .placeholder("Enter input", MC.faint)
+                    .color(MC.text_strong)
+                    .w_full()
+                    .grow(1.0)
+                    .min_h(0.0)
+                    .px(10.0)
+                    .py(8.0)
+                    .fill(MC.editor)
+                    .return_inserts_newline(true)
+                    .on_edit(|s: &mut State| &mut s.tool_input)
+                    .on_input_change(|s: &mut State, _: &mut Tx| s.run_tool()),
+            )
+            .into()
+    };
+
+    row()
+        .key("tools-space")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .child(
+            col()
+                .key("tools-sidebar")
+                .w(if s.sidebar_hidden {
+                    0.0
+                } else {
+                    s.sidebar_width
+                })
+                .h_full()
+                .fill(MC.sidebar)
+                .px(5.0)
+                .py(8.0)
+                .gap(4.0)
+                .child(
+                    row()
+                        .key("tools-sidebar-title")
+                        .h(30.0)
+                        .px(8.0)
+                        .center_y()
+                        .child(
+                            text("DevTools")
+                                .font(type_::BODY)
+                                .color(MC.text_strong)
+                                .grow(1.0),
+                        ),
+                )
+                .child(
+                    col()
+                        .w_full()
+                        .grow(1.0)
+                        .min_h(0.0)
+                        .scroll(ScrollSpec::default())
+                        .child(tool_rows),
+                ),
+        )
+        .child(resize_handle("sidebar-resize", true))
+        .child(
+            col()
+                .key("tool-main")
+                .w(0.0)
+                .grow(1.0)
+                .h_full()
+                .fill(MC.editor)
+                .child(
+                    row()
+                        .key("tool-titlebar")
+                        .h(42.0)
+                        .px(12.0)
+                        .center_y()
+                        .gap(8.0)
+                        .child(
+                            text(tool_name)
+                                .font(type_::TITLE)
+                                .color(MC.text_strong)
+                                .grow(1.0)
+                                .truncate(),
+                        )
+                        .child(if generator {
+                            row()
+                                .key("tool-generate")
+                                .role("button")
+                                .label("Generate")
+                                .focusable(true)
+                                .h(26.0)
+                                .px(9.0)
+                                .center()
+                                .radius(4.0)
+                                .fill(MC.accent.alpha(0.2))
+                                .hover(MC.hover)
+                                .on_press(|s: &mut State, _: &mut Tx| s.run_tool())
+                                .child(text("Generate").font(type_::LABEL).color(MC.accent))
+                                .into()
+                        } else {
+                            col().key("tool-generate-empty").w(0.0).into()
+                        })
+                        .child(
+                            row()
+                                .key("tool-copy")
+                                .role("button")
+                                .label("Copy tool output")
+                                .focusable(true)
+                                .h(26.0)
+                                .px(9.0)
+                                .center()
+                                .radius(4.0)
+                                .fill(MC.hover)
+                                .hover(MC.selected)
+                                .on_press(|s: &mut State, tx: &mut Tx| {
+                                    tx.copy(s.tool_output.text.clone());
+                                    s.status = "Tool output copied".into();
+                                })
+                                .child(text("Copy").font(type_::LABEL).color(MC.text)),
+                        ),
+                )
+                .child(
+                    row()
+                        .w_full()
+                        .grow(1.0)
+                        .min_h(0.0)
+                        .child(input_panel)
+                        .child(
+                            col()
+                                .key("tool-output-panel")
+                                .w(0.0)
+                                .grow(1.0)
+                                .h_full()
+                                .fill(MC.sidebar)
+                                .child(
+                                    row()
+                                        .key("tool-output-title")
+                                        .h(34.0)
+                                        .px(10.0)
+                                        .center_y()
+                                        .child(text("OUTPUT").font(type_::SECTION).color(MC.faint)),
+                                )
+                                .child(
+                                    text_input(&s.tool_output, type_::BODY.mono())
+                                        .key("tool-output")
+                                        .label("Developer tool output")
+                                        .color(MC.text_strong)
+                                        .w_full()
+                                        .grow(1.0)
+                                        .min_h(0.0)
+                                        .px(10.0)
+                                        .py(8.0)
+                                        .fill(MC.sidebar)
+                                        .read_only(true)
+                                        .return_inserts_newline(true)
+                                        .on_edit(|s: &mut State| &mut s.tool_output),
+                                ),
+                        ),
+                ),
+        )
+}
+
 fn math_space(s: &State) -> El {
     let mut sheet_rows = col().key("math-sheet-rows").w_full().gap(1.0);
     for sheet in s.math.sheets() {
@@ -9468,6 +9695,282 @@ fn space_placeholder(space: Space) -> El {
                 .font(type_::BODY)
                 .color(MC.muted),
         )
+}
+
+const DEV_TOOLS: &[&str] = &[
+    "Case Converter",
+    "Text to Unicode",
+    "Text to ASCII/Binary",
+    "Line Break Normalizer",
+    "Base64 Converter",
+    "JSON to YAML",
+    "JSON to TOML",
+    "JSON to XML",
+    "Hash",
+    "Password Generator",
+    "UUID Generator",
+    "URL Parser",
+    "Slugify",
+    "URL Encoder",
+    "Color Converter",
+    "Lorem Ipsum Generator",
+];
+
+fn slugify_text(input: &str) -> String {
+    let mut output = String::new();
+    let mut dash = false;
+    for ch in input.trim().chars().flat_map(char::to_lowercase) {
+        if ch.is_ascii_alphanumeric() {
+            if dash && !output.is_empty() {
+                output.push('-');
+            }
+            dash = false;
+            output.push(ch);
+        } else {
+            dash = true;
+        }
+    }
+    output
+}
+
+fn xml_escape(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+fn json_xml(value: &serde_json::Value, name: &str, depth: usize, output: &mut String) {
+    let indent = "  ".repeat(depth);
+    match value {
+        serde_json::Value::Object(map) => {
+            output.push_str(&format!("{indent}<{name}>\n"));
+            for (key, value) in map {
+                let key = if key
+                    .chars()
+                    .next()
+                    .is_some_and(|ch| ch.is_ascii_alphabetic())
+                {
+                    key.as_str()
+                } else {
+                    "item"
+                };
+                json_xml(value, key, depth + 1, output);
+            }
+            output.push_str(&format!("{indent}</{name}>\n"));
+        }
+        serde_json::Value::Array(values) => {
+            output.push_str(&format!("{indent}<{name}>\n"));
+            for value in values {
+                json_xml(value, "item", depth + 1, output);
+            }
+            output.push_str(&format!("{indent}</{name}>\n"));
+        }
+        serde_json::Value::String(text) => {
+            output.push_str(&format!("{indent}<{name}>{}</{name}>\n", xml_escape(text)));
+        }
+        other => output.push_str(&format!("{indent}<{name}>{other}</{name}>\n")),
+    }
+}
+
+fn json_to_toml_value(value: &serde_json::Value) -> toml::Value {
+    match value {
+        serde_json::Value::Null => toml::Value::String("null".into()),
+        serde_json::Value::Bool(value) => toml::Value::Boolean(*value),
+        serde_json::Value::Number(value) => {
+            if let Some(value) = value.as_i64() {
+                toml::Value::Integer(value)
+            } else {
+                toml::Value::Float(value.as_f64().unwrap_or_default())
+            }
+        }
+        serde_json::Value::String(value) => toml::Value::String(value.clone()),
+        serde_json::Value::Array(values) => {
+            toml::Value::Array(values.iter().map(json_to_toml_value).collect())
+        }
+        serde_json::Value::Object(values) => toml::Value::Table(
+            values
+                .iter()
+                .map(|(key, value)| (key.clone(), json_to_toml_value(value)))
+                .collect(),
+        ),
+    }
+}
+
+fn analyze_color(input: &str) -> Result<String, String> {
+    let hex = input.trim().trim_start_matches('#');
+    if hex.len() != 6 {
+        return Err("Enter a #rrggbb color".into());
+    }
+    let value = |index: usize| {
+        u8::from_str_radix(&hex[index..index + 2], 16).map_err(|_| "Invalid hex color".to_string())
+    };
+    let (r, g, b) = (value(0)?, value(2)?, value(4)?);
+    let (rf, gf, bf) = (
+        f32::from(r) / 255.0,
+        f32::from(g) / 255.0,
+        f32::from(b) / 255.0,
+    );
+    let max = rf.max(gf).max(bf);
+    let min = rf.min(gf).min(bf);
+    let lightness = (max + min) / 2.0;
+    let delta = max - min;
+    let saturation = if delta == 0.0 {
+        0.0
+    } else {
+        delta / (1.0 - (2.0 * lightness - 1.0).abs())
+    };
+    let hue = if delta == 0.0 {
+        0.0
+    } else if max == rf {
+        60.0 * (((gf - bf) / delta) % 6.0)
+    } else if max == gf {
+        60.0 * ((bf - rf) / delta + 2.0)
+    } else {
+        60.0 * ((rf - gf) / delta + 4.0)
+    };
+    let hue = hue.rem_euclid(360.0);
+    Ok(format!(
+        "hex: #{hex}\nrgb: rgb({r}, {g}, {b})\nhsl: hsl({hue:.1}, {:.1}%, {:.1}%)",
+        saturation * 100.0,
+        lightness * 100.0
+    ))
+}
+
+fn transform_tool(tool: usize, input: &str) -> String {
+    use base64::Engine as _;
+    match tool {
+        0 => {
+            let words = input
+                .split(|ch: char| !ch.is_ascii_alphanumeric())
+                .filter(|word| !word.is_empty())
+                .collect::<Vec<_>>();
+            let lower = input.to_lowercase();
+            let upper = input.to_uppercase();
+            let camel = words
+                .iter()
+                .enumerate()
+                .map(|(index, word)| {
+                    let lower = word.to_lowercase();
+                    if index == 0 {
+                        lower
+                    } else {
+                        let mut chars = lower.chars();
+                        chars.next().map_or_else(String::new, |first| {
+                            first.to_uppercase().collect::<String>() + chars.as_str()
+                        })
+                    }
+                })
+                .collect::<String>();
+            format!(
+                "lower: {lower}\nupper: {upper}\ncamel: {camel}\nkebab: {}\nsnake: {}",
+                slugify_text(input),
+                slugify_text(input).replace('-', "_")
+            )
+        }
+        1 => input
+            .chars()
+            .map(|ch| format!("U+{:04X} {}", ch as u32, ch))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        2 => input
+            .chars()
+            .map(|ch| format!("{} {:03} {:08b}", ch, ch as u32, ch as u32))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        3 => format!(
+            "LF count: {}\nCRLF count: {}\nCR-only count: {}\nNormalized LF:\n{}",
+            input.matches('\n').count(),
+            input.matches("\r\n").count(),
+            input.replace("\r\n", "").matches('\r').count(),
+            input.replace("\r\n", "\n").replace('\r', "\n")
+        ),
+        4 => {
+            let encoded = base64::engine::general_purpose::STANDARD.encode(input);
+            let decoded = base64::engine::general_purpose::STANDARD
+                .decode(input.trim())
+                .ok()
+                .and_then(|bytes| String::from_utf8(bytes).ok())
+                .unwrap_or_else(|| "input is not valid UTF-8 base64".into());
+            format!("encoded:\n{encoded}\n\ndecoded:\n{decoded}")
+        }
+        5 => serde_json::from_str::<serde_json::Value>(input)
+            .map_err(|error| error.to_string())
+            .and_then(|json| serde_yaml::to_string(&json).map_err(|error| error.to_string()))
+            .unwrap_or_else(|error| format!("JSON error: {error}")),
+        6 => serde_json::from_str::<serde_json::Value>(input)
+            .map_err(|error| error.to_string())
+            .and_then(|json| {
+                toml::to_string_pretty(&json_to_toml_value(&json)).map_err(|error| error.to_string())
+            })
+            .unwrap_or_else(|error| format!("JSON/TOML error: {error}")),
+        7 => match serde_json::from_str::<serde_json::Value>(input) {
+            Ok(json) => {
+                let mut output = String::new();
+                json_xml(&json, "root", 0, &mut output);
+                output
+            }
+            Err(error) => format!("JSON error: {error}"),
+        },
+        8 => format!(
+            "SHA-256:\n{:x}\n\nSHA-512:\n{:x}",
+            Sha256::digest(input.as_bytes()),
+            sha2::Sha512::digest(input.as_bytes())
+        ),
+        9 => (0..4)
+            .map(|_| uuid::Uuid::new_v4().simple().to_string())
+            .collect::<String>()
+            .chars()
+            .take(32)
+            .collect(),
+        10 => uuid::Uuid::new_v4().to_string(),
+        11 => match url::Url::parse(input.trim()) {
+            Ok(url) => format!(
+                "scheme: {}\nhost: {}\nport: {}\npath: {}\nquery: {}\nfragment: {}",
+                url.scheme(),
+                url.host_str().unwrap_or_default(),
+                url.port().map_or_else(String::new, |port| port.to_string()),
+                url.path(),
+                url.query().unwrap_or_default(),
+                url.fragment().unwrap_or_default()
+            ),
+            Err(error) => format!("URL error: {error}"),
+        },
+        12 => slugify_text(input),
+        13 => {
+            let encoded = input
+                .bytes()
+                .map(|byte| {
+                    if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+                        (byte as char).to_string()
+                    } else {
+                        format!("%{byte:02X}")
+                    }
+                })
+                .collect::<String>();
+            let mut decoded_bytes = Vec::new();
+            let bytes = input.as_bytes();
+            let mut index = 0;
+            while index < bytes.len() {
+                if bytes[index] == b'%' && index + 2 < bytes.len() {
+                    if let Ok(value) = u8::from_str_radix(&input[index + 1..index + 3], 16) {
+                        decoded_bytes.push(value);
+                        index += 3;
+                        continue;
+                    }
+                }
+                decoded_bytes.push(bytes[index]);
+                index += 1;
+            }
+            let decoded = String::from_utf8(decoded_bytes)
+                .unwrap_or_else(|_| "input is not valid UTF-8 percent-encoding".into());
+            format!("encoded:\n{encoded}\n\ndecoded:\n{decoded}")
+        }
+        14 => analyze_color(input).unwrap_or_else(|error| error),
+        15 => "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Integer nec odio. Praesent libero. Sed cursus ante dapibus diam.\n\nSed nisi. Nulla quis sem at nibh elementum imperdiet. Duis sagittis ipsum. Praesent mauris. Fusce nec tellus sed augue semper porta.".into(),
+        _ => String::new(),
+    }
 }
 
 fn fuzzy_language_match(name: &str, query: &str) -> bool {
@@ -9763,6 +10266,8 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         math_space(s)
     } else if s.active_space == Space::Drawings {
         drawings_space(s)
+    } else if s.active_space == Space::Tools {
+        tools_space(s)
     } else if s.active_space == Space::Code {
         row()
             .key("code-space")
