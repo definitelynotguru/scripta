@@ -1,0 +1,55 @@
+openapi: 3.0.3
+info:
+  title: Petstore API
+  version: 1.0.0
+  description: Example pet store
+servers:
+  - url: https://api.example.com/v1
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+security:
+  - bearerAuth: []
+paths:
+  /pets/{petId}:
+    parameters:
+      - name: petId
+        in: path
+        required: true
+        schema:
+          type: string
+          example: cat-1
+    get:
+      tags: [pets]
+      operationId: getPet
+      summary: Get pet
+      parameters:
+        - name: verbose
+          in: query
+          description: Include details
+          schema:
+            type: boolean
+            default: true
+      responses:
+        '200':
+          description: ok
+    post:
+      tags: [pets]
+      summary: Update pet
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  example: Cat
+                vaccinated:
+                  type: boolean
+                  default: true
+      responses:
+        '200':
+          description: ok

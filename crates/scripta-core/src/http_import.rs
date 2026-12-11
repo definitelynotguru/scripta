@@ -414,3 +414,536 @@ pub fn import_postman_collection(vault: &mut HttpVault, source: &str) -> Result<
     import_items(vault, items, folder_id, auth.kind != "none", &mut summary)?;
     Ok(summary)
 }
+
+fn resolve_openapi_ref(root: &Value, value: &Value) -> Value {
+    let mut current = value.clone();
+    for _ in 0..8 {
+        let Some(reference) = current.get("$ref").and_then(Value::as_str) else {
+            return current;
+        };
+        let Some(path) = reference.strip_prefix("#/") else {
+            return current;
+        };
+        let mut resolved = root.clone();
+        for segment in path.split('/') {
+            let key = segment.replace("~1", "/").replace("~0", "~");
+            resolved = resolved.get(key).cloned().unwrap_or(Value::Null);
+        }
+        if resolved == Value::Null {
+            return current;
+        }
+        current = resolved;
+    }
+    current
+}
+
+fn openapi_text(value: Option<&Value>) -> String {
+    match value {
+        Some(Value::String(value)) => value.clone(),
+        Some(Value::Number(value)) => value.to_string(),
+        Some(Value::Bool(value)) => value.to_string(),
+        _ => String::new(),
+    }
+}
+
+fn openapi_template(value: &str) -> String {
+    let mut output = String::new();
+    let mut rest = value;
+    while let Some(start) = rest.find('{') {
+        output.push_str(&rest[..start]);
+        let after = &rest[start + 1..];
+        if let Some(end) = after.find('}') {
+            output.push_str("{{");
+            output.push_str(&after[..end]);
+            output.push_str("}}");
+            rest = &after[end + 1..];
+        } else {
+            output.push('{');
+            rest = after;
+        }
+    }
+    output.push_str(rest);
+    output
+}
+
+fn openapi_sample(schema: &Value, root: &Value) -> Value {
+    let schema = resolve_openapi_ref(root, schema);
+    if let Some(example) = schema.get("example") {
+        return example.clone();
+    }
+    if let Some(default) = schema.get("default") {
+        return default.clone();
+    }
+    if let Some(first) = schema
+        .get("enum")
+        .and_then(Value::as_array)
+        .and_then(|v| v.first())
+    {
+        return first.clone();
+    }
+    match schema.get("type").and_then(Value::as_str).unwrap_or("") {
+        "object" => {
+            let mut object = serde_json::Map::new();
+            if let Some(properties) = schema.get("properties").and_then(Value::as_object) {
+                for (key, property) in properties {
+                    object.insert(key.clone(), openapi_sample(property, root));
+                }
+            }
+            Value::Object(object)
+        }
+        "array" => Value::Array(vec![openapi_sample(
+            schema.get("items").unwrap_or(&Value::Null),
+            root,
+        )]),
+        "integer" | "number" => Value::Number(0.into()),
+        "boolean" => Value::Bool(false),
+        _ if schema.get("properties").is_some() => {
+            let mut object = serde_json::Map::new();
+            if let Some(properties) = schema.get("properties").and_then(Value::as_object) {
+                for (key, property) in properties {
+                    object.insert(key.clone(), openapi_sample(property, root));
+                }
+            }
+            Value::Object(object)
+        }
+        _ => Value::String(String::new()),
+    }
+}
+
+fn openapi_parameters(
+    root: &Value,
+    raw: Option<&Value>,
+) -> (
+    Vec<HttpKeyValue>,
+    Vec<HttpKeyValue>,
+    std::collections::BTreeMap<String, String>,
+) {
+    let mut headers = Vec::new();
+    let mut query = Vec::new();
+    let mut path_examples = std::collections::BTreeMap::new();
+    for raw_parameter in raw.and_then(Value::as_array).into_iter().flatten() {
+        let parameter = resolve_openapi_ref(root, raw_parameter);
+        let Some(parameter) = parameter.as_object() else {
+            continue;
+        };
+        let name = openapi_text(parameter.get("name"));
+        if name.is_empty() {
+            continue;
+        }
+        let value = if parameter.contains_key("example") {
+            openapi_text(parameter.get("example"))
+        } else {
+            let schema = resolve_openapi_ref(root, parameter.get("schema").unwrap_or(&Value::Null));
+            if let Some(schema) = schema.as_object() {
+                openapi_text(schema.get("default").or_else(|| schema.get("example")))
+            } else {
+                String::new()
+            }
+        };
+        let entry = HttpKeyValue {
+            key: name.clone(),
+            value: value.clone(),
+            description: match openapi_text(parameter.get("description")) {
+                value if value.is_empty() => None,
+                value => Some(value),
+            },
+            ..HttpKeyValue::default()
+        };
+        match parameter.get("in").and_then(Value::as_str).unwrap_or("") {
+            "query" => query.push(entry),
+            "header" => headers.push(entry),
+            "path" => {
+                path_examples.insert(name, value);
+            }
+            _ => {}
+        }
+    }
+    (headers, query, path_examples)
+}
+
+fn openapi_body(
+    root: &Value,
+    operation: &serde_json::Map<String, Value>,
+) -> (String, Option<String>, Vec<HttpFormDataEntry>) {
+    let request_body =
+        resolve_openapi_ref(root, operation.get("requestBody").unwrap_or(&Value::Null));
+    let Some(content) = request_body.get("content").and_then(Value::as_object) else {
+        return ("none".into(), None, Vec::new());
+    };
+    let preferred = [
+        "application/json",
+        "application/x-www-form-urlencoded",
+        "multipart/form-data",
+        "text/plain",
+    ];
+    let (media_type, media) = preferred
+        .iter()
+        .find_map(|media_type| {
+            content
+                .get(*media_type)
+                .and_then(Value::as_object)
+                .map(|media| ((*media_type).to_string(), media.clone()))
+        })
+        .or_else(|| {
+            content.iter().next().and_then(|(media_type, media)| {
+                media
+                    .as_object()
+                    .map(|media| (media_type.clone(), media.clone()))
+            })
+        })
+        .unwrap_or_else(|| (String::new(), serde_json::Map::new()));
+    if media_type.is_empty() {
+        return ("none".into(), None, Vec::new());
+    }
+    let value = media
+        .get("example")
+        .cloned()
+        .unwrap_or_else(|| openapi_sample(media.get("schema").unwrap_or(&Value::Null), root));
+    match media_type.as_str() {
+        "application/json" => (
+            "json".into(),
+            Some(match value {
+                Value::String(value) => value,
+                value => serde_json::to_string_pretty(&value).unwrap_or_default(),
+            }),
+            Vec::new(),
+        ),
+        "application/x-www-form-urlencoded" => {
+            let entries = value
+                .as_object()
+                .map(|object| {
+                    object
+                        .iter()
+                        .map(|(key, value)| HttpFormDataEntry {
+                            key: key.clone(),
+                            value: openapi_text(Some(value)),
+                            kind: None,
+                            description: None,
+                            enabled: None,
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            ("form-urlencoded".into(), None, entries)
+        }
+        "multipart/form-data" => {
+            let entries = value
+                .as_object()
+                .map(|object| {
+                    object
+                        .iter()
+                        .map(|(key, value)| HttpFormDataEntry {
+                            key: key.clone(),
+                            value: openapi_text(Some(value)),
+                            kind: Some("text".into()),
+                            description: None,
+                            enabled: None,
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            ("multipart".into(), None, entries)
+        }
+        media if media.starts_with("text/") => {
+            ("text".into(), Some(openapi_text(Some(&value))), Vec::new())
+        }
+        _ => (
+            "text".into(),
+            Some(match value {
+                Value::String(value) => value,
+                value => serde_json::to_string_pretty(&value).unwrap_or_default(),
+            }),
+            Vec::new(),
+        ),
+    }
+}
+
+/// Import one OpenAPI 2/3 JSON or YAML document into a massCode-compatible
+/// collection. Schema examples become executable request examples and example
+/// values are collected into an environment, matching upstream behavior.
+///
+/// # Errors
+/// Returns an error for invalid documents or persistence failures.
+pub fn import_openapi_document(vault: &mut HttpVault, source: &str) -> Result<HttpImportSummary> {
+    let yaml: serde_yaml::Value = serde_yaml::from_str(source)
+        .map_err(|error| CoreError::Parse(format!("invalid OpenAPI YAML/JSON: {error}")))?;
+    let root = serde_json::to_value(yaml)
+        .map_err(|error| CoreError::Parse(format!("invalid OpenAPI structure: {error}")))?;
+    let root_object = root
+        .as_object()
+        .ok_or_else(|| CoreError::Parse("OpenAPI document must be an object".into()))?;
+    if root_object
+        .get("paths")
+        .and_then(Value::as_object)
+        .is_none()
+        || !(root_object.get("openapi").is_some() || root_object.get("swagger").is_some())
+    {
+        return Err(CoreError::Parse("not an OpenAPI/Swagger document".into()));
+    }
+    let info = root_object.get("info").and_then(Value::as_object);
+    let title = info
+        .and_then(|info| info.get("title"))
+        .and_then(Value::as_str)
+        .filter(|title| !title.trim().is_empty())
+        .unwrap_or("Imported OpenAPI");
+    let documentation = info
+        .and_then(|info| info.get("description"))
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let root_name = unique_folder_name(vault, None, title);
+    let root_folder = vault.create_folder(&root_name, None)?;
+    let mut summary = HttpImportSummary {
+        root_folder: Some(root_folder),
+        folders: 1,
+        ..HttpImportSummary::default()
+    };
+    let mut environment_variables = std::collections::BTreeMap::new();
+    let mut tag_folders = std::collections::BTreeMap::<String, Id>::new();
+    let server_url = root_object
+        .get("servers")
+        .and_then(Value::as_array)
+        .and_then(|servers| servers.first())
+        .and_then(|server| server.get("url"))
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .or_else(|| {
+            root_object.get("host").and_then(Value::as_str).map(|host| {
+                let scheme = root_object
+                    .get("schemes")
+                    .and_then(Value::as_array)
+                    .and_then(|schemes| schemes.first())
+                    .and_then(Value::as_str)
+                    .unwrap_or("https");
+                let base = root_object
+                    .get("basePath")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                format!("{scheme}://{host}{base}")
+            })
+        })
+        .unwrap_or_default();
+    let methods = ["get", "post", "put", "patch", "delete", "head", "options"];
+    for (path, raw_path_item) in root_object
+        .get("paths")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+    {
+        let path_item = resolve_openapi_ref(&root, raw_path_item);
+        let Some(path_item) = path_item.as_object() else {
+            continue;
+        };
+        for method in methods {
+            let Some(raw_operation) = path_item.get(method) else {
+                continue;
+            };
+            let operation = resolve_openapi_ref(&root, raw_operation);
+            let Some(operation) = operation.as_object() else {
+                continue;
+            };
+            let folder = if let Some(tag) = operation
+                .get("tags")
+                .and_then(Value::as_array)
+                .and_then(|tags| tags.first())
+                .and_then(Value::as_str)
+                .filter(|tag| !tag.trim().is_empty())
+            {
+                if let Some(folder) = tag_folders.get(tag) {
+                    Some(*folder)
+                } else {
+                    let name = unique_folder_name(vault, Some(root_folder), tag);
+                    let folder = vault.create_folder(&name, Some(root_folder))?;
+                    tag_folders.insert(tag.to_string(), folder);
+                    Some(folder)
+                }
+            } else {
+                None
+            };
+            let parent = folder.unwrap_or(root_folder);
+            let name = operation
+                .get("summary")
+                .or_else(|| operation.get("operationId"))
+                .and_then(Value::as_str)
+                .filter(|name| !name.trim().is_empty())
+                .map(str::trim)
+                .map(str::to_string)
+                .unwrap_or_else(|| format!("{} {}", method.to_uppercase(), path));
+            let name = unique_request_name(vault, Some(parent), &name);
+            let request_id = vault.create_request(&name, Some(parent))?;
+            if summary.first_request.is_none() {
+                summary.first_request = Some(request_id);
+            }
+            let mut parameters_raw = Vec::new();
+            if let Some(items) = path_item.get("parameters").and_then(Value::as_array) {
+                parameters_raw.extend(items.iter().cloned());
+            }
+            if let Some(items) = operation.get("parameters").and_then(Value::as_array) {
+                parameters_raw.extend(items.iter().cloned());
+            }
+            let (headers, mut query, path_examples) =
+                openapi_parameters(&root, Some(&Value::Array(parameters_raw)));
+            environment_variables.extend(path_examples);
+            let server = operation
+                .get("servers")
+                .and_then(Value::as_array)
+                .and_then(|servers| servers.first())
+                .and_then(|server| server.get("url"))
+                .and_then(Value::as_str)
+                .or_else(|| {
+                    path_item
+                        .get("servers")
+                        .and_then(Value::as_array)
+                        .and_then(|servers| servers.first())
+                        .and_then(|server| server.get("url"))
+                        .and_then(Value::as_str)
+                })
+                .unwrap_or(server_url.as_str());
+            let joined = if server.trim().is_empty() {
+                openapi_template(path)
+            } else {
+                format!(
+                    "{}/{}",
+                    openapi_template(server).trim_end_matches('/'),
+                    openapi_template(path).trim_start_matches('/')
+                )
+            };
+            let (url, url_query) = split_url(&joined);
+            for entry in url_query {
+                if !query.iter().any(|existing| existing.key == entry.key) {
+                    query.push(entry);
+                }
+            }
+            let (body_type, body, form_data) = openapi_body(&root, operation);
+            let security_schemes = root_object
+                .get("components")
+                .and_then(|components| components.get("securitySchemes"))
+                .or_else(|| root_object.get("securityDefinitions"))
+                .and_then(Value::as_object);
+            let requirement = operation
+                .get("security")
+                .or_else(|| root_object.get("security"))
+                .and_then(Value::as_array)
+                .and_then(|requirements| requirements.first())
+                .and_then(Value::as_object);
+            let mut auth = HttpAuth::default();
+            let mut security_headers = Vec::new();
+            let mut security_query = Vec::new();
+            if let (Some(requirement), Some(schemes)) = (requirement, security_schemes)
+                && let Some(name) = requirement.keys().next()
+                && let Some(scheme_value) = schemes.get(name)
+            {
+                let scheme = resolve_openapi_ref(&root, scheme_value);
+                let scheme = scheme.as_object();
+                let kind = scheme
+                    .and_then(|scheme| scheme.get("type"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                let mode = scheme
+                    .and_then(|scheme| scheme.get("scheme"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_ascii_lowercase();
+                if kind == "http" && mode == "bearer" {
+                    environment_variables.insert(name.clone(), String::new());
+                    auth = HttpAuth {
+                        kind: "bearer".into(),
+                        token: Some(format!("{{{{{name}}}}}")),
+                        ..HttpAuth::default()
+                    };
+                } else if kind == "http" && mode == "basic" {
+                    environment_variables.insert(format!("{name}Username"), String::new());
+                    environment_variables.insert(format!("{name}Password"), String::new());
+                    auth = HttpAuth {
+                        kind: "basic".into(),
+                        username: Some(format!("{{{{{name}Username}}}}")),
+                        password: Some(format!("{{{{{name}Password}}}}")),
+                        ..HttpAuth::default()
+                    };
+                } else if kind == "apiKey" {
+                    environment_variables.insert(name.clone(), String::new());
+                    if let (Some(key), Some(location)) = (
+                        scheme
+                            .and_then(|scheme| scheme.get("name"))
+                            .and_then(Value::as_str),
+                        scheme
+                            .and_then(|scheme| scheme.get("in"))
+                            .and_then(Value::as_str),
+                    ) {
+                        let entry = HttpKeyValue {
+                            key: key.into(),
+                            value: format!("{{{{{name}}}}}"),
+                            ..HttpKeyValue::default()
+                        };
+                        if location == "query" {
+                            security_query.push(entry);
+                        } else {
+                            security_headers.push(entry);
+                        }
+                    }
+                } else if !kind.is_empty() {
+                    summary.warnings.push(format!(
+                        "{name}: unsupported security scheme {kind} skipped"
+                    ));
+                }
+            }
+            let mut headers = headers;
+            headers.extend(security_headers);
+            query.extend(security_query);
+            vault.update_request(
+                request_id,
+                HttpRequestPatch {
+                    method: Some(method.to_uppercase()),
+                    url: Some(url),
+                    headers: Some(headers),
+                    query: Some(query),
+                    body_type: Some(body_type),
+                    body: Some(body),
+                    form_data: Some(form_data),
+                    auth: Some(auth),
+                    description: Some(
+                        operation
+                            .get("description")
+                            .or_else(|| operation.get("summary"))
+                            .and_then(Value::as_str)
+                            .unwrap_or_default()
+                            .to_string(),
+                    ),
+                    ..HttpRequestPatch::default()
+                },
+            )?;
+            summary.requests += 1;
+        }
+    }
+    summary.folders += tag_folders.len();
+    vault.update_folder(
+        root_folder,
+        crate::http::HttpFolderPatch {
+            collection_config: Some(Some(
+                serde_yaml::to_value(HttpCollectionConfig {
+                    documentation: documentation.into(),
+                    version: info
+                        .and_then(|info| info.get("version"))
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .into(),
+                    ..HttpCollectionConfig::default()
+                })
+                .map_err(|error| CoreError::Parse(error.to_string()))?,
+            )),
+            ..crate::http::HttpFolderPatch::default()
+        },
+    )?;
+    if !environment_variables.is_empty() {
+        let environment_name = format!("{title} Examples");
+        match vault.create_environment(&environment_name, environment_variables) {
+            Ok(_) | Err(CoreError::NameConflict(_)) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    if summary.requests == 0 {
+        return Err(CoreError::Parse(
+            "OpenAPI document has no importable operations".into(),
+        ));
+    }
+    Ok(summary)
+}

@@ -164,6 +164,8 @@ The same run verifies real note-folder creation, massCode-compatible notes state
 
 `fixtures/scripts/http-collection-flow.json` seeds a collection config with inherited headers/variables plus pre/post scripts and a status assertion. The flow separately trusts the collection script in the collection panel and the request script in the Scripts tab, matching massCode's scoped trust model; the run shows `collection preRequest`, `request preRequest`, `request postResponse`, and `collection postResponse` passing in massCode's child-first post-response order against a real HTTP 200. `docs/assets/http-collection.png` is the capture; the accessibility tree contains the fourth scrolled result even when the compact viewport clips it visually. Core behavior coverage verifies nested collection variable override, nearer-scope header replacement, inherited bearer auth, transport scalar merging, extraction override-by-name, and parent-before-child assertion order.
 
+`fixtures/scripts/http-import-openapi-flow.json` imports `fixtures/http/openapi-petstore.yaml` through the real file dialog, creating tagged folders, executable operations, bearer auth placeholders, schema-derived JSON bodies, and a massCode-compatible examples environment. `docs/assets/http-import-openapi.png` is the capture.
+
 `fixtures/scripts/notes-inspector-flow.json` opens the Notes inspector, enters YAML properties, and verifies the property is persisted into note frontmatter while backlinks/outgoing wiki links render in the inspector. `docs/assets/notes-inspector.png` is the capture.
 
 `fixtures/scripts/tools-flow.json` opens DevTools, types `Hello World`, switches to Base64 Converter, and verifies live encoded/decoded output in the accessibility tree. `docs/assets/tools.png` is the capture.

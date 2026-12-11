@@ -1193,3 +1193,65 @@ fn drawings_vault_persists_excalidraw_freedraw_files() {
     vault.delete(&drawing.id).unwrap();
     assert!(!temp.path().join("drawings/Sketch.excalidraw").exists());
 }
+
+#[test]
+fn openapi_import_preserves_operations_examples_security_and_environment() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut vault = scripta_core::HttpVault::open(temp.path()).unwrap();
+    let summary = scripta_core::import_openapi_document(
+        &mut vault,
+        include_str!("../../../fixtures/http/openapi-petstore.yaml"),
+    )
+    .unwrap();
+
+    assert_eq!(summary.requests, 2);
+    assert!(summary.folders >= 2);
+    let root_id = summary.root_folder.unwrap();
+    assert_eq!(
+        vault
+            .folders()
+            .iter()
+            .find(|folder| folder.id == root_id)
+            .unwrap()
+            .name,
+        "Petstore API"
+    );
+    let pets = vault
+        .folders()
+        .iter()
+        .find(|folder| folder.name == "pets")
+        .unwrap();
+    let get = vault
+        .requests()
+        .iter()
+        .find(|request| request.name == "Get pet")
+        .unwrap();
+    assert_eq!(get.folder_id, Some(pets.id));
+    assert_eq!(get.method, "GET");
+    assert_eq!(get.url, "https://api.example.com/v1/pets/{{petId}}");
+    assert!(
+        get.query
+            .iter()
+            .any(|entry| entry.key == "verbose" && entry.value == "true")
+    );
+    assert_eq!(get.auth.kind, "bearer");
+    assert_eq!(get.auth.token.as_deref(), Some("{{bearerAuth}}"));
+    let post = vault
+        .requests()
+        .iter()
+        .find(|request| request.name == "Update pet")
+        .unwrap();
+    assert_eq!(post.body_type, "json");
+    assert!(post.body.as_deref().unwrap().contains("\"name\": \"Cat\""));
+    let environment = vault
+        .environments()
+        .iter()
+        .find(|environment| environment.name == "Petstore API Examples")
+        .unwrap();
+    assert_eq!(
+        environment.variables.get("petId").map(String::as_str),
+        Some("cat-1")
+    );
+    assert!(environment.variables.contains_key("bearerAuth"));
+    assert!(temp.path().join("http").exists());
+}

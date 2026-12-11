@@ -1792,6 +1792,65 @@ runtime:
         );
     }
 
+    fn import_http_openapi(&mut self, tx: &mut Tx) {
+        tx.pick_file(
+            FileDialogOptions {
+                title: "Import OpenAPI document".into(),
+                filters: vec![(
+                    "OpenAPI document".into(),
+                    vec!["json".into(), "yaml".into(), "yml".into()],
+                )],
+                ..FileDialogOptions::default()
+            },
+            |s: &mut State, result, _: &mut Tx| {
+                let file = match result {
+                    Ok(Some(file)) => file,
+                    Ok(None) => return,
+                    Err(error) => {
+                        s.status = format!("Import dialog failed: {error}");
+                        return;
+                    }
+                };
+                let bytes = match file.read_bytes() {
+                    Ok(bytes) => bytes,
+                    Err(error) => {
+                        s.status = format!("Import read failed: {error}");
+                        return;
+                    }
+                };
+                let source = match String::from_utf8(bytes) {
+                    Ok(source) => source,
+                    Err(_) => {
+                        s.status = "Import failed: file is not valid UTF-8".into();
+                        return;
+                    }
+                };
+                match scripta_core::import_openapi_document(&mut s.http, &source) {
+                    Ok(summary) => {
+                        if let Some(root) = summary.root_folder {
+                            s.http_selected_folder = Some(root);
+                            s.http_folder_panel_open = true;
+                            s.load_http_collection_editor();
+                        }
+                        s.http_selected = summary.first_request;
+                        s.load_http_editor();
+                        s.status = format!(
+                            "Imported {} OpenAPI operations in {} collections{}",
+                            summary.requests,
+                            summary.folders,
+                            if summary.warnings.is_empty() {
+                                String::new()
+                            } else {
+                                format!(" ({} warnings)", summary.warnings.len())
+                            }
+                        );
+                    }
+                    Err(error) => s.status = format!("OpenAPI import failed: {error}"),
+                }
+            },
+        );
+    }
+
     fn load_http_environment_editor(&mut self) {
         let environment = self.http.active_environment_id().and_then(|id| {
             self.http
@@ -7158,6 +7217,12 @@ fn http_sidebar(s: &State) -> El {
                     &icons::UPLOAD,
                     "Import Postman collection",
                     |s: &mut State, tx: &mut Tx| s.import_http_postman(tx),
+                ))
+                .child(small_icon_button(
+                    "import-http-openapi".into(),
+                    &icons::LIBRARY,
+                    "Import OpenAPI document",
+                    |s: &mut State, tx: &mut Tx| s.import_http_openapi(tx),
                 ))
                 .child(small_icon_button(
                     "new-http-request".into(),
