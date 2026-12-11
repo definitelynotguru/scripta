@@ -1,0 +1,8 @@
+[
+  {"t":0.1,"type":"tap","key":"space-http"},
+  {"t":0.4,"type":"tap","key":"http-tab-auth"},
+  {"t":0.6,"type":"tap","key":"http-auth-kind"},
+  {"t":0.9,"type":"tap","key":"http-auth-token"},
+  {"t":1.0,"type":"type","text":"demo-token","every":0.01},
+  {"t":1.8,"type":"mark","name":"done"}
+]

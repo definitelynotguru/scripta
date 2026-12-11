@@ -15,9 +15,10 @@ use std::sync::LazyLock;
 
 use chrono::{Local, NaiveDate, TimeZone};
 use masscode_core::{
-    ContentSortField, ContentSortOrder, FolderPatch, FragmentPatch, HttpKeyValue, HttpRequest,
-    HttpRequestPatch, HttpResponseSnapshot, HttpVault, Id, NewFragment, Note, NotePatch, NoteQuery,
-    NotesVault, Snippet, SnippetPatch, SnippetQuery, Vault, execute_http_request,
+    ContentSortField, ContentSortOrder, FolderPatch, FragmentPatch, HttpAuth, HttpKeyValue,
+    HttpRequest, HttpRequestPatch, HttpResponseSnapshot, HttpRuntimeEvaluation, HttpVault, Id,
+    NewFragment, Note, NotePatch, NoteQuery, NotesVault, Snippet, SnippetPatch, SnippetQuery,
+    Vault, evaluate_http_runtime, execute_http_request,
 };
 use rune::tok::type_;
 use rune::{
@@ -74,6 +75,7 @@ enum HttpResponseTab {
 enum HttpTableKind {
     Params,
     Headers,
+    FormData,
 }
 
 #[derive(Clone, Debug)]
@@ -81,6 +83,8 @@ struct SnippetDrag(Vec<Id>);
 
 #[derive(Clone, Debug)]
 struct FolderDrag(Vec<Id>);
+
+struct HttpRequestDrag(Id);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum FolderDropPosition {
@@ -120,7 +124,12 @@ enum ConfirmAction {
     DeleteFragment(Id),
 }
 
-type HttpJobResult = (Id, HttpRequest, (HttpResponseSnapshot, String, u64));
+type HttpJobResult = (
+    Id,
+    HttpRequest,
+    (HttpResponseSnapshot, String, u64),
+    HttpRuntimeEvaluation,
+);
 
 struct State {
     root: PathBuf,
@@ -135,6 +144,18 @@ struct State {
     http_url_edit: TextEdit,
     http_body_edit: TextEdit,
     http_description_edit: TextEdit,
+    http_body_type: String,
+    http_auth_kind: String,
+    http_auth_token_edit: TextEdit,
+    http_auth_username_edit: TextEdit,
+    http_auth_password_edit: TextEdit,
+    http_auth_key_edit: TextEdit,
+    http_auth_value_edit: TextEdit,
+    http_auth_location_query: bool,
+    http_form_key_edits: Vec<TextEdit>,
+    http_form_value_edits: Vec<TextEdit>,
+    http_form_enabled: Vec<bool>,
+    http_form_file: Vec<bool>,
     http_param_key_edits: Vec<TextEdit>,
     http_param_value_edits: Vec<TextEdit>,
     http_header_key_edits: Vec<TextEdit>,
@@ -145,6 +166,7 @@ struct State {
     http_editor_tab: HttpEditorTab,
     http_response_tab: HttpResponseTab,
     http_response: Option<HttpResponseSnapshot>,
+    http_runtime_evaluation: Option<HttpRuntimeEvaluation>,
     http_response_receiver: Option<std::sync::mpsc::Receiver<HttpJobResult>>,
     http_dirty: bool,
     http_dirty_deadline: Option<f64>,
@@ -261,6 +283,18 @@ impl State {
             http_url_edit: TextEdit::new(""),
             http_body_edit: TextEdit::new(""),
             http_description_edit: TextEdit::new(""),
+            http_body_type: "none".into(),
+            http_auth_kind: "none".into(),
+            http_auth_token_edit: TextEdit::new(""),
+            http_auth_username_edit: TextEdit::new(""),
+            http_auth_password_edit: TextEdit::new(""),
+            http_auth_key_edit: TextEdit::new(""),
+            http_auth_value_edit: TextEdit::new(""),
+            http_auth_location_query: false,
+            http_form_key_edits: Vec::new(),
+            http_form_value_edits: Vec::new(),
+            http_form_enabled: Vec::new(),
+            http_form_file: Vec::new(),
             http_param_key_edits: Vec::new(),
             http_param_value_edits: Vec::new(),
             http_header_key_edits: Vec::new(),
@@ -271,6 +305,7 @@ impl State {
             http_editor_tab: HttpEditorTab::Params,
             http_response_tab: HttpResponseTab::Preview,
             http_response: None,
+            http_runtime_evaluation: None,
             http_response_receiver: None,
             http_dirty: false,
             http_dirty_deadline: None,
@@ -737,6 +772,39 @@ impl State {
             self.http_body_edit
                 .replace_text(request.body.unwrap_or_default());
             self.http_description_edit.replace_text(request.description);
+            self.http_body_type = request.body_type.clone();
+            self.http_auth_kind = request.auth.kind.clone();
+            self.http_auth_token_edit
+                .replace_text(request.auth.token.unwrap_or_default());
+            self.http_auth_username_edit
+                .replace_text(request.auth.username.unwrap_or_default());
+            self.http_auth_password_edit
+                .replace_text(request.auth.password.unwrap_or_default());
+            self.http_auth_key_edit
+                .replace_text(request.auth.key.unwrap_or_default());
+            self.http_auth_value_edit
+                .replace_text(request.auth.value.unwrap_or_default());
+            self.http_auth_location_query = request.auth.location.as_deref() == Some("query");
+            self.http_form_key_edits = request
+                .form_data
+                .iter()
+                .map(|entry| TextEdit::new(entry.key.clone()))
+                .collect();
+            self.http_form_value_edits = request
+                .form_data
+                .iter()
+                .map(|entry| TextEdit::new(entry.value.clone()))
+                .collect();
+            self.http_form_enabled = request
+                .form_data
+                .iter()
+                .map(|entry| entry.enabled.unwrap_or(true))
+                .collect();
+            self.http_form_file = request
+                .form_data
+                .iter()
+                .map(|entry| entry.kind.as_deref() == Some("file"))
+                .collect();
             self.http_param_key_edits = request
                 .query
                 .iter()
@@ -771,6 +839,18 @@ impl State {
             self.http_url_edit.replace_text("");
             self.http_body_edit.replace_text("");
             self.http_description_edit.replace_text("");
+            self.http_body_type = "none".into();
+            self.http_auth_kind = "none".into();
+            self.http_auth_token_edit.replace_text("");
+            self.http_auth_username_edit.replace_text("");
+            self.http_auth_password_edit.replace_text("");
+            self.http_auth_key_edit.replace_text("");
+            self.http_auth_value_edit.replace_text("");
+            self.http_auth_location_query = false;
+            self.http_form_key_edits.clear();
+            self.http_form_value_edits.clear();
+            self.http_form_enabled.clear();
+            self.http_form_file.clear();
             self.http_param_key_edits.clear();
             self.http_param_value_edits.clear();
             self.http_header_key_edits.clear();
@@ -811,6 +891,39 @@ impl State {
         tx.wake_at(deadline);
     }
 
+    fn cycle_http_body_type(&mut self, tx: &mut Tx) {
+        const TYPES: [&str; 7] = [
+            "none",
+            "json",
+            "graphql",
+            "text",
+            "form-urlencoded",
+            "multipart",
+            "binary",
+        ];
+        let index = TYPES
+            .iter()
+            .position(|kind| *kind == self.http_body_type)
+            .unwrap_or(0);
+        self.http_body_type = TYPES[(index + 1) % TYPES.len()].into();
+        self.mark_http_dirty(tx);
+    }
+
+    fn cycle_http_auth_kind(&mut self, tx: &mut Tx) {
+        const KINDS: [&str; 5] = ["inherit", "none", "bearer", "basic", "apikey"];
+        let index = KINDS
+            .iter()
+            .position(|kind| *kind == self.http_auth_kind)
+            .unwrap_or(0);
+        self.http_auth_kind = KINDS[(index + 1) % KINDS.len()].into();
+        self.mark_http_dirty(tx);
+    }
+
+    fn toggle_http_auth_location(&mut self, tx: &mut Tx) {
+        self.http_auth_location_query = !self.http_auth_location_query;
+        self.mark_http_dirty(tx);
+    }
+
     fn collect_http_entries(
         keys: &[TextEdit],
         values: &[TextEdit],
@@ -841,40 +954,84 @@ impl State {
                 self.http_header_value_edits.push(TextEdit::new(""));
                 self.http_header_enabled.push(true);
             }
+            HttpTableKind::FormData => {
+                self.http_form_key_edits.push(TextEdit::new(""));
+                self.http_form_value_edits.push(TextEdit::new(""));
+                self.http_form_enabled.push(true);
+                self.http_form_file.push(false);
+            }
         }
         self.mark_http_dirty(tx);
     }
 
     fn remove_http_table_row(&mut self, kind: HttpTableKind, index: usize, tx: &mut Tx) {
-        let (keys, values, enabled) = match kind {
-            HttpTableKind::Params => (
-                &mut self.http_param_key_edits,
-                &mut self.http_param_value_edits,
-                &mut self.http_param_enabled,
-            ),
-            HttpTableKind::Headers => (
-                &mut self.http_header_key_edits,
-                &mut self.http_header_value_edits,
-                &mut self.http_header_enabled,
-            ),
-        };
-        if index < keys.len() {
-            keys.remove(index);
-            values.remove(index);
-            enabled.remove(index);
-            self.mark_http_dirty(tx);
+        match kind {
+            HttpTableKind::Params => {
+                if index < self.http_param_key_edits.len() {
+                    self.http_param_key_edits.remove(index);
+                    self.http_param_value_edits.remove(index);
+                    self.http_param_enabled.remove(index);
+                }
+            }
+            HttpTableKind::Headers => {
+                if index < self.http_header_key_edits.len() {
+                    self.http_header_key_edits.remove(index);
+                    self.http_header_value_edits.remove(index);
+                    self.http_header_enabled.remove(index);
+                }
+            }
+            HttpTableKind::FormData => {
+                if index < self.http_form_key_edits.len() {
+                    self.http_form_key_edits.remove(index);
+                    self.http_form_value_edits.remove(index);
+                    self.http_form_enabled.remove(index);
+                    self.http_form_file.remove(index);
+                }
+            }
         }
+        self.mark_http_dirty(tx);
     }
 
     fn toggle_http_table_row(&mut self, kind: HttpTableKind, index: usize, tx: &mut Tx) {
         let enabled = match kind {
             HttpTableKind::Params => &mut self.http_param_enabled,
             HttpTableKind::Headers => &mut self.http_header_enabled,
+            HttpTableKind::FormData => &mut self.http_form_enabled,
         };
         if let Some(value) = enabled.get_mut(index) {
             *value = !*value;
             self.mark_http_dirty(tx);
         }
+    }
+
+    fn toggle_http_form_file(&mut self, index: usize, tx: &mut Tx) {
+        if let Some(value) = self.http_form_file.get_mut(index) {
+            *value = !*value;
+            self.mark_http_dirty(tx);
+        }
+    }
+
+    fn collect_http_form_entries(&self) -> Vec<masscode_core::HttpFormDataEntry> {
+        self.http_form_key_edits
+            .iter()
+            .zip(&self.http_form_value_edits)
+            .enumerate()
+            .filter(|(_, (key, _))| !key.text.trim().is_empty())
+            .map(|(index, (key, value))| masscode_core::HttpFormDataEntry {
+                key: key.text.trim().to_string(),
+                value: value.text.clone(),
+                kind: Some(
+                    if self.http_form_file.get(index).copied().unwrap_or(false) {
+                        "file"
+                    } else {
+                        "text"
+                    }
+                    .into(),
+                ),
+                enabled: Some(self.http_form_enabled.get(index).copied().unwrap_or(true)),
+                ..masscode_core::HttpFormDataEntry::default()
+            })
+            .collect()
     }
 
     fn save_http_current(&mut self) {
@@ -884,13 +1041,7 @@ impl State {
             return;
         };
         let body_text = self.http_body_edit.text.clone();
-        let body_type = if body_text.trim().is_empty() {
-            "none"
-        } else if serde_json::from_str::<serde_json::Value>(&body_text).is_ok() {
-            "json"
-        } else {
-            "text"
-        };
+        let body_type = self.http_body_type.clone();
         let query = Self::collect_http_entries(
             &self.http_param_key_edits,
             &self.http_param_value_edits,
@@ -907,8 +1058,38 @@ impl State {
                 url: Some(self.http_url_edit.text.trim().to_string()),
                 query: Some(query),
                 headers: Some(headers),
-                body_type: Some(body_type.into()),
-                body: Some((body_type != "none").then_some(body_text)),
+                form_data: Some(self.collect_http_form_entries()),
+                auth: Some(HttpAuth {
+                    kind: self.http_auth_kind.clone(),
+                    token: (!self.http_auth_token_edit.text.is_empty())
+                        .then(|| self.http_auth_token_edit.text.clone()),
+                    username: (!self.http_auth_username_edit.text.is_empty())
+                        .then(|| self.http_auth_username_edit.text.clone()),
+                    password: (!self.http_auth_password_edit.text.is_empty())
+                        .then(|| self.http_auth_password_edit.text.clone()),
+                    key: (!self.http_auth_key_edit.text.is_empty())
+                        .then(|| self.http_auth_key_edit.text.clone()),
+                    value: (!self.http_auth_value_edit.text.is_empty())
+                        .then(|| self.http_auth_value_edit.text.clone()),
+                    location: (self.http_auth_kind == "apikey").then(|| {
+                        if self.http_auth_location_query {
+                            "query".into()
+                        } else {
+                            "header".into()
+                        }
+                    }),
+                }),
+                body_type: Some(body_type.clone()),
+                body: Some(
+                    if body_type == "none"
+                        || body_type == "form-urlencoded"
+                        || body_type == "multipart"
+                    {
+                        None
+                    } else {
+                        Some(body_text)
+                    },
+                ),
                 description: Some(self.http_description_edit.text.clone()),
                 ..HttpRequestPatch::default()
             },
@@ -919,6 +1100,83 @@ impl State {
                 self.status = "Request saved".into();
             }
             Err(error) => self.status = format!("Request save failed: {error}"),
+        }
+    }
+
+    fn toggle_http_folder_open(&mut self, id: Id) {
+        let Some(folder) = self
+            .http
+            .folders()
+            .iter()
+            .find(|folder| folder.id == id)
+            .cloned()
+        else {
+            return;
+        };
+        if let Err(error) = self.http.update_folder(
+            id,
+            masscode_core::HttpFolderPatch {
+                is_open: Some(u8::from(folder.is_open == 0)),
+                ..masscode_core::HttpFolderPatch::default()
+            },
+        ) {
+            self.status = format!("Collection update failed: {error}");
+        }
+    }
+
+    fn duplicate_http_request(&mut self, id: Id) {
+        match self.http.duplicate_request(id) {
+            Ok(copy) => {
+                self.select_http_request(copy);
+                self.status = "Request duplicated".into();
+            }
+            Err(error) => self.status = format!("Duplicate failed: {error}"),
+        }
+    }
+
+    fn delete_http_folder(&mut self, id: Id) {
+        match self.http.delete_folder(id) {
+            Ok(()) => {
+                if self.http_selected_folder == Some(id) {
+                    self.http_selected_folder = None;
+                }
+                self.ensure_http_selection();
+                self.status = "Collection deleted; requests moved to trash".into();
+            }
+            Err(error) => self.status = format!("Delete collection failed: {error}"),
+        }
+    }
+
+    fn reveal_http_request_in_file_manager(&mut self, id: Id) {
+        let Some(request) = self.http.request(id) else {
+            return;
+        };
+        let path = self.http.http_root().join(&request.path);
+        let result = if cfg!(target_os = "macos") {
+            Command::new("open").arg("-R").arg(&path).status()
+        } else if cfg!(target_os = "windows") {
+            Command::new("explorer")
+                .arg(format!("/select,{}", path.display()))
+                .status()
+        } else {
+            Command::new("xdg-open")
+                .arg(path.parent().unwrap_or(path.as_path()))
+                .status()
+        };
+        if result.is_err() {
+            self.status = "Could not open file manager".into();
+        }
+    }
+
+    fn move_http_request_to_folder(&mut self, id: Id, folder_id: Option<Id>) {
+        if let Err(error) = self.http.update_request(
+            id,
+            masscode_core::HttpRequestPatch {
+                folder_id: Some(folder_id),
+                ..masscode_core::HttpRequestPatch::default()
+            },
+        ) {
+            self.status = format!("Move request failed: {error}");
         }
     }
 
@@ -1003,7 +1261,8 @@ impl State {
         let (sender, receiver) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let result = execute_http_request(&request, &variables);
-            let _ = sender.send((id, request, result));
+            let evaluation = evaluate_http_runtime(request.runtime.as_ref(), &result.0, result.2);
+            let _ = sender.send((id, request, result, evaluation));
         });
         self.http_response_receiver = Some(receiver);
         self.status = "Sending request…".into();
@@ -4655,6 +4914,7 @@ fn http_request_sidebar_row(s: &State, request: &HttpRequest, depth: f32) -> El 
     let id = request.id;
     let selected = s.http_selected == Some(id);
     let in_trash = request.is_deleted == 1;
+    let is_favorite = request.is_favorites == 1;
     row()
         .key(format!("http-request-{id}"))
         .role("listitem")
@@ -4672,7 +4932,61 @@ fn http_request_sidebar_row(s: &State, request: &HttpRequest, depth: f32) -> El 
             Color::TRANSPARENT
         })
         .hover(if selected { MC.selected } else { MC.hover })
+        .on_drag_payload(move |_: &State| {
+            Some(DragPayload::tagged(
+                "masscode/http-requests",
+                HttpRequestDrag(id),
+            ))
+        })
+        .drag_preview_label(request.name.clone())
         .on_press(move |s: &mut State, _: &mut Tx| s.select_http_request(id))
+        .on_secondary_press(move |s: &mut State, press, tx: &mut Tx| {
+            s.select_http_request(id);
+            let mut menu = PopupMenu::new()
+                .item(PopupItem::new(
+                    "favorite",
+                    if is_favorite {
+                        "Remove from Favorites"
+                    } else {
+                        "Add to Favorites"
+                    },
+                ))
+                .item(PopupItem::new("reveal", "Reveal in File Manager"))
+                .item(PopupItem::new("copy-request", "Copy as cURL"))
+                .item(PopupItem::new("copy-link", "Copy Request Link"))
+                .item(PopupItem::new("duplicate", "Duplicate"));
+            menu = if in_trash {
+                menu.item(PopupItem::new("restore", "Restore"))
+                    .item(PopupItem::new("delete", "Delete Permanently"))
+            } else {
+                menu.item(PopupItem::new("trash", "Move to Trash"))
+            };
+            tx.popup_menu(
+                menu,
+                press,
+                move |s: &mut State, picked, _: &mut Tx| match picked.as_deref() {
+                    Some("favorite") => s.toggle_http_favorite(id),
+                    Some("reveal") => s.reveal_http_request_in_file_manager(id),
+                    Some("copy-request") => {
+                        s.status = "cURL preview/copy is not ported yet".into();
+                    }
+                    Some("copy-link") => {
+                        s.status = format!("masscode://goto?httpRequestId={id}");
+                    }
+                    Some("duplicate") => s.duplicate_http_request(id),
+                    Some("restore") => s.trash_or_restore_http_request(id, false),
+                    Some("delete") => {
+                        if let Err(error) = s.http.delete_request_permanently(id) {
+                            s.status = format!("Delete failed: {error}");
+                        } else {
+                            s.ensure_http_selection();
+                        }
+                    }
+                    Some("trash") => s.trash_or_restore_http_request(id, true),
+                    _ => {}
+                },
+            );
+        })
         .child(
             text(request.method.clone())
                 .font(type_::LABEL)
@@ -4724,7 +5038,63 @@ fn http_folder_rows(s: &State, parent: Option<Id>, depth: f32) -> Vec<El> {
                     Color::TRANSPARENT
                 })
                 .hover(if selected { MC.selected } else { MC.hover })
+                .accepts_payload(|_: &State, payload: &DragPayload| payload.is::<HttpRequestDrag>())
+                .on_payload_drop_as(
+                    move |s: &mut State, drag: &HttpRequestDrag, _, _: &mut Tx| {
+                        s.move_http_request_to_folder(drag.0, Some(id));
+                    },
+                )
                 .on_press(move |s: &mut State, _: &mut Tx| s.select_http_folder(Some(id)))
+                .on_secondary_press(move |s: &mut State, press, tx: &mut Tx| {
+                    s.select_http_folder(Some(id));
+                    let menu = PopupMenu::new()
+                        .item(PopupItem::new(
+                            "toggle",
+                            if folder.is_open == 1 {
+                                "Collapse"
+                            } else {
+                                "Expand"
+                            },
+                        ))
+                        .item(PopupItem::new("new-request", "New Request"))
+                        .item(PopupItem::new("delete", "Delete Collection"));
+                    tx.popup_menu(
+                        menu,
+                        press,
+                        move |s: &mut State, picked, _: &mut Tx| match picked.as_deref() {
+                            Some("toggle") => s.toggle_http_folder_open(id),
+                            Some("new-request") => s.new_http_request(),
+                            Some("delete") => s.delete_http_folder(id),
+                            _ => {}
+                        },
+                    );
+                })
+                .child(
+                    row()
+                        .key(format!("http-folder-disclosure-{id}"))
+                        .role("button")
+                        .label(if folder.is_open == 1 {
+                            "Collapse collection"
+                        } else {
+                            "Expand collection"
+                        })
+                        .focusable(true)
+                        .w(16.0)
+                        .h(18.0)
+                        .center()
+                        .on_press(move |s: &mut State, _: &mut Tx| s.toggle_http_folder_open(id))
+                        .child(
+                            icon(
+                                if folder.is_open == 1 {
+                                    &icons::CHEVRON_DOWN
+                                } else {
+                                    &icons::CHEVRON_UP
+                                },
+                                10.0,
+                            )
+                            .color(MC.faint),
+                        ),
+                )
                 .child(icon(&icons::FOLDER, 13.0).color(MC.faint))
                 .child(
                     text(folder.name.clone())
@@ -4757,15 +5127,23 @@ fn http_sidebar(s: &State) -> El {
         .key("http-library-rows")
         .w_full()
         .gap(1.0)
-        .child(sidebar_row(
-            "http-library-inbox".into(),
-            &icons::INBOX,
-            "Inbox".into(),
-            s.http_selected_folder.is_none() && s.http_library_mode == LibraryMode::Inbox,
-            0.0,
-            MC.muted,
-            |s: &mut State, _: &mut Tx| s.select_http_library(LibraryMode::Inbox),
-        ))
+        .child(
+            sidebar_row(
+                "http-library-inbox".into(),
+                &icons::INBOX,
+                "Inbox".into(),
+                s.http_selected_folder.is_none() && s.http_library_mode == LibraryMode::Inbox,
+                0.0,
+                MC.muted,
+                |s: &mut State, _: &mut Tx| s.select_http_library(LibraryMode::Inbox),
+            )
+            .accepts_payload(|_: &State, payload: &DragPayload| payload.is::<HttpRequestDrag>())
+            .on_payload_drop_as(
+                |s: &mut State, drag: &HttpRequestDrag, _, _: &mut Tx| {
+                    s.move_http_request_to_folder(drag.0, None);
+                },
+            ),
+        )
         .child(sidebar_row(
             "http-library-favorites".into(),
             &icons::STAR,
@@ -4775,24 +5153,40 @@ fn http_sidebar(s: &State) -> El {
             MC.muted,
             |s: &mut State, _: &mut Tx| s.select_http_library(LibraryMode::Favorites),
         ))
-        .child(sidebar_row(
-            "http-library-all".into(),
-            &icons::LIBRARY,
-            "All Requests".into(),
-            s.http_selected_folder.is_none() && s.http_library_mode == LibraryMode::All,
-            0.0,
-            MC.muted,
-            |s: &mut State, _: &mut Tx| s.select_http_library(LibraryMode::All),
-        ))
-        .child(sidebar_row(
-            "http-library-trash".into(),
-            &icons::TRASH,
-            "Trash".into(),
-            s.http_library_mode == LibraryMode::Trash,
-            0.0,
-            MC.muted,
-            |s: &mut State, _: &mut Tx| s.select_http_library(LibraryMode::Trash),
-        ));
+        .child(
+            sidebar_row(
+                "http-library-all".into(),
+                &icons::LIBRARY,
+                "All Requests".into(),
+                s.http_selected_folder.is_none() && s.http_library_mode == LibraryMode::All,
+                0.0,
+                MC.muted,
+                |s: &mut State, _: &mut Tx| s.select_http_library(LibraryMode::All),
+            )
+            .accepts_payload(|_: &State, payload: &DragPayload| payload.is::<HttpRequestDrag>())
+            .on_payload_drop_as(
+                |s: &mut State, drag: &HttpRequestDrag, _, _: &mut Tx| {
+                    s.move_http_request_to_folder(drag.0, None);
+                },
+            ),
+        )
+        .child(
+            sidebar_row(
+                "http-library-trash".into(),
+                &icons::TRASH,
+                "Trash".into(),
+                s.http_library_mode == LibraryMode::Trash,
+                0.0,
+                MC.muted,
+                |s: &mut State, _: &mut Tx| s.select_http_library(LibraryMode::Trash),
+            )
+            .accepts_payload(|_: &State, payload: &DragPayload| payload.is::<HttpRequestDrag>())
+            .on_payload_drop_as(
+                |s: &mut State, drag: &HttpRequestDrag, _, _: &mut Tx| {
+                    s.trash_or_restore_http_request(drag.0, true);
+                },
+            ),
+        );
 
     let mut collection_rows = col().key("http-collection-rows").w_full().gap(1.0);
     for row_el in http_folder_rows(s, None, 0.0) {
@@ -4990,6 +5384,10 @@ fn http_sidebar(s: &State) -> El {
 }
 
 fn http_editable_key_value_rows(s: &State, kind: HttpTableKind) -> El {
+    http_editable_key_value_rows_height(s, kind, 176.0)
+}
+
+fn http_editable_key_value_rows_height(s: &State, kind: HttpTableKind, height: f32) -> El {
     let (key_edits, value_edits, enabled, prefix, empty_label) = match kind {
         HttpTableKind::Params => (
             &s.http_param_key_edits,
@@ -5004,6 +5402,13 @@ fn http_editable_key_value_rows(s: &State, kind: HttpTableKind) -> El {
             &s.http_header_enabled,
             "http-header-edit",
             "Add header",
+        ),
+        HttpTableKind::FormData => (
+            &s.http_form_key_edits,
+            &s.http_form_value_edits,
+            &s.http_form_enabled,
+            "http-form-edit",
+            "Add form entry",
         ),
     };
     let mut rows = col().key(prefix).w_full().gap(1.0);
@@ -5061,6 +5466,7 @@ fn http_editable_key_value_rows(s: &State, kind: HttpTableKind) -> El {
                             let edits = match kind {
                                 HttpTableKind::Params => &mut s.http_param_key_edits,
                                 HttpTableKind::Headers => &mut s.http_header_key_edits,
+                                HttpTableKind::FormData => &mut s.http_form_key_edits,
                             };
                             edits.get_mut(index).unwrap_or(&mut s.http_editor_scratch)
                         })
@@ -5081,11 +5487,42 @@ fn http_editable_key_value_rows(s: &State, kind: HttpTableKind) -> El {
                             let edits = match kind {
                                 HttpTableKind::Params => &mut s.http_param_value_edits,
                                 HttpTableKind::Headers => &mut s.http_header_value_edits,
+                                HttpTableKind::FormData => &mut s.http_form_value_edits,
                             };
                             edits.get_mut(index).unwrap_or(&mut s.http_editor_scratch)
                         })
                         .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx)),
                 )
+                .child(if kind == HttpTableKind::FormData {
+                    row()
+                        .key(format!("{prefix}-kind-{index}"))
+                        .role("button")
+                        .label("Toggle form entry file mode")
+                        .focusable(true)
+                        .w(34.0)
+                        .h(22.0)
+                        .center()
+                        .radius(4.0)
+                        .fill(MC.hover)
+                        .hover(MC.selected)
+                        .on_press(move |s: &mut State, tx: &mut Tx| {
+                            s.toggle_http_form_file(index, tx)
+                        })
+                        .child(
+                            text(if s.http_form_file.get(index).copied().unwrap_or(false) {
+                                "file"
+                            } else {
+                                "text"
+                            })
+                            .font(type_::LABEL)
+                            .color(MC.faint),
+                        )
+                } else {
+                    row()
+                        .key(format!("{prefix}-kind-empty-{index}"))
+                        .w(0.0)
+                        .h(0.0)
+                })
                 .child(
                     row()
                         .key(format!("{prefix}-delete-{index}"))
@@ -5122,7 +5559,7 @@ fn http_editable_key_value_rows(s: &State, kind: HttpTableKind) -> El {
     col()
         .key(format!("{prefix}-scroll"))
         .w_full()
-        .h(176.0)
+        .h(height)
         .scroll(ScrollSpec::default())
         .child(rows)
         .into()
@@ -5288,20 +5725,70 @@ fn http_detail(s: &State) -> El {
     let editor_content: El = match s.http_editor_tab {
         HttpEditorTab::Params => http_editable_key_value_rows(s, HttpTableKind::Params),
         HttpEditorTab::Headers => http_editable_key_value_rows(s, HttpTableKind::Headers),
-        HttpEditorTab::Body => text_input(&s.http_body_edit, type_::BODY.mono().lh(18.0))
-            .key("http-body-editor")
-            .label("Request body")
-            .placeholder("Request body", MC.faint)
-            .color(MC.text)
-            .caret(MC.text_strong, MC.accent.alpha(0.25))
+        HttpEditorTab::Body => col()
+            .key("http-body-panel")
             .w_full()
             .h(176.0)
-            .px(10.0)
-            .py(8.0)
-            .fill(MC.editor)
-            .return_inserts_newline(true)
-            .on_edit(|s: &mut State| &mut s.http_body_edit)
-            .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx)),
+            .child(
+                row()
+                    .key("http-body-type-row")
+                    .h(29.0)
+                    .px(8.0)
+                    .center_y()
+                    .gap(7.0)
+                    .child(
+                        row()
+                            .key("http-body-type")
+                            .role("button")
+                            .label("Change body type")
+                            .focusable(true)
+                            .h(23.0)
+                            .px(8.0)
+                            .center()
+                            .radius(4.0)
+                            .fill(MC.hover)
+                            .hover(MC.selected)
+                            .on_press(|s: &mut State, tx: &mut Tx| s.cycle_http_body_type(tx))
+                            .child(
+                                text(s.http_body_type.clone())
+                                    .font(type_::LABEL)
+                                    .color(MC.text),
+                            ),
+                    )
+                    .child(
+                        text(match s.http_body_type.as_str() {
+                            "binary" => "Path to a binary file",
+                            "graphql" => "GraphQL draft JSON: query, variables, operationName",
+                            "form-urlencoded" | "multipart" => {
+                                "Structured form entries or legacy raw body"
+                            }
+                            _ => "Raw request body",
+                        })
+                        .font(type_::LABEL)
+                        .color(MC.faint),
+                    ),
+            )
+            .child(
+                if matches!(s.http_body_type.as_str(), "form-urlencoded" | "multipart") {
+                    http_editable_key_value_rows_height(s, HttpTableKind::FormData, 145.0)
+                } else {
+                    text_input(&s.http_body_edit, type_::BODY.mono().lh(18.0))
+                        .key("http-body-editor")
+                        .label("Request body")
+                        .placeholder("Request body", MC.faint)
+                        .color(MC.text)
+                        .caret(MC.text_strong, MC.accent.alpha(0.25))
+                        .w_full()
+                        .h(145.0)
+                        .px(10.0)
+                        .py(8.0)
+                        .fill(MC.editor)
+                        .return_inserts_newline(true)
+                        .on_edit(|s: &mut State| &mut s.http_body_edit)
+                        .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx))
+                },
+            )
+            .into(),
         HttpEditorTab::Description => {
             text_input(&s.http_description_edit, type_::BODY.mono().lh(18.0))
                 .key("http-description-editor")
@@ -5318,23 +5805,203 @@ fn http_detail(s: &State) -> El {
                 .on_edit(|s: &mut State| &mut s.http_description_edit)
                 .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx))
         }
-        HttpEditorTab::Auth => col()
-            .key("http-auth-summary")
-            .w_full()
-            .h(176.0)
-            .center()
-            .gap(5.0)
-            .child(
-                text(format!("Auth type: {}", request.auth.kind))
-                    .font(type_::BODY)
-                    .color(MC.text),
-            )
-            .child(
-                text("Credential editing is pending")
-                    .font(type_::LABEL)
-                    .color(MC.faint),
-            )
-            .into(),
+        HttpEditorTab::Auth => {
+            let mut panel = col()
+                .key("http-auth-panel")
+                .w_full()
+                .h(176.0)
+                .px(10.0)
+                .py(8.0)
+                .gap(6.0)
+                .child(
+                    row()
+                        .key("http-auth-kind-row")
+                        .h(26.0)
+                        .center_y()
+                        .gap(7.0)
+                        .child(
+                            row()
+                                .key("http-auth-kind")
+                                .role("button")
+                                .label("Change auth type")
+                                .focusable(true)
+                                .h(23.0)
+                                .px(8.0)
+                                .center()
+                                .radius(4.0)
+                                .fill(MC.hover)
+                                .hover(MC.selected)
+                                .on_press(|s: &mut State, tx: &mut Tx| s.cycle_http_auth_kind(tx))
+                                .child(
+                                    text(s.http_auth_kind.clone())
+                                        .font(type_::LABEL)
+                                        .color(MC.text),
+                                ),
+                        )
+                        .child(
+                            text("Click to cycle inherit, none, bearer, basic, apikey")
+                                .font(type_::LABEL)
+                                .color(MC.faint),
+                        ),
+                );
+            match s.http_auth_kind.as_str() {
+                "bearer" => {
+                    panel = panel.child(
+                        row()
+                            .key("http-auth-token-row")
+                            .h(32.0)
+                            .center_y()
+                            .gap(7.0)
+                            .child(text("Token").font(type_::LABEL).color(MC.faint).w(70.0))
+                            .child(
+                                text_input(&s.http_auth_token_edit, type_::BODY.mono())
+                                    .key("http-auth-token")
+                                    .label("Bearer token")
+                                    .placeholder("token", MC.faint)
+                                    .single_line()
+                                    .color(MC.text)
+                                    .grow(1.0)
+                                    .h(28.0)
+                                    .px(5.0)
+                                    .fill(MC.hover.alpha(0.35))
+                                    .on_edit(|s: &mut State| &mut s.http_auth_token_edit)
+                                    .on_input_change(|s: &mut State, tx: &mut Tx| {
+                                        s.mark_http_dirty(tx)
+                                    }),
+                            ),
+                    );
+                }
+                "basic" => {
+                    panel = panel
+                        .child(
+                            row()
+                                .key("http-auth-username-row")
+                                .h(32.0)
+                                .center_y()
+                                .gap(7.0)
+                                .child(text("Username").font(type_::LABEL).color(MC.faint).w(70.0))
+                                .child(
+                                    text_input(&s.http_auth_username_edit, type_::BODY.mono())
+                                        .key("http-auth-username")
+                                        .label("Basic auth username")
+                                        .single_line()
+                                        .color(MC.text)
+                                        .grow(1.0)
+                                        .h(28.0)
+                                        .px(5.0)
+                                        .fill(MC.hover.alpha(0.35))
+                                        .on_edit(|s: &mut State| &mut s.http_auth_username_edit)
+                                        .on_input_change(|s: &mut State, tx: &mut Tx| {
+                                            s.mark_http_dirty(tx)
+                                        }),
+                                ),
+                        )
+                        .child(
+                            row()
+                                .key("http-auth-password-row")
+                                .h(32.0)
+                                .center_y()
+                                .gap(7.0)
+                                .child(text("Password").font(type_::LABEL).color(MC.faint).w(70.0))
+                                .child(
+                                    text_input(&s.http_auth_password_edit, type_::BODY.mono())
+                                        .key("http-auth-password")
+                                        .label("Basic auth password")
+                                        .single_line()
+                                        .color(MC.text)
+                                        .grow(1.0)
+                                        .h(28.0)
+                                        .px(5.0)
+                                        .fill(MC.hover.alpha(0.35))
+                                        .on_edit(|s: &mut State| &mut s.http_auth_password_edit)
+                                        .on_input_change(|s: &mut State, tx: &mut Tx| {
+                                            s.mark_http_dirty(tx)
+                                        }),
+                                ),
+                        );
+                }
+                "apikey" => {
+                    panel = panel
+                        .child(
+                            row()
+                                .key("http-auth-key-row")
+                                .h(32.0)
+                                .center_y()
+                                .gap(7.0)
+                                .child(text("Key").font(type_::LABEL).color(MC.faint).w(70.0))
+                                .child(
+                                    text_input(&s.http_auth_key_edit, type_::BODY.mono())
+                                        .key("http-auth-key")
+                                        .label("API key name")
+                                        .single_line()
+                                        .color(MC.text)
+                                        .w(180.0)
+                                        .h(28.0)
+                                        .px(5.0)
+                                        .fill(MC.hover.alpha(0.35))
+                                        .on_edit(|s: &mut State| &mut s.http_auth_key_edit)
+                                        .on_input_change(|s: &mut State, tx: &mut Tx| {
+                                            s.mark_http_dirty(tx)
+                                        }),
+                                )
+                                .child(
+                                    text_input(&s.http_auth_value_edit, type_::BODY.mono())
+                                        .key("http-auth-value")
+                                        .label("API key value")
+                                        .single_line()
+                                        .color(MC.text)
+                                        .grow(1.0)
+                                        .h(28.0)
+                                        .px(5.0)
+                                        .fill(MC.hover.alpha(0.35))
+                                        .on_edit(|s: &mut State| &mut s.http_auth_value_edit)
+                                        .on_input_change(|s: &mut State, tx: &mut Tx| {
+                                            s.mark_http_dirty(tx)
+                                        }),
+                                ),
+                        )
+                        .child(
+                            row()
+                                .key("http-auth-location")
+                                .role("button")
+                                .label("Toggle API key location")
+                                .focusable(true)
+                                .h(24.0)
+                                .px(8.0)
+                                .center_y()
+                                .gap(5.0)
+                                .radius(4.0)
+                                .fill(MC.hover)
+                                .hover(MC.selected)
+                                .on_press(|s: &mut State, tx: &mut Tx| {
+                                    s.toggle_http_auth_location(tx)
+                                })
+                                .child(text("in").font(type_::LABEL).color(MC.faint))
+                                .child(
+                                    text(if s.http_auth_location_query {
+                                        "query"
+                                    } else {
+                                        "header"
+                                    })
+                                    .font(type_::LABEL)
+                                    .color(MC.text),
+                                ),
+                        );
+                }
+                "inherit" => {
+                    panel = panel.child(
+                        text("Inherit collection authentication when collection runtime is ported")
+                            .font(type_::BODY)
+                            .color(MC.muted),
+                    );
+                }
+                _ => {
+                    panel =
+                        panel.child(text("No authentication").font(type_::BODY).color(MC.muted));
+                }
+            }
+            panel.into()
+        }
         HttpEditorTab::Variables => {
             let active = s.http.active_environment_id().and_then(|id| {
                 s.http
@@ -5367,6 +6034,30 @@ fn http_detail(s: &State) -> El {
                             ),
                     );
                 }
+                for (key, value) in s.http.session_variables() {
+                    rows = rows.child(
+                        row()
+                            .key(format!("http-session-variable-{key}"))
+                            .h(28.0)
+                            .px(10.0)
+                            .center_y()
+                            .gap(8.0)
+                            .child(
+                                text(key.clone())
+                                    .font(type_::BODY.mono())
+                                    .color(MC.accent)
+                                    .w(180.0),
+                            )
+                            .child(
+                                text(value.clone())
+                                    .font(type_::BODY.mono())
+                                    .color(MC.text)
+                                    .grow(1.0)
+                                    .truncate(),
+                            )
+                            .child(text("session").font(type_::LABEL).color(MC.faint)),
+                    );
+                }
             } else {
                 rows = rows.child(
                     row()
@@ -5389,23 +6080,96 @@ fn http_detail(s: &State) -> El {
                 .child(rows)
                 .into()
         }
-        HttpEditorTab::Scripts | HttpEditorTab::Assertions | HttpEditorTab::Settings => col()
-            .key("http-pending-panel")
-            .w_full()
-            .h(176.0)
-            .center()
-            .gap(5.0)
-            .child(
-                text("This tab is not yet ported")
-                    .font(type_::BODY)
-                    .color(MC.text),
-            )
-            .child(
-                text("Storage compatibility is present in Markdown frontmatter")
-                    .font(type_::LABEL)
-                    .color(MC.faint),
-            )
-            .into(),
+        HttpEditorTab::Assertions => {
+            let mut rows = col().key("http-assertion-rows").w_full().gap(1.0);
+            if let Some(evaluation) = &s.http_runtime_evaluation {
+                for result in evaluation.assertions.iter().chain(&evaluation.extractions) {
+                    rows = rows.child(
+                        row()
+                            .key(format!(
+                                "http-runtime-result-{}-{}",
+                                result.source.clone().unwrap_or_default(),
+                                result.index
+                            ))
+                            .h(28.0)
+                            .px(10.0)
+                            .center_y()
+                            .gap(8.0)
+                            .child(
+                                text(if result.ok { "✓" } else { "×" })
+                                    .font(type_::LABEL)
+                                    .color(if result.ok {
+                                        rgb(78, 178, 112)
+                                    } else {
+                                        rgb(215, 91, 91)
+                                    })
+                                    .w(18.0),
+                            )
+                            .child(
+                                text(result.name.clone())
+                                    .font(type_::BODY)
+                                    .color(MC.text)
+                                    .grow(1.0)
+                                    .truncate(),
+                            )
+                            .child(
+                                text(result.error_code.clone().unwrap_or_else(|| "pass".into()))
+                                    .font(type_::LABEL)
+                                    .color(MC.faint),
+                            ),
+                    );
+                }
+            } else {
+                rows = rows.child(
+                    row()
+                        .key("http-assertion-empty")
+                        .h(32.0)
+                        .px(10.0)
+                        .center_y()
+                        .child(
+                            text("Send a request to evaluate runtime assertions")
+                                .font(type_::BODY)
+                                .color(MC.faint),
+                        ),
+                );
+            }
+            col()
+                .key("http-assertions-scroll")
+                .w_full()
+                .h(176.0)
+                .scroll(ScrollSpec::default())
+                .child(rows)
+                .into()
+        }
+        HttpEditorTab::Scripts | HttpEditorTab::Settings => {
+            let title = if s.http_editor_tab == HttpEditorTab::Scripts {
+                "Request scripts"
+            } else {
+                "Transport settings"
+            };
+            let body = request
+                .runtime
+                .as_ref()
+                .and_then(|runtime| serde_yaml::to_string(runtime).ok())
+                .unwrap_or_else(|| "No runtime overrides stored".into());
+            col()
+                .key("http-runtime-view")
+                .w_full()
+                .h(176.0)
+                .px(10.0)
+                .py(8.0)
+                .gap(6.0)
+                .child(text(title).font(type_::LABEL).color(MC.faint))
+                .child(
+                    col()
+                        .key("http-runtime-view-scroll")
+                        .w_full()
+                        .grow(1.0)
+                        .scroll(ScrollSpec::default())
+                        .child(text(body).font(type_::BODY.mono().lh(17.0)).color(MC.text)),
+                )
+                .into()
+        }
     };
 
     let response_tabs = row()
@@ -6480,7 +7244,7 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         .http_response_receiver
         .as_ref()
         .and_then(|receiver| receiver.try_recv().ok());
-    if let Some((id, mut request, (response, final_url, duration_ms))) = received {
+    if let Some((id, mut request, (response, final_url, duration_ms), evaluation)) = received {
         s.http_response_receiver = None;
         request.url = final_url;
         let error = response.error.clone();
@@ -6494,6 +7258,8 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         } else {
             s.status = format!("HTTP {}", response.status.unwrap_or(0));
         }
+        let extracted = evaluation.values.clone();
+        s.http.commit_session_values(extracted);
         if s.http_selected == Some(id) {
             s.http_response_tab = if response.error.is_some() {
                 HttpResponseTab::History
@@ -6501,6 +7267,7 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
                 HttpResponseTab::Response
             };
             s.http_response = Some(response);
+            s.http_runtime_evaluation = Some(evaluation);
         }
         return true;
     }

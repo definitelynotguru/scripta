@@ -15,9 +15,10 @@ mod vault;
 
 pub use error::{CoreError, Result};
 pub use http::{
-    HttpEnvironment, HttpFolder, HttpHistoryRecord, HttpKeyValue, HttpRequest, HttpRequestPatch,
-    HttpRequestQuery, HttpResponseSnapshot, HttpVault, execute_http_request,
-    parse_http_request_markdown, serialize_http_request_markdown,
+    HttpAuth, HttpEnvironment, HttpFolder, HttpFolderPatch, HttpFormDataEntry, HttpHistoryRecord,
+    HttpKeyValue, HttpRequest, HttpRequestPatch, HttpRequestQuery, HttpResponseSnapshot,
+    HttpRuntimeEvaluation, HttpRuntimeResult, HttpVault, evaluate_http_runtime,
+    execute_http_request, parse_http_request_markdown, serialize_http_request_markdown,
 };
 pub use markdown::{parse_snippet_markdown, serialize_snippet_markdown};
 pub use model::{

@@ -1659,12 +1659,14 @@ dependencies = [
  "rune-kit",
  "serde",
  "serde_json",
+ "serde_yaml",
 ]
 
 [[package]]
 name = "masscode-core"
 version = "0.1.0"
 dependencies = [
+ "regex",
  "serde",
  "serde_json",
  "serde_yaml",

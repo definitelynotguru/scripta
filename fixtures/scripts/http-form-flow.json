@@ -1,0 +1,64 @@
+[
+  {
+    "t": 0.1,
+    "type": "tap",
+    "key": "space-http"
+  },
+  {
+    "t": 0.45,
+    "type": "tap",
+    "key": "http-tab-body"
+  },
+  {
+    "t": 0.8,
+    "type": "tap",
+    "key": "http-body-type"
+  },
+  {
+    "t": 1.15,
+    "type": "tap",
+    "key": "http-body-type"
+  },
+  {
+    "t": 1.5,
+    "type": "tap",
+    "key": "http-body-type"
+  },
+  {
+    "t": 1.85,
+    "type": "tap",
+    "key": "http-body-type"
+  },
+  {
+    "t": 2.35,
+    "type": "tap",
+    "key": "http-form-edit-add"
+  },
+  {
+    "t": 3.0,
+    "type": "tap",
+    "key": "http-form-edit-key-0"
+  },
+  {
+    "t": 3.25,
+    "type": "type",
+    "text": "title",
+    "every": 0.02
+  },
+  {
+    "t": 4.0,
+    "type": "tap",
+    "key": "http-form-edit-value-0"
+  },
+  {
+    "t": 4.25,
+    "type": "type",
+    "text": "Rust mug",
+    "every": 0.02
+  },
+  {
+    "t": 5.8,
+    "type": "mark",
+    "name": "done"
+  }
+]

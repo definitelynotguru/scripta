@@ -511,3 +511,306 @@ fn http_space_stores_and_executes_markdown_requests() {
         "Filter products"
     );
 }
+
+#[test]
+fn http_body_types_and_auth_follow_masscode_transport_rules() {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::sync::{Arc, Mutex};
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let captured = Arc::new(Mutex::new(Vec::new()));
+    let captured_server = captured.clone();
+    let server = std::thread::spawn(move || {
+        for _ in 0..3 {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut received = Vec::new();
+            let mut buffer = [0_u8; 8192];
+            loop {
+                let read = stream.read(&mut buffer).unwrap();
+                if read == 0 {
+                    break;
+                }
+                received.extend_from_slice(&buffer[..read]);
+                if let Some(header_end) =
+                    received.windows(4).position(|window| window == b"\r\n\r\n")
+                {
+                    let headers = String::from_utf8_lossy(&received[..header_end]);
+                    let length = headers
+                        .lines()
+                        .find_map(|line| line.strip_prefix("content-length: "))
+                        .and_then(|value| value.trim().parse::<usize>().ok())
+                        .unwrap_or(0);
+                    if received.len() >= header_end + 4 + length {
+                        break;
+                    }
+                }
+                if received.len() > 32768 {
+                    break;
+                }
+            }
+            captured_server
+                .lock()
+                .unwrap()
+                .push(String::from_utf8_lossy(&received).to_string());
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}")
+                .unwrap();
+        }
+    });
+
+    let temp = tempfile::tempdir().unwrap();
+    let mut http = masscode_core::HttpVault::open(temp.path()).unwrap();
+    let request = http.create_request("Transport rules", None).unwrap();
+    let mut variables = std::collections::BTreeMap::new();
+    variables.insert("baseUrl".to_string(), format!("http://127.0.0.1:{port}"));
+    variables.insert("name".to_string(), "mass code".to_string());
+    http.create_environment("Local", variables).unwrap();
+
+    http.update_request(
+        request,
+        masscode_core::HttpRequestPatch {
+            method: Some("POST".into()),
+            url: Some("{{ baseUrl }}/form".into()),
+            body_type: Some("form-urlencoded".into()),
+            form_data: Some(vec![masscode_core::HttpFormDataEntry {
+                key: "name".into(),
+                value: "{{name}}".into(),
+                kind: Some("text".into()),
+                enabled: Some(true),
+                ..masscode_core::HttpFormDataEntry::default()
+            }]),
+            auth: Some(masscode_core::HttpAuth {
+                kind: "bearer".into(),
+                token: Some("token-123".into()),
+                ..masscode_core::HttpAuth::default()
+            }),
+            ..masscode_core::HttpRequestPatch::default()
+        },
+    )
+    .unwrap();
+    http.execute_request(request).unwrap();
+
+    let binary_path = temp.path().join("payload.bin");
+    std::fs::write(&binary_path, [0_u8, 1, 2, 3]).unwrap();
+    http.update_request(
+        request,
+        masscode_core::HttpRequestPatch {
+            url: Some("{{baseUrl}}/binary".into()),
+            body_type: Some("binary".into()),
+            body: Some(Some(binary_path.to_string_lossy().into_owned())),
+            form_data: Some(Vec::new()),
+            auth: Some(masscode_core::HttpAuth::default()),
+            ..masscode_core::HttpRequestPatch::default()
+        },
+    )
+    .unwrap();
+    http.execute_request(request).unwrap();
+
+    http.update_request(
+        request,
+        masscode_core::HttpRequestPatch {
+            url: Some("{{baseUrl}}/graphql".into()),
+            body_type: Some("graphql".into()),
+            body: Some(Some(r#"{"query":"query Product($id: ID!) { product(id: $id) { name } }","variables":"{\"id\":\"{{name}}\"}","operationName":"Product"}"#.into())),
+            ..masscode_core::HttpRequestPatch::default()
+        },
+    )
+    .unwrap();
+    http.execute_request(request).unwrap();
+
+    server.join().unwrap();
+    let captured = captured.lock().unwrap();
+    assert!(
+        captured[0]
+            .to_lowercase()
+            .contains("authorization: bearer token-123")
+    );
+    assert!(
+        captured[0]
+            .to_lowercase()
+            .contains("content-type: application/x-www-form-urlencoded")
+    );
+    assert!(captured[0].contains("name=mass%20code"));
+    assert!(
+        captured[1]
+            .to_lowercase()
+            .contains("content-type: application/octet-stream")
+    );
+    assert!(captured[1].ends_with("\0\u{1}\u{2}\u{3}"));
+    assert!(
+        captured[2]
+            .to_lowercase()
+            .contains("content-type: application/json")
+    );
+    assert!(
+        captured[2].contains("\\\"operationName\\\":\\\"Product\\\"")
+            || captured[2].contains("\"operationName\":\"Product\"")
+    );
+    assert!(captured[2].contains("mass code"));
+}
+
+#[test]
+fn http_folders_move_subtrees_and_delete_into_flagged_trash() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut http = masscode_core::HttpVault::open(temp.path()).unwrap();
+    let parent = http.create_folder("Parent", None).unwrap();
+    let child = http.create_folder("Child", Some(parent)).unwrap();
+    let request = http.create_request("Nested request", Some(child)).unwrap();
+    assert!(
+        temp.path()
+            .join("http/Parent/Child/Nested request.md")
+            .exists()
+    );
+
+    http.update_folder(
+        child,
+        masscode_core::HttpFolderPatch {
+            name: Some("Renamed child".into()),
+            ..masscode_core::HttpFolderPatch::default()
+        },
+    )
+    .unwrap();
+    assert!(
+        temp.path()
+            .join("http/Parent/Renamed child/Nested request.md")
+            .exists()
+    );
+    assert!(
+        !temp
+            .path()
+            .join("http/Parent/Child/Nested request.md")
+            .exists()
+    );
+    assert!(
+        http.update_folder(
+            parent,
+            masscode_core::HttpFolderPatch {
+                parent_id: Some(Some(child)),
+                ..masscode_core::HttpFolderPatch::default()
+            },
+        )
+        .is_err(),
+        "folder cycles must be rejected"
+    );
+
+    http.delete_folder(parent).unwrap();
+    assert!(!temp.path().join("http/Parent").exists());
+    assert!(temp.path().join("http/Nested request.md").exists());
+    let request = http.request(request).unwrap();
+    assert_eq!(request.folder_id, None);
+    assert_eq!(request.is_deleted, 1);
+    let source = std::fs::read_to_string(temp.path().join("http/Nested request.md")).unwrap();
+    assert!(source.contains("isDeleted: 1"));
+    assert!(source.contains("folderId: null"));
+}
+
+#[test]
+fn http_runtime_extractions_and_assertions_follow_masscode_rules() {
+    let runtime: serde_yaml::Value = serde_yaml::from_str(
+        r#"
+version: 2
+extractions:
+  - name: token
+    source: json
+    path: /data/token
+  - name: requestId
+    source: header
+    path: x-request-id
+assertions:
+  - name: status ok
+    source: status
+    operator: eq
+    expected: 200
+  - name: token exists
+    source: json
+    path: /data/token
+    operator: exists
+  - name: slow
+    source: durationMs
+    operator: lt
+    expected: 100
+"#,
+    )
+    .unwrap();
+    let response = masscode_core::HttpResponseSnapshot {
+        status: Some(200),
+        headers: vec![masscode_core::HttpKeyValue {
+            key: "X-Request-Id".into(),
+            value: "req-1".into(),
+            ..masscode_core::HttpKeyValue::default()
+        }],
+        body: r#"{"data":{"token":"secret-token","items":[1,2]}}"#.into(),
+        body_kind: "json".into(),
+        truncated: false,
+        error: None,
+    };
+    let evaluated = masscode_core::evaluate_http_runtime(Some(&runtime), &response, 42);
+    assert_eq!(evaluated.values["token"], "secret-token");
+    assert_eq!(evaluated.values["requestId"], "req-1");
+    assert!(evaluated.extractions.iter().all(|result| result.ok));
+    assert!(evaluated.assertions[0].ok);
+    assert!(evaluated.assertions[1].ok);
+    assert!(evaluated.assertions[2].ok);
+}
+
+#[test]
+fn http_transport_runtime_caps_response_and_redirects() {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        let mut count = 0;
+        for stream in listener.incoming() {
+            count += 1;
+            let mut stream = stream.unwrap();
+            let mut buffer = [0u8; 4096];
+            let _ = stream.read(&mut buffer);
+            let body = if count == 1 {
+                "redirect"
+            } else {
+                "abcdefghijklmnopqrstuvwxyz"
+            };
+            let response = if count == 1 {
+                format!(
+                    "HTTP/1.1 302 Found\r\nlocation: /final\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
+                    body.len(),
+                    body
+                )
+            } else {
+                format!(
+                    "HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
+                    body.len(),
+                    body
+                )
+            };
+            let _ = stream.write_all(response.as_bytes());
+            if count == 2 {
+                break;
+            }
+        }
+    });
+    let temp = tempfile::tempdir().unwrap();
+    let mut vault = masscode_core::HttpVault::open(temp.path()).unwrap();
+    let id = vault.create_request("Transport", None).unwrap();
+    let mut request = vault.request(id).unwrap().clone();
+    request.method = "GET".into();
+    request.url = format!("http://127.0.0.1:{port}/start");
+    request.runtime = serde_yaml::from_str(
+        r#"
+version: 2
+transport:
+  maxResponseBytes: 8
+  followRedirects: true
+  maxRedirects: 2
+"#,
+    )
+    .ok();
+    let (response, _, _) = masscode_core::execute_http_request(&request, &Default::default());
+    assert_eq!(response.status, Some(200));
+    assert_eq!(response.body, "abcdefgh");
+    assert!(response.truncated);
+}

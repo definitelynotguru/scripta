@@ -7,8 +7,9 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use walkdir::WalkDir;
@@ -92,6 +93,7 @@ pub struct HttpRequest {
     pub body: Option<String>,
     pub form_data: Vec<HttpFormDataEntry>,
     pub auth: HttpAuth,
+    pub runtime: Option<serde_yaml::Value>,
     pub description: String,
     pub path: PathBuf,
     pub is_favorites: u8,
@@ -113,6 +115,7 @@ pub struct HttpRequestPatch {
     pub body: Option<Option<String>>,
     pub form_data: Option<Vec<HttpFormDataEntry>>,
     pub auth: Option<HttpAuth>,
+    pub runtime: Option<Option<serde_yaml::Value>>,
     pub description: Option<String>,
     pub is_favorites: Option<u8>,
     pub is_deleted: Option<u8>,
@@ -133,6 +136,8 @@ pub struct HttpFolder {
     pub id: Id,
     pub name: String,
     pub icon: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub collection_config: Option<serde_yaml::Value>,
     pub parent_id: Option<Id>,
     pub is_open: u8,
     pub order_index: u64,
@@ -146,6 +151,7 @@ impl Default for HttpFolder {
             id: 0,
             name: String::new(),
             icon: None,
+            collection_config: None,
             parent_id: None,
             is_open: 1,
             order_index: 0,
@@ -153,6 +159,16 @@ impl Default for HttpFolder {
             updated_at: 0,
         }
     }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct HttpFolderPatch {
+    pub name: Option<String>,
+    pub icon: Option<Option<String>>,
+    pub collection_config: Option<Option<serde_yaml::Value>>,
+    pub parent_id: Option<Option<Id>>,
+    pub is_open: Option<u8>,
+    pub order_index: Option<u64>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -214,6 +230,8 @@ struct HttpRequestIndexItem {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 struct HttpStateFile {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    history: Option<serde_yaml::Value>,
     version: u64,
     counters: HttpCounters,
     folders: Vec<HttpFolder>,
@@ -225,6 +243,7 @@ struct HttpStateFile {
 impl Default for HttpStateFile {
     fn default() -> Self {
         Self {
+            history: None,
             version: STATE_VERSION,
             counters: HttpCounters::default(),
             folders: Vec::new(),
@@ -250,6 +269,8 @@ struct HttpRequestFrontmatter {
     body: Option<String>,
     form_data: Vec<HttpFormDataEntry>,
     auth: Option<HttpAuth>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    runtime: Option<serde_yaml::Value>,
     is_deleted: Option<u8>,
     is_favorites: Option<u8>,
     created_at: Option<u64>,
@@ -257,6 +278,207 @@ struct HttpRequestFrontmatter {
 }
 
 /// A massCode HTTP-space vault.
+fn transport_error_snapshot(message: String) -> HttpResponseSnapshot {
+    HttpResponseSnapshot {
+        status: None,
+        headers: Vec::new(),
+        body: String::new(),
+        body_kind: "text".into(),
+        truncated: false,
+        error: Some(message),
+    }
+}
+
+fn build_http_body(
+    request: &HttpRequest,
+    variables: &BTreeMap<String, String>,
+) -> std::result::Result<(Vec<u8>, Option<String>), String> {
+    match request.body_type.as_str() {
+        "none" => Ok((Vec::new(), None)),
+        "binary" => {
+            let path = interpolate(request.body.as_deref().unwrap_or_default(), variables);
+            fs::read(&path)
+                .map(|body| (body, Some("application/octet-stream".into())))
+                .map_err(|_| "HTTP_BODY_FILE_UNAVAILABLE".into())
+        }
+        "graphql" => {
+            let source = request.body.as_deref().unwrap_or_default();
+            let draft: serde_json::Value =
+                serde_json::from_str(source).map_err(|_| "GRAPHQL_DRAFT".to_string())?;
+            let query = interpolate(
+                draft
+                    .get("query")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default(),
+                variables,
+            );
+            let operation_name = draft
+                .get("operationName")
+                .and_then(|value| value.as_str())
+                .unwrap_or_default()
+                .trim()
+                .to_string();
+            let variables_source = interpolate(
+                draft
+                    .get("variables")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or("{}"),
+                variables,
+            );
+            let parsed_variables: serde_json::Value =
+                serde_json::from_str(if variables_source.trim().is_empty() {
+                    "{}"
+                } else {
+                    &variables_source
+                })
+                .map_err(|_| "GRAPHQL_VARIABLES".to_string())?;
+            if !parsed_variables.is_object() {
+                return Err("GRAPHQL_VARIABLES".into());
+            }
+            let mut body = serde_json::json!({
+                "query": query,
+                "variables": parsed_variables,
+            });
+            if !operation_name.is_empty() {
+                body["operationName"] = serde_json::Value::String(operation_name);
+            }
+            Ok((
+                serde_json::to_vec(&body).unwrap_or_default(),
+                Some("application/json".into()),
+            ))
+        }
+        "form-urlencoded" => {
+            let body = if let Some(raw) = &request.body {
+                interpolate_form(raw, variables)
+            } else {
+                request
+                    .form_data
+                    .iter()
+                    .filter(|entry| entry.enabled.unwrap_or(true) && !entry.key.is_empty())
+                    .map(|entry| {
+                        format!(
+                            "{}={}",
+                            percent_encode(&interpolate(&entry.key, variables)),
+                            percent_encode(&interpolate(&entry.value, variables))
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join("&")
+            };
+            Ok((
+                body.into_bytes(),
+                Some("application/x-www-form-urlencoded".into()),
+            ))
+        }
+        "multipart" => {
+            let boundary = "masscode-boundary";
+            let mut body = Vec::new();
+            for entry in &request.form_data {
+                if !entry.enabled.unwrap_or(true) || entry.key.is_empty() {
+                    continue;
+                }
+                let key = interpolate(&entry.key, variables);
+                body.extend(
+                    format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{key}\"")
+                        .as_bytes(),
+                );
+                if entry.kind.as_deref() == Some("file") {
+                    let path = entry.value.clone();
+                    let bytes =
+                        fs::read(&path).map_err(|_| "HTTP_BODY_FILE_UNAVAILABLE".to_string())?;
+                    let filename = Path::new(&path)
+                        .file_name()
+                        .map(|name| name.to_string_lossy().into_owned())
+                        .unwrap_or_else(|| "file".into());
+                    body.extend(
+                        format!("; filename=\"{filename}\"\r\nContent-Type: application/octet-stream\r\n\r\n")
+                            .as_bytes(),
+                    );
+                    body.extend(bytes);
+                    body.extend(b"\r\n");
+                } else {
+                    body.extend(b"\r\n\r\n");
+                    body.extend(interpolate(&entry.value, variables).as_bytes());
+                    body.extend(b"\r\n");
+                }
+            }
+            body.extend(format!("--{boundary}--\r\n").as_bytes());
+            Ok((
+                body,
+                Some(format!("multipart/form-data; boundary={boundary}")),
+            ))
+        }
+        "json" => Ok((
+            interpolate(request.body.as_deref().unwrap_or_default(), variables).into_bytes(),
+            Some("application/json".into()),
+        )),
+        _ => Ok((
+            interpolate(request.body.as_deref().unwrap_or_default(), variables).into_bytes(),
+            Some("text/plain".into()),
+        )),
+    }
+}
+
+fn base64_encode(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut output = String::new();
+    for chunk in bytes.chunks(3) {
+        let first = chunk[0];
+        let second = chunk.get(1).copied().unwrap_or(0);
+        let third = chunk.get(2).copied().unwrap_or(0);
+        output.push(TABLE[(first >> 2) as usize] as char);
+        output.push(TABLE[(((first & 0b11) << 4) | (second >> 4)) as usize] as char);
+        if chunk.len() > 1 {
+            output.push(TABLE[(((second & 0b1111) << 2) | (third >> 6)) as usize] as char);
+        } else {
+            output.push('=');
+        }
+        if chunk.len() > 2 {
+            output.push(TABLE[(third & 0b111111) as usize] as char);
+        } else {
+            output.push('=');
+        }
+    }
+    output
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct HttpTransportOptions {
+    timeout_ms: Option<u64>,
+    max_response_bytes: Option<u64>,
+    follow_redirects: Option<bool>,
+    max_redirects: Option<u32>,
+}
+
+fn transport_options(runtime: Option<&serde_yaml::Value>) -> HttpTransportOptions {
+    runtime
+        .and_then(|runtime| runtime.get("transport"))
+        .and_then(|transport| serde_json::from_value(yaml_to_json(transport)).ok())
+        .unwrap_or(HttpTransportOptions {
+            timeout_ms: None,
+            max_response_bytes: None,
+            follow_redirects: None,
+            max_redirects: None,
+        })
+}
+
+fn response_body_kind(content_type: Option<&str>) -> &'static str {
+    let content_type = content_type.unwrap_or_default().to_lowercase();
+    if content_type.contains("json") {
+        "json"
+    } else if content_type.starts_with("text/")
+        || content_type.contains("xml")
+        || content_type.contains("javascript")
+        || content_type.contains("html")
+        || content_type.contains("x-www-form-urlencoded")
+    {
+        "text"
+    } else {
+        "binary"
+    }
+}
+
 /// Execute an already materialized request outside the vault. This function is
 /// pure with respect to vault files, so callers can run it on a worker thread
 /// and persist history back on the UI thread.
@@ -282,43 +504,104 @@ pub fn execute_http_request(
         );
     }
     let method = normalize_method(&request.method);
-    let body = interpolate(request.body.as_deref().unwrap_or_default(), variables);
+    let (body_bytes, content_type) = match build_http_body(request, variables) {
+        Ok(body) => body,
+        Err(message) => return (transport_error_snapshot(message), url, 0),
+    };
     macro_rules! configure {
         ($builder:expr) => {{
             let mut builder = $builder;
             for header in &request.headers {
                 if header.enabled.unwrap_or(true) && !header.key.trim().is_empty() {
-                    builder = builder.header(
-                        interpolate(&header.key, variables),
-                        interpolate(&header.value, variables),
-                    );
+                    builder =
+                        builder.header(header.key.clone(), interpolate(&header.value, variables));
                 }
             }
             for entry in &request.query {
                 if entry.enabled.unwrap_or(true) && !entry.key.trim().is_empty() {
-                    builder = builder.query(
-                        interpolate(&entry.key, variables),
-                        interpolate(&entry.value, variables),
+                    builder =
+                        builder.query(entry.key.clone(), interpolate(&entry.value, variables));
+                }
+            }
+            match request.auth.kind.as_str() {
+                "bearer" => {
+                    if let Some(token) = &request.auth.token {
+                        builder = builder.header(
+                            "authorization",
+                            format!("Bearer {}", interpolate(token, variables)),
+                        );
+                    }
+                }
+                "basic" => {
+                    let username = interpolate(
+                        request.auth.username.as_deref().unwrap_or_default(),
+                        variables,
+                    );
+                    let password = interpolate(
+                        request.auth.password.as_deref().unwrap_or_default(),
+                        variables,
+                    );
+                    builder = builder.header(
+                        "authorization",
+                        format!(
+                            "Basic {}",
+                            base64_encode(format!("{username}:{password}").as_bytes())
+                        ),
                     );
                 }
+                "apikey" => {
+                    let key =
+                        interpolate(request.auth.key.as_deref().unwrap_or_default(), variables);
+                    let value =
+                        interpolate(request.auth.value.as_deref().unwrap_or_default(), variables);
+                    if !key.is_empty() {
+                        if request.auth.location.as_deref() == Some("query") {
+                            builder = builder.query(key, value);
+                        } else {
+                            builder = builder.header(key, value);
+                        }
+                    }
+                }
+                _ => {}
+            }
+            if let Some(content_type) = &content_type
+                && !request
+                    .headers
+                    .iter()
+                    .any(|header| header.key.eq_ignore_ascii_case("content-type"))
+            {
+                builder = builder.header("content-type", content_type);
             }
             builder
         }};
     }
+    let transport = transport_options(request.runtime.as_ref());
+    let timeout_ms = transport.timeout_ms.unwrap_or(30_000);
+    let max_response_bytes = transport.max_response_bytes.unwrap_or(10 * 1024 * 1024);
+    let max_redirects = if transport.follow_redirects.unwrap_or(true) {
+        transport.max_redirects.unwrap_or(5)
+    } else {
+        0
+    };
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_millis(timeout_ms)))
+        .max_redirects(max_redirects)
+        .build()
+        .into();
     let result = match method.as_str() {
-        "POST" => configure!(ureq::post(&url)).send(body.as_bytes()),
-        "PUT" => configure!(ureq::put(&url)).send(body.as_bytes()),
-        "PATCH" => configure!(ureq::patch(&url)).send(body.as_bytes()),
-        "DELETE" if request.body_type != "none" => configure!(ureq::delete(&url))
+        "POST" => configure!(agent.post(&url)).send(body_bytes.as_slice()),
+        "PUT" => configure!(agent.put(&url)).send(body_bytes.as_slice()),
+        "PATCH" => configure!(agent.patch(&url)).send(body_bytes.as_slice()),
+        "DELETE" if request.body_type != "none" => configure!(agent.delete(&url))
             .force_send_body()
-            .send(body.as_bytes()),
-        "DELETE" => configure!(ureq::delete(&url)).call(),
-        "HEAD" => configure!(ureq::head(&url)).call(),
-        "OPTIONS" => configure!(ureq::options(&url)).call(),
-        _ if request.body_type != "none" => configure!(ureq::get(&url))
+            .send(body_bytes.as_slice()),
+        "DELETE" => configure!(agent.delete(&url)).call(),
+        "HEAD" => configure!(agent.head(&url)).call(),
+        "OPTIONS" => configure!(agent.options(&url)).call(),
+        _ if request.body_type != "none" => configure!(agent.get(&url))
             .force_send_body()
-            .send(body.as_bytes()),
-        _ => configure!(ureq::get(&url)).call(),
+            .send(body_bytes.as_slice()),
+        _ => configure!(agent.get(&url)).call(),
     };
     let duration_ms = started.elapsed().as_millis() as u64;
     let snapshot = match result {
@@ -333,19 +616,32 @@ pub fn execute_http_request(
                     ..HttpKeyValue::default()
                 })
                 .collect::<Vec<_>>();
-            let body = response.body_mut().read_to_string().unwrap_or_default();
+            let content_type = headers
+                .iter()
+                .find(|header| header.key.eq_ignore_ascii_case("content-type"))
+                .map(|header| header.value.clone());
+            let body_kind = response_body_kind(content_type.as_deref());
+            let mut bytes = Vec::new();
+            let read_result = response
+                .body_mut()
+                .with_config()
+                .reader()
+                .take(max_response_bytes.saturating_add(1))
+                .read_to_end(&mut bytes);
+            let truncated = bytes.len() as u64 > max_response_bytes;
+            bytes.truncate(max_response_bytes as usize);
+            let body = if body_kind == "binary" {
+                String::new()
+            } else {
+                String::from_utf8_lossy(&bytes).into_owned()
+            };
             HttpResponseSnapshot {
                 status: Some(status),
                 headers,
-                body_kind: if serde_json::from_str::<serde_json::Value>(&body).is_ok() {
-                    "json"
-                } else {
-                    "text"
-                }
-                .into(),
+                body_kind: body_kind.into(),
                 body,
-                truncated: false,
-                error: None,
+                truncated,
+                error: read_result.err().map(|error| error.to_string()),
             }
         }
         Err(error) => HttpResponseSnapshot {
@@ -369,6 +665,9 @@ pub struct HttpVault {
     requests: Vec<HttpRequest>,
     environments: Vec<HttpEnvironment>,
     active_environment_id: Option<Id>,
+    legacy_history: Option<serde_yaml::Value>,
+    session_variables: BTreeMap<String, String>,
+    session_environment_id: Option<Id>,
 }
 
 impl HttpVault {
@@ -388,6 +687,9 @@ impl HttpVault {
             requests: Vec::new(),
             environments: Vec::new(),
             active_environment_id: None,
+            legacy_history: None,
+            session_variables: BTreeMap::new(),
+            session_environment_id: None,
         };
         vault.reload()?;
         Ok(vault)
@@ -433,6 +735,7 @@ impl HttpVault {
         self.folders = state.folders.clone();
         self.environments = state.environments.clone();
         self.active_environment_id = state.active_environment_id;
+        self.legacy_history = state.history.clone();
         self.requests = self.scan_requests(&state)?;
         self.counters.request_id = self.counters.request_id.max(
             self.requests
@@ -490,6 +793,7 @@ impl HttpVault {
             id,
             name,
             icon: None,
+            collection_config: None,
             parent_id,
             is_open: 1,
             order_index,
@@ -532,6 +836,7 @@ impl HttpVault {
             body: None,
             form_data: Vec::new(),
             auth: HttpAuth::default(),
+            runtime: None,
             description: String::new(),
             path,
             is_favorites: 0,
@@ -543,6 +848,205 @@ impl HttpVault {
         self.requests.push(request);
         self.persist()?;
         Ok(id)
+    }
+
+    /// Update collection metadata, physically renaming/moving its directory and
+    /// rewriting contained request paths when the location changes.
+    ///
+    /// # Errors
+    /// Returns an error for missing folders, invalid names, cycles, conflicts, or I/O failures.
+    pub fn update_folder(&mut self, id: Id, patch: HttpFolderPatch) -> Result<()> {
+        let index = self
+            .folders
+            .iter()
+            .position(|folder| folder.id == id)
+            .ok_or(CoreError::FolderNotFound(id))?;
+        let current = self.folders[index].clone();
+        let mut next = current.clone();
+        if let Some(name) = patch.name {
+            next.name = validate_name(&name, "collection")?;
+        }
+        if let Some(icon) = patch.icon {
+            next.icon = icon;
+        }
+        if let Some(config) = patch.collection_config {
+            next.collection_config = config;
+        }
+        if let Some(parent_id) = patch.parent_id {
+            next.parent_id = parent_id;
+        }
+        if let Some(is_open) = patch.is_open {
+            next.is_open = is_open;
+        }
+        if let Some(order_index) = patch.order_index {
+            next.order_index = order_index;
+        }
+        if next.parent_id == Some(id) || self.is_descendant_folder(id, next.parent_id) {
+            return Err(CoreError::InvalidInput(
+                "collection move would create a cycle",
+            ));
+        }
+        if let Some(parent_id) = next.parent_id
+            && !self.folders.iter().any(|folder| folder.id == parent_id)
+        {
+            return Err(CoreError::FolderNotFound(parent_id));
+        }
+        if self.folders.iter().any(|folder| {
+            folder.id != id
+                && folder.parent_id == next.parent_id
+                && folder.name.to_lowercase() == next.name.to_lowercase()
+        }) {
+            return Err(CoreError::NameConflict(format!(
+                "collection named {} already exists",
+                next.name
+            )));
+        }
+
+        let old_path = self.folder_path(Some(id));
+        next.updated_at = now_ms();
+        self.folders[index] = next.clone();
+        let new_path = self.folder_path(Some(id));
+        if old_path != new_path {
+            let old_absolute = self.http_root.join(&old_path);
+            let new_absolute = self.http_root.join(&new_path);
+            if let Some(parent) = new_absolute.parent() {
+                fs::create_dir_all(parent).map_err(|error| CoreError::io(parent, error))?;
+            }
+            if old_absolute.exists() {
+                fs::rename(&old_absolute, &new_absolute)
+                    .map_err(|error| CoreError::io(&old_absolute, error))?;
+            }
+            for request in &mut self.requests {
+                if let Ok(relative) = request.path.strip_prefix(&old_path) {
+                    request.path = new_path.join(relative);
+                    request.updated_at = now_ms();
+                }
+            }
+        }
+        self.persist()
+    }
+
+    /// Delete a collection subtree. massCode trash semantics move every contained
+    /// request to the HTTP root, clear folder ownership, and mark it deleted;
+    /// only collection directories themselves are removed permanently.
+    ///
+    /// # Errors
+    /// Returns filesystem or persistence errors.
+    pub fn delete_folder(&mut self, id: Id) -> Result<()> {
+        if !self.folders.iter().any(|folder| folder.id == id) {
+            return Err(CoreError::FolderNotFound(id));
+        }
+        let mut descendants = vec![id];
+        let mut cursor = 0;
+        while cursor < descendants.len() {
+            let parent = descendants[cursor];
+            cursor += 1;
+            for folder in self.folders.clone() {
+                if folder.parent_id == Some(parent) && !descendants.contains(&folder.id) {
+                    descendants.push(folder.id);
+                }
+            }
+        }
+        let affected = self
+            .requests
+            .iter()
+            .filter(|request| {
+                request
+                    .folder_id
+                    .is_some_and(|folder_id| descendants.contains(&folder_id))
+            })
+            .map(|request| request.id)
+            .collect::<Vec<_>>();
+        for request_id in affected {
+            let index = self
+                .requests
+                .iter()
+                .position(|request| request.id == request_id)
+                .expect("affected request");
+            let mut request = self.requests[index].clone();
+            let old_absolute = self.http_root.join(&request.path);
+            let new_path = self.unique_request_path(None, &request.name, Some(&request.path));
+            let new_absolute = self.http_root.join(&new_path);
+            if old_absolute.exists() && old_absolute != new_absolute {
+                fs::rename(&old_absolute, &new_absolute)
+                    .map_err(|error| CoreError::io(&old_absolute, error))?;
+            }
+            request.path = new_path;
+            request.folder_id = None;
+            request.is_deleted = 1;
+            request.updated_at = now_ms();
+            self.write_request_file(&request)?;
+            self.requests[index] = request;
+        }
+        let top = self.http_root.join(self.folder_path(Some(id)));
+        if top.exists() {
+            fs::remove_dir_all(&top).map_err(|error| CoreError::io(&top, error))?;
+        }
+        self.folders
+            .retain(|folder| !descendants.contains(&folder.id));
+        self.persist()
+    }
+
+    fn is_descendant_folder(&self, ancestor: Id, mut current: Option<Id>) -> bool {
+        while let Some(id) = current {
+            if id == ancestor {
+                return true;
+            }
+            current = self
+                .folders
+                .iter()
+                .find(|folder| folder.id == id)
+                .and_then(|folder| folder.parent_id);
+        }
+        false
+    }
+
+    /// Duplicate a request using massCode's `<name> - copy` sibling naming,
+    /// including body, tables, auth, description, and runtime rules.
+    ///
+    /// # Errors
+    /// Returns an error when the source is missing or persistence fails.
+    pub fn duplicate_request(&mut self, id: Id) -> Result<Id> {
+        let source = self
+            .request(id)
+            .cloned()
+            .ok_or(CoreError::InvalidInput("request not found"))?;
+        let sibling_names = self
+            .requests
+            .iter()
+            .filter(|request| request.folder_id == source.folder_id)
+            .map(|request| request.name.to_lowercase())
+            .collect::<Vec<_>>();
+        let base = format!("{} - copy", source.name);
+        let mut name = base.clone();
+        if sibling_names.contains(&base.to_lowercase()) {
+            for index in 1..10_000 {
+                let candidate = format!("{base} {index}");
+                if !sibling_names.contains(&candidate.to_lowercase()) {
+                    name = candidate;
+                    break;
+                }
+            }
+        }
+        let duplicate = self.create_request(&name, source.folder_id)?;
+        self.update_request(
+            duplicate,
+            HttpRequestPatch {
+                protocol: Some(source.protocol.clone()),
+                method: Some(source.method.clone()),
+                url: Some(source.url.clone()),
+                headers: Some(source.headers.clone()),
+                query: Some(source.query.clone()),
+                body_type: Some(source.body_type.clone()),
+                body: Some(source.body.clone()),
+                form_data: Some(source.form_data.clone()),
+                auth: Some(source.auth.clone()),
+                runtime: Some(source.runtime.clone()),
+                description: Some(source.description.clone()),
+                ..HttpRequestPatch::default()
+            },
+        )?;
+        Ok(duplicate)
     }
 
     /// Update a request and move its real Markdown file when name/folder changes.
@@ -593,6 +1097,9 @@ impl HttpVault {
         if let Some(auth) = patch.auth {
             next.auth = auth;
         }
+        if let Some(runtime) = patch.runtime {
+            next.runtime = runtime;
+        }
         if let Some(description) = patch.description {
             next.description = description;
         }
@@ -601,6 +1108,9 @@ impl HttpVault {
         }
         if let Some(is_deleted) = patch.is_deleted {
             next.is_deleted = is_deleted;
+        }
+        if next.is_deleted == 1 {
+            next.folder_id = None;
         }
         if let Some(folder_id) = next.folder_id
             && !self.folders.iter().any(|folder| folder.id == folder_id)
@@ -697,6 +1207,10 @@ impl HttpVault {
             return Err(CoreError::InvalidInput("environment not found"));
         }
         self.active_environment_id = id;
+        if self.session_environment_id != self.active_environment_id {
+            self.session_variables.clear();
+            self.session_environment_id = self.active_environment_id;
+        }
         self.persist()
     }
 
@@ -764,6 +1278,8 @@ impl HttpVault {
             .ok_or(CoreError::InvalidInput("request not found"))?;
         let variables = self.active_environment_variables();
         let (response, final_url, duration_ms) = execute_http_request(&request, &variables);
+        let evaluation = evaluate_http_runtime(request.runtime.as_ref(), &response, duration_ms);
+        self.commit_session_values(evaluation.values);
         let mut history_request = request;
         history_request.url = final_url;
         let error = response.error.clone();
@@ -784,8 +1300,31 @@ impl HttpVault {
                     .iter()
                     .find(|environment| environment.id == active)
             })
-            .map(|environment| environment.variables.clone())
+            .map(|environment| {
+                let mut variables = environment.variables.clone();
+                if self.session_environment_id == self.active_environment_id {
+                    variables.extend(self.session_variables.clone());
+                }
+                variables
+            })
             .unwrap_or_default()
+    }
+
+    /// Commit data-only runtime extraction values to the volatile HTTP session.
+    /// Session variables intentionally live in memory, matching massCode: they are
+    /// interpolated into later requests but are never written into the synced vault.
+    pub fn commit_session_values(&mut self, values: BTreeMap<String, String>) {
+        if self.session_environment_id != self.active_environment_id {
+            self.session_variables.clear();
+            self.session_environment_id = self.active_environment_id;
+        }
+        self.session_variables.extend(values);
+    }
+
+    /// Current volatile session values for the active environment.
+    #[must_use]
+    pub fn session_variables(&self) -> &BTreeMap<String, String> {
+        &self.session_variables
     }
 
     /// Append a compatible `.history/<request>/index.yaml` record and snapshot.
@@ -914,6 +1453,7 @@ impl HttpVault {
 
     fn persist(&self) -> Result<()> {
         let state = HttpStateFile {
+            history: self.legacy_history.clone(),
             version: STATE_VERSION,
             counters: self.counters.clone(),
             folders: self.folders.clone(),
@@ -1017,6 +1557,7 @@ pub fn parse_http_request_markdown(
         body: frontmatter.body,
         form_data: frontmatter.form_data,
         auth: frontmatter.auth.unwrap_or_default(),
+        runtime: frontmatter.runtime,
         description,
         path: path.to_path_buf(),
         is_favorites: frontmatter.is_favorites.unwrap_or(0),
@@ -1042,6 +1583,7 @@ pub fn serialize_http_request_markdown(request: &HttpRequest) -> String {
         body: request.body.clone(),
         form_data: request.form_data.clone(),
         auth: Some(request.auth.clone()),
+        runtime: request.runtime.clone(),
         is_deleted: Some(request.is_deleted),
         is_favorites: Some(request.is_favorites),
         created_at: Some(request.created_at),
@@ -1102,12 +1644,54 @@ fn normalize_body_type(body_type: &str) -> String {
     }
 }
 
+fn interpolate_with(
+    input: &str,
+    variables: &BTreeMap<String, String>,
+    encode_values: bool,
+) -> String {
+    static PATTERN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"\{\{\s*([\w.-]+)\s*\}\}").expect("HTTP variable regex")
+    });
+    PATTERN
+        .replace_all(input, |captures: &regex::Captures<'_>| {
+            let key = captures.get(1).map_or("", |key| key.as_str());
+            variables.get(key).map_or_else(
+                || {
+                    captures
+                        .get(0)
+                        .map_or("", |whole| whole.as_str())
+                        .to_string()
+                },
+                |value| {
+                    if encode_values {
+                        percent_encode(value)
+                    } else {
+                        value.clone()
+                    }
+                },
+            )
+        })
+        .into_owned()
+}
+
 fn interpolate(input: &str, variables: &BTreeMap<String, String>) -> String {
-    let mut output = input.to_string();
-    for (key, value) in variables {
-        output = output.replace(&format!("{{{{{key}}}}}"), value);
-    }
-    output
+    interpolate_with(input, variables, false)
+}
+
+fn percent_encode(input: &str) -> String {
+    input
+        .bytes()
+        .map(|byte| match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                (byte as char).to_string()
+            }
+            _ => format!("%{byte:02X}"),
+        })
+        .collect()
+}
+
+fn interpolate_form(input: &str, variables: &BTreeMap<String, String>) -> String {
+    interpolate_with(input, variables, true)
 }
 
 fn validate_name(name: &str, kind: &str) -> Result<String> {
@@ -1138,4 +1722,354 @@ fn now_ms() -> u64 {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis() as u64
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HttpRuntimeResult {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    pub index: usize,
+    pub name: String,
+    pub ok: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error_code: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HttpRuntimeEvaluation {
+    pub values: BTreeMap<String, String>,
+    pub extractions: Vec<HttpRuntimeResult>,
+    pub assertions: Vec<HttpRuntimeResult>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RuntimeDocument {
+    extractions: Vec<RuntimeExtraction>,
+    assertions: Vec<RuntimeAssertion>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RuntimeExtraction {
+    name: String,
+    source: String,
+    path: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct RuntimeAssertion {
+    name: String,
+    source: String,
+    path: Option<String>,
+    operator: String,
+    expected: Option<serde_json::Value>,
+}
+
+fn yaml_to_json(value: &serde_yaml::Value) -> serde_json::Value {
+    match value {
+        serde_yaml::Value::Null => serde_json::Value::Null,
+        serde_yaml::Value::Bool(value) => serde_json::Value::Bool(*value),
+        serde_yaml::Value::Number(number) => {
+            if let Some(value) = number.as_i64() {
+                serde_json::Value::from(value)
+            } else if let Some(value) = number.as_u64() {
+                serde_json::Value::from(value)
+            } else {
+                serde_json::Value::from(number.as_f64().unwrap_or_default())
+            }
+        }
+        serde_yaml::Value::String(value) => serde_json::Value::String(value.clone()),
+        serde_yaml::Value::Sequence(values) => {
+            serde_json::Value::Array(values.iter().map(yaml_to_json).collect())
+        }
+        serde_yaml::Value::Mapping(values) => serde_json::Value::Object(
+            values
+                .iter()
+                .filter_map(|(key, value)| {
+                    key.as_str()
+                        .map(|key| (key.to_string(), yaml_to_json(value)))
+                })
+                .collect(),
+        ),
+        serde_yaml::Value::Tagged(tagged) => yaml_to_json(&tagged.value),
+    }
+}
+
+fn runtime_json_string(value: &serde_json::Value) -> Option<String> {
+    let text = if value.is_object() || value.is_array() {
+        serde_json::to_string(value).ok()?
+    } else {
+        match value {
+            serde_json::Value::Null => "null".into(),
+            serde_json::Value::Bool(value) => value.to_string(),
+            serde_json::Value::Number(value) => value.to_string(),
+            serde_json::Value::String(value) => value.clone(),
+            _ => return None,
+        }
+    };
+    (text.len() <= 256 * 1024).then_some(text)
+}
+
+fn read_runtime_value<'a>(
+    source: &str,
+    path: &str,
+    response: &'a HttpResponseSnapshot,
+    duration_ms: u64,
+    json: Option<&'a serde_json::Value>,
+) -> std::result::Result<serde_json::Value, Option<serde_json::Value>> {
+    match source {
+        "status" => response.status.map(serde_json::Value::from).ok_or(None),
+        "durationMs" => Ok(serde_json::Value::from(duration_ms)),
+        "header" => response
+            .headers
+            .iter()
+            .find(|header| header.key.eq_ignore_ascii_case(path))
+            .map(|header| serde_json::Value::String(header.value.clone()))
+            .ok_or(None),
+        "json" => json
+            .and_then(|json| json.pointer(path).cloned())
+            .ok_or(None),
+        _ => Err(None),
+    }
+}
+
+fn scalar_equal(left: &serde_json::Value, right: &serde_json::Value) -> bool {
+    left == right
+}
+
+fn evaluate_assertion(
+    operator: &str,
+    actual: &serde_json::Value,
+    expected: Option<&serde_json::Value>,
+) -> bool {
+    match operator {
+        "exists" => true,
+        "eq" => expected.is_some_and(|expected| scalar_equal(actual, expected)),
+        "neq" => expected.is_some_and(|expected| !scalar_equal(actual, expected)),
+        "contains" => match (
+            actual.as_str(),
+            expected.and_then(serde_json::Value::as_str),
+        ) {
+            (Some(actual), Some(expected)) => actual.contains(expected),
+            _ => false,
+        },
+        "notContains" => match (
+            actual.as_str(),
+            expected.and_then(serde_json::Value::as_str),
+        ) {
+            (Some(actual), Some(expected)) => !actual.contains(expected),
+            _ => false,
+        },
+        "startsWith" => match (
+            actual.as_str(),
+            expected.and_then(serde_json::Value::as_str),
+        ) {
+            (Some(actual), Some(expected)) => actual.starts_with(expected),
+            _ => false,
+        },
+        "endsWith" => match (
+            actual.as_str(),
+            expected.and_then(serde_json::Value::as_str),
+        ) {
+            (Some(actual), Some(expected)) => actual.ends_with(expected),
+            _ => false,
+        },
+        "matches" | "notMatches" => {
+            let matched = match (
+                actual.as_str(),
+                expected.and_then(serde_json::Value::as_str),
+            ) {
+                (Some(actual), Some(pattern))
+                    if actual.len() <= 1_000_000 && pattern.len() <= 1024 =>
+                {
+                    regex::Regex::new(pattern).is_ok_and(|regex| regex.is_match(actual))
+                }
+                _ => false,
+            };
+            if operator == "matches" {
+                matched
+            } else {
+                !matched
+            }
+        }
+        "length" => {
+            let expected = expected.and_then(serde_json::Value::as_u64);
+            expected.is_some_and(|expected| {
+                actual
+                    .as_str()
+                    .is_some_and(|value| value.chars().count() as u64 == expected)
+                    || actual
+                        .as_array()
+                        .is_some_and(|value| value.len() as u64 == expected)
+            })
+        }
+        "gt" | "gte" | "lt" | "lte" => {
+            match (
+                actual.as_f64(),
+                expected.and_then(serde_json::Value::as_f64),
+            ) {
+                (Some(actual), Some(expected)) => match operator {
+                    "gt" => actual > expected,
+                    "gte" => actual >= expected,
+                    "lt" => actual < expected,
+                    _ => actual <= expected,
+                },
+                _ => false,
+            }
+        }
+        "between" => {
+            let bounds = expected.and_then(serde_json::Value::as_array);
+            match (actual.as_f64(), bounds) {
+                (Some(actual), Some(bounds)) if bounds.len() == 2 => {
+                    match (bounds[0].as_f64(), bounds[1].as_f64()) {
+                        (Some(min), Some(max)) => actual >= min && actual <= max,
+                        _ => false,
+                    }
+                }
+                _ => false,
+            }
+        }
+        "in" | "notIn" => {
+            let included = expected
+                .and_then(serde_json::Value::as_array)
+                .is_some_and(|values| values.iter().any(|value| scalar_equal(actual, value)));
+            if operator == "in" {
+                included
+            } else {
+                !included
+            }
+        }
+        "isString" => actual.is_string(),
+        "isNumber" => actual.is_number(),
+        "isBoolean" => actual.is_boolean(),
+        "isArray" => actual.is_array(),
+        "isObject" => actual.is_object(),
+        "isNull" => actual.is_null(),
+        _ => false,
+    }
+}
+
+/// Evaluate massCode runtime extractions/assertions against a response.
+///
+/// JSON uses RFC 6901 pointers, headers compare case-insensitively, and extracted
+/// values use the same scalar/JSON stringification rules as massCode. JavaScript
+/// scripts are intentionally outside this data-only evaluator.
+#[must_use]
+pub fn evaluate_http_runtime(
+    runtime: Option<&serde_yaml::Value>,
+    response: &HttpResponseSnapshot,
+    duration_ms: u64,
+) -> HttpRuntimeEvaluation {
+    let Some(runtime) = runtime else {
+        return HttpRuntimeEvaluation::default();
+    };
+    let json_runtime = yaml_to_json(runtime);
+    let Ok(document) = serde_json::from_value::<RuntimeDocument>(json_runtime) else {
+        return HttpRuntimeEvaluation::default();
+    };
+    let json = if response.truncated || response.body_kind == "binary" || response.status.is_none()
+    {
+        None
+    } else {
+        serde_json::from_str::<serde_json::Value>(&response.body).ok()
+    };
+    let mut evaluation = HttpRuntimeEvaluation::default();
+    let mut scope_bytes = 0usize;
+    let mut scope_limited = false;
+    for (index, rule) in document.extractions.iter().enumerate() {
+        let extracted = read_runtime_value(
+            &rule.source,
+            &rule.path,
+            response,
+            duration_ms,
+            json.as_ref(),
+        )
+        .ok()
+        .filter(|value| !value.is_null())
+        .and_then(|value| runtime_json_string(&value));
+        let mut error = None;
+        if let Some(text) = extracted {
+            if text.len() > 256 * 1024 {
+                error = Some("valueLimit");
+            } else {
+                scope_bytes += rule.name.len() + text.len();
+                if scope_bytes > 2 * 1024 * 1024 {
+                    error = Some("scopeLimit");
+                    scope_limited = true;
+                } else {
+                    evaluation.values.insert(rule.name.clone(), text);
+                }
+            }
+        } else if !scope_limited {
+            error = Some(if rule.source == "json" {
+                if json.is_none() && response.body_kind != "binary" && !response.body.is_empty() {
+                    "invalidJson"
+                } else if response.truncated
+                    || response.body_kind == "binary"
+                    || response.status.is_none()
+                {
+                    "unavailableBody"
+                } else {
+                    "missing"
+                }
+            } else {
+                "missing"
+            });
+        }
+        if scope_limited {
+            error = Some("scopeLimit");
+        }
+        evaluation.extractions.push(HttpRuntimeResult {
+            source: Some("request".into()),
+            index,
+            name: rule.name.clone(),
+            ok: error.is_none(),
+            error_code: error.map(str::to_string),
+        });
+    }
+    if scope_limited {
+        evaluation.values.clear();
+    }
+    for (index, rule) in document.assertions.iter().enumerate() {
+        let path = rule.path.as_deref().unwrap_or("");
+        let actual = read_runtime_value(&rule.source, path, response, duration_ms, json.as_ref());
+        let (ok, error) = match actual {
+            Ok(actual) => (
+                evaluate_assertion(&rule.operator, &actual, rule.expected.as_ref()),
+                if evaluate_assertion(&rule.operator, &actual, rule.expected.as_ref()) {
+                    None
+                } else {
+                    Some("mismatch")
+                },
+            ),
+            Err(_) => (
+                false,
+                Some(if rule.source == "json" {
+                    if json.is_none() && response.body_kind != "binary" && !response.body.is_empty()
+                    {
+                        "invalidJson"
+                    } else if response.truncated
+                        || response.body_kind == "binary"
+                        || response.status.is_none()
+                    {
+                        "unavailableBody"
+                    } else {
+                        "missing"
+                    }
+                } else {
+                    "missing"
+                }),
+            ),
+        };
+        evaluation.assertions.push(HttpRuntimeResult {
+            source: Some("request".into()),
+            index,
+            name: rule.name.clone(),
+            ok,
+            error_code: error.map(str::to_string),
+        });
+    }
+    evaluation
 }
