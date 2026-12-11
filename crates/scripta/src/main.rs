@@ -353,6 +353,13 @@ fn execute_http_job(
     (result, evaluation, script_runs, variables)
 }
 
+#[derive(Clone, Debug)]
+struct HttpWsMessageView {
+    outgoing: bool,
+    body: String,
+    binary: bool,
+}
+
 struct State {
     root: PathBuf,
     vault: Vault,
@@ -428,6 +435,12 @@ struct State {
     http_runner_total: usize,
     http_runner_continue_on_failure: bool,
     http_runner_results: Vec<HttpRunnerResult>,
+    http_ws_connection: Option<scripta_core::HttpWebSocketConnection>,
+    http_ws_request_id: Option<Id>,
+    http_ws_state: String,
+    http_ws_error: Option<String>,
+    http_ws_messages: Vec<HttpWsMessageView>,
+    http_ws_message_edit: TextEdit,
     http_dirty: bool,
     http_dirty_deadline: Option<f64>,
     http_search_deadline: Option<f64>,
@@ -658,6 +671,12 @@ impl State {
             http_runner_total: 0,
             http_runner_continue_on_failure: false,
             http_runner_results: Vec::new(),
+            http_ws_connection: None,
+            http_ws_request_id: None,
+            http_ws_state: "closed".into(),
+            http_ws_error: None,
+            http_ws_messages: Vec::new(),
+            http_ws_message_edit: TextEdit::new(""),
             http_dirty: false,
             http_dirty_deadline: None,
             http_search_deadline: None,
@@ -1058,7 +1077,12 @@ impl State {
         }
     }
 
-    fn move_note_folders_relative(&mut self, ids: &[Id], target_id: Id, position: FolderDropPosition) {
+    fn move_note_folders_relative(
+        &mut self,
+        ids: &[Id],
+        target_id: Id,
+        position: FolderDropPosition,
+    ) {
         let Some(target) = self
             .notes
             .folders()
@@ -1487,7 +1511,13 @@ impl State {
     }
 
     fn reveal_note_folder_in_file_manager(&mut self, id: Id) {
-        let Some(folder) = self.notes.folders().iter().find(|folder| folder.id == id).cloned() else {
+        let Some(folder) = self
+            .notes
+            .folders()
+            .iter()
+            .find(|folder| folder.id == id)
+            .cloned()
+        else {
             return;
         };
         let path = self.notes.notes_root().join(folder.path);
@@ -1980,6 +2010,9 @@ impl State {
     }
 
     fn select_http_request(&mut self, id: Id) {
+        if self.http_ws_request_id.is_some_and(|active| active != id) {
+            self.close_http_websocket();
+        }
         if self.http_dirty {
             self.save_http_current();
         }
@@ -3796,15 +3829,24 @@ runtime:
         let Some(request) = self.selected_http_request().cloned() else {
             return;
         };
-        let index = METHODS
-            .iter()
-            .position(|method| *method == request.method)
-            .unwrap_or(0);
-        let method = METHODS[(index + 1) % METHODS.len()];
+        let (method, protocol) = if request.protocol.as_deref() == Some("websocket") {
+            ("GET".to_string(), None)
+        } else {
+            let index = METHODS
+                .iter()
+                .position(|method| *method == request.method)
+                .unwrap_or(0);
+            if index + 1 == METHODS.len() {
+                ("GET".to_string(), Some("websocket".to_string()))
+            } else {
+                (METHODS[index + 1].to_string(), None)
+            }
+        };
         if let Err(error) = self.http.update_request(
             request.id,
             HttpRequestPatch {
-                method: Some(method.into()),
+                method: Some(method),
+                protocol: Some(protocol),
                 ..HttpRequestPatch::default()
             },
         ) {
@@ -3970,6 +4012,122 @@ runtime:
             Self::redact_http_text(&mut header.value, secrets);
         }
         Self::redact_http_text(&mut response.body, secrets);
+    }
+
+    fn close_http_websocket(&mut self) {
+        if let Some(connection) = self.http_ws_connection.take() {
+            connection.disconnect();
+        }
+        self.http_ws_request_id = None;
+        self.http_ws_state = "closed".into();
+    }
+
+    fn http_websocket_materialize(
+        &self,
+    ) -> std::result::Result<
+        (
+            HttpRequest,
+            BTreeMap<String, String>,
+            BTreeMap<String, String>,
+        ),
+        String,
+    > {
+        let Some(id) = self.http_selected else {
+            return Err("Select a WebSocket request".into());
+        };
+        let Some(request) = self.http.request(id).cloned() else {
+            return Err("Select a WebSocket request".into());
+        };
+        let collection = self
+            .http
+            .resolve_collection(request.folder_id)
+            .map_err(|error| format!("Collection resolution failed: {error}"))?;
+        let collection_config = collection
+            .as_ref()
+            .and_then(|collection| collection.config.clone());
+        let collection_variables =
+            scripta_core::http_collection_variables(collection_config.as_ref());
+        let mut effective_request = request;
+        scripta_core::apply_http_collection(&mut effective_request, collection_config.as_ref());
+        let mut variables = collection_variables.clone();
+        variables.extend(self.active_http_execution_variables());
+        Ok((effective_request, variables, collection_variables))
+    }
+
+    fn toggle_http_websocket(&mut self) {
+        let Some(id) = self.http_selected else {
+            return;
+        };
+        if self.http_ws_request_id == Some(id)
+            && matches!(
+                self.http_ws_state.as_str(),
+                "connecting" | "open" | "closing"
+            )
+        {
+            self.close_http_websocket();
+            self.status = "WebSocket disconnected".into();
+            return;
+        }
+        self.close_http_websocket();
+        if self.http_dirty {
+            self.save_http_current();
+        }
+        let Ok((request, variables, _)) = self.http_websocket_materialize() else {
+            self.status = "Select a WebSocket request".into();
+            return;
+        };
+        match scripta_core::build_http_websocket_connect_input(&request, &variables) {
+            Ok((url, headers)) => {
+                self.http_ws_connection = Some(scripta_core::connect_http_websocket_with_headers(
+                    url, headers,
+                ));
+                self.http_ws_request_id = Some(id);
+                self.http_ws_state = "connecting".into();
+                self.http_ws_error = None;
+                self.http_ws_messages.clear();
+                self.http_response_tab = HttpResponseTab::Response;
+                self.status = "Connecting WebSocket…".into();
+            }
+            Err(error) => {
+                self.http_ws_state = "error".into();
+                self.http_ws_error = Some(error.clone());
+                self.status = format!("WebSocket invalid: {error}");
+            }
+        }
+    }
+
+    fn send_http_websocket_message(&mut self) {
+        if self.http_ws_state != "open" {
+            self.status = "WebSocket is not open".into();
+            return;
+        }
+        let Some(connection) = self.http_ws_connection.as_ref() else {
+            self.status = "WebSocket is not connected".into();
+            return;
+        };
+        let draft = self.http_ws_message_edit.text.clone();
+        if draft.trim().is_empty() {
+            return;
+        }
+        let Ok((_, variables, collection_variables)) = self.http_websocket_materialize() else {
+            self.status = "WebSocket variables unavailable".into();
+            return;
+        };
+        let mut masked_variables = collection_variables;
+        masked_variables.extend(self.active_http_preview_variables());
+        let actual = scripta_core::interpolate_http_variables(&draft, &variables);
+        let display = scripta_core::interpolate_http_variables(&draft, &masked_variables);
+        match connection.send_with_display(actual, display) {
+            Ok(()) => {
+                self.http_ws_message_edit.replace_text(String::new());
+                self.status = "WebSocket message queued".into();
+            }
+            Err(error) => self.status = format!("WebSocket send failed: {error}"),
+        }
+    }
+
+    fn clear_http_websocket_log(&mut self) {
+        self.http_ws_messages.clear();
     }
 
     fn send_http_request(&mut self) {
@@ -7217,7 +7375,10 @@ fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32)
             .into()
     };
 
-    let icon_el: El = if let Some(emoji) = icon_value.as_deref().and_then(|icon| icon.strip_prefix("emoji:")) {
+    let icon_el: El = if let Some(emoji) = icon_value
+        .as_deref()
+        .and_then(|icon| icon.strip_prefix("emoji:"))
+    {
         text(emoji.to_string()).font(type_::BODY).into()
     } else {
         icon(&icons::FOLDER, 15.0)
@@ -7247,16 +7408,18 @@ fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32)
         .accepts_payload(|_: &State, payload: &DragPayload| {
             payload.is::<NoteDrag>() || payload.is::<NoteFolderDrag>()
         })
-        .on_payload_hover(move |s: &mut State, hover, _: &mut Tx| match hover.phase() {
-            PayloadHoverPhase::Enter | PayloadHoverPhase::Over => {
-                s.payload_hover_note_folder = Some(id);
-            }
-            PayloadHoverPhase::Leave => {
-                if s.payload_hover_note_folder == Some(id) {
-                    s.payload_hover_note_folder = None;
+        .on_payload_hover(
+            move |s: &mut State, hover, _: &mut Tx| match hover.phase() {
+                PayloadHoverPhase::Enter | PayloadHoverPhase::Over => {
+                    s.payload_hover_note_folder = Some(id);
                 }
-            }
-        })
+                PayloadHoverPhase::Leave => {
+                    if s.payload_hover_note_folder == Some(id) {
+                        s.payload_hover_note_folder = None;
+                    }
+                }
+            },
+        )
         .on_payload_drop(
             move |s: &mut State, payload: &DragPayload, point, _: &mut Tx| {
                 if let Some(drag) = payload.downcast_ref::<NoteDrag>() {
@@ -7285,7 +7448,13 @@ fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32)
         .drag_preview_label(name.clone())
         .on_press(move |s: &mut State, _: &mut Tx| s.select_note_folder(id))
         .on_double_press(move |s: &mut State, tx: &mut Tx| {
-            if let Some(folder) = s.notes.folders().iter().find(|folder| folder.id == id).cloned() {
+            if let Some(folder) = s
+                .notes
+                .folders()
+                .iter()
+                .find(|folder| folder.id == id)
+                .cloned()
+            {
                 s.editing_note_folder = Some(id);
                 s.folder_name_edit.replace_text(folder.name);
                 tx.focus(format!("note-folder-rename-{id}"), true);
@@ -7313,24 +7482,36 @@ fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32)
                         .enabled(has_custom_icon),
                 );
             let _ = menu_icon;
-            tx.popup_menu(menu, press, move |s: &mut State, picked, tx: &mut Tx| {
-                match picked.as_deref() {
-                    Some("new-folder") => {
-                        match s.notes.create_folder("New Folder", Some(id)) {
-                            Ok(child) => {
-                                s.select_note_folder(child);
-                                if let Some(folder) = s.notes.folders().iter().find(|folder| folder.id == child).cloned() {
-                                    s.editing_note_folder = Some(child);
-                                    s.folder_name_edit.replace_text(folder.name);
-                                    tx.focus(format!("note-folder-rename-{child}"), true);
-                                }
-                                s.status = "Note folder created".into();
+            tx.popup_menu(
+                menu,
+                press,
+                move |s: &mut State, picked, tx: &mut Tx| match picked.as_deref() {
+                    Some("new-folder") => match s.notes.create_folder("New Folder", Some(id)) {
+                        Ok(child) => {
+                            s.select_note_folder(child);
+                            if let Some(folder) = s
+                                .notes
+                                .folders()
+                                .iter()
+                                .find(|folder| folder.id == child)
+                                .cloned()
+                            {
+                                s.editing_note_folder = Some(child);
+                                s.folder_name_edit.replace_text(folder.name);
+                                tx.focus(format!("note-folder-rename-{child}"), true);
                             }
-                            Err(error) => s.status = format!("New note folder failed: {error}"),
+                            s.status = "Note folder created".into();
                         }
-                    }
+                        Err(error) => s.status = format!("New note folder failed: {error}"),
+                    },
                     Some("rename") => {
-                        if let Some(folder) = s.notes.folders().iter().find(|folder| folder.id == id).cloned() {
+                        if let Some(folder) = s
+                            .notes
+                            .folders()
+                            .iter()
+                            .find(|folder| folder.id == id)
+                            .cloned()
+                        {
                             s.editing_note_folder = Some(id);
                             s.folder_name_edit.replace_text(folder.name);
                             tx.focus(format!("note-folder-rename-{id}"), true);
@@ -7344,18 +7525,24 @@ fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32)
                         options.title = "Choose Notes Site Export Destination".into();
                         tx.open_folder(options, move |s: &mut State, result, _tx: &mut Tx| {
                             match result {
-                                Ok(Some(parent)) => match export_notes_folder_site(&s.notes, id, &parent) {
-                                    Ok(export) => {
-                                        s.status = format!(
-                                            "Exported {} notes to {}",
-                                            export.notes,
-                                            export.destination.display()
-                                        );
+                                Ok(Some(parent)) => {
+                                    match export_notes_folder_site(&s.notes, id, &parent) {
+                                        Ok(export) => {
+                                            s.status = format!(
+                                                "Exported {} notes to {}",
+                                                export.notes,
+                                                export.destination.display()
+                                            );
+                                        }
+                                        Err(error) => {
+                                            s.status = format!("Site export failed: {error}")
+                                        }
                                     }
-                                    Err(error) => s.status = format!("Site export failed: {error}"),
-                                },
+                                }
                                 Ok(None) => s.status = "Site export cancelled".into(),
-                                Err(error) => s.status = format!("Site export dialog failed: {error}"),
+                                Err(error) => {
+                                    s.status = format!("Site export dialog failed: {error}")
+                                }
                             }
                         });
                     }
@@ -7365,8 +7552,8 @@ fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32)
                         }
                     }
                     _ => {}
-                }
-            });
+                },
+            );
         })
         .child({
             let mut line = row().w_full().h_full().center_y().gap(3.0);
@@ -7375,7 +7562,11 @@ fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32)
                     row()
                         .key(format!("note-folder-disclosure-{id}"))
                         .role("button")
-                        .label(if is_open { "Collapse folder" } else { "Expand folder" })
+                        .label(if is_open {
+                            "Collapse folder"
+                        } else {
+                            "Expand folder"
+                        })
                         .focusable(true)
                         .size(13.0, 13.0)
                         .center()
@@ -10717,6 +10908,14 @@ fn notes_space(s: &State) -> El {
         .child(content)
 }
 
+fn http_method_label(request: &HttpRequest) -> String {
+    if request.protocol.as_deref() == Some("websocket") {
+        "WS".into()
+    } else {
+        request.method.clone()
+    }
+}
+
 fn http_method_color(method: &str) -> Color {
     match method {
         "GET" => rgb(78, 178, 112),
@@ -10724,6 +10923,7 @@ fn http_method_color(method: &str) -> Color {
         "PUT" => rgb(79, 140, 201),
         "PATCH" => rgb(172, 116, 216),
         "DELETE" => rgb(215, 91, 91),
+        "WS" => rgb(91, 171, 215),
         _ => rgb(130, 130, 130),
     }
 }
@@ -10894,9 +11094,9 @@ fn http_request_sidebar_row(s: &State, request: &HttpRequest, depth: f32) -> El 
             );
         })
         .child(
-            text(request.method.clone())
+            text(http_method_label(request))
                 .font(type_::LABEL)
-                .color(http_method_color(&request.method))
+                .color(http_method_color(&http_method_label(request)))
                 .w(48.0),
         )
         .child(
@@ -11801,6 +12001,162 @@ fn http_assertion_editor_rows(s: &State) -> El {
     )
 }
 
+fn http_websocket_panel(s: &State) -> El {
+    let state_color = match s.http_ws_state.as_str() {
+        "open" => rgb(78, 178, 112),
+        "connecting" | "closing" => rgb(225, 164, 54),
+        "error" => rgb(215, 91, 91),
+        _ => MC.faint,
+    };
+    let mut rows = col().key("http-ws-message-rows").w_full().gap(2.0);
+    if s.http_ws_messages.is_empty() {
+        rows = rows.child(
+            row()
+                .key("http-ws-empty")
+                .h(42.0)
+                .px(10.0)
+                .center_y()
+                .child(
+                    text("No WebSocket messages yet")
+                        .font(type_::BODY)
+                        .color(MC.faint),
+                ),
+        );
+    }
+    for (index, message) in s.http_ws_messages.iter().enumerate() {
+        rows = rows.child(
+            row()
+                .key(format!("http-ws-message-{index}"))
+                .w_full()
+                .min_h(27.0)
+                .px(10.0)
+                .py(4.0)
+                .center_y()
+                .gap(8.0)
+                .fill(if message.outgoing {
+                    MC.accent.alpha(0.07)
+                } else {
+                    Color::TRANSPARENT
+                })
+                .child(
+                    text(if message.outgoing { "↑" } else { "↓" })
+                        .font(type_::BODY)
+                        .color(if message.outgoing {
+                            MC.accent
+                        } else {
+                            rgb(78, 178, 112)
+                        })
+                        .w(16.0),
+                )
+                .child(
+                    text(if message.binary { "binary" } else { "text" })
+                        .font(type_::LABEL)
+                        .color(MC.faint)
+                        .w(45.0),
+                )
+                .child(
+                    text(message.body.clone())
+                        .font(type_::BODY.mono())
+                        .color(MC.text)
+                        .grow(1.0)
+                        .truncate(),
+                ),
+        );
+    }
+
+    col()
+        .key("http-ws-panel")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .child(
+            row()
+                .key("http-ws-status-row")
+                .h(32.0)
+                .px(8.0)
+                .center_y()
+                .gap(7.0)
+                .fill(MC.list)
+                .child(text("●").font(type_::LABEL).color(state_color))
+                .child(
+                    text(s.http_ws_state.clone())
+                        .font(type_::LABEL)
+                        .color(MC.text)
+                        .grow(1.0),
+                )
+                .child(
+                    text(s.http_ws_error.clone().unwrap_or_default())
+                        .font(type_::LABEL)
+                        .color(rgb(215, 91, 91))
+                        .truncate(),
+                )
+                .child(
+                    row()
+                        .key("http-ws-clear")
+                        .role("button")
+                        .label("Clear WebSocket log")
+                        .focusable(true)
+                        .h(23.0)
+                        .px(7.0)
+                        .center()
+                        .radius(4.0)
+                        .fill(MC.hover)
+                        .hover(MC.selected)
+                        .on_press(|s: &mut State, _: &mut Tx| s.clear_http_websocket_log())
+                        .child(text("Clear").font(type_::LABEL).color(MC.text)),
+                ),
+        )
+        .child(
+            col()
+                .key("http-ws-scroll")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .scroll(ScrollSpec::default())
+                .child(rows),
+        )
+        .child(
+            row()
+                .key("http-ws-compose")
+                .h(42.0)
+                .px(8.0)
+                .center_y()
+                .gap(6.0)
+                .fill(MC.list)
+                .child(
+                    text_input(&s.http_ws_message_edit, type_::BODY.mono())
+                        .key("http-ws-message-editor")
+                        .label("WebSocket message")
+                        .placeholder("Message", MC.faint)
+                        .single_line()
+                        .color(MC.text_strong)
+                        .caret(MC.text_strong, MC.accent.alpha(0.25))
+                        .grow(1.0)
+                        .h(29.0)
+                        .px(7.0)
+                        .fill(MC.hover.alpha(0.35))
+                        .on_edit(|s: &mut State| &mut s.http_ws_message_edit)
+                        .on_submit(|s: &mut State, _: &mut Tx| s.send_http_websocket_message()),
+                )
+                .child(
+                    row()
+                        .key("http-ws-send-message")
+                        .role("button")
+                        .label("Send WebSocket message")
+                        .focusable(true)
+                        .h(29.0)
+                        .px(10.0)
+                        .center()
+                        .radius(5.0)
+                        .fill(MC.accent)
+                        .hover(MC.accent)
+                        .on_press(|s: &mut State, _: &mut Tx| s.send_http_websocket_message())
+                        .child(text("Send").font(type_::LABEL).color(MC.text_strong)),
+                ),
+        )
+        .into()
+}
+
 fn http_detail(s: &State) -> El {
     let Some(request) = s.selected_http_request().cloned() else {
         return col()
@@ -11818,6 +12174,7 @@ fn http_detail(s: &State) -> El {
     };
     let id = request.id;
     let in_trash = request.is_deleted == 1;
+    let is_websocket = request.protocol.as_deref() == Some("websocket");
     let header = row()
         .key("http-detail-header")
         .h(52.0)
@@ -11835,13 +12192,13 @@ fn http_detail(s: &State) -> El {
                 .px(9.0)
                 .center()
                 .radius(5.0)
-                .fill(http_method_color(&request.method).alpha(0.16))
+                .fill(http_method_color(&http_method_label(&request)).alpha(0.16))
                 .hover(MC.hover)
                 .on_press(|s: &mut State, _: &mut Tx| s.cycle_http_method())
                 .child(
-                    text(request.method.clone())
+                    text(http_method_label(&request))
                         .font(type_::LABEL)
-                        .color(http_method_color(&request.method)),
+                        .color(http_method_color(&http_method_label(&request))),
                 ),
         )
         .child(
@@ -11863,7 +12220,15 @@ fn http_detail(s: &State) -> El {
             row()
                 .key("http-send")
                 .role("button")
-                .label("Send request")
+                .label(if is_websocket {
+                    if matches!(s.http_ws_state.as_str(), "connecting" | "open") {
+                        "Disconnect WebSocket"
+                    } else {
+                        "Connect WebSocket"
+                    }
+                } else {
+                    "Send request"
+                })
                 .focusable(true)
                 .h(30.0)
                 .px(11.0)
@@ -11872,9 +12237,27 @@ fn http_detail(s: &State) -> El {
                 .radius(5.0)
                 .fill(MC.accent)
                 .hover(MC.accent)
-                .on_press(|s: &mut State, _: &mut Tx| s.send_http_request())
+                .on_press(move |s: &mut State, _: &mut Tx| {
+                    if is_websocket {
+                        s.toggle_http_websocket();
+                    } else {
+                        s.send_http_request();
+                    }
+                })
                 .child(icon(&icons::SEND, 13.0).color(MC.text_strong))
-                .child(text("Send").font(type_::LABEL).color(MC.text_strong)),
+                .child(
+                    text(if is_websocket {
+                        if matches!(s.http_ws_state.as_str(), "connecting" | "open") {
+                            "Disconnect"
+                        } else {
+                            "Connect"
+                        }
+                    } else {
+                        "Send"
+                    })
+                    .font(type_::LABEL)
+                    .color(MC.text_strong),
+                ),
         )
         .child(small_icon_button(
             "http-favorite".into(),
@@ -12952,7 +13335,7 @@ fn http_detail(s: &State) -> El {
         }
     };
 
-    let response_tabs = row()
+    let mut response_tabs = row()
         .key("http-response-tabs")
         .h(30.0)
         .px(8.0)
@@ -12966,22 +13349,25 @@ fn http_detail(s: &State) -> El {
         ))
         .child(http_response_tab_button(
             "http-response-response",
-            "Response",
+            if is_websocket { "Messages" } else { "Response" },
             HttpResponseTab::Response,
             s.http_response_tab == HttpResponseTab::Response,
-        ))
-        .child(http_response_tab_button(
-            "http-response-cookies",
-            "Cookies",
-            HttpResponseTab::Cookies,
-            s.http_response_tab == HttpResponseTab::Cookies,
-        ))
-        .child(http_response_tab_button(
-            "http-response-history",
-            "History",
-            HttpResponseTab::History,
-            s.http_response_tab == HttpResponseTab::History,
         ));
+    if !is_websocket {
+        response_tabs = response_tabs
+            .child(http_response_tab_button(
+                "http-response-cookies",
+                "Cookies",
+                HttpResponseTab::Cookies,
+                s.http_response_tab == HttpResponseTab::Cookies,
+            ))
+            .child(http_response_tab_button(
+                "http-response-history",
+                "History",
+                HttpResponseTab::History,
+                s.http_response_tab == HttpResponseTab::History,
+            ));
+    }
 
     static KIT: LazyLock<Kit> = LazyLock::new(|| Kit::neutral(true));
     let response_body: El = match s.http_response_tab {
@@ -13173,7 +13559,9 @@ fn http_detail(s: &State) -> El {
                 .into()
         }
         HttpResponseTab::Response => {
-            if let Some(response) = &s.http_response {
+            if is_websocket {
+                http_websocket_panel(s)
+            } else if let Some(response) = &s.http_response {
                 let mut rows = col().key("http-response-header-rows").w_full().gap(1.0);
                 for (index, header) in response.headers.iter().enumerate() {
                     rows = rows.child(
@@ -15697,6 +16085,11 @@ fn seed_http_demo(s: &mut State) {
         std::env::var("MASSCODE_DEMO_HTTP_BASE")
             .unwrap_or_else(|_| "https://api.masscode.io".into()),
     );
+    variables.insert(
+        "wsBase".to_string(),
+        std::env::var("MASSCODE_DEMO_WS_BASE")
+            .unwrap_or_else(|_| "wss://echo.websocket.org".into()),
+    );
     s.http
         .create_environment("Demo API", variables)
         .expect("demo HTTP environment");
@@ -15773,6 +16166,28 @@ fn seed_http_demo(s: &mut State) {
             s.load_http_editor();
         }
     }
+    let socket = s
+        .http
+        .create_request("Store events", Some(store))
+        .expect("demo websocket request");
+    s.http
+        .update_request(
+            socket,
+            HttpRequestPatch {
+                protocol: Some(Some("websocket".into())),
+                method: Some("GET".into()),
+                url: Some("{{wsBase}}/events".into()),
+                headers: Some(vec![HttpKeyValue {
+                    key: "x-demo-space".into(),
+                    value: "masscode".into(),
+                    enabled: Some(true),
+                    ..HttpKeyValue::default()
+                }]),
+                description: Some("Realtime store event stream.".into()),
+                ..HttpRequestPatch::default()
+            },
+        )
+        .expect("demo websocket request patch");
 }
 
 fn seed_demo(s: &mut State) {
@@ -16014,6 +16429,66 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     {
         s.http_search_deadline = None;
         s.ensure_http_selection();
+        return true;
+    }
+    let mut websocket_events = Vec::new();
+    if let Some(connection) = s.http_ws_connection.as_ref() {
+        loop {
+            match connection.try_recv() {
+                Ok(event) => websocket_events.push(event),
+                Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    websocket_events.push(scripta_core::HttpWebSocketEvent::Closed {
+                        code: None,
+                        reason: "connection worker stopped".into(),
+                    });
+                    break;
+                }
+            }
+        }
+    }
+    if !websocket_events.is_empty() {
+        for event in websocket_events {
+            match event {
+                scripta_core::HttpWebSocketEvent::Connected => {
+                    s.http_ws_state = "open".into();
+                    s.http_ws_error = None;
+                    s.status = "WebSocket connected".into();
+                }
+                scripta_core::HttpWebSocketEvent::Sent { body } => {
+                    s.http_ws_messages.push(HttpWsMessageView {
+                        outgoing: true,
+                        body,
+                        binary: false,
+                    });
+                }
+                scripta_core::HttpWebSocketEvent::Message { body, binary } => {
+                    s.http_ws_messages.push(HttpWsMessageView {
+                        outgoing: false,
+                        body,
+                        binary,
+                    });
+                }
+                scripta_core::HttpWebSocketEvent::Closed { code, reason } => {
+                    s.http_ws_state = "closed".into();
+                    s.status = match code {
+                        Some(code) if reason.is_empty() => format!("WebSocket closed ({code})"),
+                        Some(code) => format!("WebSocket closed ({code}): {reason}"),
+                        None if reason.is_empty() => "WebSocket closed".into(),
+                        None => format!("WebSocket closed: {reason}"),
+                    };
+                }
+                scripta_core::HttpWebSocketEvent::Error(error) => {
+                    s.http_ws_state = "error".into();
+                    s.http_ws_error = Some(error.clone());
+                    s.status = format!("WebSocket error: {error}");
+                }
+            }
+        }
+        if s.http_ws_messages.len() > 200 {
+            let excess = s.http_ws_messages.len() - 200;
+            s.http_ws_messages.drain(0..excess);
+        }
         return true;
     }
     let received = s

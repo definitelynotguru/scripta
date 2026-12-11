@@ -1480,6 +1480,109 @@ fn drawings_vault_persists_excalidraw_freedraw_files() {
 }
 
 #[test]
+fn websocket_connection_round_trips_messages_without_blocking_ui_state() {
+    use futures_util::{SinkExt, StreamExt};
+    use tokio_tungstenite::tungstenite::Message;
+
+    let (port_sender, port_receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime.block_on(async move {
+            let std_listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            std_listener.set_nonblocking(true).unwrap();
+            let port = std_listener.local_addr().unwrap().port();
+            let listener = tokio::net::TcpListener::from_std(std_listener).unwrap();
+            port_sender.send(port).unwrap();
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut socket = tokio_tungstenite::accept_async(stream).await.unwrap();
+            let Some(Ok(Message::Text(body))) = socket.next().await else {
+                panic!("expected websocket text message");
+            };
+            socket
+                .send(Message::text(format!("echo:{body}")))
+                .await
+                .unwrap();
+            socket.close(None).await.unwrap();
+        });
+    });
+    let port = port_receiver
+        .recv_timeout(std::time::Duration::from_secs(3))
+        .unwrap();
+
+    let temp = tempfile::tempdir().unwrap();
+    let mut vault = scripta_core::HttpVault::open(temp.path()).unwrap();
+    let id = vault.create_request("Socket", None).unwrap();
+    let mut request = vault.request(id).unwrap().clone();
+    request.url = format!("ws://127.0.0.1:{port}/socket?stale=yes");
+    request.query = vec![scripta_core::HttpKeyValue {
+        key: "room".into(),
+        value: "{{room}}".into(),
+        description: None,
+        enabled: Some(true),
+    }];
+    request.headers = vec![scripta_core::HttpKeyValue {
+        key: "X-Client".into(),
+        value: "scripta".into(),
+        description: None,
+        enabled: Some(true),
+    }];
+    request.auth.kind = "bearer".into();
+    request.auth.token = Some("{{token}}".into());
+    let variables = std::collections::BTreeMap::from([
+        ("room".to_string(), "blue room".to_string()),
+        ("token".to_string(), "secret".to_string()),
+    ]);
+    let (url, headers) =
+        scripta_core::build_http_websocket_connect_input(&request, &variables).unwrap();
+    assert_eq!(
+        url,
+        format!("ws://127.0.0.1:{port}/socket?room=blue%20room")
+    );
+    assert!(headers.contains(&("x-client".into(), "scripta".into())));
+    assert!(headers.contains(&("authorization".into(), "Bearer secret".into())));
+    request.headers.push(scripta_core::HttpKeyValue {
+        key: "sec-websocket-protocol".into(),
+        value: "bad".into(),
+        description: None,
+        enabled: Some(true),
+    });
+    assert_eq!(
+        scripta_core::build_http_websocket_connect_input(&request, &variables).unwrap_err(),
+        "WS_INVALID"
+    );
+
+    let connection = scripta_core::connect_http_websocket(format!("ws://127.0.0.1:{port}"));
+    assert_eq!(
+        connection
+            .recv_timeout(std::time::Duration::from_secs(3))
+            .unwrap(),
+        scripta_core::HttpWebSocketEvent::Connected
+    );
+    connection.send("hello").unwrap();
+    assert_eq!(
+        connection
+            .recv_timeout(std::time::Duration::from_secs(3))
+            .unwrap(),
+        scripta_core::HttpWebSocketEvent::Sent {
+            body: "hello".into(),
+        }
+    );
+    assert_eq!(
+        connection
+            .recv_timeout(std::time::Duration::from_secs(3))
+            .unwrap(),
+        scripta_core::HttpWebSocketEvent::Message {
+            body: "echo:hello".into(),
+            binary: false,
+        }
+    );
+    connection.disconnect();
+}
+
+#[test]
 fn openapi_import_preserves_operations_examples_security_and_environment() {
     let temp = tempfile::tempdir().unwrap();
     let mut vault = scripta_core::HttpVault::open(temp.path()).unwrap();
@@ -1713,7 +1816,6 @@ fn note_export_renders_html_and_pdf() {
     assert!(pdf.len() > 500);
 }
 
-
 #[test]
 fn notes_folder_site_export_writes_linked_static_pages() {
     let temp = tempfile::tempdir().unwrap();
@@ -1721,7 +1823,9 @@ fn notes_folder_site_export_writes_linked_static_pages() {
     let mut notes = scripta_core::NotesVault::open(temp.path()).unwrap();
     let folder = notes.create_folder("Projects", None).unwrap();
     let child = notes.create_folder("Guides", Some(folder)).unwrap();
-    let target = notes.create_note("Target Note", Some(folder), None).unwrap();
+    let target = notes
+        .create_note("Target Note", Some(folder), None)
+        .unwrap();
     notes
         .update_note(
             target,
@@ -1751,13 +1855,21 @@ fn notes_folder_site_export_writes_linked_static_pages() {
         .read_dir()
         .unwrap()
         .filter_map(std::result::Result::ok)
-        .find(|entry| entry.file_name().to_string_lossy().starts_with(&format!("{source}-")))
+        .find(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with(&format!("{source}-"))
+        })
         .unwrap();
     let guide = fs::read_to_string(guide_file.path()).unwrap();
     assert!(guide.contains("site-sidebar"));
     assert!(guide.contains("Guide Home"));
     assert!(guide.contains("<span>Guides</span>"));
-    assert!(guide.contains("href=\"2-Target-Note.html\"") || guide.contains("href=\"1-Target-Note.html\""));
+    assert!(
+        guide.contains("href=\"2-Target-Note.html\"")
+            || guide.contains("href=\"1-Target-Note.html\"")
+    );
     assert!(guide.contains(">the target</a>"));
     assert!(guide.contains("checked"));
     assert!(guide.contains("const notes="));
@@ -1817,7 +1929,12 @@ fn notes_folders_rename_move_icon_and_delete_like_masscode() {
     assert!(temp.path().join("notes/Target/Renamed/Nested.md").exists());
     assert!(!temp.path().join("notes/Parent/Renamed").exists());
     assert_eq!(
-        notes.folders().iter().find(|folder| folder.id == child).unwrap().parent_id,
+        notes
+            .folders()
+            .iter()
+            .find(|folder| folder.id == child)
+            .unwrap()
+            .parent_id,
         Some(target)
     );
     assert!(

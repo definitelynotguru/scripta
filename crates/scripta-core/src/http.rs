@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
+use regex::Regex;
 use serde::{Deserialize, Serialize};
 use walkdir::WalkDir;
 
@@ -2421,6 +2422,93 @@ fn append_query_entries(
         .split_once('?')
         .map_or(without_fragment.as_str(), |(path, _)| path);
     format!("{}?{}{}", path, entries.join("&"), fragment)
+}
+
+/// Build the validated URL and handshake headers for a massCode WebSocket request.
+///
+/// Handshake-critical headers are rejected for the same reason as upstream: the
+/// WebSocket transport owns framing, upgrade negotiation, host and payload length.
+pub fn build_http_websocket_connect_input(
+    request: &HttpRequest,
+    variables: &BTreeMap<String, String>,
+) -> std::result::Result<(String, Vec<(String, String)>), String> {
+    let mut query = request.query.clone();
+    if request.auth.kind == "apikey" && request.auth.location.as_deref() == Some("query") {
+        query.push(HttpKeyValue {
+            key: request.auth.key.clone().unwrap_or_default(),
+            value: request.auth.value.clone().unwrap_or_default(),
+            description: None,
+            enabled: Some(true),
+        });
+    }
+    let url = append_query_entries(&request.url, &query, variables);
+    let parsed = url::Url::parse(&url).map_err(|_| "WS_INVALID".to_string())?;
+    if !matches!(parsed.scheme(), "ws" | "wss")
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+        || parsed.fragment().is_some()
+        || Regex::new(r"\{\{.*?\}\}")
+            .expect("unresolved variable regex")
+            .is_match(&url)
+    {
+        return Err("WS_INVALID".into());
+    }
+    let mut headers = request
+        .headers
+        .iter()
+        .filter(|header| header.enabled.unwrap_or(true) && !header.key.trim().is_empty())
+        .map(|header| {
+            (
+                interpolate(&header.key, variables).to_ascii_lowercase(),
+                interpolate(&header.value, variables),
+            )
+        })
+        .collect::<Vec<_>>();
+    match request.auth.kind.as_str() {
+        "bearer" => {
+            if let Some(token) = &request.auth.token {
+                headers.push((
+                    "authorization".into(),
+                    format!("Bearer {}", interpolate(token, variables)),
+                ));
+            }
+        }
+        "basic" => {
+            let username = interpolate(
+                request.auth.username.as_deref().unwrap_or_default(),
+                variables,
+            );
+            let password = interpolate(
+                request.auth.password.as_deref().unwrap_or_default(),
+                variables,
+            );
+            headers.push((
+                "authorization".into(),
+                format!(
+                    "Basic {}",
+                    base64_encode(format!("{username}:{password}").as_bytes())
+                ),
+            ));
+        }
+        "apikey" if request.auth.location.as_deref() != Some("query") => {
+            let key = interpolate(request.auth.key.as_deref().unwrap_or_default(), variables);
+            let value = interpolate(request.auth.value.as_deref().unwrap_or_default(), variables);
+            if !key.is_empty() {
+                headers.push((key.to_ascii_lowercase(), value));
+            }
+        }
+        _ => {}
+    }
+    for (key, _) in &headers {
+        if matches!(
+            key.as_str(),
+            "host" | "connection" | "upgrade" | "content-length" | "transfer-encoding"
+        ) || key.starts_with("sec-websocket-")
+        {
+            return Err("WS_INVALID".into());
+        }
+    }
+    Ok((url, headers))
 }
 
 struct HttpPreviewParts {

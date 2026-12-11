@@ -10,6 +10,7 @@ mod drawings;
 mod error;
 mod http;
 mod http_import;
+mod http_ws;
 mod markdown;
 mod math;
 mod model;
@@ -29,18 +30,22 @@ pub use http::{
     HttpHistoryRecord, HttpKeyValue, HttpRequest, HttpRequestPatch, HttpRequestQuery,
     HttpResponseSnapshot, HttpRuntimeAssertion, HttpRuntimeEvaluation, HttpRuntimeExtraction,
     HttpRuntimeResult, HttpVault, apply_http_collection, build_http_axios_preview,
-    build_http_curl_preview, build_http_fetch_preview, build_http_raw_preview, clear_http_cookies,
-    delete_http_cookie_record, evaluate_http_runtime, execute_http_request,
-    execute_http_request_with_cookie_control, execute_http_request_with_cookies,
-    http_collection_variables, http_cookie_header_for_url, http_cookies_enabled,
-    interpolate_http_variables, list_http_cookie_records, merge_http_collection_runtime,
-    parse_http_request_markdown, read_http_runtime_rules, read_http_runtime_scripts,
-    serialize_http_request_markdown, set_http_cookies_enabled, write_http_runtime_rules,
-    write_http_runtime_scripts,
+    build_http_curl_preview, build_http_fetch_preview, build_http_raw_preview,
+    build_http_websocket_connect_input, clear_http_cookies, delete_http_cookie_record,
+    evaluate_http_runtime, execute_http_request, execute_http_request_with_cookie_control,
+    execute_http_request_with_cookies, http_collection_variables, http_cookie_header_for_url,
+    http_cookies_enabled, interpolate_http_variables, list_http_cookie_records,
+    merge_http_collection_runtime, parse_http_request_markdown, read_http_runtime_rules,
+    read_http_runtime_scripts, serialize_http_request_markdown, set_http_cookies_enabled,
+    write_http_runtime_rules, write_http_runtime_scripts,
 };
 pub use http_import::{
     HttpImportSummary, import_bruno_opencollection, import_openapi_document,
     import_postman_collection,
+};
+pub use http_ws::{
+    HttpWebSocketConnection, HttpWebSocketEvent, connect_http_websocket,
+    connect_http_websocket_with_headers,
 };
 pub use markdown::{parse_snippet_markdown, serialize_snippet_markdown};
 pub use math::{MathLineResult, MathNotebook, MathSheet, evaluate_math_lines};
@@ -51,6 +56,8 @@ pub use model::{
 pub use notes::{
     Note, NotePatch, NoteQuery, NotesVault, parse_note_markdown, serialize_note_markdown,
 };
-pub use notes_export::{NotesFolderSiteExport, export_notes_folder_site, note_html_document, note_pdf_bytes};
+pub use notes_export::{
+    NotesFolderSiteExport, export_notes_folder_site, note_html_document, note_pdf_bytes,
+};
 pub use preferences::{AppPreferences, PreferencesStore};
 pub use vault::Vault;

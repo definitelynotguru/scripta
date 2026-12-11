@@ -1,0 +1,9 @@
+[
+  {"t": 0.1, "type": "tap", "key": "space-http"},
+  {"t": 0.45, "type": "tap", "key": "http-request-4"},
+  {"t": 0.8, "type": "tap", "key": "http-send"},
+  {"t": 2.0, "type": "tap", "key": "http-ws-message-editor"},
+  {"t": 2.25, "type": "paste", "text": "hello {{wsBase}}"},
+  {"t": 2.55, "type": "key", "name": "Enter"},
+  {"t": 5.0, "type": "mark", "name": "done"}
+]
