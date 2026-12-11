@@ -1,0 +1,7 @@
+[
+  {"t":0.1,"type":"tap","key":"space-http"},
+  {"t":0.35,"type":"tap","key":"http-name-editor"},
+  {"t":0.55,"type":"key","name":"a","cmd":true},
+  {"t":0.7,"type":"type","text":"Renamed products","every":0.018},
+  {"t":1.8,"type":"mark","name":"done"}
+]

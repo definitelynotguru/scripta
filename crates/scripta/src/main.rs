@@ -343,6 +343,7 @@ struct State {
     http_collection_dirty_deadline: Option<f64>,
     http_library_mode: LibraryMode,
     http_query: TextEdit,
+    http_name_edit: TextEdit,
     http_url_edit: TextEdit,
     http_body_edit: TextEdit,
     http_description_edit: TextEdit,
@@ -549,6 +550,7 @@ impl State {
             http_collection_dirty_deadline: None,
             http_library_mode: LibraryMode::All,
             http_query: TextEdit::new(""),
+            http_name_edit: TextEdit::new(""),
             http_url_edit: TextEdit::new(""),
             http_body_edit: TextEdit::new(""),
             http_description_edit: TextEdit::new(""),
@@ -1132,6 +1134,7 @@ impl State {
         }
         if let Some(request) = self.selected_http_request().cloned() {
             let script_trusted = self.http_request_scripts_are_trusted(&request);
+            self.http_name_edit.replace_text(request.name.clone());
             self.http_url_edit.replace_text(request.url);
             self.http_body_edit
                 .replace_text(request.body.clone().unwrap_or_default());
@@ -2947,6 +2950,7 @@ runtime:
         match self.http.update_request(
             id,
             HttpRequestPatch {
+                name: Some(self.http_name_edit.text.trim().to_string()),
                 url: Some(self.http_url_edit.text.trim().to_string()),
                 query: Some(query),
                 headers: Some(headers),
@@ -9512,6 +9516,28 @@ fn http_detail(s: &State) -> El {
         .min_w(0.0)
         .h_full()
         .fill(MC.editor)
+        .child(
+            row()
+                .key("http-name-row")
+                .h(38.0)
+                .px(12.0)
+                .center_y()
+                .child(
+                    text_input(&s.http_name_edit, type_::BODY)
+                        .key("http-name-editor")
+                        .label("Request name")
+                        .placeholder("Request name", MC.faint)
+                        .single_line()
+                        .color(MC.text_strong)
+                        .caret(MC.text_strong, MC.accent.alpha(0.25))
+                        .w_full()
+                        .h(30.0)
+                        .px(2.0)
+                        .on_edit(|s: &mut State| &mut s.http_name_edit)
+                        .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx)),
+                ),
+        )
+        .child(divider_horizontal("http-name-divider"))
         .child(header)
         .child(divider_horizontal("http-header-divider"))
         .child(tabs)
