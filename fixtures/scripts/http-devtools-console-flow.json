@@ -1,0 +1,12 @@
+[
+  {"t":0.1,"type":"tap","key":"space-http"},
+  {"t":0.35,"type":"tap","key":"http-tab-scripts"},
+  {"t":0.6,"type":"tap","key":"http-pre-script-editor"},
+  {"t":0.8,"type":"key","name":"a","cmd":true},
+  {"t":0.95,"type":"type","text":"console.log('hello console');","every":0.015},
+  {"t":1.9,"type":"tap","key":"http-script-trust"},
+  {"t":2.25,"type":"tap","key":"http-send"},
+  {"t":4.3,"type":"tap","key":"http-devtools-console-toggle"},
+  {"t":5.0,"type":"tap","key":"http-console-entry-1"},
+  {"t":5.6,"type":"mark","name":"done"}
+]

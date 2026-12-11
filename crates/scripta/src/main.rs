@@ -199,6 +199,17 @@ fn http_script_runs_succeeded(script_runs: &[(String, http_scripts::HttpScriptEx
     })
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct HttpConsoleEntry {
+    id: u64,
+    level: String,
+    kind: String,
+    message: String,
+    details: String,
+    status: Option<u16>,
+    duration_ms: Option<u64>,
+}
+
 struct HttpExecutionInput {
     request: HttpRequest,
     cookie_scope: String,
@@ -454,6 +465,12 @@ struct State {
     http_runtime_evaluation: Option<HttpRuntimeEvaluation>,
     http_response_receiver: Option<std::sync::mpsc::Receiver<HttpJobResult>>,
     http_runner_receiver: Option<std::sync::mpsc::Receiver<HttpRunnerResult>>,
+    http_devtools_open: bool,
+    http_devtools_tab: u8,
+    http_console_entries: Vec<HttpConsoleEntry>,
+    http_console_next_id: u64,
+    http_console_selected: Option<u64>,
+    http_console_filter: TextEdit,
     http_runner_cancel: Option<Arc<AtomicBool>>,
     http_runner_prepared_folder: Option<Id>,
     http_runner_prepared: Vec<HttpRequest>,
@@ -702,6 +719,12 @@ impl State {
             http_runtime_evaluation: None,
             http_response_receiver: None,
             http_runner_receiver: None,
+            http_devtools_open: false,
+            http_devtools_tab: 0,
+            http_console_entries: Vec::new(),
+            http_console_next_id: 1,
+            http_console_selected: None,
+            http_console_filter: TextEdit::new(""),
             http_runner_cancel: None,
             http_runner_prepared_folder: None,
             http_runner_prepared: Vec::new(),
@@ -4388,6 +4411,96 @@ runtime:
                 self.http_ws_error = Some(error.clone());
                 self.status = format!("WebSocket invalid: {error}");
             }
+        }
+    }
+
+    fn append_http_console_entry(
+        &mut self,
+        level: impl Into<String>,
+        kind: impl Into<String>,
+        message: impl Into<String>,
+        details: impl Into<String>,
+        status: Option<u16>,
+        duration_ms: Option<u64>,
+    ) {
+        let id = self.http_console_next_id;
+        self.http_console_next_id += 1;
+        self.http_console_entries.push(HttpConsoleEntry {
+            id,
+            level: level.into(),
+            kind: kind.into(),
+            message: message.into(),
+            details: details.into(),
+            status,
+            duration_ms,
+        });
+        if self.http_console_entries.len() > 200 {
+            let excess = self.http_console_entries.len() - 200;
+            self.http_console_entries.drain(0..excess);
+        }
+    }
+
+    fn record_http_console_execution(
+        &mut self,
+        request: &HttpRequest,
+        response: &HttpResponseSnapshot,
+        final_url: &str,
+        duration_ms: u64,
+        script_runs: &[(String, http_scripts::HttpScriptExecution)],
+    ) {
+        if !final_url.is_empty() || response.status.is_some() || response.error.is_some() {
+            let failed =
+                response.error.is_some() || response.status.is_none_or(|status| status >= 400);
+            self.append_http_console_entry(
+                if failed { "error" } else { "info" },
+                "network",
+                format!("{} {}", request.method, final_url),
+                format!(
+                    "status: {}
+error: {}",
+                    response.status.unwrap_or(0),
+                    response.error.as_deref().unwrap_or("none")
+                ),
+                response.status,
+                Some(duration_ms),
+            );
+        }
+        for (phase, execution) in script_runs {
+            for log in &execution.logs {
+                let level = if log.to_lowercase().starts_with("error") {
+                    "error"
+                } else if log.to_lowercase().starts_with("warn") {
+                    "warn"
+                } else {
+                    "log"
+                };
+                self.append_http_console_entry(
+                    level,
+                    "script",
+                    format!("{phase}: {log}"),
+                    format!(
+                        "phase: {phase}
+log: {log}"
+                    ),
+                    None,
+                    None,
+                );
+            }
+        }
+    }
+
+    fn clear_http_console(&mut self) {
+        self.http_console_entries.clear();
+        self.http_console_selected = None;
+        self.status = "HTTP console cleared".into();
+    }
+
+    fn toggle_http_devtools(&mut self, tab: u8) {
+        if self.http_devtools_open && self.http_devtools_tab == tab {
+            self.http_devtools_open = false;
+        } else {
+            self.http_devtools_open = true;
+            self.http_devtools_tab = tab;
         }
     }
 
@@ -15423,19 +15536,364 @@ fn http_collection_panel(s: &State) -> El {
         .into()
 }
 
-fn http_space(s: &State) -> El {
+fn http_devtools_panel(s: &State) -> El {
+    let filter = s.http_console_filter.text.to_lowercase();
+    let visible = s
+        .http_console_entries
+        .iter()
+        .filter(|entry| {
+            filter.is_empty()
+                || entry.message.to_lowercase().contains(&filter)
+                || entry.details.to_lowercase().contains(&filter)
+        })
+        .collect::<Vec<_>>();
+    let content: El = if s.http_devtools_tab == 1 {
+        col()
+            .key("http-terminal-panel")
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .center()
+            .child(
+                text("Terminal sessions are not implemented in the Rust port yet")
+                    .font(type_::BODY)
+                    .color(MC.faint),
+            )
+            .into()
+    } else {
+        let mut rows = col().key("http-console-rows").w_full().gap(1.0);
+        if visible.is_empty() {
+            rows = rows.child(
+                row()
+                    .key("http-console-empty")
+                    .h(30.0)
+                    .px(10.0)
+                    .center_y()
+                    .child(text("No console entries").font(type_::BODY).color(MC.faint)),
+            );
+        }
+        for entry in &visible {
+            let id = entry.id;
+            let expanded = s.http_console_selected == Some(id);
+            let level_color = match entry.level.as_str() {
+                "error" => MC.danger,
+                "warn" => rgb(218, 165, 72),
+                _ => MC.text,
+            };
+            let mut row_content = row()
+                .key(format!("http-console-entry-{id}"))
+                .role("button")
+                .label("Toggle console entry details")
+                .focusable(true)
+                .w_full()
+                .min_h(27.0)
+                .px(9.0)
+                .center_y()
+                .gap(8.0)
+                .fill(if expanded {
+                    MC.selected
+                } else {
+                    Color::TRANSPARENT
+                })
+                .hover(MC.hover)
+                .on_press(move |s: &mut State, _: &mut Tx| {
+                    s.http_console_selected = if s.http_console_selected == Some(id) {
+                        None
+                    } else {
+                        Some(id)
+                    };
+                })
+                .child(
+                    text(entry.level.clone())
+                        .font(type_::LABEL.mono())
+                        .color(level_color)
+                        .w(42.0),
+                )
+                .child(
+                    text(entry.message.clone())
+                        .font(type_::LABEL.mono())
+                        .color(MC.text)
+                        .grow(1.0)
+                        .truncate(),
+                );
+            if let Some(status) = entry.status {
+                row_content = row_content.child(
+                    text(status.to_string())
+                        .font(type_::LABEL.mono())
+                        .color(MC.faint),
+                );
+            }
+            if let Some(duration) = entry.duration_ms {
+                row_content = row_content.child(
+                    text(format!("{duration} ms"))
+                        .font(type_::LABEL.mono())
+                        .color(MC.faint),
+                );
+            }
+            let mut item = col()
+                .key(format!("http-console-item-{id}"))
+                .w_full()
+                .child(row_content);
+            if expanded {
+                item = item.child(
+                    text(entry.details.clone())
+                        .key(format!("http-console-details-{id}"))
+                        .font(type_::LABEL.mono())
+                        .color(MC.muted)
+                        .px(58.0)
+                        .py(4.0),
+                );
+            }
+            rows = rows.child(item);
+        }
+        let copied = visible
+            .iter()
+            .map(|entry| {
+                format!(
+                    "{{\"level\":\"{}\",\"kind\":\"{}\",\"message\":{}}}",
+                    entry.level,
+                    entry.kind,
+                    serde_json::to_string(&entry.message).unwrap_or_default()
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        col()
+            .key("http-console-panel")
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .child(
+                row()
+                    .key("http-console-toolbar")
+                    .h(30.0)
+                    .px(7.0)
+                    .center_y()
+                    .gap(6.0)
+                    .child(
+                        text_input(&s.http_console_filter, type_::LABEL)
+                            .key("http-console-filter")
+                            .label("Filter HTTP console")
+                            .placeholder("Filter", MC.faint)
+                            .single_line()
+                            .w(190.0)
+                            .h(22.0)
+                            .px(6.0)
+                            .fill(MC.editor)
+                            .color(MC.text)
+                            .on_edit(|s: &mut State| &mut s.http_console_filter),
+                    )
+                    .child(spacer())
+                    .child(
+                        row()
+                            .key("http-console-copy")
+                            .role("button")
+                            .label("Copy HTTP console entries")
+                            .focusable(true)
+                            .h(22.0)
+                            .px(7.0)
+                            .center()
+                            .radius(4.0)
+                            .fill(MC.hover)
+                            .hover(MC.selected)
+                            .on_press(move |s: &mut State, tx: &mut Tx| {
+                                tx.copy(copied.clone());
+                                s.status = "HTTP console copied".into();
+                            })
+                            .child(text("Copy").font(type_::LABEL).color(MC.text)),
+                    )
+                    .child(
+                        row()
+                            .key("http-console-clear")
+                            .role("button")
+                            .label("Clear HTTP console")
+                            .focusable(true)
+                            .h(22.0)
+                            .px(7.0)
+                            .center()
+                            .radius(4.0)
+                            .fill(MC.hover)
+                            .hover(MC.selected)
+                            .on_press(|s: &mut State, _: &mut Tx| s.clear_http_console())
+                            .child(text("Clear").font(type_::LABEL).color(MC.text)),
+                    ),
+            )
+            .child(
+                col()
+                    .key("http-console-scroll")
+                    .w_full()
+                    .grow(1.0)
+                    .min_h(0.0)
+                    .scroll(ScrollSpec::default())
+                    .child(rows),
+            )
+            .into()
+    };
+    col()
+        .key("http-devtools-dock")
+        .w_full()
+        .h(190.0)
+        .fill(MC.list)
+        .child(
+            row()
+                .key("http-devtools-tabs")
+                .h(31.0)
+                .px(7.0)
+                .center_y()
+                .gap(5.0)
+                .child(
+                    row()
+                        .key("http-devtools-tab-console")
+                        .role("button")
+                        .label("Show HTTP console")
+                        .focusable(true)
+                        .h(23.0)
+                        .px(8.0)
+                        .center()
+                        .radius(4.0)
+                        .fill(if s.http_devtools_tab == 0 {
+                            MC.selected
+                        } else {
+                            MC.hover
+                        })
+                        .on_press(|s: &mut State, _: &mut Tx| s.http_devtools_tab = 0)
+                        .child(text("Console").font(type_::LABEL).color(MC.text)),
+                )
+                .child(
+                    row()
+                        .key("http-devtools-tab-terminal")
+                        .role("button")
+                        .label("Show HTTP terminal")
+                        .focusable(true)
+                        .h(23.0)
+                        .px(8.0)
+                        .center()
+                        .radius(4.0)
+                        .fill(if s.http_devtools_tab == 1 {
+                            MC.selected
+                        } else {
+                            MC.hover
+                        })
+                        .on_press(|s: &mut State, _: &mut Tx| s.http_devtools_tab = 1)
+                        .child(text("Terminal").font(type_::LABEL).color(MC.text)),
+                )
+                .child(spacer())
+                .child(
+                    row()
+                        .key("http-devtools-close")
+                        .role("button")
+                        .label("Close HTTP devtools")
+                        .focusable(true)
+                        .h(23.0)
+                        .px(8.0)
+                        .center()
+                        .radius(4.0)
+                        .fill(MC.hover)
+                        .hover(MC.selected)
+                        .on_press(|s: &mut State, _: &mut Tx| s.http_devtools_open = false)
+                        .child(text("×").font(type_::LABEL).color(MC.text)),
+                ),
+        )
+        .child(content)
+        .into()
+}
+
+fn http_devtools_footer(s: &State) -> El {
     row()
-        .key("http-space")
+        .key("http-devtools-footer")
+        .w_full()
+        .h(28.0)
+        .px(7.0)
+        .center_y()
+        .gap(5.0)
+        .fill(MC.list)
+        .child(
+            row()
+                .key("http-devtools-console-toggle")
+                .role("button")
+                .label("Toggle HTTP console")
+                .focusable(true)
+                .h(22.0)
+                .px(7.0)
+                .center()
+                .radius(4.0)
+                .fill(if s.http_devtools_open && s.http_devtools_tab == 0 {
+                    MC.selected
+                } else {
+                    Color::TRANSPARENT
+                })
+                .hover(MC.hover)
+                .on_press(|s: &mut State, _: &mut Tx| s.toggle_http_devtools(0))
+                .child(text("Console").font(type_::LABEL).color(MC.text)),
+        )
+        .child(
+            row()
+                .key("http-devtools-terminal-toggle")
+                .role("button")
+                .label("Toggle HTTP terminal")
+                .focusable(true)
+                .h(22.0)
+                .px(7.0)
+                .center()
+                .radius(4.0)
+                .fill(if s.http_devtools_open && s.http_devtools_tab == 1 {
+                    MC.selected
+                } else {
+                    Color::TRANSPARENT
+                })
+                .hover(MC.hover)
+                .on_press(|s: &mut State, _: &mut Tx| s.toggle_http_devtools(1))
+                .child(text("Terminal").font(type_::LABEL).color(MC.text)),
+        )
+        .child(spacer())
+        .child(
+            row()
+                .key("http-devtools-cookies")
+                .role("button")
+                .label("Open HTTP cookies")
+                .focusable(true)
+                .h(22.0)
+                .px(7.0)
+                .center()
+                .radius(4.0)
+                .hover(MC.hover)
+                .on_press(|s: &mut State, _: &mut Tx| {
+                    s.http_folder_panel_open = false;
+                    s.http_response_tab = HttpResponseTab::Cookies;
+                })
+                .child(text("Cookies").font(type_::LABEL).color(MC.text)),
+        )
+        .into()
+}
+
+fn http_space(s: &State) -> El {
+    let dock: El = if s.http_devtools_open {
+        http_devtools_panel(s)
+    } else {
+        col().key("http-devtools-hidden").h(0.0).into()
+    };
+    col()
+        .key("http-space-shell")
         .w_full()
         .grow(1.0)
         .min_h(0.0)
-        .child(http_sidebar(s))
-        .child(resize_handle("sidebar-resize", true))
-        .child(if s.http_folder_panel_open {
-            http_collection_panel(s)
-        } else {
-            http_detail(s)
-        })
+        .child(
+            row()
+                .key("http-space")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .child(http_sidebar(s))
+                .child(resize_handle("sidebar-resize", true))
+                .child(if s.http_folder_panel_open {
+                    http_collection_panel(s)
+                } else {
+                    http_detail(s)
+                }),
+        )
+        .child(dock)
+        .child(http_devtools_footer(s))
+        .into()
 }
 
 fn drawing_shape(strokes: &[scripta_core::DrawingStroke], current: &[[f32; 2]]) -> Shape {
@@ -17626,6 +18084,7 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             }
             s.http.commit_session_write_values(writes);
         }
+        s.record_http_console_execution(&request, &response, &final_url, duration_ms, &script_runs);
         s.http_script_results = script_runs;
         if s.http_selected == Some(id) {
             s.http_response_tab = if response.error.is_some() {
@@ -17680,6 +18139,13 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             ) {
                 s.status = format!("Runner history write failed: {error}");
             }
+            s.record_http_console_execution(
+                &result.request,
+                &result.response,
+                &result.final_url,
+                result.duration_ms,
+                &result.script_runs,
+            );
             if http_script_runs_succeeded(&result.script_runs) {
                 s.http
                     .commit_session_values(result.evaluation.values.clone());
