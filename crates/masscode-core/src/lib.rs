@@ -7,12 +7,18 @@
 #![forbid(unsafe_code)]
 
 mod error;
+mod http;
 mod markdown;
 mod model;
 mod notes;
 mod vault;
 
 pub use error::{CoreError, Result};
+pub use http::{
+    HttpEnvironment, HttpFolder, HttpHistoryRecord, HttpKeyValue, HttpRequest, HttpRequestPatch,
+    HttpRequestQuery, HttpResponseSnapshot, HttpVault, parse_http_request_markdown,
+    serialize_http_request_markdown,
+};
 pub use markdown::{parse_snippet_markdown, serialize_snippet_markdown};
 pub use model::{
     ContentSortField, ContentSortOrder, Folder, FolderPatch, Fragment, FragmentPatch, Id,

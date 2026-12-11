@@ -437,3 +437,77 @@ fn notes_store_real_markdown_folders_and_frontmatter() {
         Some("draft")
     );
 }
+
+#[test]
+fn http_space_stores_and_executes_markdown_requests() {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut buffer = [0_u8; 8192];
+        let read = stream.read(&mut buffer).unwrap();
+        let request = String::from_utf8_lossy(&buffer[..read]).to_string();
+        stream
+            .write_all(b"HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 17\r\nconnection: close\r\n\r\n{\"ok\":true,\"n\":1}")
+            .unwrap();
+        request
+    });
+
+    let temp = tempfile::tempdir().unwrap();
+    let mut http = masscode_core::HttpVault::open(temp.path()).unwrap();
+    let collection = http.create_folder("Commerce API", None).unwrap();
+    let request = http
+        .create_request("Filter bags", Some(collection))
+        .unwrap();
+    let mut variables = std::collections::BTreeMap::new();
+    variables.insert("baseUrl".to_string(), format!("http://127.0.0.1:{port}"));
+    http.create_environment("Local", variables).unwrap();
+    http.update_request(
+        request,
+        masscode_core::HttpRequestPatch {
+            url: Some("{{baseUrl}}/products".into()),
+            query: Some(vec![masscode_core::HttpKeyValue {
+                key: "category".into(),
+                value: "bags".into(),
+                enabled: Some(true),
+                ..masscode_core::HttpKeyValue::default()
+            }]),
+            headers: Some(vec![masscode_core::HttpKeyValue {
+                key: "accept".into(),
+                value: "application/json".into(),
+                ..masscode_core::HttpKeyValue::default()
+            }]),
+            description: Some("Filter products".into()),
+            ..masscode_core::HttpRequestPatch::default()
+        },
+    )
+    .unwrap();
+
+    assert!(
+        temp.path()
+            .join("http/Commerce API/Filter bags.md")
+            .exists()
+    );
+    assert!(temp.path().join("http/.state.yaml").exists());
+    let response = http.execute_request(request).unwrap();
+    assert_eq!(response.status, Some(200));
+    assert!(response.body.contains("\"ok\":true"));
+    let captured = server.join().unwrap();
+    assert!(captured.starts_with("GET /products?category=bags"));
+    assert!(captured.to_lowercase().contains("accept: application/json"));
+    assert!(
+        temp.path()
+            .join(format!("http/.history/{request}/index.yaml"))
+            .exists()
+    );
+
+    let reloaded = masscode_core::HttpVault::open(temp.path()).unwrap();
+    assert_eq!(reloaded.request(request).unwrap().name, "Filter bags");
+    assert_eq!(
+        reloaded.request(request).unwrap().description,
+        "Filter products"
+    );
+}

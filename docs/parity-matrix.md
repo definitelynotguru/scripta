@@ -94,7 +94,7 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 | Inbox/trash | hidden `.masscode/inbox` and `.masscode/trash` | **verified** |
 | External changes | watcher-driven incremental reload and conflict handling | **partial**: manual reload only |
 | Vault doctor | duplicate ids, merge markers, invalid frontmatter scan/preview/apply safe fixes | **missing** |
-| Multi-space vault | `code`, `notes`, `http`, `drawings`, `math` spaces coexist under one vault | **partial**: code and notes coexist in massCode-compatible flat space directories |
+| Multi-space vault | `code`, `notes`, `http`, `drawings`, `math` spaces coexist under one vault | **partial**: code, notes, and HTTP coexist in massCode-compatible flat space directories |
 | Cloud placeholders | iCloud/cloud placeholder detection and download orchestration | **missing** |
 
 ## Notes space
@@ -117,14 +117,14 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 
 | Feature area | massCode behavior | Rust + Rune status |
 | --- | --- | --- |
-| Sidebar | collections/folders/tree, unfiled, trash, favorites filter, environments, runner, import | **missing** |
-| Requests | CRUD, duplicate/move/trash/restore, descriptions, variables, runtime state | **missing** |
-| Request editor | method/URL, params, headers, auth inheritance, body types, GraphQL, scripts, assertions, extraction, settings | **missing** |
-| Runtime | send/cancel, streaming response, timings, size, status, cookies, redirects, certificate behavior, proxy transport | **missing** |
-| Response panel | body preview, headers, cookies, tests, script results, history snapshots, wrap/preview format | **missing** |
+| Sidebar | collections/folders/tree, unfiled, trash, favorites filter, environments, runner, import | **partial**: collections/tree rows, inbox/favorites/all/trash, search, creation, and active environments; runner/import absent |
+| Requests | CRUD, duplicate/move/trash/restore, descriptions, variables, runtime state | **partial**: Markdown-backed create/select/edit URL/body/description, method cycling, favorite/trash/restore, variable interpolation storage; duplicate/move/runtime state absent |
+| Request editor | method/URL, params, headers, auth inheritance, body types, GraphQL, scripts, assertions, extraction, settings | **partial**: method/URL/body/description UI and params/headers display; editable table rows, auth/body-type-specific editors/scripts/assertions absent |
+| Runtime | send/cancel, streaming response, timings, size, status, cookies, redirects, certificate behavior, proxy transport | **partial**: synchronous ureq execution, status/headers/body capture, interpolation, duration/size in history; cancel/streaming/cookies/proxy controls absent |
+| Response panel | body preview, headers, cookies, tests, script results, history snapshots, wrap/preview format | **partial**: Markdown highlighted preview, headers/status response, persisted history list; cookies/tests/compare/wrap controls absent |
 | Runner | collection runs, step ordering, runtime groups, cancellation, persisted results | **missing** |
-| Environments | scoped variables/secrets, active environment, inheritance, inspector interpolation, encrypted local secrets | **missing** |
-| History | per-request history list, snapshot restore/compare, global retention | **missing** |
+| Environments | scoped variables/secrets, active environment, inheritance, inspector interpolation, encrypted local secrets | **partial**: active environment selection and nonsecret variable interpolation; secrets/inheritance/inspector absent |
+| History | per-request history list, snapshot restore/compare, global retention | **partial**: massCode `.history` index and response snapshot persistence plus list UI; restore/compare/retention absent |
 | Import/export | cURL/OpenAPI/Postman/Insomnia preview/apply and generated client snippets | **missing** |
 | WebSocket | connect/send/receive frames, socket lifecycle | **missing** |
 | HTTP console | terminal/devtools dock with console, cookies, terminal, preview client tabs | **missing** |

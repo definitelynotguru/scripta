@@ -145,3 +145,7 @@ rune: frame cpu p99 2329.424 ms, over budget 6 of 35 frames after the first (100
 `fixtures/scripts/notes-link-flow.json` additionally clicks the rendered `[[QA Smoke Test Matrix]]` pill and verifies persisted `selectedNote` becomes `5`, proving internal-link navigation.
 
 The same run verifies real note-folder creation, massCode-compatible notes state, Markdown frontmatter/body persistence, and notes-space UI navigation. `docs/assets/notes-space.png` is the current offscreen render of the notes workspace.
+
+## HTTP-space foundation
+
+`fixtures/scripts/http-flow.json` switches to HTTP, opens Body, then History. `docs/assets/http-space.png` is the current offscreen render: rail, sidebar collections/environments, method-colored request rows, URL/method header, request tabs, response/history shell. Core behavior coverage includes a loopback TCP server verifying method, interpolated URL/query, headers, JSON response capture, and massCode `.history/<request>/index.yaml` persistence.

@@ -15,8 +15,9 @@ use std::sync::LazyLock;
 
 use chrono::{Local, NaiveDate, TimeZone};
 use masscode_core::{
-    ContentSortField, ContentSortOrder, FolderPatch, FragmentPatch, Id, NewFragment, Note,
-    NotePatch, NoteQuery, NotesVault, Snippet, SnippetPatch, SnippetQuery, Vault,
+    ContentSortField, ContentSortOrder, FolderPatch, FragmentPatch, HttpKeyValue, HttpRequest,
+    HttpRequestPatch, HttpResponseSnapshot, HttpVault, Id, NewFragment, Note, NotePatch, NoteQuery,
+    NotesVault, Snippet, SnippetPatch, SnippetQuery, Vault,
 };
 use rune::tok::type_;
 use rune::{
@@ -49,6 +50,26 @@ enum LibraryMode {
     Trash,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum HttpEditorTab {
+    Params,
+    Headers,
+    Body,
+    Auth,
+    Variables,
+    Scripts,
+    Assertions,
+    Description,
+    Settings,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum HttpResponseTab {
+    Preview,
+    Response,
+    History,
+}
+
 #[derive(Clone, Debug)]
 struct SnippetDrag(Vec<Id>);
 
@@ -77,6 +98,8 @@ struct PersistedUi {
     note_library_mode: Option<LibraryMode>,
     selected_note_folder: Option<Id>,
     selected_note_tag: Option<Id>,
+    selected_http_request: Option<Id>,
+    selected_http_folder: Option<Id>,
     fragment_index: usize,
     sort: Option<ContentSortField>,
     order: Option<ContentSortOrder>,
@@ -95,7 +118,21 @@ struct State {
     root: PathBuf,
     vault: Vault,
     notes: NotesVault,
+    http: HttpVault,
     visible: Vec<Snippet>,
+    http_selected: Option<Id>,
+    http_selected_folder: Option<Id>,
+    http_library_mode: LibraryMode,
+    http_query: TextEdit,
+    http_url_edit: TextEdit,
+    http_body_edit: TextEdit,
+    http_description_edit: TextEdit,
+    http_editor_tab: HttpEditorTab,
+    http_response_tab: HttpResponseTab,
+    http_response: Option<HttpResponseSnapshot>,
+    http_dirty: bool,
+    http_dirty_deadline: Option<f64>,
+    http_search_deadline: Option<f64>,
     note_visible: Vec<Note>,
     note_query: TextEdit,
     note_editor: TextEdit,
@@ -188,12 +225,32 @@ impl State {
                 root.display()
             )
         });
+        let http = HttpVault::open(&root).unwrap_or_else(|error| {
+            panic!(
+                "could not open HTTP Markdown space at {}: {error}",
+                root.display()
+            )
+        });
         let persisted = load_persisted_ui(&root);
         let mut state = Self {
             root,
             vault,
             notes,
+            http,
             visible: Vec::new(),
+            http_selected: None,
+            http_selected_folder: None,
+            http_library_mode: LibraryMode::All,
+            http_query: TextEdit::new(""),
+            http_url_edit: TextEdit::new(""),
+            http_body_edit: TextEdit::new(""),
+            http_description_edit: TextEdit::new(""),
+            http_editor_tab: HttpEditorTab::Params,
+            http_response_tab: HttpResponseTab::Preview,
+            http_response: None,
+            http_dirty: false,
+            http_dirty_deadline: None,
+            http_search_deadline: None,
             note_visible: Vec::new(),
             note_query: TextEdit::new(""),
             note_editor: TextEdit::new(""),
@@ -292,6 +349,17 @@ impl State {
         state.selected_note = persisted
             .selected_note
             .filter(|id| state.notes.notes().iter().any(|note| note.id == *id));
+        state.http_selected_folder = persisted
+            .selected_http_folder
+            .filter(|id| state.http.folders().iter().any(|folder| folder.id == *id));
+        state.http_selected = persisted.selected_http_request.filter(|id| {
+            state
+                .http
+                .requests()
+                .iter()
+                .any(|request| request.id == *id)
+        });
+        state.load_http_editor();
         state.refresh_visible();
         state.refresh_note_visible();
         state.load_editor_from_selection();
@@ -326,6 +394,8 @@ impl State {
             note_library_mode: Some(self.note_library_mode),
             selected_note_folder: self.selected_note_folder,
             selected_note_tag: self.selected_note_tag,
+            selected_http_request: self.http_selected,
+            selected_http_folder: self.http_selected_folder,
             fragment_index: self.fragment_index,
             sort: Some(self.sort),
             order: Some(self.order),
@@ -404,6 +474,9 @@ impl State {
         }
         if self.note_dirty {
             self.save_note_current();
+        }
+        if self.http_dirty {
+            self.save_http_current();
         }
         self.active_space = space;
         self.persist_ui();
@@ -583,6 +656,215 @@ impl State {
                 self.selected_note = None;
             }
             self.refresh_note_visible();
+        }
+    }
+
+    fn selected_http_request(&self) -> Option<&HttpRequest> {
+        self.http_selected.and_then(|id| self.http.request(id))
+    }
+
+    fn http_request_matches(&self, request: &HttpRequest) -> bool {
+        let needle = self.http_query.text.trim().to_lowercase();
+        let search_matches = needle.is_empty()
+            || request.name.to_lowercase().contains(&needle)
+            || request.url.to_lowercase().contains(&needle);
+        let mode_matches = match self.http_library_mode {
+            LibraryMode::Trash => request.is_deleted == 1,
+            LibraryMode::Favorites => request.is_deleted == 0 && request.is_favorites == 1,
+            LibraryMode::Inbox => request.is_deleted == 0 && request.folder_id.is_none(),
+            LibraryMode::All => request.is_deleted == 0,
+        };
+        let folder_matches = self
+            .http_selected_folder
+            .is_none_or(|id| request.folder_id == Some(id));
+        search_matches && mode_matches && folder_matches
+    }
+
+    fn first_http_request(&self) -> Option<Id> {
+        self.http
+            .requests()
+            .iter()
+            .find(|request| self.http_request_matches(request))
+            .map(|request| request.id)
+    }
+
+    fn ensure_http_selection(&mut self) {
+        if self.http_selected.is_none_or(|id| {
+            self.http
+                .request(id)
+                .is_none_or(|request| !self.http_request_matches(request))
+        }) {
+            self.http_selected = self.first_http_request();
+            self.load_http_editor();
+        }
+    }
+
+    fn load_http_editor(&mut self) {
+        if self.http_selected.is_none() {
+            self.http_selected = self
+                .http
+                .requests()
+                .iter()
+                .find(|request| request.is_deleted == 0)
+                .map(|request| request.id);
+        }
+        if let Some(request) = self.selected_http_request().cloned() {
+            self.http_url_edit.replace_text(request.url);
+            self.http_body_edit
+                .replace_text(request.body.unwrap_or_default());
+            self.http_description_edit.replace_text(request.description);
+        } else {
+            self.http_url_edit.replace_text("");
+            self.http_body_edit.replace_text("");
+            self.http_description_edit.replace_text("");
+        }
+        self.http_dirty = false;
+        self.http_dirty_deadline = None;
+    }
+
+    fn select_http_request(&mut self, id: Id) {
+        if self.http_dirty {
+            self.save_http_current();
+        }
+        self.http_selected = Some(id);
+        self.load_http_editor();
+        self.persist_ui();
+    }
+
+    fn select_http_folder(&mut self, id: Option<Id>) {
+        self.http_selected_folder = id;
+        self.http_library_mode = LibraryMode::All;
+        self.ensure_http_selection();
+        self.persist_ui();
+    }
+
+    fn select_http_library(&mut self, mode: LibraryMode) {
+        self.http_library_mode = mode;
+        self.http_selected_folder = None;
+        self.ensure_http_selection();
+    }
+
+    fn mark_http_dirty(&mut self, tx: &mut Tx) {
+        self.http_dirty = true;
+        let deadline = tx.clock() + 0.5;
+        self.http_dirty_deadline = Some(deadline);
+        tx.wake_at(deadline);
+    }
+
+    fn save_http_current(&mut self) {
+        let Some(id) = self.http_selected else {
+            self.http_dirty = false;
+            self.http_dirty_deadline = None;
+            return;
+        };
+        let body_text = self.http_body_edit.text.clone();
+        let body_type = if body_text.trim().is_empty() {
+            "none"
+        } else if serde_json::from_str::<serde_json::Value>(&body_text).is_ok() {
+            "json"
+        } else {
+            "text"
+        };
+        match self.http.update_request(
+            id,
+            HttpRequestPatch {
+                url: Some(self.http_url_edit.text.trim().to_string()),
+                body_type: Some(body_type.into()),
+                body: Some((body_type != "none").then_some(body_text)),
+                description: Some(self.http_description_edit.text.clone()),
+                ..HttpRequestPatch::default()
+            },
+        ) {
+            Ok(()) => {
+                self.http_dirty = false;
+                self.http_dirty_deadline = None;
+                self.status = "Request saved".into();
+            }
+            Err(error) => self.status = format!("Request save failed: {error}"),
+        }
+    }
+
+    fn new_http_request(&mut self) {
+        match self
+            .http
+            .create_request("New request", self.http_selected_folder)
+        {
+            Ok(id) => {
+                self.select_http_request(id);
+                self.status = "Request created".into();
+            }
+            Err(error) => self.status = format!("Create request failed: {error}"),
+        }
+    }
+
+    fn cycle_http_method(&mut self) {
+        const METHODS: [&str; 7] = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
+        let Some(request) = self.selected_http_request().cloned() else {
+            return;
+        };
+        let index = METHODS
+            .iter()
+            .position(|method| *method == request.method)
+            .unwrap_or(0);
+        let method = METHODS[(index + 1) % METHODS.len()];
+        if let Err(error) = self.http.update_request(
+            request.id,
+            HttpRequestPatch {
+                method: Some(method.into()),
+                ..HttpRequestPatch::default()
+            },
+        ) {
+            self.status = format!("Method update failed: {error}");
+        }
+    }
+
+    fn toggle_http_favorite(&mut self, id: Id) {
+        let Some(request) = self.http.request(id).cloned() else {
+            return;
+        };
+        if let Err(error) = self.http.update_request(
+            id,
+            HttpRequestPatch {
+                is_favorites: Some(u8::from(request.is_favorites == 0)),
+                ..HttpRequestPatch::default()
+            },
+        ) {
+            self.status = format!("Favorite failed: {error}");
+        }
+    }
+
+    fn trash_or_restore_http_request(&mut self, id: Id, trash: bool) {
+        if let Err(error) = self.http.update_request(
+            id,
+            HttpRequestPatch {
+                is_deleted: Some(u8::from(trash)),
+                ..HttpRequestPatch::default()
+            },
+        ) {
+            self.status = format!("Request move failed: {error}");
+        } else {
+            self.ensure_http_selection();
+        }
+    }
+
+    fn send_http_request(&mut self) {
+        if self.http_dirty {
+            self.save_http_current();
+        }
+        let Some(id) = self.http_selected else {
+            return;
+        };
+        self.status = "Sending request…".into();
+        match self.http.execute_request(id) {
+            Ok(response) => {
+                self.status = format!("HTTP {}", response.status.unwrap_or(0));
+                self.http_response = Some(response);
+                self.http_response_tab = HttpResponseTab::Response;
+            }
+            Err(error) => {
+                self.status = format!("Request failed: {error}");
+                self.http_response_tab = HttpResponseTab::History;
+            }
         }
     }
 
@@ -4161,6 +4443,989 @@ fn notes_space(s: &State) -> El {
         .child(note_detail(s))
 }
 
+fn http_method_color(method: &str) -> Color {
+    match method {
+        "GET" => rgb(78, 178, 112),
+        "POST" => rgb(225, 164, 54),
+        "PUT" => rgb(79, 140, 201),
+        "PATCH" => rgb(172, 116, 216),
+        "DELETE" => rgb(215, 91, 91),
+        _ => rgb(130, 130, 130),
+    }
+}
+
+fn http_editor_tab_button(
+    key: &'static str,
+    label: &'static str,
+    tab: HttpEditorTab,
+    active: bool,
+) -> El {
+    row()
+        .key(key)
+        .role("button")
+        .label(label)
+        .focusable(true)
+        .h(28.0)
+        .px(9.0)
+        .center()
+        .fill(if active {
+            MC.editor
+        } else {
+            Color::TRANSPARENT
+        })
+        .hover(MC.hover)
+        .on_press(move |s: &mut State, _: &mut Tx| s.http_editor_tab = tab)
+        .child(
+            text(label)
+                .font(type_::LABEL)
+                .color(if active { MC.text_strong } else { MC.muted }),
+        )
+}
+
+fn http_response_tab_button(
+    key: &'static str,
+    label: &'static str,
+    tab: HttpResponseTab,
+    active: bool,
+) -> El {
+    row()
+        .key(key)
+        .role("button")
+        .label(label)
+        .focusable(true)
+        .h(28.0)
+        .px(9.0)
+        .center()
+        .fill(if active {
+            MC.editor
+        } else {
+            Color::TRANSPARENT
+        })
+        .hover(MC.hover)
+        .on_press(move |s: &mut State, _: &mut Tx| s.http_response_tab = tab)
+        .child(
+            text(label)
+                .font(type_::LABEL)
+                .color(if active { MC.text_strong } else { MC.muted }),
+        )
+}
+
+fn http_request_sidebar_row(s: &State, request: &HttpRequest, depth: f32) -> El {
+    let id = request.id;
+    let selected = s.http_selected == Some(id);
+    let in_trash = request.is_deleted == 1;
+    row()
+        .key(format!("http-request-{id}"))
+        .role("listitem")
+        .label(format!("HTTP request {}", request.name))
+        .focusable(true)
+        .w_full()
+        .h(30.0)
+        .pl(8.0 + depth * 14.0)
+        .pr(5.0)
+        .center_y()
+        .gap(5.0)
+        .fill(if selected {
+            MC.selected
+        } else {
+            Color::TRANSPARENT
+        })
+        .hover(if selected { MC.selected } else { MC.hover })
+        .on_press(move |s: &mut State, _: &mut Tx| s.select_http_request(id))
+        .child(
+            text(request.method.clone())
+                .font(type_::LABEL)
+                .color(http_method_color(&request.method))
+                .w(48.0),
+        )
+        .child(
+            text(request.name.clone())
+                .font(type_::BODY)
+                .color(if in_trash { MC.muted } else { MC.text })
+                .grow(1.0)
+                .truncate(),
+        )
+        .child(if request.is_favorites == 1 {
+            icon(&icons::STAR, 11.0).color(rgb(225, 164, 54)).into()
+        } else {
+            text("").font(type_::LABEL).into()
+        })
+}
+
+fn http_folder_rows(s: &State, parent: Option<Id>, depth: f32) -> Vec<El> {
+    let mut folders = s
+        .http
+        .folders()
+        .iter()
+        .filter(|folder| folder.parent_id == parent)
+        .cloned()
+        .collect::<Vec<_>>();
+    folders.sort_by_key(|folder| folder.order_index);
+    let mut rows = Vec::new();
+    for folder in folders {
+        let id = folder.id;
+        let selected = s.http_selected_folder == Some(id);
+        rows.push(
+            row()
+                .key(format!("http-folder-{id}"))
+                .role("treeitem")
+                .label(format!("HTTP collection {}", folder.name))
+                .focusable(true)
+                .w_full()
+                .h(30.0)
+                .pl(8.0 + depth * 14.0)
+                .pr(6.0)
+                .center_y()
+                .gap(6.0)
+                .fill(if selected {
+                    MC.selected
+                } else {
+                    Color::TRANSPARENT
+                })
+                .hover(if selected { MC.selected } else { MC.hover })
+                .on_press(move |s: &mut State, _: &mut Tx| s.select_http_folder(Some(id)))
+                .child(icon(&icons::FOLDER, 13.0).color(MC.faint))
+                .child(
+                    text(folder.name.clone())
+                        .font(type_::BODY)
+                        .color(MC.text)
+                        .grow(1.0)
+                        .truncate(),
+                ),
+        );
+        if folder.is_open == 1 {
+            let mut requests = s
+                .http
+                .requests()
+                .iter()
+                .filter(|request| request.folder_id == Some(id) && s.http_request_matches(request))
+                .cloned()
+                .collect::<Vec<_>>();
+            requests.sort_by_key(|request| request.name.to_lowercase());
+            for request in requests {
+                rows.push(http_request_sidebar_row(s, &request, depth + 1.0));
+            }
+            rows.extend(http_folder_rows(s, Some(id), depth + 1.0));
+        }
+    }
+    rows
+}
+
+fn http_sidebar(s: &State) -> El {
+    let library_rows = col()
+        .key("http-library-rows")
+        .w_full()
+        .gap(1.0)
+        .child(sidebar_row(
+            "http-library-inbox".into(),
+            &icons::INBOX,
+            "Inbox".into(),
+            s.http_selected_folder.is_none() && s.http_library_mode == LibraryMode::Inbox,
+            0.0,
+            MC.muted,
+            |s: &mut State, _: &mut Tx| s.select_http_library(LibraryMode::Inbox),
+        ))
+        .child(sidebar_row(
+            "http-library-favorites".into(),
+            &icons::STAR,
+            "Favorites".into(),
+            s.http_selected_folder.is_none() && s.http_library_mode == LibraryMode::Favorites,
+            0.0,
+            MC.muted,
+            |s: &mut State, _: &mut Tx| s.select_http_library(LibraryMode::Favorites),
+        ))
+        .child(sidebar_row(
+            "http-library-all".into(),
+            &icons::LIBRARY,
+            "All Requests".into(),
+            s.http_selected_folder.is_none() && s.http_library_mode == LibraryMode::All,
+            0.0,
+            MC.muted,
+            |s: &mut State, _: &mut Tx| s.select_http_library(LibraryMode::All),
+        ))
+        .child(sidebar_row(
+            "http-library-trash".into(),
+            &icons::TRASH,
+            "Trash".into(),
+            s.http_library_mode == LibraryMode::Trash,
+            0.0,
+            MC.muted,
+            |s: &mut State, _: &mut Tx| s.select_http_library(LibraryMode::Trash),
+        ));
+
+    let mut collection_rows = col().key("http-collection-rows").w_full().gap(1.0);
+    for row_el in http_folder_rows(s, None, 0.0) {
+        collection_rows = collection_rows.child(row_el);
+    }
+    let mut unfiled = s
+        .http
+        .requests()
+        .iter()
+        .filter(|request| {
+            request.folder_id.is_none()
+                && s.http_selected_folder.is_none()
+                && s.http_request_matches(request)
+        })
+        .cloned()
+        .collect::<Vec<_>>();
+    unfiled.sort_by_key(|request| request.name.to_lowercase());
+    for request in unfiled {
+        collection_rows = collection_rows.child(http_request_sidebar_row(s, &request, 0.0));
+    }
+
+    let mut environment_rows = col().key("http-environment-rows").w_full().gap(1.0);
+    for environment in s.http.environments() {
+        let id = environment.id;
+        let active = s.http.active_environment_id() == Some(id);
+        environment_rows = environment_rows.child(
+            row()
+                .key(format!("http-environment-{id}"))
+                .role("button")
+                .label(format!("Use HTTP environment {}", environment.name))
+                .focusable(true)
+                .w_full()
+                .h(26.0)
+                .px(8.0)
+                .center_y()
+                .gap(6.0)
+                .radius(4.0)
+                .fill(if active {
+                    MC.selected
+                } else {
+                    Color::TRANSPARENT
+                })
+                .hover(MC.hover)
+                .on_press(move |s: &mut State, _: &mut Tx| {
+                    if let Err(error) = s.http.select_environment(Some(id)) {
+                        s.status = format!("Environment failed: {error}");
+                    }
+                })
+                .child(text("●").font(type_::LABEL).color(if active {
+                    rgb(78, 178, 112)
+                } else {
+                    MC.faint
+                }))
+                .child(
+                    text(environment.name.clone())
+                        .font(type_::BODY)
+                        .color(MC.text)
+                        .grow(1.0)
+                        .truncate(),
+                ),
+        );
+    }
+
+    col()
+        .key("http-sidebar")
+        .w(if s.sidebar_hidden {
+            0.0
+        } else {
+            s.sidebar_width
+        })
+        .h_full()
+        .fill(MC.sidebar)
+        .px(5.0)
+        .py(8.0)
+        .gap(2.0)
+        .child(
+            row()
+                .key("http-sidebar-title")
+                .h(28.0)
+                .px(8.0)
+                .center_y()
+                .child(
+                    text("HTTP Client")
+                        .font(type_::BODY)
+                        .color(MC.text_strong)
+                        .grow(1.0),
+                )
+                .child(small_icon_button(
+                    "new-http-request".into(),
+                    &icons::PLUS,
+                    "New request",
+                    |s: &mut State, _: &mut Tx| s.new_http_request(),
+                )),
+        )
+        .child(
+            row()
+                .key("http-search-row")
+                .h(36.0)
+                .px(7.0)
+                .center_y()
+                .gap(5.0)
+                .child(icon(&icons::SEARCH, 13.0).color(MC.faint))
+                .child(
+                    text_input(&s.http_query, type_::BODY)
+                        .key("http-search")
+                        .label("Search HTTP requests")
+                        .placeholder("Search requests", MC.faint)
+                        .single_line()
+                        .color(MC.text_strong)
+                        .grow(1.0)
+                        .h(27.0)
+                        .fill(Color::TRANSPARENT)
+                        .on_edit(|s: &mut State| &mut s.http_query)
+                        .on_input_change(|s: &mut State, tx: &mut Tx| {
+                            let deadline = tx.clock() + 0.2;
+                            s.http_search_deadline = Some(deadline);
+                            tx.wake_at(deadline);
+                        }),
+                ),
+        )
+        .child(
+            col()
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .gap(8.0)
+                .scroll(ScrollSpec::default())
+                .child(
+                    col()
+                        .w_full()
+                        .gap(1.0)
+                        .child(
+                            text("LIBRARY")
+                                .font(type_::SECTION)
+                                .color(MC.faint)
+                                .px(8.0)
+                                .h(22.0),
+                        )
+                        .child(library_rows),
+                )
+                .child(
+                    col()
+                        .w_full()
+                        .gap(1.0)
+                        .child(
+                            row()
+                                .key("http-collections-heading")
+                                .h(22.0)
+                                .px(8.0)
+                                .center_y()
+                                .child(
+                                    text("COLLECTIONS")
+                                        .font(type_::SECTION)
+                                        .color(MC.faint)
+                                        .grow(1.0),
+                                )
+                                .child(small_icon_button(
+                                    "add-http-collection".into(),
+                                    &icons::PLUS,
+                                    "New collection",
+                                    |s: &mut State, _: &mut Tx| match s
+                                        .http
+                                        .create_folder("New collection", s.http_selected_folder)
+                                    {
+                                        Ok(id) => s.select_http_folder(Some(id)),
+                                        Err(error) => {
+                                            s.status = format!("Create collection failed: {error}")
+                                        }
+                                    },
+                                )),
+                        )
+                        .child(collection_rows),
+                )
+                .child(
+                    col()
+                        .w_full()
+                        .gap(1.0)
+                        .child(
+                            text("ENVIRONMENTS")
+                                .font(type_::SECTION)
+                                .color(MC.faint)
+                                .px(8.0)
+                                .h(22.0),
+                        )
+                        .child(environment_rows),
+                ),
+        )
+        .child(
+            row()
+                .key("http-version")
+                .h(18.0)
+                .px(8.0)
+                .child(text("v6.4.0").font(type_::LABEL).color(MC.faint)),
+        )
+}
+
+fn http_key_value_rows(entries: &[masscode_core::HttpKeyValue], key_prefix: &'static str) -> El {
+    let mut rows = col().key(key_prefix).w_full().gap(1.0);
+    if entries.is_empty() {
+        rows = rows.child(
+            row()
+                .key(format!("{key_prefix}-empty"))
+                .h(30.0)
+                .px(10.0)
+                .center_y()
+                .child(text("No entries").font(type_::BODY).color(MC.faint)),
+        );
+    }
+    for (index, entry) in entries.iter().enumerate() {
+        rows = rows.child(
+            row()
+                .key(format!("{key_prefix}-{index}"))
+                .h(30.0)
+                .px(10.0)
+                .center_y()
+                .gap(8.0)
+                .fill(if index % 2 == 0 {
+                    MC.hover.alpha(0.35)
+                } else {
+                    Color::TRANSPARENT
+                })
+                .child(
+                    text(entry.key.clone())
+                        .font(type_::BODY.mono())
+                        .color(MC.text)
+                        .w(180.0)
+                        .truncate(),
+                )
+                .child(
+                    text(entry.value.clone())
+                        .font(type_::BODY.mono())
+                        .color(MC.muted)
+                        .grow(1.0)
+                        .truncate(),
+                )
+                .child(
+                    text(if entry.enabled.unwrap_or(true) {
+                        "on"
+                    } else {
+                        "off"
+                    })
+                    .font(type_::LABEL)
+                    .color(MC.faint),
+                ),
+        );
+    }
+    col()
+        .key(format!("{key_prefix}-scroll"))
+        .w_full()
+        .h(176.0)
+        .scroll(ScrollSpec::default())
+        .child(rows)
+        .into()
+}
+
+fn http_detail(s: &State) -> El {
+    let Some(request) = s.selected_http_request().cloned() else {
+        return col()
+            .key("http-empty")
+            .w(0.0)
+            .grow(1.0)
+            .h_full()
+            .center()
+            .fill(MC.editor)
+            .child(
+                text("Select or create a request")
+                    .font(type_::BODY)
+                    .color(MC.muted),
+            );
+    };
+    let id = request.id;
+    let in_trash = request.is_deleted == 1;
+    let header = row()
+        .key("http-detail-header")
+        .h(52.0)
+        .px(12.0)
+        .center_y()
+        .gap(8.0)
+        .child(
+            row()
+                .key("http-method-cycle")
+                .role("button")
+                .label("Change HTTP method")
+                .help("Click to cycle methods")
+                .focusable(true)
+                .h(28.0)
+                .px(9.0)
+                .center()
+                .radius(5.0)
+                .fill(http_method_color(&request.method).alpha(0.16))
+                .hover(MC.hover)
+                .on_press(|s: &mut State, _: &mut Tx| s.cycle_http_method())
+                .child(
+                    text(request.method.clone())
+                        .font(type_::LABEL)
+                        .color(http_method_color(&request.method)),
+                ),
+        )
+        .child(
+            text_input(&s.http_url_edit, type_::BODY.mono())
+                .key("http-url-editor")
+                .label("Request URL")
+                .placeholder("https://api.example.com", MC.faint)
+                .single_line()
+                .color(MC.text_strong)
+                .caret(MC.text_strong, MC.accent.alpha(0.25))
+                .grow(1.0)
+                .h(32.0)
+                .px(7.0)
+                .fill(MC.hover.alpha(0.35))
+                .on_edit(|s: &mut State| &mut s.http_url_edit)
+                .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx)),
+        )
+        .child(
+            row()
+                .key("http-send")
+                .role("button")
+                .label("Send request")
+                .focusable(true)
+                .h(30.0)
+                .px(11.0)
+                .center()
+                .gap(5.0)
+                .radius(5.0)
+                .fill(MC.accent)
+                .hover(MC.accent)
+                .on_press(|s: &mut State, _: &mut Tx| s.send_http_request())
+                .child(icon(&icons::SEND, 13.0).color(MC.text_strong))
+                .child(text("Send").font(type_::LABEL).color(MC.text_strong)),
+        )
+        .child(small_icon_button(
+            "http-favorite".into(),
+            &icons::STAR,
+            if request.is_favorites == 1 {
+                "Remove from favorites"
+            } else {
+                "Add to favorites"
+            },
+            move |s: &mut State, _: &mut Tx| s.toggle_http_favorite(id),
+        ))
+        .child(small_icon_button(
+            "http-trash".into(),
+            &icons::TRASH,
+            if in_trash {
+                "Restore request"
+            } else {
+                "Move request to trash"
+            },
+            move |s: &mut State, _: &mut Tx| s.trash_or_restore_http_request(id, !in_trash),
+        ));
+
+    let tabs = row()
+        .key("http-editor-tabs")
+        .h(30.0)
+        .px(8.0)
+        .center_y()
+        .fill(MC.list)
+        .child(http_editor_tab_button(
+            "http-tab-params",
+            "Params",
+            HttpEditorTab::Params,
+            s.http_editor_tab == HttpEditorTab::Params,
+        ))
+        .child(http_editor_tab_button(
+            "http-tab-headers",
+            "Headers",
+            HttpEditorTab::Headers,
+            s.http_editor_tab == HttpEditorTab::Headers,
+        ))
+        .child(http_editor_tab_button(
+            "http-tab-body",
+            "Body",
+            HttpEditorTab::Body,
+            s.http_editor_tab == HttpEditorTab::Body,
+        ))
+        .child(http_editor_tab_button(
+            "http-tab-auth",
+            "Auth",
+            HttpEditorTab::Auth,
+            s.http_editor_tab == HttpEditorTab::Auth,
+        ))
+        .child(http_editor_tab_button(
+            "http-tab-variables",
+            "Variables",
+            HttpEditorTab::Variables,
+            s.http_editor_tab == HttpEditorTab::Variables,
+        ))
+        .child(http_editor_tab_button(
+            "http-tab-scripts",
+            "Scripts",
+            HttpEditorTab::Scripts,
+            s.http_editor_tab == HttpEditorTab::Scripts,
+        ))
+        .child(http_editor_tab_button(
+            "http-tab-assertions",
+            "Assertions",
+            HttpEditorTab::Assertions,
+            s.http_editor_tab == HttpEditorTab::Assertions,
+        ))
+        .child(http_editor_tab_button(
+            "http-tab-description",
+            "Description",
+            HttpEditorTab::Description,
+            s.http_editor_tab == HttpEditorTab::Description,
+        ))
+        .child(http_editor_tab_button(
+            "http-tab-settings",
+            "Settings",
+            HttpEditorTab::Settings,
+            s.http_editor_tab == HttpEditorTab::Settings,
+        ));
+
+    let editor_content: El = match s.http_editor_tab {
+        HttpEditorTab::Params => http_key_value_rows(&request.query, "http-query-rows"),
+        HttpEditorTab::Headers => http_key_value_rows(&request.headers, "http-header-rows"),
+        HttpEditorTab::Body => text_input(&s.http_body_edit, type_::BODY.mono().lh(18.0))
+            .key("http-body-editor")
+            .label("Request body")
+            .placeholder("Request body", MC.faint)
+            .color(MC.text)
+            .caret(MC.text_strong, MC.accent.alpha(0.25))
+            .w_full()
+            .h(176.0)
+            .px(10.0)
+            .py(8.0)
+            .fill(MC.editor)
+            .return_inserts_newline(true)
+            .on_edit(|s: &mut State| &mut s.http_body_edit)
+            .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx)),
+        HttpEditorTab::Description => {
+            text_input(&s.http_description_edit, type_::BODY.mono().lh(18.0))
+                .key("http-description-editor")
+                .label("Request description")
+                .placeholder("Markdown description", MC.faint)
+                .color(MC.text)
+                .caret(MC.text_strong, MC.accent.alpha(0.25))
+                .w_full()
+                .h(176.0)
+                .px(10.0)
+                .py(8.0)
+                .fill(MC.editor)
+                .return_inserts_newline(true)
+                .on_edit(|s: &mut State| &mut s.http_description_edit)
+                .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx))
+        }
+        HttpEditorTab::Auth => col()
+            .key("http-auth-summary")
+            .w_full()
+            .h(176.0)
+            .center()
+            .gap(5.0)
+            .child(
+                text(format!("Auth type: {}", request.auth.kind))
+                    .font(type_::BODY)
+                    .color(MC.text),
+            )
+            .child(
+                text("Credential editing is pending")
+                    .font(type_::LABEL)
+                    .color(MC.faint),
+            )
+            .into(),
+        HttpEditorTab::Variables => {
+            let active = s.http.active_environment_id().and_then(|id| {
+                s.http
+                    .environments()
+                    .iter()
+                    .find(|environment| environment.id == id)
+            });
+            let mut rows = col().key("http-variable-rows").w_full().gap(1.0);
+            if let Some(environment) = active {
+                for (key, value) in &environment.variables {
+                    rows = rows.child(
+                        row()
+                            .key(format!("http-variable-{key}"))
+                            .h(28.0)
+                            .px(10.0)
+                            .center_y()
+                            .gap(8.0)
+                            .child(
+                                text(key.clone())
+                                    .font(type_::BODY.mono())
+                                    .color(MC.text)
+                                    .w(180.0),
+                            )
+                            .child(
+                                text(value.clone())
+                                    .font(type_::BODY.mono())
+                                    .color(MC.muted)
+                                    .grow(1.0)
+                                    .truncate(),
+                            ),
+                    );
+                }
+            } else {
+                rows = rows.child(
+                    row()
+                        .key("http-variable-empty")
+                        .h(32.0)
+                        .px(10.0)
+                        .center_y()
+                        .child(
+                            text("No active environment")
+                                .font(type_::BODY)
+                                .color(MC.faint),
+                        ),
+                );
+            }
+            col()
+                .key("http-variables-scroll")
+                .w_full()
+                .h(176.0)
+                .scroll(ScrollSpec::default())
+                .child(rows)
+                .into()
+        }
+        HttpEditorTab::Scripts | HttpEditorTab::Assertions | HttpEditorTab::Settings => col()
+            .key("http-pending-panel")
+            .w_full()
+            .h(176.0)
+            .center()
+            .gap(5.0)
+            .child(
+                text("This tab is not yet ported")
+                    .font(type_::BODY)
+                    .color(MC.text),
+            )
+            .child(
+                text("Storage compatibility is present in Markdown frontmatter")
+                    .font(type_::LABEL)
+                    .color(MC.faint),
+            )
+            .into(),
+    };
+
+    let response_tabs = row()
+        .key("http-response-tabs")
+        .h(30.0)
+        .px(8.0)
+        .center_y()
+        .fill(MC.list)
+        .child(http_response_tab_button(
+            "http-response-preview",
+            "Preview",
+            HttpResponseTab::Preview,
+            s.http_response_tab == HttpResponseTab::Preview,
+        ))
+        .child(http_response_tab_button(
+            "http-response-response",
+            "Response",
+            HttpResponseTab::Response,
+            s.http_response_tab == HttpResponseTab::Response,
+        ))
+        .child(http_response_tab_button(
+            "http-response-history",
+            "History",
+            HttpResponseTab::History,
+            s.http_response_tab == HttpResponseTab::History,
+        ));
+
+    static KIT: LazyLock<Kit> = LazyLock::new(|| Kit::neutral(true));
+    let response_body: El = match s.http_response_tab {
+        HttpResponseTab::Preview | HttpResponseTab::Response => {
+            if let Some(response) = &s.http_response {
+                if s.http_response_tab == HttpResponseTab::Preview {
+                    col()
+                        .key("http-response-markdown-scroll")
+                        .w_full()
+                        .grow(1.0)
+                        .min_h(0.0)
+                        .scroll(ScrollSpec::default())
+                        .child(
+                            col()
+                                .key("http-response-markdown")
+                                .w_full()
+                                .px(12.0)
+                                .py(10.0)
+                                .child(
+                                    Markdown::new(format!(
+                                        "```{}\n{}\n```",
+                                        if response.body_kind == "json" {
+                                            "json"
+                                        } else {
+                                            "text"
+                                        },
+                                        response.body
+                                    ))
+                                    .build(&KIT),
+                                ),
+                        )
+                        .into()
+                } else {
+                    let mut rows = col().key("http-response-header-rows").w_full().gap(1.0);
+                    for (index, header) in response.headers.iter().enumerate() {
+                        rows = rows.child(
+                            row()
+                                .key(format!("response-header-{index}"))
+                                .h(26.0)
+                                .px(10.0)
+                                .center_y()
+                                .gap(8.0)
+                                .child(
+                                    text(header.key.clone())
+                                        .font(type_::BODY.mono())
+                                        .color(MC.text)
+                                        .w(190.0)
+                                        .truncate(),
+                                )
+                                .child(
+                                    text(header.value.clone())
+                                        .font(type_::BODY.mono())
+                                        .color(MC.muted)
+                                        .grow(1.0)
+                                        .truncate(),
+                                ),
+                        );
+                    }
+                    col()
+                        .key("http-response-scroll")
+                        .w_full()
+                        .grow(1.0)
+                        .min_h(0.0)
+                        .scroll(ScrollSpec::default())
+                        .child(
+                            col()
+                                .w_full()
+                                .gap(8.0)
+                                .py(6.0)
+                                .child(
+                                    row()
+                                        .h(24.0)
+                                        .px(10.0)
+                                        .center_y()
+                                        .gap(8.0)
+                                        .child(
+                                            text(format!(
+                                                "Status {}",
+                                                response.status.map_or_else(
+                                                    || "error".into(),
+                                                    |status| status.to_string()
+                                                )
+                                            ))
+                                            .font(type_::BODY)
+                                            .color(
+                                                if response
+                                                    .status
+                                                    .is_some_and(|status| status < 400)
+                                                {
+                                                    rgb(78, 178, 112)
+                                                } else {
+                                                    rgb(215, 91, 91)
+                                                },
+                                            ),
+                                        )
+                                        .child(
+                                            text(if response.truncated { "truncated" } else { "" })
+                                                .font(type_::LABEL)
+                                                .color(MC.faint),
+                                        ),
+                                )
+                                .child(rows),
+                        )
+                        .into()
+                }
+            } else {
+                col()
+                    .key("http-response-empty")
+                    .w_full()
+                    .grow(1.0)
+                    .min_h(0.0)
+                    .center()
+                    .child(
+                        text("Send a request to see the response")
+                            .font(type_::BODY)
+                            .color(MC.muted),
+                    )
+                    .into()
+            }
+        }
+        HttpResponseTab::History => {
+            let mut rows = col().key("http-history-rows").w_full().gap(1.0);
+            let entries = s.http.history_entries(id);
+            if entries.is_empty() {
+                rows = rows.child(
+                    row()
+                        .key("http-history-empty")
+                        .h(32.0)
+                        .px(10.0)
+                        .center_y()
+                        .child(text("No history yet").font(type_::BODY).color(MC.faint)),
+                );
+            }
+            for entry in entries.iter().take(50) {
+                rows = rows.child(
+                    row()
+                        .key(format!("http-history-{}", entry.id))
+                        .h(29.0)
+                        .px(10.0)
+                        .center_y()
+                        .gap(8.0)
+                        .child(
+                            text(entry.method.clone())
+                                .font(type_::LABEL)
+                                .color(http_method_color(&entry.method))
+                                .w(48.0),
+                        )
+                        .child(
+                            text(entry.url.clone())
+                                .font(type_::BODY.mono())
+                                .color(MC.text)
+                                .grow(1.0)
+                                .truncate(),
+                        )
+                        .child(
+                            text(
+                                entry
+                                    .status
+                                    .map_or_else(|| "error".into(), |status| status.to_string()),
+                            )
+                            .font(type_::LABEL)
+                            .color(
+                                if entry.status.is_some_and(|status| status < 400) {
+                                    rgb(78, 178, 112)
+                                } else {
+                                    rgb(215, 91, 91)
+                                },
+                            ),
+                        )
+                        .child(
+                            text(format!("{} ms", entry.duration_ms))
+                                .font(type_::LABEL)
+                                .color(MC.faint),
+                        ),
+                );
+            }
+            col()
+                .key("http-history-scroll")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .scroll(ScrollSpec::default())
+                .child(rows)
+                .into()
+        }
+    };
+
+    col()
+        .key("http-detail")
+        .w(0.0)
+        .grow(1.0)
+        .min_w(0.0)
+        .h_full()
+        .fill(MC.editor)
+        .child(header)
+        .child(divider_horizontal("http-header-divider"))
+        .child(tabs)
+        .child(divider_horizontal("http-tabs-divider"))
+        .child(editor_content)
+        .child(divider_horizontal("http-response-divider"))
+        .child(response_tabs)
+        .child(response_body)
+}
+
+fn http_space(s: &State) -> El {
+    row()
+        .key("http-space")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .child(http_sidebar(s))
+        .child(resize_handle("sidebar-resize", true))
+        .child(http_detail(s))
+}
+
 fn space_placeholder(space: Space) -> El {
     let (title, description) = match space {
         Space::Code => ("Code", "Snippet workspace"),
@@ -4473,6 +5738,8 @@ fn confirmation_overlay(s: &State, window_width: f32, window_height: f32) -> Opt
 fn view(s: &State, cx: &mut Cx<State>) -> El {
     let content = if s.active_space == Space::Notes {
         notes_space(s)
+    } else if s.active_space == Space::Http {
+        http_space(s)
     } else if s.active_space == Space::Code {
         row()
             .key("code-space")
@@ -4648,8 +5915,104 @@ This note links directly to [[Release Readiness Review]], [[Feature Rollout Time
     s.load_note_editor();
 }
 
+fn seed_http_demo(s: &mut State) {
+    if !s.http.requests().is_empty() {
+        return;
+    }
+    let store = s
+        .http
+        .create_folder("E-commerce store", None)
+        .expect("demo HTTP collection");
+    let marketing = s
+        .http
+        .create_folder("Marketing site", None)
+        .expect("demo HTTP collection");
+    s.http
+        .create_folder("Internal admin", None)
+        .expect("demo HTTP collection");
+    let mut variables = std::collections::BTreeMap::new();
+    variables.insert("baseUrl".to_string(), "https://api.masscode.io".to_string());
+    s.http
+        .create_environment("Demo API", variables)
+        .expect("demo HTTP environment");
+    for (folder, name, method, url, body, description) in [
+        (
+            store,
+            "Products list",
+            "GET",
+            "{{baseUrl}}/products",
+            None,
+            "List storefront products with pagination and category filters.",
+        ),
+        (
+            store,
+            "Create product",
+            "POST",
+            "{{baseUrl}}/products",
+            Some(
+                r#"{
+  "name": "Snippet expansion pack",
+  "price": 19
+}"#,
+            ),
+            "Create a product in the demo store.",
+        ),
+        (
+            marketing,
+            "Campaign metrics",
+            "GET",
+            "{{baseUrl}}/marketing/campaigns",
+            None,
+            "Marketing campaign metrics endpoint.",
+        ),
+    ] {
+        let id = s
+            .http
+            .create_request(name, Some(folder))
+            .expect("demo HTTP request");
+        s.http
+            .update_request(
+                id,
+                HttpRequestPatch {
+                    method: Some(method.into()),
+                    url: Some(url.into()),
+                    headers: Some(vec![
+                        HttpKeyValue {
+                            key: "accept".into(),
+                            value: "application/json".into(),
+                            enabled: Some(true),
+                            ..HttpKeyValue::default()
+                        },
+                        HttpKeyValue {
+                            key: "x-demo-space".into(),
+                            value: "masscode".into(),
+                            enabled: Some(true),
+                            ..HttpKeyValue::default()
+                        },
+                    ]),
+                    query: Some(vec![HttpKeyValue {
+                        key: "limit".into(),
+                        value: "25".into(),
+                        enabled: Some(true),
+                        ..HttpKeyValue::default()
+                    }]),
+                    body_type: Some(if body.is_some() { "json" } else { "none" }.into()),
+                    body: Some(body.map(str::to_string)),
+                    description: Some(description.into()),
+                    ..HttpRequestPatch::default()
+                },
+            )
+            .expect("demo HTTP request patch");
+        if name == "Products list" {
+            s.http_selected = Some(id);
+            s.load_http_editor();
+        }
+    }
+}
+
 fn seed_demo(s: &mut State) {
     seed_notes_demo(s);
+    seed_http_demo(s);
     if !s.vault.snippets().is_empty() {
         s.refresh_visible();
         return;
@@ -4879,6 +6242,20 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     {
         s.note_search_deadline = None;
         s.refresh_note_visible();
+        return true;
+    }
+    if let Some(deadline) = s.http_search_deadline
+        && clock >= deadline
+    {
+        s.http_search_deadline = None;
+        s.ensure_http_selection();
+        return true;
+    }
+    if s.http_dirty
+        && s.http_dirty_deadline
+            .is_some_and(|deadline| clock >= deadline)
+    {
+        s.save_http_current();
         return true;
     }
     if s.note_dirty
