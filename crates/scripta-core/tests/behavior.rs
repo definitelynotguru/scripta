@@ -2172,9 +2172,30 @@ fn graphql_transport_builds_validated_envelopes_and_classifies_responses() {
     let port = listener.local_addr().unwrap().port();
     let server = std::thread::spawn(move || {
         let (mut stream, _) = listener.accept().unwrap();
-        let mut buffer = [0_u8; 16384];
-        let read = stream.read(&mut buffer).unwrap();
-        let request = String::from_utf8_lossy(&buffer[..read]).to_string();
+        let mut received = Vec::new();
+        let mut buffer = [0_u8; 8192];
+        loop {
+            let read = stream.read(&mut buffer).unwrap();
+            if read == 0 {
+                break;
+            }
+            received.extend_from_slice(&buffer[..read]);
+            if let Some(header_end) = received.windows(4).position(|window| window == b"\r\n\r\n") {
+                let headers = String::from_utf8_lossy(&received[..header_end]);
+                let length = headers
+                    .lines()
+                    .find_map(|line| line.strip_prefix("content-length: "))
+                    .and_then(|value| value.trim().parse::<usize>().ok())
+                    .unwrap_or(0);
+                if received.len() >= header_end + 4 + length {
+                    break;
+                }
+            }
+            if received.len() > 32768 {
+                break;
+            }
+        }
+        let request = String::from_utf8_lossy(&received).to_string();
         let body = br#"{"data":{"product":{"id":"prd_weekender"}}}"#;
         stream
             .write_all(format!(

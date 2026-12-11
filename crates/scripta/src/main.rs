@@ -11,6 +11,8 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
+use std::io::Read as _;
+use std::io::Write as _;
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -386,6 +388,14 @@ struct HttpWsMessageView {
     time_ms: u64,
 }
 
+struct HttpTerminalSession {
+    _master: Box<dyn portable_pty::MasterPty>,
+    child: Box<dyn portable_pty::Child + Send + Sync>,
+    writer: Box<dyn std::io::Write + Send>,
+    receiver: std::sync::mpsc::Receiver<Vec<u8>>,
+    parser: vt100::Parser,
+}
+
 struct State {
     root: PathBuf,
     vault: Vault,
@@ -471,6 +481,8 @@ struct State {
     http_console_next_id: u64,
     http_console_selected: Option<u64>,
     http_console_filter: TextEdit,
+    http_terminal: Option<HttpTerminalSession>,
+    http_terminal_input: TextEdit,
     http_runner_cancel: Option<Arc<AtomicBool>>,
     http_runner_prepared_folder: Option<Id>,
     http_runner_prepared: Vec<HttpRequest>,
@@ -725,6 +737,8 @@ impl State {
             http_console_next_id: 1,
             http_console_selected: None,
             http_console_filter: TextEdit::new(""),
+            http_terminal: None,
+            http_terminal_input: TextEdit::new(""),
             http_runner_cancel: None,
             http_runner_prepared_folder: None,
             http_runner_prepared: Vec::new(),
@@ -4489,6 +4503,111 @@ log: {log}"
         }
     }
 
+    fn start_http_terminal(&mut self) {
+        if self.http_terminal.is_some() {
+            return;
+        }
+        let pty_system = portable_pty::native_pty_system();
+        let size = portable_pty::PtySize {
+            rows: 30,
+            cols: 110,
+            pixel_width: 0,
+            pixel_height: 0,
+        };
+        let result = (|| {
+            let pair = pty_system.openpty(size)?;
+            let mut command = portable_pty::CommandBuilder::new_default_prog();
+            command.cwd(&self.root);
+            let child = pair.slave.spawn_command(command)?;
+            let mut reader = pair.master.try_clone_reader()?;
+            let writer = pair.master.take_writer()?;
+            let (sender, receiver) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let mut buffer = [0_u8; 8192];
+                loop {
+                    match reader.read(&mut buffer) {
+                        Ok(0) | Err(_) => break,
+                        Ok(read) => {
+                            if sender.send(buffer[..read].to_vec()).is_err() {
+                                break;
+                            }
+                        }
+                    }
+                }
+            });
+            Ok::<_, anyhow::Error>(HttpTerminalSession {
+                _master: pair.master,
+                child,
+                writer,
+                receiver,
+                parser: vt100::Parser::new(
+                    core::num::NonZeroU16::new(30).expect("terminal rows"),
+                    core::num::NonZeroU16::new(110).expect("terminal columns"),
+                    0,
+                ),
+            })
+        })();
+        match result {
+            Ok(session) => {
+                self.http_terminal = Some(session);
+                self.status = "Terminal started".into();
+            }
+            Err(error) => self.status = format!("Terminal failed: {error}"),
+        }
+    }
+
+    fn submit_http_terminal_command(&mut self) {
+        self.start_http_terminal();
+        let command = self.http_terminal_input.text.clone();
+        self.http_terminal_input.replace_text("");
+        if command.trim().is_empty() {
+            return;
+        }
+        if let Some(session) = &mut self.http_terminal {
+            if session
+                .writer
+                .write_all(command.as_bytes())
+                .and_then(|()| session.writer.write_all(b"\r"))
+                .and_then(|()| session.writer.flush())
+                .is_err()
+            {
+                self.status = "Terminal write failed".into();
+            }
+        }
+    }
+
+    fn interrupt_http_terminal(&mut self) {
+        if let Some(session) = &mut self.http_terminal {
+            let _ = session.writer.write_all(b"");
+            let _ = session.writer.flush();
+        }
+    }
+
+    fn restart_http_terminal(&mut self) {
+        if let Some(session) = &mut self.http_terminal {
+            let _ = session.child.kill();
+        }
+        self.http_terminal = None;
+        self.start_http_terminal();
+    }
+
+    fn poll_http_terminal(&mut self) -> bool {
+        let mut received = false;
+        if let Some(session) = &mut self.http_terminal {
+            loop {
+                match session.receiver.try_recv() {
+                    Ok(bytes) => {
+                        session.parser.process(&bytes);
+                        received = true;
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => break,
+                }
+            }
+        }
+        received
+    }
+
     fn clear_http_console(&mut self) {
         self.http_console_entries.clear();
         self.http_console_selected = None;
@@ -4501,6 +4620,9 @@ log: {log}"
         } else {
             self.http_devtools_open = true;
             self.http_devtools_tab = tab;
+            if tab == 1 {
+                self.start_http_terminal();
+            }
         }
     }
 
@@ -15548,16 +15670,114 @@ fn http_devtools_panel(s: &State) -> El {
         })
         .collect::<Vec<_>>();
     let content: El = if s.http_devtools_tab == 1 {
+        let terminal_output = s
+            .http_terminal
+            .as_ref()
+            .map(|session| {
+                let mut lines = session
+                    .parser
+                    .screen()
+                    .contents()
+                    .lines()
+                    .map(str::to_owned)
+                    .collect::<Vec<_>>();
+                while lines.last().is_some_and(|line| line.trim().is_empty()) {
+                    lines.pop();
+                }
+                if lines.is_empty() {
+                    "Terminal ready".to_owned()
+                } else {
+                    lines
+                        .into_iter()
+                        .rev()
+                        .take(8)
+                        .collect::<Vec<_>>()
+                        .into_iter()
+                        .rev()
+                        .collect::<Vec<_>>()
+                        .join(
+                            "
+",
+                        )
+                }
+            })
+            .unwrap_or_else(|| "Terminal starting…".into());
         col()
             .key("http-terminal-panel")
             .w_full()
             .grow(1.0)
             .min_h(0.0)
-            .center()
+            .px(8.0)
+            .py(5.0)
+            .gap(5.0)
             .child(
-                text("Terminal sessions are not implemented in the Rust port yet")
-                    .font(type_::BODY)
-                    .color(MC.faint),
+                col()
+                    .key("http-terminal-output")
+                    .w_full()
+                    .grow(1.0)
+                    .px(7.0)
+                    .py(5.0)
+                    .radius(4.0)
+                    .fill(rgb(15, 18, 22))
+                    .child(
+                        text(terminal_output)
+                            .font(type_::LABEL)
+                            .color(rgb(205, 214, 224)),
+                    ),
+            )
+            .child(
+                row()
+                    .key("http-terminal-controls")
+                    .w_full()
+                    .h(27.0)
+                    .gap(6.0)
+                    .center_y()
+                    .child(
+                        text_input(&s.http_terminal_input, type_::LABEL)
+                            .key("http-terminal-input")
+                            .label("Terminal command")
+                            .single_line()
+                            .color(MC.text)
+                            .grow(1.0)
+                            .h(22.0)
+                            .px(6.0)
+                            .fill(MC.list)
+                            .radius(4.0)
+                            .on_edit(|s: &mut State| &mut s.http_terminal_input)
+                            .on_submit(|s: &mut State, _: &mut Tx| {
+                                s.submit_http_terminal_command()
+                            }),
+                    )
+                    .child(
+                        row()
+                            .key("http-terminal-interrupt")
+                            .role("button")
+                            .label("Interrupt terminal process")
+                            .focusable(true)
+                            .h(22.0)
+                            .px(8.0)
+                            .center()
+                            .radius(4.0)
+                            .fill(MC.list)
+                            .hover(MC.hover)
+                            .on_press(|s: &mut State, _: &mut Tx| s.interrupt_http_terminal())
+                            .child(text("Ctrl-C").font(type_::LABEL).color(MC.faint)),
+                    )
+                    .child(
+                        row()
+                            .key("http-terminal-restart")
+                            .role("button")
+                            .label("Restart terminal")
+                            .focusable(true)
+                            .h(22.0)
+                            .px(8.0)
+                            .center()
+                            .radius(4.0)
+                            .fill(MC.list)
+                            .hover(MC.hover)
+                            .on_press(|s: &mut State, _: &mut Tx| s.restart_http_terminal())
+                            .child(text("Restart").font(type_::LABEL).color(MC.faint)),
+                    ),
             )
             .into()
     } else {
@@ -17917,6 +18137,12 @@ fn seed_demo(s: &mut State) {
 }
 
 fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
+    if s.http_devtools_open && s.http_devtools_tab == 1 {
+        tx.wake_at(clock + 0.1);
+        if s.poll_http_terminal() {
+            return true;
+        }
+    }
     if s.tag_close_deadline
         .is_some_and(|deadline| clock >= deadline)
     {

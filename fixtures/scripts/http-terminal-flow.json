@@ -1,0 +1,8 @@
+[
+  {"t":0.1,"type":"tap","key":"space-http"},
+  {"t":0.4,"type":"tap","key":"http-devtools-terminal-toggle"},
+  {"t":1.2,"type":"tap","key":"http-terminal-input"},
+  {"t":1.35,"type":"type","text":"echo scripta-terminal-ok","every":0.01},
+  {"t":2.0,"type":"key","name":"Enter"},
+  {"t":3.2,"type":"mark","name":"done"}
+]

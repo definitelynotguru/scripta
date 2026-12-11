@@ -23,6 +23,9 @@ url = "2"
 base64 = "0.22"
 toml = "0.8"
 uuid = { version = "1", features = ["v4"] }
+portable-pty = "0.9"
+vt100 = "0.18"
+anyhow = "1"
 
 [lints]
 workspace = true
