@@ -6,14 +6,20 @@
 
 #![forbid(unsafe_code)]
 
+mod drawings;
 mod error;
 mod http;
 mod http_import;
 mod markdown;
+mod math;
 mod model;
 mod notes;
 mod vault;
 
+pub use drawings::{
+    DrawingRecord, DrawingStroke, DrawingsVault, empty_drawing_content, parse_drawing_strokes,
+    serialize_drawing_strokes,
+};
 pub use error::{CoreError, Result};
 pub use http::{
     HttpAuth, HttpCollectionConfig, HttpCollectionResolution, HttpCollectionScope, HttpEnvironment,
@@ -27,6 +33,7 @@ pub use http::{
 };
 pub use http_import::{HttpImportSummary, import_postman_collection};
 pub use markdown::{parse_snippet_markdown, serialize_snippet_markdown};
+pub use math::{MathLineResult, MathNotebook, MathSheet, evaluate_math_lines};
 pub use model::{
     ContentSortField, ContentSortOrder, Folder, FolderPatch, Fragment, FragmentPatch, Id,
     NewFragment, Snippet, SnippetPatch, SnippetQuery, Tag,

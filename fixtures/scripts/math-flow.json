@@ -1,0 +1,27 @@
+[
+  {
+    "t": 0.1,
+    "type": "tap",
+    "key": "space-math"
+  },
+  {
+    "t": 0.35,
+    "type": "tap",
+    "key": "new-math-sheet"
+  },
+  {
+    "t": 0.65,
+    "type": "tap",
+    "key": "math-editor"
+  },
+  {
+    "t": 0.9,
+    "type": "type",
+    "text": "price = 12\nprice * 3\nsqrt(16)"
+  },
+  {
+    "t": 2.8,
+    "type": "mark",
+    "name": "done"
+  }
+]

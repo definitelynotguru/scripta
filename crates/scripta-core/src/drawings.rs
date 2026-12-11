@@ -1,0 +1,364 @@
+//! massCode-compatible `.excalidraw` file storage plus a compact stroke representation.
+//!
+//! massCode owns Excalidraw JSON files directly in `drawings/`. Scripta preserves that format
+//! and currently edits the freedraw subset locally instead of inventing a parallel file format.
+
+use std::fs;
+use std::path::PathBuf;
+
+use crate::error::{CoreError, Result};
+
+const EXTENSION: &str = ".excalidraw";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DrawingRecord {
+    pub id: String,
+    pub name: String,
+    pub created_at: u64,
+    pub updated_at: u64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct DrawingStroke {
+    pub points: Vec<[f32; 2]>,
+    pub color: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct DrawingsVault {
+    root: PathBuf,
+}
+
+impl DrawingsVault {
+    /// Open/create the `drawings` space directory.
+    ///
+    /// # Errors
+    /// Returns filesystem errors.
+    pub fn open(root: impl Into<PathBuf>) -> Result<Self> {
+        let root = root.into().join("drawings");
+        fs::create_dir_all(&root).map_err(|error| CoreError::io(&root, error))?;
+        Ok(Self { root })
+    }
+
+    /// List drawings sorted by display name.
+    ///
+    /// # Errors
+    /// Returns filesystem errors.
+    pub fn list(&self) -> Result<Vec<DrawingRecord>> {
+        let mut records = Vec::new();
+        for entry in fs::read_dir(&self.root).map_err(|error| CoreError::io(&self.root, error))? {
+            let entry = entry.map_err(|error| CoreError::io(&self.root, error))?;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if !entry.file_type().is_ok_and(|kind| kind.is_file())
+                || name.starts_with('.')
+                || !name.ends_with(EXTENSION)
+            {
+                continue;
+            }
+            let id = name.trim_end_matches(EXTENSION).to_string();
+            let metadata = entry
+                .metadata()
+                .map_err(|error| CoreError::io(entry.path(), error))?;
+            let created = metadata
+                .created()
+                .ok()
+                .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                .map_or(0, |duration| duration.as_millis() as u64);
+            let updated = metadata
+                .modified()
+                .ok()
+                .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                .map_or(0, |duration| duration.as_millis() as u64);
+            records.push(DrawingRecord {
+                name: id.clone(),
+                id,
+                created_at: created,
+                updated_at: updated,
+            });
+        }
+        records.sort_by_key(|record| record.name.to_lowercase());
+        Ok(records)
+    }
+
+    /// Create an empty drawing and return its record.
+    ///
+    /// # Errors
+    /// Returns invalid-name or filesystem errors.
+    pub fn create(&self, name: Option<&str>) -> Result<DrawingRecord> {
+        let name = self.unique_name(&sanitize_drawing_name(name.unwrap_or("Untitled")), None);
+        let path = self.path(&name)?;
+        fs::write(&path, empty_drawing_content()).map_err(|error| CoreError::io(&path, error))?;
+        self.record(&name)
+    }
+
+    /// Read one drawing's raw Excalidraw JSON.
+    ///
+    /// # Errors
+    /// Returns missing-file or filesystem errors.
+    pub fn read(&self, id: &str) -> Result<String> {
+        let path = self.path(id)?;
+        fs::read_to_string(&path).map_err(|error| CoreError::io(&path, error))
+    }
+
+    /// Replace one drawing's raw Excalidraw JSON.
+    ///
+    /// # Errors
+    /// Returns invalid-name or filesystem errors.
+    pub fn write(&self, id: &str, content: &str) -> Result<()> {
+        let path = self.path(id)?;
+        if !path.exists() {
+            return Err(CoreError::InvalidInput("drawing not found"));
+        }
+        fs::write(&path, content).map_err(|error| CoreError::io(&path, error))
+    }
+
+    /// Rename a drawing file, preserving a unique massCode-style display name.
+    ///
+    /// # Errors
+    /// Returns invalid-name or filesystem errors.
+    pub fn rename(&self, id: &str, name: &str) -> Result<DrawingRecord> {
+        let source = self.path(id)?;
+        if !source.exists() {
+            return Err(CoreError::InvalidInput("drawing not found"));
+        }
+        let target_name = self.unique_name(&sanitize_drawing_name(name), Some(id));
+        let target = self.path(&target_name)?;
+        if source != target {
+            fs::rename(&source, &target).map_err(|error| CoreError::io(&source, error))?;
+        }
+        self.record(&target_name)
+    }
+
+    /// Duplicate a drawing file.
+    ///
+    /// # Errors
+    /// Returns missing-file or filesystem errors.
+    pub fn duplicate(&self, id: &str) -> Result<DrawingRecord> {
+        let source = self.path(id)?;
+        if !source.exists() {
+            return Err(CoreError::InvalidInput("drawing not found"));
+        }
+        let target_name = self.unique_name(id, None);
+        let target = self.path(&target_name)?;
+        fs::copy(&source, &target).map_err(|error| CoreError::io(&source, error))?;
+        self.record(&target_name)
+    }
+
+    /// Delete a drawing file.
+    ///
+    /// # Errors
+    /// Returns filesystem errors.
+    pub fn delete(&self, id: &str) -> Result<()> {
+        let path = self.path(id)?;
+        if path.exists() {
+            fs::remove_file(&path).map_err(|error| CoreError::io(&path, error))?;
+        }
+        Ok(())
+    }
+
+    fn path(&self, id: &str) -> Result<PathBuf> {
+        if id.trim().is_empty()
+            || id.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|'])
+            || id.starts_with('.')
+        {
+            return Err(CoreError::InvalidInput("invalid drawing id"));
+        }
+        Ok(self.root.join(format!("{id}{EXTENSION}")))
+    }
+
+    fn record(&self, id: &str) -> Result<DrawingRecord> {
+        self.list()?
+            .into_iter()
+            .find(|record| record.id == id)
+            .ok_or(CoreError::InvalidInput("drawing not found"))
+    }
+
+    fn unique_name(&self, base: &str, exclude: Option<&str>) -> String {
+        for index in 1..10_000 {
+            let candidate = if index == 1 {
+                base.to_string()
+            } else {
+                format!("{base} {index}")
+            };
+            if exclude.is_some_and(|exclude| exclude.eq_ignore_ascii_case(&candidate)) {
+                return candidate;
+            }
+            if !self.root.join(format!("{candidate}{EXTENSION}")).exists() {
+                return candidate;
+            }
+        }
+        base.into()
+    }
+}
+
+/// massCode's empty Excalidraw document.
+#[must_use]
+pub fn empty_drawing_content() -> String {
+    serde_json::to_string_pretty(&serde_json::json!({
+        "type": "excalidraw",
+        "version": 2,
+        "source": "massCode",
+        "elements": [],
+        "appState": {
+            "gridSize": null,
+            "viewBackgroundColor": "#ffffff"
+        },
+        "files": {}
+    }))
+    .unwrap_or_else(|_| "{}".into())
+        + "\n"
+}
+
+/// Extract line/freedraw strokes from Excalidraw JSON. Points are normalized to absolute canvas
+/// coordinates; unsupported element types are ignored by the current editor but preserved only
+/// when the file is not edited.
+#[must_use]
+pub fn parse_drawing_strokes(content: &str) -> Vec<DrawingStroke> {
+    let Ok(document) = serde_json::from_str::<serde_json::Value>(content) else {
+        return Vec::new();
+    };
+    document
+        .get("elements")
+        .and_then(serde_json::Value::as_array)
+        .map(|elements| {
+            elements
+                .iter()
+                .filter(|element| {
+                    matches!(
+                        element.get("type").and_then(serde_json::Value::as_str),
+                        Some("freedraw" | "line")
+                    ) && element
+                        .get("isDeleted")
+                        .and_then(serde_json::Value::as_bool)
+                        != Some(true)
+                })
+                .filter_map(|element| {
+                    let x = element
+                        .get("x")
+                        .and_then(serde_json::Value::as_f64)
+                        .unwrap_or(0.0) as f32;
+                    let y = element
+                        .get("y")
+                        .and_then(serde_json::Value::as_f64)
+                        .unwrap_or(0.0) as f32;
+                    let points = element
+                        .get("points")
+                        .and_then(serde_json::Value::as_array)?
+                        .iter()
+                        .filter_map(|point| {
+                            let pair = point.as_array()?;
+                            Some([
+                                x + pair.first()?.as_f64()? as f32,
+                                y + pair.get(1)?.as_f64()? as f32,
+                            ])
+                        })
+                        .collect::<Vec<_>>();
+                    (points.len() >= 2).then(|| DrawingStroke {
+                        points,
+                        color: element
+                            .get("strokeColor")
+                            .and_then(serde_json::Value::as_str)
+                            .unwrap_or("#e6edf3")
+                            .to_string(),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Serialize strokes as a valid Excalidraw document using freedraw elements.
+#[must_use]
+pub fn serialize_drawing_strokes(strokes: &[DrawingStroke]) -> String {
+    let elements = strokes
+        .iter()
+        .enumerate()
+        .filter(|(_, stroke)| stroke.points.len() >= 2)
+        .map(|(index, stroke)| {
+            let min_x = stroke
+                .points
+                .iter()
+                .map(|point| point[0])
+                .fold(f32::INFINITY, f32::min);
+            let min_y = stroke
+                .points
+                .iter()
+                .map(|point| point[1])
+                .fold(f32::INFINITY, f32::min);
+            let max_x = stroke
+                .points
+                .iter()
+                .map(|point| point[0])
+                .fold(f32::NEG_INFINITY, f32::max);
+            let max_y = stroke
+                .points
+                .iter()
+                .map(|point| point[1])
+                .fold(f32::NEG_INFINITY, f32::max);
+            let points = stroke
+                .points
+                .iter()
+                .map(|point| serde_json::json!([point[0] - min_x, point[1] - min_y]))
+                .collect::<Vec<_>>();
+            serde_json::json!({
+                "id": format!("stroke-{index}"),
+                "type": "freedraw",
+                "x": min_x,
+                "y": min_y,
+                "width": max_x - min_x,
+                "height": max_y - min_y,
+                "angle": 0,
+                "strokeColor": stroke.color,
+                "backgroundColor": "transparent",
+                "fillStyle": "solid",
+                "strokeWidth": 2,
+                "strokeStyle": "solid",
+                "roughness": 0,
+                "opacity": 100,
+                "groupIds": [],
+                "frameId": null,
+                "roundness": null,
+                "seed": index + 1,
+                "version": 1,
+                "versionNonce": index + 1,
+                "isDeleted": false,
+                "boundElements": null,
+                "updated": 1,
+                "link": null,
+                "locked": false,
+                "points": points,
+                "pressures": [],
+                "simulatePressure": false,
+                "lastCommittedPoint": null
+            })
+        })
+        .collect::<Vec<_>>();
+    serde_json::to_string_pretty(&serde_json::json!({
+        "type": "excalidraw",
+        "version": 2,
+        "source": "massCode",
+        "elements": elements,
+        "appState": {
+            "gridSize": null,
+            "viewBackgroundColor": "#ffffff"
+        },
+        "files": {}
+    }))
+    .unwrap_or_else(|_| empty_drawing_content())
+        + "\n"
+}
+
+fn sanitize_drawing_name(name: &str) -> String {
+    let name = name
+        .chars()
+        .filter(|ch| *ch as u32 > 0x1f)
+        .collect::<String>()
+        .replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], " ");
+    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    let name = name.trim_end_matches(['.', ' ']).trim();
+    if name.is_empty() || name == "." || name == ".." {
+        "Untitled".into()
+    } else {
+        name.into()
+    }
+}

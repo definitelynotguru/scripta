@@ -18,10 +18,10 @@ use std::sync::LazyLock;
 use chrono::{Local, NaiveDate, TimeZone};
 use rune::tok::type_;
 use rune::{
-    AppSpec, Block, CodeBlockStyle, Color, Cursor, Cx, DragPayload, El, FileDialogOptions,
+    AppSpec, Block, CodeBlockStyle, Color, Cursor, Cx, Drag, DragPayload, El, FileDialogOptions,
     GrowthSpec, Icon, Key, KeyEvent, PayloadHoverPhase, Phase, PillStyle, PopupItem, PopupMenu,
-    PopupMenuRequest, RichStyle, ScrollSpec, SecretInput, Span, TextEdit, TextHighlight, Tx, col,
-    icon, row, secret_input, spacer, text, text_input,
+    PopupMenuRequest, RichStyle, ScrollSpec, SecretInput, Shape, Span, TextEdit, TextHighlight, Tx,
+    canvas, col, icon, row, secret_input, spacer, text, text_input,
 };
 use rune_highlights::{Highlighter, Lang};
 use rune_kit::{InputEdit, InputTransform, Kit, Markdown, Menu};
@@ -29,7 +29,7 @@ use scripta_core::{
     ContentSortField, ContentSortOrder, FolderPatch, FragmentPatch, HttpAuth, HttpKeyValue,
     HttpRequest, HttpRequestPatch, HttpResponseSnapshot, HttpRuntimeEvaluation, HttpVault, Id,
     NewFragment, Note, NotePatch, NoteQuery, NotesVault, Snippet, SnippetPatch, SnippetQuery,
-    Vault, evaluate_http_runtime, execute_http_request,
+    Vault, evaluate_http_runtime, evaluate_math_lines, execute_http_request,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -202,6 +202,17 @@ struct State {
     http_dirty: bool,
     http_dirty_deadline: Option<f64>,
     http_search_deadline: Option<f64>,
+    math: scripta_core::MathNotebook,
+    math_editor: TextEdit,
+    math_dirty: bool,
+    math_dirty_deadline: Option<f64>,
+    drawings: scripta_core::DrawingsVault,
+    drawing_items: Vec<scripta_core::DrawingRecord>,
+    drawing_selected: Option<String>,
+    drawing_strokes: Vec<scripta_core::DrawingStroke>,
+    drawing_current: Vec<[f32; 2]>,
+    drawing_dirty: bool,
+    drawing_dirty_deadline: Option<f64>,
     note_visible: Vec<Note>,
     note_query: TextEdit,
     note_editor: TextEdit,
@@ -300,6 +311,19 @@ impl State {
                 root.display()
             )
         });
+        let math = scripta_core::MathNotebook::open(&root).unwrap_or_else(|error| {
+            panic!(
+                "could not open Math notebook space at {}: {error}",
+                root.display()
+            )
+        });
+        let drawings = scripta_core::DrawingsVault::open(&root).unwrap_or_else(|error| {
+            panic!(
+                "could not open Drawings space at {}: {error}",
+                root.display()
+            )
+        });
+        let drawing_items = drawings.list().unwrap_or_default();
         let persisted = load_persisted_ui(&root);
         let mut state = Self {
             root,
@@ -367,6 +391,17 @@ impl State {
             http_dirty: false,
             http_dirty_deadline: None,
             http_search_deadline: None,
+            math,
+            math_editor: TextEdit::new(""),
+            math_dirty: false,
+            math_dirty_deadline: None,
+            drawings,
+            drawing_items,
+            drawing_selected: None,
+            drawing_strokes: Vec::new(),
+            drawing_current: Vec::new(),
+            drawing_dirty: false,
+            drawing_dirty_deadline: None,
             note_visible: Vec::new(),
             note_query: TextEdit::new(""),
             note_editor: TextEdit::new(""),
@@ -477,6 +512,14 @@ impl State {
         });
         state.load_http_editor();
         state.load_http_environment_editor();
+        state.load_math_editor();
+        if state.drawing_selected.is_none() {
+            state.drawing_selected = state
+                .drawing_items
+                .first()
+                .map(|drawing| drawing.id.clone());
+            state.load_drawing();
+        }
         state.refresh_visible();
         state.refresh_note_visible();
         state.load_editor_from_selection();
@@ -1477,6 +1520,179 @@ runtime:
                 };
             }
             Err(error) => self.status = format!("Trust update failed: {error}"),
+        }
+    }
+
+    fn load_math_editor(&mut self) {
+        let content = self
+            .math
+            .active_sheet_id()
+            .and_then(|id| self.math.sheet(id))
+            .map(|sheet| sheet.content.clone())
+            .unwrap_or_default();
+        self.math_editor.replace_text(content);
+        self.math_dirty = false;
+        self.math_dirty_deadline = None;
+    }
+
+    fn new_math_sheet(&mut self) {
+        match self.math.create_sheet() {
+            Ok(_) => self.load_math_editor(),
+            Err(error) => self.status = format!("Math sheet failed: {error}"),
+        }
+    }
+
+    fn select_math_sheet(&mut self, id: String) {
+        if self.math_dirty {
+            self.save_math_current();
+        }
+        match self.math.select_sheet(Some(id)) {
+            Ok(()) => self.load_math_editor(),
+            Err(error) => self.status = format!("Math sheet failed: {error}"),
+        }
+    }
+
+    fn delete_math_sheet(&mut self, id: String) {
+        match self.math.delete_sheet(&id) {
+            Ok(()) => self.load_math_editor(),
+            Err(error) => self.status = format!("Math delete failed: {error}"),
+        }
+    }
+
+    fn save_math_current(&mut self) {
+        let Some(id) = self.math.active_sheet_id().map(str::to_string) else {
+            self.math_dirty = false;
+            self.math_dirty_deadline = None;
+            return;
+        };
+        match self.math.update_sheet(&id, self.math_editor.text.clone()) {
+            Ok(()) => {
+                self.math_dirty = false;
+                self.math_dirty_deadline = None;
+            }
+            Err(error) => self.status = format!("Math save failed: {error}"),
+        }
+    }
+
+    fn mark_math_dirty(&mut self, tx: &mut Tx) {
+        self.math_dirty = true;
+        let deadline = tx.clock() + 0.5;
+        self.math_dirty_deadline = Some(deadline);
+        tx.wake_at(deadline);
+    }
+
+    fn refresh_drawings(&mut self) {
+        self.drawing_items = self.drawings.list().unwrap_or_default();
+    }
+
+    fn load_drawing(&mut self) {
+        self.drawing_strokes = self
+            .drawing_selected
+            .as_deref()
+            .and_then(|id| self.drawings.read(id).ok())
+            .map(|content| scripta_core::parse_drawing_strokes(&content))
+            .unwrap_or_default();
+        self.drawing_current.clear();
+        self.drawing_dirty = false;
+        self.drawing_dirty_deadline = None;
+    }
+
+    fn new_drawing(&mut self) {
+        match self.drawings.create(None) {
+            Ok(drawing) => {
+                self.refresh_drawings();
+                self.drawing_selected = Some(drawing.id);
+                self.load_drawing();
+            }
+            Err(error) => self.status = format!("Drawing failed: {error}"),
+        }
+    }
+
+    fn select_drawing(&mut self, id: String) {
+        if self.drawing_dirty {
+            self.save_drawing_current();
+        }
+        self.drawing_selected = Some(id);
+        self.load_drawing();
+    }
+
+    fn duplicate_drawing(&mut self, id: String) {
+        match self.drawings.duplicate(&id) {
+            Ok(drawing) => {
+                self.refresh_drawings();
+                self.drawing_selected = Some(drawing.id);
+                self.load_drawing();
+            }
+            Err(error) => self.status = format!("Drawing duplicate failed: {error}"),
+        }
+    }
+
+    fn delete_drawing(&mut self, id: String) {
+        match self.drawings.delete(&id) {
+            Ok(()) => {
+                self.refresh_drawings();
+                if self.drawing_selected.as_deref() == Some(id.as_str()) {
+                    self.drawing_selected =
+                        self.drawing_items.first().map(|drawing| drawing.id.clone());
+                    self.load_drawing();
+                }
+            }
+            Err(error) => self.status = format!("Drawing delete failed: {error}"),
+        }
+    }
+
+    fn save_drawing_current(&mut self) {
+        let Some(id) = self.drawing_selected.clone() else {
+            self.drawing_dirty = false;
+            self.drawing_dirty_deadline = None;
+            return;
+        };
+        let content = scripta_core::serialize_drawing_strokes(&self.drawing_strokes);
+        match self.drawings.write(&id, &content) {
+            Ok(()) => {
+                self.drawing_dirty = false;
+                self.drawing_dirty_deadline = None;
+                self.refresh_drawings();
+            }
+            Err(error) => self.status = format!("Drawing save failed: {error}"),
+        }
+    }
+
+    fn mark_drawing_dirty(&mut self, tx: &mut Tx) {
+        self.drawing_dirty = true;
+        let deadline = tx.clock() + 0.4;
+        self.drawing_dirty_deadline = Some(deadline);
+        tx.wake_at(deadline);
+    }
+
+    fn drawing_drag(&mut self, drag: &mut Drag, tx: &mut Tx) {
+        if self.drawing_selected.is_none() {
+            return;
+        }
+        match drag.phase {
+            Phase::Down => {
+                self.drawing_current = vec![[drag.x, drag.y]];
+            }
+            Phase::Move => {
+                if self
+                    .drawing_current
+                    .last()
+                    .is_none_or(|point| (point[0] - drag.x).abs() + (point[1] - drag.y).abs() > 1.0)
+                {
+                    self.drawing_current.push([drag.x, drag.y]);
+                    tx.instant();
+                }
+            }
+            Phase::Up => {
+                if self.drawing_current.len() >= 2 {
+                    self.drawing_strokes.push(scripta_core::DrawingStroke {
+                        points: self.drawing_current.clone(),
+                        color: "#1f2328".into(),
+                    });
+                    self.mark_drawing_dirty(tx);
+                }
+                self.drawing_current.clear();
+            }
         }
     }
 
@@ -8800,6 +9016,435 @@ fn http_space(s: &State) -> El {
         })
 }
 
+fn drawing_shape(strokes: &[scripta_core::DrawingStroke], current: &[[f32; 2]]) -> Shape {
+    let mut shape = Shape::new();
+    for stroke in strokes {
+        shape = shape.stroke(
+            stroke.points.clone(),
+            2.0,
+            hex_color(&stroke.color).unwrap_or(rgb(31, 35, 40)),
+        );
+    }
+    if current.len() >= 2 {
+        shape = shape.stroke(current.to_vec(), 2.0, rgb(31, 35, 40));
+    }
+    shape
+}
+
+fn hex_color(value: &str) -> Option<Color> {
+    let hex = value.strip_prefix('#')?;
+    if hex.len() != 6 {
+        return None;
+    }
+    let channel_value = |index: usize| u8::from_str_radix(&hex[index..index + 2], 16).ok();
+    Some(rgb(channel_value(0)?, channel_value(2)?, channel_value(4)?))
+}
+
+fn drawings_space(s: &State) -> El {
+    let mut drawing_rows = col().key("drawing-rows").w_full().gap(1.0);
+    for drawing in &s.drawing_items {
+        let id = drawing.id.clone();
+        let menu_id = drawing.id.clone();
+        let active = s.drawing_selected.as_deref() == Some(drawing.id.as_str());
+        drawing_rows = drawing_rows.child(
+            row()
+                .key(format!("drawing-{id}"))
+                .role("button")
+                .label(format!("Open drawing {}", drawing.name))
+                .focusable(true)
+                .w_full()
+                .h(28.0)
+                .px(8.0)
+                .center_y()
+                .gap(6.0)
+                .radius(4.0)
+                .fill(if active {
+                    MC.selected
+                } else {
+                    Color::TRANSPARENT
+                })
+                .hover(MC.hover)
+                .on_press(move |s: &mut State, _: &mut Tx| s.select_drawing(id.clone()))
+                .on_secondary_press(move |_: &mut State, press, tx: &mut Tx| {
+                    let id = menu_id.clone();
+                    tx.popup_menu(
+                        PopupMenu::new()
+                            .item(PopupItem::new("duplicate", "Duplicate Drawing"))
+                            .item(PopupItem::new("delete", "Delete Drawing")),
+                        press,
+                        move |s: &mut State, picked, _: &mut Tx| match picked.as_deref() {
+                            Some("duplicate") => s.duplicate_drawing(id.clone()),
+                            Some("delete") => s.delete_drawing(id.clone()),
+                            _ => {}
+                        },
+                    );
+                })
+                .child(icon(&icons::PEN_TOOL, 13.0).color(if active {
+                    MC.accent
+                } else {
+                    MC.faint
+                }))
+                .child(
+                    text(drawing.name.clone())
+                        .font(type_::BODY)
+                        .color(MC.text)
+                        .grow(1.0)
+                        .truncate(),
+                ),
+        );
+    }
+
+    let active_name = s
+        .drawing_selected
+        .as_deref()
+        .and_then(|id| s.drawing_items.iter().find(|drawing| drawing.id == id))
+        .map(|drawing| drawing.name.clone());
+    let canvas_or_empty: El = if active_name.is_some() {
+        canvas(drawing_shape(&s.drawing_strokes, &s.drawing_current))
+            .key("drawing-canvas")
+            .label("Drawing canvas")
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .fill(Color::WHITE)
+            .on_drag(|s: &mut State, drag: &mut Drag, tx: &mut Tx| s.drawing_drag(drag, tx))
+            .into()
+    } else {
+        col()
+            .key("drawing-empty")
+            .w_full()
+            .grow(1.0)
+            .center()
+            .gap(8.0)
+            .fill(MC.editor)
+            .child(text("No drawings").font(type_::TITLE).color(MC.text_strong))
+            .child(
+                text("Create a drawing to start sketching")
+                    .font(type_::BODY)
+                    .color(MC.muted),
+            )
+            .into()
+    };
+
+    row()
+        .key("drawings-space")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .child(
+            col()
+                .key("drawings-sidebar")
+                .w(if s.sidebar_hidden {
+                    0.0
+                } else {
+                    s.sidebar_width
+                })
+                .h_full()
+                .fill(MC.sidebar)
+                .px(5.0)
+                .py(8.0)
+                .gap(4.0)
+                .child(
+                    row()
+                        .key("drawings-sidebar-title")
+                        .h(30.0)
+                        .px(8.0)
+                        .center_y()
+                        .child(
+                            text("Drawings")
+                                .font(type_::BODY)
+                                .color(MC.text_strong)
+                                .grow(1.0),
+                        )
+                        .child(small_icon_button(
+                            "new-drawing".into(),
+                            &icons::PLUS,
+                            "New drawing",
+                            |s: &mut State, _: &mut Tx| s.new_drawing(),
+                        )),
+                )
+                .child(
+                    col()
+                        .w_full()
+                        .grow(1.0)
+                        .min_h(0.0)
+                        .scroll(ScrollSpec::default())
+                        .child(drawing_rows),
+                ),
+        )
+        .child(resize_handle("sidebar-resize", true))
+        .child(
+            col()
+                .key("drawing-main")
+                .w(0.0)
+                .grow(1.0)
+                .h_full()
+                .fill(MC.editor)
+                .child(
+                    row()
+                        .key("drawing-titlebar")
+                        .h(40.0)
+                        .px(12.0)
+                        .center_y()
+                        .gap(8.0)
+                        .child(
+                            text(active_name.unwrap_or_else(|| "Drawings".into()))
+                                .font(type_::TITLE)
+                                .color(MC.text_strong)
+                                .grow(1.0)
+                                .truncate(),
+                        )
+                        .child(
+                            text(if s.drawing_dirty {
+                                "Saving…"
+                            } else {
+                                "Saved"
+                            })
+                            .font(type_::LABEL)
+                            .color(if s.drawing_dirty {
+                                MC.accent
+                            } else {
+                                MC.success
+                            }),
+                        ),
+                )
+                .child(canvas_or_empty),
+        )
+}
+
+fn math_space(s: &State) -> El {
+    let mut sheet_rows = col().key("math-sheet-rows").w_full().gap(1.0);
+    for sheet in s.math.sheets() {
+        let id = sheet.id.clone();
+        let menu_id = sheet.id.clone();
+        let active = s.math.active_sheet_id() == Some(sheet.id.as_str());
+        sheet_rows = sheet_rows.child(
+            row()
+                .key(format!("math-sheet-{id}"))
+                .role("button")
+                .label(format!("Open math sheet {}", sheet.name))
+                .focusable(true)
+                .w_full()
+                .h(28.0)
+                .px(8.0)
+                .center_y()
+                .gap(6.0)
+                .radius(4.0)
+                .fill(if active {
+                    MC.selected
+                } else {
+                    Color::TRANSPARENT
+                })
+                .hover(MC.hover)
+                .on_press(move |s: &mut State, _: &mut Tx| s.select_math_sheet(id.clone()))
+                .on_secondary_press(move |_: &mut State, press, tx: &mut Tx| {
+                    let id = menu_id.clone();
+                    tx.popup_menu(
+                        PopupMenu::new().item(PopupItem::new("delete", "Delete Sheet")),
+                        press,
+                        move |s: &mut State, picked, _: &mut Tx| {
+                            if picked.as_deref() == Some("delete") {
+                                s.delete_math_sheet(id.clone());
+                            }
+                        },
+                    );
+                })
+                .child(icon(&icons::CALCULATOR, 13.0).color(if active {
+                    MC.accent
+                } else {
+                    MC.faint
+                }))
+                .child(
+                    text(sheet.name.clone())
+                        .font(type_::BODY)
+                        .color(MC.text)
+                        .grow(1.0)
+                        .truncate(),
+                ),
+        );
+    }
+
+    let active_name = s
+        .math
+        .active_sheet_id()
+        .and_then(|id| s.math.sheet(id))
+        .map(|sheet| sheet.name.clone());
+    let editor_or_empty: El = if active_name.is_some() {
+        text_input(&s.math_editor, type_::BODY.mono())
+            .key("math-editor")
+            .label("Math sheet expressions")
+            .placeholder("price = 12", MC.faint)
+            .color(MC.text_strong)
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .px(14.0)
+            .py(12.0)
+            .fill(MC.editor)
+            .return_inserts_newline(true)
+            .on_edit(|s: &mut State| &mut s.math_editor)
+            .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_math_dirty(tx))
+            .into()
+    } else {
+        col()
+            .key("math-empty")
+            .w_full()
+            .grow(1.0)
+            .center()
+            .gap(8.0)
+            .fill(MC.editor)
+            .child(
+                text("No math sheet")
+                    .font(type_::TITLE)
+                    .color(MC.text_strong),
+            )
+            .child(
+                text("Create a sheet to start calculating")
+                    .font(type_::BODY)
+                    .color(MC.muted),
+            )
+            .into()
+    };
+
+    let evaluated = evaluate_math_lines(&s.math_editor.text);
+    let mut result_rows = col().key("math-result-rows").w_full().gap(0.0);
+    for (index, _) in s.math_editor.text.lines().take(1000).enumerate() {
+        let line = index + 1;
+        let result = evaluated.iter().find(|result| result.line == line);
+        let output = result.map_or("", |result| result.output.as_str());
+        let error = result.is_some_and(|result| result.error);
+        result_rows = result_rows.child(
+            row()
+                .key(format!("math-result-{line}"))
+                .h(22.0)
+                .px(10.0)
+                .center_y()
+                .child(
+                    text(output)
+                        .font(type_::BODY.mono())
+                        .color(if error {
+                            MC.danger
+                        } else if output.is_empty() {
+                            MC.faint
+                        } else {
+                            MC.success
+                        })
+                        .truncate(),
+                ),
+        );
+    }
+    let results_panel: El = if active_name.is_some() {
+        col()
+            .key("math-results")
+            .w(220.0)
+            .h_full()
+            .fill(MC.sidebar)
+            .child(
+                row()
+                    .key("math-results-title")
+                    .h(38.0)
+                    .px(12.0)
+                    .center_y()
+                    .child(text("RESULTS").font(type_::SECTION).color(MC.faint)),
+            )
+            .child(
+                col()
+                    .w_full()
+                    .grow(1.0)
+                    .min_h(0.0)
+                    .scroll(ScrollSpec::default())
+                    .child(result_rows),
+            )
+            .into()
+    } else {
+        col().key("math-results-empty").w(0.0).into()
+    };
+
+    row()
+        .key("math-space")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .child(
+            col()
+                .key("math-sidebar")
+                .w(if s.sidebar_hidden {
+                    0.0
+                } else {
+                    s.sidebar_width
+                })
+                .h_full()
+                .fill(MC.sidebar)
+                .px(5.0)
+                .py(8.0)
+                .gap(4.0)
+                .child(
+                    row()
+                        .key("math-sidebar-title")
+                        .h(30.0)
+                        .px(8.0)
+                        .center_y()
+                        .child(
+                            text("Math Notebook")
+                                .font(type_::BODY)
+                                .color(MC.text_strong)
+                                .grow(1.0),
+                        )
+                        .child(small_icon_button(
+                            "new-math-sheet".into(),
+                            &icons::PLUS,
+                            "New math sheet",
+                            |s: &mut State, _: &mut Tx| s.new_math_sheet(),
+                        )),
+                )
+                .child(
+                    col()
+                        .w_full()
+                        .grow(1.0)
+                        .min_h(0.0)
+                        .scroll(ScrollSpec::default())
+                        .child(sheet_rows),
+                ),
+        )
+        .child(resize_handle("sidebar-resize", true))
+        .child(
+            col()
+                .key("math-main")
+                .w(0.0)
+                .grow(1.0)
+                .h_full()
+                .fill(MC.editor)
+                .child(
+                    row()
+                        .key("math-titlebar")
+                        .h(40.0)
+                        .px(12.0)
+                        .center_y()
+                        .gap(8.0)
+                        .child(
+                            text(active_name.unwrap_or_else(|| "Math".into()))
+                                .font(type_::TITLE)
+                                .color(MC.text_strong)
+                                .grow(1.0)
+                                .truncate(),
+                        )
+                        .child(
+                            text(if s.math_dirty { "Saving…" } else { "Saved" })
+                                .font(type_::LABEL)
+                                .color(if s.math_dirty { MC.accent } else { MC.success }),
+                        ),
+                )
+                .child(
+                    row()
+                        .w_full()
+                        .grow(1.0)
+                        .min_h(0.0)
+                        .child(editor_or_empty)
+                        .child(results_panel),
+                ),
+        )
+}
+
 fn space_placeholder(space: Space) -> El {
     let (title, description) = match space {
         Space::Code => ("Code", "Snippet workspace"),
@@ -9114,6 +9759,10 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         notes_space(s)
     } else if s.active_space == Space::Http {
         http_space(s)
+    } else if s.active_space == Space::Math {
+        math_space(s)
+    } else if s.active_space == Space::Drawings {
+        drawings_space(s)
     } else if s.active_space == Space::Code {
         row()
             .key("code-space")
@@ -9690,6 +10339,20 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             .is_some_and(|deadline| clock >= deadline)
     {
         s.save_http_current();
+        return true;
+    }
+    if s.drawing_dirty
+        && s.drawing_dirty_deadline
+            .is_some_and(|deadline| clock >= deadline)
+    {
+        s.save_drawing_current();
+        return true;
+    }
+    if s.math_dirty
+        && s.math_dirty_deadline
+            .is_some_and(|deadline| clock >= deadline)
+    {
+        s.save_math_current();
         return true;
     }
     if s.note_dirty

@@ -1142,3 +1142,54 @@ fn postman_collection_import_preserves_hierarchy_auth_body_and_query() {
     assert_eq!(request.form_data[0].value, "Rust mug");
     assert!(temp.path().join("http").join(&request.path).exists());
 }
+
+#[test]
+fn math_notebook_persists_sheets_and_evaluates_variables() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut notebook = scripta_core::MathNotebook::open(temp.path()).unwrap();
+    let id = notebook.create_sheet().unwrap();
+    notebook
+        .update_sheet(&id, "price = 12\nprice * 3\n# comment".into())
+        .unwrap();
+
+    let reloaded = scripta_core::MathNotebook::open(temp.path()).unwrap();
+    assert_eq!(reloaded.active_sheet_id(), Some(id.as_str()));
+    assert_eq!(
+        reloaded.sheet(&id).unwrap().content,
+        "price = 12\nprice * 3\n# comment"
+    );
+    let results = scripta_core::evaluate_math_lines(&reloaded.sheet(&id).unwrap().content);
+    assert_eq!(results.len(), 2);
+    assert_eq!(results[0].output, "12");
+    assert_eq!(results[1].output, "36");
+    assert!(temp.path().join("math/.state.yaml").exists());
+}
+
+#[test]
+fn drawings_vault_persists_excalidraw_freedraw_files() {
+    let temp = tempfile::tempdir().unwrap();
+    let vault = scripta_core::DrawingsVault::open(temp.path()).unwrap();
+    let drawing = vault.create(Some("Sketch")).unwrap();
+    let strokes = vec![scripta_core::DrawingStroke {
+        points: vec![[10.0, 20.0], [40.0, 60.0], [80.0, 30.0]],
+        color: "#ff7b72".into(),
+    }];
+    vault
+        .write(
+            &drawing.id,
+            &scripta_core::serialize_drawing_strokes(&strokes),
+        )
+        .unwrap();
+
+    let content = vault.read(&drawing.id).unwrap();
+    assert!(content.contains("\"type\": \"excalidraw\""));
+    assert!(content.contains("freedraw"));
+    let parsed = scripta_core::parse_drawing_strokes(&content);
+    assert_eq!(parsed.len(), 1);
+    assert_eq!(parsed[0].points.len(), 3);
+    assert!(temp.path().join("drawings/Sketch.excalidraw").exists());
+    let duplicate = vault.duplicate(&drawing.id).unwrap();
+    assert_ne!(duplicate.id, drawing.id);
+    vault.delete(&drawing.id).unwrap();
+    assert!(!temp.path().join("drawings/Sketch.excalidraw").exists());
+}
