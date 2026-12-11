@@ -136,6 +136,16 @@ type HttpJobResult = (
     Vec<(String, http_scripts::HttpScriptExecution)>,
 );
 
+#[derive(Clone, Debug)]
+struct HttpRunnerResult {
+    id: Id,
+    name: String,
+    request: HttpRequest,
+    response: HttpResponseSnapshot,
+    final_url: String,
+    duration_ms: u64,
+}
+
 struct State {
     root: PathBuf,
     vault: Vault,
@@ -199,6 +209,8 @@ struct State {
     http_response: Option<HttpResponseSnapshot>,
     http_runtime_evaluation: Option<HttpRuntimeEvaluation>,
     http_response_receiver: Option<std::sync::mpsc::Receiver<HttpJobResult>>,
+    http_runner_receiver: Option<std::sync::mpsc::Receiver<Vec<HttpRunnerResult>>>,
+    http_runner_results: Vec<HttpRunnerResult>,
     http_dirty: bool,
     http_dirty_deadline: Option<f64>,
     http_search_deadline: Option<f64>,
@@ -393,6 +405,8 @@ impl State {
             http_response: None,
             http_runtime_evaluation: None,
             http_response_receiver: None,
+            http_runner_receiver: None,
+            http_runner_results: Vec::new(),
             http_dirty: false,
             http_dirty_deadline: None,
             http_search_deadline: None,
@@ -1849,6 +1863,101 @@ runtime:
                 }
             },
         );
+    }
+
+    fn run_http_collection(&mut self) {
+        let Some(folder_id) = self.http_selected_folder else {
+            return;
+        };
+        if self.http_runner_receiver.is_some() {
+            self.status = "Collection run already in flight".into();
+            return;
+        }
+        let mut folder_ids = vec![folder_id];
+        let mut cursor = 0;
+        while cursor < folder_ids.len() {
+            let parent = folder_ids[cursor];
+            cursor += 1;
+            folder_ids.extend(
+                self.http
+                    .folders()
+                    .iter()
+                    .filter(|folder| folder.parent_id == Some(parent))
+                    .map(|folder| folder.id),
+            );
+        }
+        let mut environment = self
+            .http
+            .environments()
+            .iter()
+            .find(|environment| Some(environment.id) == self.http.active_environment_id())
+            .map(|environment| environment.variables.clone())
+            .unwrap_or_default();
+        for (key, value) in self
+            .http
+            .active_environment_id()
+            .and_then(|id| {
+                self.http
+                    .environments()
+                    .iter()
+                    .find(|environment| environment.id == id)
+            })
+            .into_iter()
+            .flat_map(|environment| environment.secret_keys.iter())
+            .filter_map(|key| self.read_http_secret(key).map(|value| (key.clone(), value)))
+        {
+            environment.insert(key, value);
+        }
+        let mut jobs = Vec::new();
+        for request in self
+            .http
+            .requests()
+            .iter()
+            .filter(|request| {
+                request.is_deleted == 0
+                    && request.folder_id.is_some_and(|id| folder_ids.contains(&id))
+            })
+            .cloned()
+        {
+            let collection = self
+                .http
+                .resolve_collection(request.folder_id)
+                .ok()
+                .flatten();
+            let config = collection
+                .as_ref()
+                .and_then(|collection| collection.config.clone());
+            let mut effective = request.clone();
+            scripta_core::apply_http_collection(&mut effective, config.as_ref());
+            let mut variables = scripta_core::http_collection_variables(config.as_ref());
+            variables.extend(environment.clone());
+            jobs.push((request.name.clone(), effective, variables));
+        }
+        if jobs.is_empty() {
+            self.status = "Collection has no runnable requests".into();
+            return;
+        }
+        let count = jobs.len();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut results = Vec::new();
+            for (name, request, variables) in jobs {
+                let id = request.id;
+                let (response, final_url, duration_ms) = execute_http_request(&request, &variables);
+                results.push(HttpRunnerResult {
+                    id,
+                    name,
+                    request,
+                    response,
+                    final_url,
+                    duration_ms,
+                });
+            }
+            let _ = sender.send(results);
+        });
+        self.http_runner_receiver = Some(receiver);
+        self.http_runner_results.clear();
+        self.status = format!("Running {count} collection requests…");
     }
 
     fn load_http_environment_editor(&mut self) {
@@ -9172,6 +9281,61 @@ fn http_collection_panel(s: &State) -> El {
         .http_collection_scripts(folder_id)
         .is_some_and(|(_, (pre, post))| !pre.trim().is_empty() || !post.trim().is_empty());
     let scripts_trusted = scripts_present && s.http_collection_scripts_are_trusted(folder_id);
+    let runner_section: El = if s.http_runner_results.is_empty() {
+        col().key("http-runner-empty").w(0.0).h(0.0).into()
+    } else {
+        let mut rows = col().key("http-runner-rows").w_full().gap(3.0);
+        for result in &s.http_runner_results {
+            let failed = result.response.error.is_some();
+            rows = rows.child(
+                row()
+                    .key(format!("http-runner-result-{}", result.id))
+                    .w_full()
+                    .h(25.0)
+                    .px(7.0)
+                    .center_y()
+                    .gap(7.0)
+                    .radius(4.0)
+                    .fill(MC.list)
+                    .child(
+                        text(if failed { "✕" } else { "✓" })
+                            .font(type_::LABEL)
+                            .color(if failed { MC.danger } else { MC.success }),
+                    )
+                    .child(
+                        text(result.name.clone())
+                            .font(type_::LABEL)
+                            .color(MC.text)
+                            .grow(1.0)
+                            .truncate(),
+                    )
+                    .child(
+                        text(if failed {
+                            result.response.error.clone().unwrap_or_default()
+                        } else {
+                            format!(
+                                "{} · {}ms",
+                                result.response.status.unwrap_or(0),
+                                result.duration_ms
+                            )
+                        })
+                        .font(type_::LABEL)
+                        .color(if failed { MC.danger } else { MC.faint }),
+                    ),
+            );
+        }
+        col()
+            .key("http-runner-section")
+            .w_full()
+            .gap(5.0)
+            .child(
+                text("Collection runner")
+                    .font(type_::BODY)
+                    .color(MC.text_strong),
+            )
+            .child(rows)
+            .into()
+    };
     col()
         .key("http-collection-panel")
         .w(0.0)
@@ -9194,6 +9358,12 @@ fn http_collection_panel(s: &State) -> El {
                         .grow(1.0)
                         .truncate(),
                 )
+                .child(small_icon_button(
+                    "run-http-collection".into(),
+                    &icons::SEND,
+                    "Run collection requests",
+                    |s: &mut State, _: &mut Tx| s.run_http_collection(),
+                ))
                 .child(
                     row()
                         .key("http-collection-script-trust")
@@ -9294,6 +9464,7 @@ fn http_collection_panel(s: &State) -> El {
                                         .child(text("nested").font(type_::LABEL).color(MC.muted)),
                                 ),
                         )
+                        .child(runner_section)
                         .child(
                             text("Collection configuration")
                                 .font(type_::BODY)
@@ -11144,6 +11315,47 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         }
         return true;
     }
+    let runner_received = s
+        .http_runner_receiver
+        .as_ref()
+        .and_then(|receiver| receiver.try_recv().ok());
+    if let Some(results) = runner_received {
+        s.http_runner_receiver = None;
+        let secret_values = s.active_http_secret_values();
+        let mut failures = 0;
+        for result in &results {
+            let mut history_request = result.request.clone();
+            let mut history_url = result.final_url.clone();
+            State::redact_http_request_snapshot(
+                &mut history_request,
+                &mut history_url,
+                &secret_values,
+            );
+            history_request.url = history_url;
+            let mut history_response = result.response.clone();
+            State::redact_http_response_snapshot(&mut history_response, &secret_values);
+            if result.response.error.is_some() {
+                failures += 1;
+            }
+            if let Err(error) = s.http.record_history(
+                &history_request,
+                &history_response,
+                result.duration_ms,
+                result.response.error.clone(),
+            ) {
+                s.status = format!("Runner history write failed: {error}");
+            }
+        }
+        let count = results.len();
+        s.http_runner_results = results;
+        s.status = if failures == 0 {
+            format!("Collection run complete: {count}/{count} requests passed")
+        } else {
+            format!("Collection run complete: {failures}/{count} requests failed")
+        };
+        return true;
+    }
+
     if s.http_collection_dirty
         && s.http_collection_dirty_deadline
             .is_some_and(|deadline| clock >= deadline)

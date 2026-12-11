@@ -1,0 +1,6 @@
+[
+  {"t":0.1,"type":"tap","key":"space-http"},
+  {"t":0.35,"type":"tap","key":"http-folder-1"},
+  {"t":0.65,"type":"tap","key":"run-http-collection"},
+  {"t":3.2,"type":"mark","name":"done"}
+]

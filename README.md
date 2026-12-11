@@ -58,7 +58,7 @@ Current verification: twenty-four core behavior tests pass; headless rendering e
 
 ## Scope
 
-This is a serious rewrite in progress, not yet feature parity with massCode v6. Code, Notes, and HTTP are partially implemented with massCode-compatible persistence; Preferences, system integrations, advanced Notes, full math engine/canvas/DevTools parity, HTTP runner/WebSocket/Bruno import/export, and packaged installers remain incomplete. The exhaustive status is in [docs/parity-matrix.md](docs/parity-matrix.md).
+This is a serious rewrite in progress, not yet feature parity with massCode v6. Code, Notes, and HTTP are partially implemented with massCode-compatible persistence; Preferences, system integrations, advanced Notes, full math engine/canvas/DevTools parity, advanced HTTP runner/WebSocket/Bruno import/export, and packaged installers remain incomplete. The exhaustive status is in [docs/parity-matrix.md](docs/parity-matrix.md).
 
 ## License
 
