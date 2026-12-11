@@ -166,7 +166,6 @@ type HttpJobResult = (
 #[derive(Clone, Debug)]
 struct HttpRunnerResult {
     id: Id,
-    name: String,
     request: HttpRequest,
     response: HttpResponseSnapshot,
     final_url: String,
@@ -445,6 +444,8 @@ struct State {
     http_response_receiver: Option<std::sync::mpsc::Receiver<HttpJobResult>>,
     http_runner_receiver: Option<std::sync::mpsc::Receiver<HttpRunnerResult>>,
     http_runner_cancel: Option<Arc<AtomicBool>>,
+    http_runner_prepared_folder: Option<Id>,
+    http_runner_prepared: Vec<HttpRequest>,
     http_runner_total: usize,
     http_runner_continue_on_failure: bool,
     http_runner_results: Vec<HttpRunnerResult>,
@@ -685,6 +686,8 @@ impl State {
             http_response_receiver: None,
             http_runner_receiver: None,
             http_runner_cancel: None,
+            http_runner_prepared_folder: None,
+            http_runner_prepared: Vec::new(),
             http_runner_total: 0,
             http_runner_continue_on_failure: false,
             http_runner_results: Vec::new(),
@@ -2063,6 +2066,9 @@ impl State {
         self.http_selected_folder = id;
         self.http_library_mode = LibraryMode::All;
         self.http_folder_panel_open = id.is_some();
+        self.http_runner_prepared_folder = None;
+        self.http_runner_prepared.clear();
+        self.http_runner_results.clear();
         self.load_http_collection_editor();
         self.ensure_http_selection();
         self.persist_ui();
@@ -2075,6 +2081,9 @@ impl State {
         self.http_library_mode = mode;
         self.http_selected_folder = None;
         self.http_folder_panel_open = false;
+        self.http_runner_prepared_folder = None;
+        self.http_runner_prepared.clear();
+        self.http_runner_results.clear();
         self.ensure_http_selection();
     }
 
@@ -2907,6 +2916,115 @@ runtime:
         );
     }
 
+    fn visit_http_run_requests(
+        &self,
+        folder_id: Id,
+        visited: &mut std::collections::BTreeSet<Id>,
+        output: &mut Vec<HttpRequest>,
+    ) -> Result<(), &'static str> {
+        if !visited.insert(folder_id) {
+            return Err("collection folders contain a cycle");
+        }
+        let mut direct = self
+            .http
+            .requests()
+            .iter()
+            .filter(|request| {
+                request.is_deleted == 0
+                    && request.protocol.as_deref() != Some("websocket")
+                    && request.folder_id == Some(folder_id)
+            })
+            .cloned()
+            .collect::<Vec<_>>();
+        direct.sort_by_key(|request| (request.created_at, request.id));
+        for request in direct {
+            if output.len() >= 500 {
+                return Err("collection run is limited to 500 requests");
+            }
+            output.push(request);
+        }
+        let mut children = self
+            .http
+            .folders()
+            .iter()
+            .filter(|folder| folder.parent_id == Some(folder_id))
+            .cloned()
+            .collect::<Vec<_>>();
+        children.sort_by_key(|folder| (folder.order_index, folder.created_at, folder.id));
+        for child in children {
+            self.visit_http_run_requests(child.id, visited, output)?;
+        }
+        Ok(())
+    }
+
+    fn collect_http_run_requests(&self, folder_id: Id) -> Result<Vec<HttpRequest>, &'static str> {
+        let mut output = Vec::new();
+        let mut visited = std::collections::BTreeSet::new();
+        self.visit_http_run_requests(folder_id, &mut visited, &mut output)?;
+        if output.is_empty() {
+            return Err("collection has no runnable requests");
+        }
+        Ok(output)
+    }
+
+    fn http_folder_path(&self, folder_id: Option<Id>) -> String {
+        let mut parts = Vec::new();
+        let mut current = folder_id;
+        for _ in 0..64 {
+            let Some(id) = current else { break };
+            let Some(folder) = self.http.folders().iter().find(|folder| folder.id == id) else {
+                break;
+            };
+            parts.push(folder.name.clone());
+            current = folder.parent_id;
+        }
+        parts.reverse();
+        parts.join(" / ")
+    }
+
+    fn prepare_http_collection(&mut self) {
+        let Some(folder_id) = self.http_selected_folder else {
+            return;
+        };
+        if self.http_runner_receiver.is_some() {
+            self.status = "Collection run already in flight".into();
+            return;
+        }
+        match self.collect_http_run_requests(folder_id) {
+            Ok(requests) => {
+                let count = requests.len();
+                self.http_runner_prepared_folder = Some(folder_id);
+                self.http_runner_prepared = requests;
+                self.http_runner_total = count;
+                self.http_runner_results.clear();
+                self.status = format!("Collection run ready: {count} requests");
+            }
+            Err(error) => {
+                self.http_runner_prepared_folder = None;
+                self.http_runner_prepared.clear();
+                self.http_runner_results.clear();
+                self.status = format!("Cannot prepare collection run: {error}");
+            }
+        }
+    }
+
+    fn reorder_http_runner_step(&mut self, id: Id, target: usize) {
+        if self.http_runner_receiver.is_some() || !self.http_runner_results.is_empty() {
+            return;
+        }
+        let Some(index) = self
+            .http_runner_prepared
+            .iter()
+            .position(|request| request.id == id)
+        else {
+            return;
+        };
+        let request = self.http_runner_prepared.remove(index);
+        let target = target.min(self.http_runner_prepared.len());
+        self.http_runner_prepared.insert(target, request);
+        self.status = "Collection run order updated".into();
+    }
+
     fn cancel_http_collection(&mut self) {
         if let Some(cancel) = &self.http_runner_cancel {
             cancel.store(true, Ordering::Relaxed);
@@ -2924,19 +3042,13 @@ runtime:
             self.status = "Collection run already in flight".into();
             return;
         }
-        let mut folder_ids = vec![folder_id];
-        let mut cursor = 0;
-        while cursor < folder_ids.len() {
-            let parent = folder_ids[cursor];
-            cursor += 1;
-            folder_ids.extend(
-                self.http
-                    .folders()
-                    .iter()
-                    .filter(|folder| folder.parent_id == Some(parent))
-                    .map(|folder| folder.id),
-            );
+        if self.http_runner_prepared_folder != Some(folder_id)
+            || self.http_runner_prepared.is_empty()
+        {
+            self.prepare_http_collection();
+            return;
         }
+        let prepared_requests = self.http_runner_prepared.clone();
         let mut environment = self
             .http
             .environments()
@@ -2960,17 +3072,7 @@ runtime:
             environment.insert(key, value);
         }
         let mut jobs = Vec::new();
-        for request in self
-            .http
-            .requests()
-            .iter()
-            .filter(|request| {
-                request.is_deleted == 0
-                    && request.protocol.as_deref() != Some("websocket")
-                    && request.folder_id.is_some_and(|id| folder_ids.contains(&id))
-            })
-            .cloned()
-        {
+        for request in prepared_requests {
             let collection = self
                 .http
                 .resolve_collection(request.folder_id)
@@ -3013,7 +3115,7 @@ runtime:
                 trusted,
                 post_response_order,
             };
-            jobs.push((request.name.clone(), input));
+            jobs.push(input);
         }
         if jobs.is_empty() {
             self.status = "Collection has no runnable requests".into();
@@ -3026,7 +3128,7 @@ runtime:
         let continue_on_failure = self.http_runner_continue_on_failure;
         std::thread::spawn(move || {
             let mut shared_variables = None;
-            for (name, mut input) in jobs {
+            for mut input in jobs {
                 if thread_cancel.load(Ordering::Relaxed) {
                     break;
                 }
@@ -3045,7 +3147,6 @@ runtime:
                 };
                 let result = HttpRunnerResult {
                     id,
-                    name,
                     request,
                     response,
                     final_url,
@@ -14539,149 +14640,292 @@ fn http_collection_panel(s: &State) -> El {
         .http_collection_scripts(folder_id)
         .is_some_and(|(_, (pre, post))| !pre.trim().is_empty() || !post.trim().is_empty());
     let scripts_trusted = scripts_present && s.http_collection_scripts_are_trusted(folder_id);
-    let runner_section: El = if s.http_runner_results.is_empty() {
-        col().key("http-runner-empty").w(0.0).h(0.0).into()
+    let runner_section: El = if s.http_runner_prepared.is_empty()
+        && s.http_runner_results.is_empty()
+    {
+        col().key("http-runner-empty").into()
     } else {
-        let mut rows = col().key("http-runner-rows").w_full().gap(3.0);
-        for result in &s.http_runner_results {
-            let failed = http_runner_result_failed(result);
-            let mut item = col()
-                .key(format!("http-runner-item-{}", result.id))
+        let running = s.http_runner_receiver.is_some();
+        let ready =
+            !s.http_runner_prepared.is_empty() && !running && s.http_runner_results.is_empty();
+        let passed = s
+            .http_runner_results
+            .iter()
+            .filter(|result| !http_runner_result_failed(result))
+            .count();
+        let failed = s.http_runner_results.len().saturating_sub(passed);
+        let mut rows = col().key("http-runner-rows").w_full().gap(2.0);
+        for (index, request) in s.http_runner_prepared.iter().enumerate() {
+            let id = request.id;
+            let result = s.http_runner_results.iter().find(|result| result.id == id);
+            let result_failed = result.map(http_runner_result_failed).unwrap_or(false);
+            let running_step = running && result.is_none() && s.http_runner_results.len() == index;
+            let state_label = if result.is_some() {
+                if result_failed { "failed" } else { "passed" }
+            } else if running_step {
+                "running"
+            } else {
+                "pending"
+            };
+            let method = request.method.clone();
+            let folder_path = s.http_folder_path(request.folder_id);
+            let step_count = s.http_runner_prepared.len();
+            let mut head = row()
+                .key(format!("http-runner-step-{id}"))
                 .w_full()
-                .gap(2.0);
-            item = item.child(
-                row()
-                    .key(format!("http-runner-result-{}", result.id))
-                    .w_full()
-                    .h(25.0)
-                    .px(7.0)
-                    .center_y()
-                    .gap(7.0)
-                    .radius(4.0)
-                    .fill(MC.list)
-                    .child(
-                        text(if failed { "✕" } else { "✓" })
-                            .font(type_::LABEL)
-                            .color(if failed { MC.danger } else { MC.success }),
-                    )
-                    .child(
-                        text(result.name.clone())
-                            .font(type_::LABEL)
-                            .color(MC.text)
-                            .grow(1.0)
-                            .truncate(),
-                    )
-                    .child(
-                        text(if failed {
-                            if result.script_runs.iter().any(|(_, execution)| {
-                                execution.error.is_some()
-                                    || execution.tests.iter().any(|test| !test.ok)
-                            }) {
-                                "script/test failed".into()
-                            } else if let Some(error) = &result.response.error {
-                                error.clone()
-                            } else if result
-                                .evaluation
-                                .assertions
-                                .iter()
-                                .chain(result.evaluation.extractions.iter())
-                                .any(|check| !check.ok)
-                            {
-                                "runtime check failed".into()
-                            } else {
-                                format!("HTTP {}", result.response.status.unwrap_or(0))
-                            }
-                        } else {
-                            format!(
-                                "{} · {}ms",
-                                result.response.status.unwrap_or(0),
-                                result.duration_ms
-                            )
-                        })
-                        .font(type_::LABEL)
-                        .color(if failed { MC.danger } else { MC.faint }),
-                    ),
-            );
-            for (script_index, (phase, execution)) in result.script_runs.iter().enumerate() {
-                let mut line = format!("{phase}: ");
-                if let Some(error) = &execution.error {
-                    line.push_str(error);
+                .min_h(31.0)
+                .px(8.0)
+                .center_y()
+                .gap(7.0)
+                .radius(4.0)
+                .fill(if result_failed {
+                    rgb(82, 42, 42)
                 } else {
-                    line.push_str(&format!(
-                        "{} tests, {} variable writes",
-                        execution.tests.len(),
-                        execution.variables.len()
-                    ));
-                }
-                for test in &execution.tests {
-                    line.push_str(&format!(
-                        " · {} {}",
-                        if test.ok { "✓" } else { "×" },
-                        test.name
-                    ));
-                }
-                item = item.child(
-                    text(line)
-                        .key(format!("http-runner-script-{}-{script_index}", result.id))
-                        .font(type_::LABEL)
-                        .color(
-                            if execution.error.is_some()
-                                || execution.tests.iter().any(|test| !test.ok)
-                            {
-                                MC.danger
-                            } else {
-                                MC.faint
-                            },
-                        )
-                        .px(24.0),
-                );
+                    MC.list
+                });
+            if ready {
+                head = head.on_drag(move |s: &mut State, d: &mut rune::Drag, _: &mut Tx| {
+                    match d.phase {
+                        Phase::Down => d.data = index as f32,
+                        Phase::Move => {
+                            d.data = (index as f32 + d.dy / 32.0)
+                                .round()
+                                .clamp(0.0, step_count.saturating_sub(1) as f32);
+                        }
+                        Phase::Up if !d.cancelled() => {
+                            s.reorder_http_runner_step(id, d.data as usize);
+                        }
+                        Phase::Up => {}
+                    }
+                });
             }
-            for (check_index, check) in result
-                .evaluation
-                .assertions
-                .iter()
-                .chain(result.evaluation.extractions.iter())
-                .enumerate()
-            {
-                item = item.child(
-                    row()
-                        .key(format!("http-runner-check-{}-{check_index}", result.id))
-                        .w_full()
-                        .h(20.0)
-                        .px(24.0)
-                        .center_y()
-                        .gap(6.0)
+            head = head
+                .child(
+                    text(if running_step {
+                        "…"
+                    } else if result.is_some() {
+                        if result_failed { "✕" } else { "✓" }
+                    } else {
+                        "○"
+                    })
+                    .font(type_::LABEL)
+                    .color(if result_failed {
+                        MC.danger
+                    } else if result.is_some() {
+                        MC.success
+                    } else {
+                        MC.faint
+                    })
+                    .w(16.0),
+                )
+                .child(
+                    text((index + 1).to_string())
+                        .font(type_::LABEL)
+                        .color(MC.faint)
+                        .w(20.0),
+                )
+                .child(
+                    text(method)
+                        .font(type_::LABEL.mono())
+                        .color(http_method_color(&request.method))
+                        .w(48.0),
+                )
+                .child(
+                    col()
+                        .grow(1.0)
+                        .min_w(0.0)
                         .child(
-                            text(if check.ok { "✓" } else { "×" })
-                                .font(type_::LABEL)
-                                .color(if check.ok { MC.success } else { MC.danger }),
-                        )
-                        .child(
-                            text(check.name.clone())
+                            text(request.name.clone())
                                 .font(type_::LABEL)
                                 .color(MC.text)
-                                .grow(1.0)
                                 .truncate(),
                         )
                         .child(
-                            text(check.error_code.clone().unwrap_or_else(|| "pass".into()))
+                            text(folder_path)
                                 .font(type_::LABEL)
-                                .color(if check.ok { MC.faint } else { MC.danger }),
+                                .color(MC.faint)
+                                .truncate(),
                         ),
+                )
+                .child(
+                    text(if let Some(result) = result {
+                        format!(
+                            "{} · {}ms",
+                            result.response.status.unwrap_or(0),
+                            result.duration_ms
+                        )
+                    } else {
+                        state_label.into()
+                    })
+                    .font(type_::LABEL)
+                    .color(if result_failed { MC.danger } else { MC.faint }),
                 );
+            let mut item = col()
+                .key(format!("http-runner-result-{id}"))
+                .w_full()
+                .child(head);
+            if let Some(result) = result {
+                if let Some(error) = &result.response.error {
+                    item = item.child(
+                        text(format!("transport: {error}"))
+                            .key(format!("http-runner-error-{id}"))
+                            .font(type_::LABEL)
+                            .color(MC.danger)
+                            .px(72.0),
+                    );
+                }
+                for (script_index, (phase, execution)) in result.script_runs.iter().enumerate() {
+                    let mut line = format!("{phase}: ");
+                    if let Some(error) = &execution.error {
+                        line.push_str(error);
+                    } else {
+                        line.push_str(&format!(
+                            "{} tests, {} variable writes",
+                            execution.tests.len(),
+                            execution.variables.len()
+                        ));
+                    }
+                    for test in &execution.tests {
+                        line.push_str(&format!(
+                            " · {} {}",
+                            if test.ok { "✓" } else { "×" },
+                            test.name
+                        ));
+                    }
+                    item = item.child(
+                        text(line)
+                            .key(format!("http-runner-script-{}-{script_index}", result.id))
+                            .font(type_::LABEL)
+                            .color(
+                                if execution.error.is_some()
+                                    || execution.tests.iter().any(|test| !test.ok)
+                                {
+                                    MC.danger
+                                } else {
+                                    MC.faint
+                                },
+                            )
+                            .px(72.0),
+                    );
+                }
+                for (check_index, check) in result
+                    .evaluation
+                    .assertions
+                    .iter()
+                    .chain(result.evaluation.extractions.iter())
+                    .enumerate()
+                {
+                    item = item.child(
+                        row()
+                            .key(format!("http-runner-check-{}-{check_index}", result.id))
+                            .w_full()
+                            .h(20.0)
+                            .px(72.0)
+                            .center_y()
+                            .gap(6.0)
+                            .child(
+                                text(if check.ok { "✓" } else { "×" })
+                                    .font(type_::LABEL)
+                                    .color(if check.ok { MC.success } else { MC.danger }),
+                            )
+                            .child(
+                                text(check.name.clone())
+                                    .font(type_::LABEL)
+                                    .color(MC.text)
+                                    .grow(1.0)
+                                    .truncate(),
+                            )
+                            .child(
+                                text(check.error_code.clone().unwrap_or_else(|| "pass".into()))
+                                    .font(type_::LABEL)
+                                    .color(if check.ok { MC.faint } else { MC.danger }),
+                            ),
+                    );
+                }
             }
             rows = rows.child(item);
         }
+        let controls: El = if ready {
+            row()
+                .key("start-http-collection")
+                .role("button")
+                .label("Start collection run")
+                .focusable(true)
+                .h(28.0)
+                .px(10.0)
+                .center()
+                .radius(4.0)
+                .fill(MC.accent)
+                .hover(MC.selected)
+                .on_press(|s: &mut State, _: &mut Tx| s.run_http_collection())
+                .child(
+                    text(format!("Start {} requests", s.http_runner_prepared.len()))
+                        .font(type_::LABEL)
+                        .color(rgb(20, 24, 28)),
+                )
+                .into()
+        } else if !running {
+            row()
+                .key("prepare-http-collection-again")
+                .role("button")
+                .label("Prepare a new collection run")
+                .focusable(true)
+                .h(28.0)
+                .px(10.0)
+                .center()
+                .radius(4.0)
+                .fill(MC.hover)
+                .hover(MC.selected)
+                .on_press(|s: &mut State, _: &mut Tx| s.prepare_http_collection())
+                .child(text("New run").font(type_::LABEL).color(MC.text))
+                .into()
+        } else {
+            row()
+                .key("http-runner-running-note")
+                .h(24.0)
+                .center_y()
+                .child(
+                    text("Close is disabled in massCode while a run is active; cancellation stops after the in-flight request")
+                        .font(type_::LABEL)
+                        .color(MC.faint),
+                )
+                .into()
+        };
         col()
             .key("http-runner-section")
             .w_full()
-            .gap(5.0)
+            .gap(6.0)
             .child(
-                text("Collection runner")
-                    .font(type_::BODY)
-                    .color(MC.text_strong),
+                row()
+                    .h(26.0)
+                    .center_y()
+                    .gap(8.0)
+                    .child(
+                        text("Collection runner")
+                            .font(type_::BODY)
+                            .color(MC.text_strong),
+                    )
+                    .child(
+                        text(format!(
+                            "{}/{} · {passed} passed · {failed} failed",
+                            s.http_runner_results.len(),
+                            s.http_runner_prepared.len().max(s.http_runner_total)
+                        ))
+                        .font(type_::LABEL)
+                        .color(MC.faint),
+                    ),
+            )
+            .child(
+                text(if ready {
+                    "Drag rows to reorder the prepared snapshot before starting"
+                } else {
+                    "Prepared request snapshot"
+                })
+                .font(type_::LABEL)
+                .color(MC.faint),
             )
             .child(rows)
+            .child(controls)
             .into()
     };
     col()
@@ -14709,8 +14953,8 @@ fn http_collection_panel(s: &State) -> El {
                 .child(small_icon_button(
                     "run-http-collection".into(),
                     &icons::SEND,
-                    "Run collection requests",
-                    |s: &mut State, _: &mut Tx| s.run_http_collection(),
+                    "Prepare collection requests",
+                    |s: &mut State, _: &mut Tx| s.prepare_http_collection(),
                 ))
                 .child(small_icon_button(
                     "cancel-http-collection".into(),

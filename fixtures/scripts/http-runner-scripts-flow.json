@@ -1,11 +1,54 @@
 [
-  {"t":0.1,"type":"tap","key":"space-http"},
-  {"t":0.35,"type":"tap","key":"http-tab-scripts"},
-  {"t":0.6,"type":"tap","key":"http-pre-script-editor"},
-  {"t":0.8,"type":"key","name":"a","cmd":true},
-  {"t":0.95,"type":"type","text":"mc.variables.set('edited', 'yes');","every":0.018},
-  {"t":2.2,"type":"tap","key":"http-script-trust"},
-  {"t":2.55,"type":"tap","key":"http-folder-1"},
-  {"t":2.85,"type":"tap","key":"run-http-collection"},
-  {"t":5.4,"type":"mark","name":"done"}
+  {
+    "t": 0.1,
+    "type": "tap",
+    "key": "space-http"
+  },
+  {
+    "t": 0.35,
+    "type": "tap",
+    "key": "http-tab-scripts"
+  },
+  {
+    "t": 0.6,
+    "type": "tap",
+    "key": "http-pre-script-editor"
+  },
+  {
+    "t": 0.8,
+    "type": "key",
+    "name": "a",
+    "cmd": true
+  },
+  {
+    "t": 0.95,
+    "type": "type",
+    "text": "mc.variables.set('edited', 'yes');",
+    "every": 0.018
+  },
+  {
+    "t": 2.2,
+    "type": "tap",
+    "key": "http-script-trust"
+  },
+  {
+    "t": 2.55,
+    "type": "tap",
+    "key": "http-folder-1"
+  },
+  {
+    "t": 2.85,
+    "type": "tap",
+    "key": "run-http-collection"
+  },
+  {
+    "t": 3.3,
+    "type": "tap",
+    "key": "start-http-collection"
+  },
+  {
+    "t": 5.4,
+    "type": "mark",
+    "name": "done"
+  }
 ]
