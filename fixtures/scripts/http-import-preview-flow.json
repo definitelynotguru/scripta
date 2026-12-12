@@ -7,15 +7,18 @@
   {
     "t": 0.35,
     "type": "tap",
-    "key": "import-http-postman"
+    "key": "import-http"
   },
   {
     "t": 0.55,
     "type": "file-dialog",
-    "path": "/home/ubuntu/repos/scripta/fixtures/http/postman-shop.json"
+    "paths": [
+      "/home/ubuntu/repos/scripta/fixtures/http/postman-shop.json",
+      "/home/ubuntu/repos/scripta/fixtures/http/bruno-opencollection.yml"
+    ]
   },
   {
-    "t": 1.2,
+    "t": 1.3,
     "type": "mark",
     "name": "done"
   }

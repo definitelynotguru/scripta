@@ -49,10 +49,11 @@ pub use http::{
     write_http_runtime_rules, write_http_runtime_scripts,
 };
 pub use http_import::{
-    HttpImportKind, HttpImportPreview, HttpImportPreviewCollection,
+    HttpImportFile, HttpImportKind, HttpImportPreview, HttpImportPreviewCollection,
     HttpImportPreviewEnvironment, HttpImportPreviewRequest, HttpImportSummary, apply_http_import,
-    import_bruno_opencollection, import_openapi_document, import_postman_collection,
-    preview_http_import,
+    apply_http_import_files, detect_http_import_kind, import_bruno_opencollection,
+    import_openapi_document, import_postman_collection, preview_http_import,
+    preview_http_import_files,
 };
 pub use http_ws::{
     HttpWebSocketConnection, HttpWebSocketEvent, WS_MESSAGE_LIMIT, WS_PREVIEW_LIMIT,

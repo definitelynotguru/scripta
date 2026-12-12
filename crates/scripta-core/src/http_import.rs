@@ -15,6 +15,7 @@ use crate::model::Id;
 pub struct HttpImportSummary {
     pub root_folder: Option<Id>,
     pub first_request: Option<Id>,
+    pub collections: usize,
     pub folders: usize,
     pub requests: usize,
     pub warnings: Vec<String>,
@@ -25,6 +26,12 @@ pub enum HttpImportKind {
     Postman,
     OpenApi,
     Bruno,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct HttpImportFile {
+    pub name: String,
+    pub content: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -91,6 +98,179 @@ fn preview_folder_descendants(
     descendants
 }
 
+fn summarize_import_preview(vault: &HttpVault, warnings: Vec<String>) -> HttpImportPreview {
+    let folders = vault.folders();
+    let requests = vault.requests();
+    let mut collections = Vec::new();
+    for root_folder in folders.iter().filter(|folder| folder.parent_id.is_none()) {
+        let descendants = preview_folder_descendants(folders, root_folder.id);
+        let collection_requests = requests
+            .iter()
+            .filter(|request| {
+                request
+                    .folder_id
+                    .is_some_and(|folder| descendants.contains(&folder))
+            })
+            .collect::<Vec<_>>();
+        let runtime = collection_requests
+            .iter()
+            .filter(|request| request.runtime.is_some())
+            .map(|request| {
+                let (_, assertions) =
+                    crate::http::read_http_runtime_rules(request.runtime.as_ref());
+                let (pre_request, post_response) =
+                    crate::http::read_http_runtime_scripts(request.runtime.as_ref());
+                let scripts = if pre_request.contains("IMPORT_REQUIRES_ADAPTATION")
+                    || post_response.contains("IMPORT_REQUIRES_ADAPTATION")
+                {
+                    "blocked"
+                } else if pre_request.trim().is_empty() && post_response.trim().is_empty() {
+                    "none"
+                } else {
+                    "translated"
+                };
+                HttpImportPreviewRequest {
+                    collection: root_folder.name.clone(),
+                    name: request.name.clone(),
+                    assertions: assertions.len(),
+                    scripts: scripts.into(),
+                }
+            })
+            .collect::<Vec<_>>();
+        collections.push(HttpImportPreviewCollection {
+            name: root_folder.name.clone(),
+            folders: descendants.len().saturating_sub(1),
+            requests: collection_requests.len(),
+            runtime,
+        });
+    }
+    HttpImportPreview {
+        collections,
+        environments: vault
+            .environments()
+            .iter()
+            .map(|environment| HttpImportPreviewEnvironment {
+                name: environment.name.clone(),
+                variables: environment.variables.len(),
+            })
+            .collect(),
+        warnings,
+    }
+}
+
+fn yaml_mapping(source: &str) -> Option<serde_yaml::Mapping> {
+    match serde_yaml::from_str::<serde_yaml::Value>(source).ok()? {
+        serde_yaml::Value::Mapping(mapping) => Some(mapping),
+        _ => None,
+    }
+}
+
+fn yaml_text(mapping: &serde_yaml::Mapping, key: &str) -> String {
+    mapping
+        .get(serde_yaml::Value::String(key.into()))
+        .and_then(serde_yaml::Value::as_str)
+        .unwrap_or_default()
+        .to_string()
+}
+
+fn yaml_value<'a>(mapping: &'a serde_yaml::Mapping, key: &str) -> Option<&'a serde_yaml::Value> {
+    mapping.get(serde_yaml::Value::String(key.into()))
+}
+
+/// Detect a supported single-file HTTP import document.
+#[must_use]
+pub fn detect_http_import_kind(name: &str, source: &str) -> Option<HttpImportKind> {
+    let lower = name.to_ascii_lowercase();
+    if !(lower.ends_with(".json") || lower.ends_with(".yaml") || lower.ends_with(".yml")) {
+        return None;
+    }
+    let mapping = yaml_mapping(source)?;
+    let info = yaml_value(&mapping, "info").and_then(serde_yaml::Value::as_mapping);
+    let schema = info.map(|info| yaml_text(info, "schema")).unwrap_or_default();
+    if schema.to_ascii_lowercase().contains("postman")
+        && yaml_value(&mapping, "item").is_some_and(serde_yaml::Value::is_sequence)
+    {
+        return Some(HttpImportKind::Postman);
+    }
+    if yaml_value(&mapping, "opencollection").is_some() {
+        return Some(HttpImportKind::Bruno);
+    }
+    if yaml_value(&mapping, "paths").is_some()
+        && (yaml_value(&mapping, "openapi").is_some() || yaml_value(&mapping, "swagger").is_some())
+    {
+        return Some(HttpImportKind::OpenApi);
+    }
+    None
+}
+
+fn import_warning(error: &CoreError) -> bool {
+    matches!(error, CoreError::Parse(_) | CoreError::InvalidInput(_))
+}
+
+fn merge_import_summary(target: &mut HttpImportSummary, summary: HttpImportSummary) {
+    if target.root_folder.is_none() {
+        target.root_folder = summary.root_folder;
+    }
+    if target.first_request.is_none() {
+        target.first_request = summary.first_request;
+    }
+    target.collections += summary.collections;
+    target.folders += summary.folders;
+    target.requests += summary.requests;
+    target.warnings.extend(summary.warnings);
+}
+
+/// Apply supported files with massCode-style format auto-detection.
+///
+/// Unsupported or malformed documents become warnings; filesystem and vault
+/// persistence failures remain hard errors.
+///
+/// # Errors
+/// Returns vault persistence errors.
+pub fn apply_http_import_files(
+    vault: &mut HttpVault,
+    files: &[HttpImportFile],
+) -> Result<HttpImportSummary> {
+    let mut combined = HttpImportSummary::default();
+    for file in files {
+        let Some(kind) = detect_http_import_kind(&file.name, &file.content) else {
+            combined.warnings.push(if file.name.to_ascii_lowercase().ends_with(".zip") {
+                format!("{}: ZIP archives are not yet supported", file.name)
+            } else {
+                format!("{}: Unsupported import file skipped", file.name)
+            });
+            continue;
+        };
+        match apply_http_import(vault, kind, &file.content) {
+            Ok(summary) => merge_import_summary(&mut combined, summary),
+            Err(error) if import_warning(&error) => combined
+                .warnings
+                .push(format!("{}: {error}", file.name)),
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(combined)
+}
+
+/// Preview supported files in one temporary vault without writing to the user's vault.
+///
+/// # Errors
+/// Returns temporary-vault persistence errors.
+pub fn preview_http_import_files(files: &[HttpImportFile]) -> Result<HttpImportPreview> {
+    let root = std::env::temp_dir().join(format!(
+        "scripta-import-preview-{}",
+        uuid::Uuid::new_v4()
+    ));
+    fs::create_dir_all(&root).map_err(|error| CoreError::io(&root, error))?;
+    let result = (|| {
+        let mut vault = HttpVault::open(&root)?;
+        let summary = apply_http_import_files(&mut vault, files)?;
+        Ok(summarize_import_preview(&vault, summary.warnings))
+    })();
+    let _ = fs::remove_dir_all(&root);
+    result
+}
+
 /// Parse an import document in a temporary vault and return massCode-shaped
 /// collection/environment counts without writing to the user's vault.
 ///
@@ -105,63 +285,7 @@ pub fn preview_http_import(kind: HttpImportKind, source: &str) -> Result<HttpImp
     let result = (|| {
         let mut vault = HttpVault::open(&root)?;
         let summary = apply_http_import(&mut vault, kind, source)?;
-        let folders = vault.folders();
-        let requests = vault.requests();
-        let mut collections = Vec::new();
-        for root_folder in folders.iter().filter(|folder| folder.parent_id.is_none()) {
-            let descendants = preview_folder_descendants(folders, root_folder.id);
-            let collection_requests = requests
-                .iter()
-                .filter(|request| {
-                    request
-                        .folder_id
-                        .is_some_and(|folder| descendants.contains(&folder))
-                })
-                .collect::<Vec<_>>();
-            let runtime = collection_requests
-                .iter()
-                .filter(|request| request.runtime.is_some())
-                .map(|request| {
-                    let (_, assertions) =
-                        crate::http::read_http_runtime_rules(request.runtime.as_ref());
-                    let (pre_request, post_response) =
-                        crate::http::read_http_runtime_scripts(request.runtime.as_ref());
-                    let scripts = if pre_request.contains("IMPORT_REQUIRES_ADAPTATION")
-                        || post_response.contains("IMPORT_REQUIRES_ADAPTATION")
-                    {
-                        "blocked"
-                    } else if pre_request.trim().is_empty() && post_response.trim().is_empty() {
-                        "none"
-                    } else {
-                        "translated"
-                    };
-                    HttpImportPreviewRequest {
-                        collection: root_folder.name.clone(),
-                        name: request.name.clone(),
-                        assertions: assertions.len(),
-                        scripts: scripts.into(),
-                    }
-                })
-                .collect::<Vec<_>>();
-            collections.push(HttpImportPreviewCollection {
-                name: root_folder.name.clone(),
-                folders: descendants.len().saturating_sub(1),
-                requests: collection_requests.len(),
-                runtime,
-            });
-        }
-        Ok(HttpImportPreview {
-            collections,
-            environments: vault
-                .environments()
-                .iter()
-                .map(|environment| HttpImportPreviewEnvironment {
-                    name: environment.name.clone(),
-                    variables: environment.variables.len(),
-                })
-                .collect(),
-            warnings: summary.warnings,
-        })
+        Ok(summarize_import_preview(&vault, summary.warnings))
     })();
     let _ = fs::remove_dir_all(&root);
     result
@@ -541,6 +665,7 @@ pub fn import_postman_collection(vault: &mut HttpVault, source: &str) -> Result<
     let folder_name = unique_folder_name(vault, None, collection_name);
     let folder_id = vault.create_folder(&folder_name, None)?;
     summary.root_folder = Some(folder_id);
+    summary.collections = 1;
     summary.folders += 1;
     let auth = parse_auth(root.get("auth"), &mut summary.warnings, "collection");
     let variables = entries(root.get("variable"));
@@ -843,6 +968,7 @@ pub fn import_openapi_document(vault: &mut HttpVault, source: &str) -> Result<Ht
     let root_folder = vault.create_folder(&root_name, None)?;
     let mut summary = HttpImportSummary {
         root_folder: Some(root_folder),
+        collections: 1,
         folders: 1,
         ..HttpImportSummary::default()
     };
@@ -1600,6 +1726,7 @@ pub fn import_bruno_opencollection(
     let root_folder = vault.create_folder(&root_name, None)?;
     let mut summary = HttpImportSummary {
         root_folder: Some(root_folder),
+        collections: 1,
         folders: 1,
         ..HttpImportSummary::default()
     };

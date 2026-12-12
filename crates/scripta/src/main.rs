@@ -30,7 +30,7 @@ use rune_highlights::{Highlighter, Lang};
 use rune_kit::{InputEdit, InputTransform, Kit, Markdown, MarkdownStyle, Menu};
 use scripta_core::{
     ContentSortField, ContentSortOrder, FolderPatch, FragmentPatch, HttpAuth, HttpHistorySnapshot,
-    HttpImportKind, HttpImportPreview, HttpKeyValue, HttpRequest, HttpRequestPatch,
+    HttpImportFile, HttpImportPreview, HttpKeyValue, HttpRequest, HttpRequestPatch,
     HttpResponseSnapshot, HttpRuntimeEvaluation, HttpVault, Id, NewFragment, Note, NotePatch,
     NoteQuery, NotesVault, Snippet, SnippetPatch, SnippetQuery, Vault, evaluate_http_runtime,
     evaluate_math_lines, execute_http_request_with_cookie_control,
@@ -1565,9 +1565,7 @@ enum CommandPaletteTarget {
 
 #[derive(Clone, Debug)]
 struct HttpImportDialogState {
-    kind: HttpImportKind,
-    file_name: String,
-    source: String,
+    files: Vec<HttpImportFile>,
     preview: HttpImportPreview,
 }
 
@@ -1949,14 +1947,6 @@ fn http_wrapped_editor(input: El, wrap_lines: bool) -> El {
         input.wrap()
     } else {
         input.nowrap()
-    }
-}
-
-fn http_import_kind_label(kind: HttpImportKind) -> &'static str {
-    match kind {
-        HttpImportKind::Postman => "Postman",
-        HttpImportKind::OpenApi => "OpenAPI",
-        HttpImportKind::Bruno => "Bruno",
     }
 }
 
@@ -5277,78 +5267,69 @@ runtime:
         self.tool_output.replace_text(output);
     }
 
-    fn import_http_document(&mut self, kind: HttpImportKind, tx: &mut Tx) {
-        let (title, filter_label, extensions) = match kind {
-            HttpImportKind::Postman => (
-                "Import Postman collection",
-                "Postman collection",
-                vec!["json".into()],
-            ),
-            HttpImportKind::OpenApi => (
-                "Import OpenAPI document",
-                "OpenAPI document",
-                vec!["json".into(), "yaml".into(), "yml".into()],
-            ),
-            HttpImportKind::Bruno => (
-                "Import Bruno/OpenCollection document",
-                "Bruno/OpenCollection",
-                vec!["yaml".into(), "yml".into()],
-            ),
-        };
-        tx.pick_file(
+    fn import_http_documents(&mut self, tx: &mut Tx) {
+        tx.pick_files(
             FileDialogOptions {
-                title: title.into(),
-                filters: vec![(filter_label.into(), extensions)],
+                title: "Import HTTP collections".into(),
+                filters: vec![(
+                    "HTTP import files".into(),
+                    vec!["json".into(), "yaml".into(), "yml".into(), "zip".into()],
+                )],
                 ..FileDialogOptions::default()
             },
-            move |s: &mut State, result, _: &mut Tx| {
-                let file = match result {
-                    Ok(Some(file)) => file,
+            |s: &mut State, result, _: &mut Tx| {
+                let picked = match result {
+                    Ok(Some(files)) => files,
                     Ok(None) => return,
                     Err(error) => {
                         s.status = format!("Import dialog failed: {error}");
                         return;
                     }
                 };
-                let bytes = match file.read_bytes() {
-                    Ok(bytes) => bytes,
-                    Err(error) => {
-                        s.status = format!("Import read failed: {error}");
+                let mut files = Vec::new();
+                let mut total_bytes = 0_usize;
+                for file in picked {
+                    let bytes = match file.read_bytes() {
+                        Ok(bytes) => bytes,
+                        Err(error) => {
+                            s.status = format!("Import read failed: {error}");
+                            return;
+                        }
+                    };
+                    total_bytes += bytes.len();
+                    let is_zip = file.name().to_ascii_lowercase().ends_with(".zip");
+                    if files.len() >= 1000
+                        || total_bytes > 16 * 1024 * 1024
+                        || (!is_zip && bytes.len() > 2 * 1024 * 1024)
+                    {
+                        s.status = "Import failed: file count or size limit exceeded".into();
                         return;
                     }
-                };
-                let source = match String::from_utf8(bytes) {
-                    Ok(source) => source,
-                    Err(_) => {
-                        s.status = "Import failed: file is not valid UTF-8".into();
-                        return;
-                    }
-                };
-                match scripta_core::preview_http_import(kind, &source) {
+                    files.push(HttpImportFile {
+                        name: file.name().to_string(),
+                        content: String::from_utf8_lossy(&bytes).into_owned(),
+                    });
+                }
+                if files.is_empty() {
+                    return;
+                }
+                match scripta_core::preview_http_import_files(&files) {
                     Ok(preview) => {
-                        s.http_import_dialog = Some(HttpImportDialogState {
-                            kind,
-                            file_name: file.name().to_string(),
-                            source,
-                            preview,
-                        });
+                        s.http_import_dialog = Some(HttpImportDialogState { files, preview });
                         s.status = "Import preview ready".into();
                     }
-                    Err(error) => {
-                        s.status =
-                            format!("{} import failed: {error}", http_import_kind_label(kind))
-                    }
+                    Err(error) => s.status = format!("HTTP import failed: {error}"),
                 }
             },
         );
     }
 
     fn import_http_postman(&mut self, tx: &mut Tx) {
-        self.import_http_document(HttpImportKind::Postman, tx);
+        self.import_http_documents(tx);
     }
 
     fn import_http_openapi(&mut self, tx: &mut Tx) {
-        self.import_http_document(HttpImportKind::OpenApi, tx);
+        self.import_http_documents(tx);
     }
 
     fn close_http_import_dialog(&mut self) {
@@ -5359,7 +5340,7 @@ runtime:
         let Some(dialog) = self.http_import_dialog.take() else {
             return;
         };
-        match scripta_core::apply_http_import(&mut self.http, dialog.kind, &dialog.source) {
+        match scripta_core::apply_http_import_files(&mut self.http, &dialog.files) {
             Ok(summary) => {
                 if let Some(root) = summary.root_folder {
                     self.http_selected_folder = Some(root);
@@ -5368,12 +5349,10 @@ runtime:
                 }
                 self.http_selected = summary.first_request;
                 self.load_http_editor();
-                let label = http_import_kind_label(dialog.kind);
                 self.status = format!(
-                    "Imported {} {} requests in {} collections{}",
+                    "Imported {} requests in {} collections{}",
                     summary.requests,
-                    label,
-                    summary.folders,
+                    summary.collections,
                     if summary.warnings.is_empty() {
                         String::new()
                     } else {
@@ -5382,10 +5361,7 @@ runtime:
                 );
             }
             Err(error) => {
-                self.status = format!(
-                    "{} import failed: {error}",
-                    http_import_kind_label(dialog.kind)
-                );
+                self.status = format!("HTTP import failed: {error}");
             }
         }
     }
@@ -5642,7 +5618,7 @@ runtime:
     }
 
     fn import_http_bruno(&mut self, tx: &mut Tx) {
-        self.import_http_document(HttpImportKind::Bruno, tx);
+        self.import_http_documents(tx);
     }
 
     fn load_http_environment_editor(&mut self) {
@@ -16723,22 +16699,10 @@ fn http_sidebar(s: &State) -> El {
                         .grow(1.0),
                 )
                 .child(small_icon_button(
-                    "import-http-postman".into(),
+                    "import-http".into(),
                     &icons::UPLOAD,
-                    "Import Postman collection",
-                    |s: &mut State, tx: &mut Tx| s.import_http_postman(tx),
-                ))
-                .child(small_icon_button(
-                    "import-http-openapi".into(),
-                    &icons::LIBRARY,
-                    "Import OpenAPI document",
-                    |s: &mut State, tx: &mut Tx| s.import_http_openapi(tx),
-                ))
-                .child(small_icon_button(
-                    "import-http-bruno".into(),
-                    &icons::NOTEBOOK,
-                    "Import Bruno/OpenCollection document",
-                    |s: &mut State, tx: &mut Tx| s.import_http_bruno(tx),
+                    "Import HTTP collections",
+                    |s: &mut State, tx: &mut Tx| s.import_http_documents(tx),
                 ))
                 .child(small_icon_button(
                     "new-http-request".into(),
@@ -23058,8 +23022,55 @@ fn http_history_dialog_overlay(s: &State, window_width: f32, window_height: f32)
 
 fn http_import_dialog_overlay(s: &State, window_width: f32, window_height: f32) -> Option<El> {
     let dialog = s.http_import_dialog.as_ref()?;
-    let kind_label = http_import_kind_label(dialog.kind);
+    let file_names = dialog
+        .files
+        .iter()
+        .map(|file| file.name.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
     let mut body = col().key("http-import-dialog-body").w_full().gap(8.0);
+
+    body = body.child(
+        row()
+            .key("http-import-dropzone")
+            .w_full()
+            .h(58.0)
+            .px(10.0)
+            .center_y()
+            .gap(8.0)
+            .radius(5.0)
+            .fill(MC.editor)
+            .child(
+                col()
+                    .grow(1.0)
+                    .gap(2.0)
+                    .child(
+                        text("Postman, OpenAPI, or Bruno/OpenCollection")
+                            .font(type_::BODY)
+                            .color(MC.text_strong),
+                    )
+                    .child(
+                        text("Choose .json, .yaml, .yml, or .zip files")
+                            .font(type_::LABEL)
+                            .color(MC.faint),
+                    ),
+            )
+            .child(
+                row()
+                    .key("http-import-choose-files")
+                    .role("button")
+                    .label("Choose HTTP import files")
+                    .focusable(true)
+                    .h(28.0)
+                    .px(11.0)
+                    .center()
+                    .radius(5.0)
+                    .fill(MC.hover)
+                    .hover(MC.border)
+                    .on_press(|s: &mut State, tx: &mut Tx| s.import_http_documents(tx))
+                    .child(text("Choose files").font(type_::LABEL).color(MC.text)),
+            ),
+    );
 
     body = body.child(
         col()
@@ -23067,10 +23078,17 @@ fn http_import_dialog_overlay(s: &State, window_width: f32, window_height: f32) 
             .w_full()
             .gap(2.0)
             .child(
-                text(format!("Source file: {}", dialog.file_name))
-                    .font(type_::BODY)
-                    .color(MC.muted)
-                    .truncate(),
+                text(format!(
+                    "Source files: {}",
+                    if file_names.is_empty() {
+                        "none".into()
+                    } else {
+                        file_names.clone()
+                    }
+                ))
+                .font(type_::BODY)
+                .color(MC.muted)
+                .truncate(),
             )
             .child(
                 text("Review the collections and environments before writing them into the vault.")
@@ -23279,7 +23297,7 @@ fn http_import_dialog_overlay(s: &State, window_width: f32, window_height: f32) 
     let dialog_ui = col()
         .key("http-import-dialog")
         .role("dialog")
-        .label(format!("Import {kind_label}"))
+        .label("Import HTTP files")
         .w(700.0)
         .h(520.0)
         .px(13.0)
@@ -23296,7 +23314,7 @@ fn http_import_dialog_overlay(s: &State, window_width: f32, window_height: f32) 
                 .h(29.0)
                 .center_y()
                 .child(
-                    text(format!("Import {kind_label}"))
+                    text("Import")
                         .font(type_::TITLE)
                         .color(MC.text_strong)
                         .grow(1.0),

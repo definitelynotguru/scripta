@@ -1888,6 +1888,69 @@ fn http_import_preview_summarizes_collections_environments_and_runtime() {
 }
 
 #[test]
+fn http_multi_file_import_auto_detects_formats_and_warns_for_unsupported() {
+    let files = vec![
+        scripta_core::HttpImportFile {
+            name: "postman-shop.json".into(),
+            content: include_str!("../../../fixtures/http/postman-shop.json").into(),
+        },
+        scripta_core::HttpImportFile {
+            name: "bruno-opencollection.yml".into(),
+            content: include_str!("../../../fixtures/http/bruno-opencollection.yml").into(),
+        },
+        scripta_core::HttpImportFile {
+            name: "notes.txt".into(),
+            content: "not an import".into(),
+        },
+    ];
+    assert_eq!(
+        scripta_core::detect_http_import_kind(&files[0].name, &files[0].content),
+        Some(scripta_core::HttpImportKind::Postman)
+    );
+    assert_eq!(
+        scripta_core::detect_http_import_kind(&files[1].name, &files[1].content),
+        Some(scripta_core::HttpImportKind::Bruno)
+    );
+
+    let preview = scripta_core::preview_http_import_files(&files).unwrap();
+    assert!(
+        preview
+            .collections
+            .iter()
+            .any(|collection| collection.name == "Imported Shop API")
+    );
+    assert!(
+        preview
+            .collections
+            .iter()
+            .any(|collection| collection.name == "Bruno Shop")
+    );
+    assert!(
+        preview
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("Unsupported import file"))
+    );
+
+    let temp = tempfile::tempdir().unwrap();
+    let mut vault = scripta_core::HttpVault::open(temp.path()).unwrap();
+    let summary = scripta_core::apply_http_import_files(&mut vault, &files).unwrap();
+    assert_eq!(summary.requests, 3);
+    assert!(
+        vault
+            .folders()
+            .iter()
+            .any(|folder| folder.name == "Imported Shop API")
+    );
+    assert!(
+        vault
+            .folders()
+            .iter()
+            .any(|folder| folder.name == "Bruno Shop")
+    );
+}
+
+#[test]
 fn http_cookie_fields_round_trip_masscode_editable_semantics() {
     let fields = scripta_core::parse_http_cookie_fields(
         "session=abc; Path=/api; Domain=.Example.com; Expires=Wed, 01 Jan 2031 00:00:00 GMT; Secure; HttpOnly; SameSite=Lax",

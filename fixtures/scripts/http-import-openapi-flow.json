@@ -7,12 +7,14 @@
   {
     "t": 0.4,
     "type": "tap",
-    "key": "import-http-openapi"
+    "key": "import-http"
   },
   {
     "t": 0.8,
     "type": "file-dialog",
-    "path": "/home/ubuntu/repos/scripta/fixtures/http/openapi-petstore.yaml"
+    "paths": [
+      "/home/ubuntu/repos/scripta/fixtures/http/openapi-petstore.yaml"
+    ]
   },
   {
     "t": 1.15,

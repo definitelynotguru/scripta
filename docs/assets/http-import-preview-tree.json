@@ -186,44 +186,11 @@
                                 "bounds": [
                                   86.0,
                                   13.9,
-                                  78.0,
+                                  126.0,
                                   16.3
                                 ],
                                 "name": "HTTP Client",
                                 "role": "label"
-                              },
-                              {
-                                "actions": [
-                                  "click",
-                                  "focus"
-                                ],
-                                "bounds": [
-                                  164.0,
-                                  10.0,
-                                  24.0,
-                                  24.0
-                                ],
-                                "key": "import-http-postman",
-                                "name": "Import Postman collection",
-                                "role": "button",
-                                "states": [
-                                  "focused"
-                                ]
-                              },
-                              {
-                                "actions": [
-                                  "click",
-                                  "focus"
-                                ],
-                                "bounds": [
-                                  188.0,
-                                  10.0,
-                                  24.0,
-                                  24.0
-                                ],
-                                "key": "import-http-openapi",
-                                "name": "Import OpenAPI document",
-                                "role": "button"
                               },
                               {
                                 "actions": [
@@ -236,9 +203,12 @@
                                   24.0,
                                   24.0
                                 ],
-                                "key": "import-http-bruno",
-                                "name": "Import Bruno/OpenCollection document",
-                                "role": "button"
+                                "key": "import-http",
+                                "name": "Import HTTP collections",
+                                "role": "button",
+                                "states": [
+                                  "focused"
+                                ]
                               },
                               {
                                 "actions": [
@@ -1946,7 +1916,7 @@
                           648.0,
                           16.3
                         ],
-                        "name": "Import Postman",
+                        "name": "Import",
                         "role": "label"
                       },
                       {
@@ -2001,7 +1971,7 @@
                           253.0,
                           169.0,
                           674.0,
-                          196.0
+                          478.0
                         ],
                         "children": [
                           {
@@ -2012,6 +1982,78 @@
                               253.0,
                               169.0,
                               674.0,
+                              58.0
+                            ],
+                            "children": [
+                              {
+                                "actions": [
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  263.0,
+                                  181.4,
+                                  552.6,
+                                  16.3
+                                ],
+                                "name": "Postman, OpenAPI, or Bruno/OpenCollection",
+                                "role": "label"
+                              },
+                              {
+                                "actions": [
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  263.0,
+                                  199.6,
+                                  552.6,
+                                  15.0
+                                ],
+                                "name": "Choose .json, .yaml, .yml, or .zip files",
+                                "role": "label"
+                              },
+                              {
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  823.6,
+                                  184.0,
+                                  93.4,
+                                  28.0
+                                ],
+                                "children": [
+                                  {
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      834.6,
+                                      190.5,
+                                      71.4,
+                                      15.0
+                                    ],
+                                    "name": "Choose files",
+                                    "role": "label"
+                                  }
+                                ],
+                                "key": "http-import-choose-files",
+                                "name": "Choose HTTP import files",
+                                "role": "button"
+                              }
+                            ],
+                            "key": "http-import-dropzone",
+                            "role": "group"
+                          },
+                          {
+                            "actions": [
+                              "scroll-into-view"
+                            ],
+                            "bounds": [
+                              253.0,
+                              235.0,
+                              674.0,
                               33.3
                             ],
                             "children": [
@@ -2021,11 +2063,11 @@
                                 ],
                                 "bounds": [
                                   253.0,
-                                  169.0,
+                                  235.0,
                                   674.0,
                                   16.3
                                 ],
-                                "name": "Source file: postman-shop.json",
+                                "name": "Source files: postman-shop.json, bruno-opencollection.yml",
                                 "role": "label"
                               },
                               {
@@ -2034,7 +2076,7 @@
                                 ],
                                 "bounds": [
                                   253.0,
-                                  187.3,
+                                  253.3,
                                   674.0,
                                   15.0
                                 ],
@@ -2051,7 +2093,7 @@
                             ],
                             "bounds": [
                               253.0,
-                              210.3,
+                              276.3,
                               674.0,
                               46.3
                             ],
@@ -2062,7 +2104,7 @@
                                 ],
                                 "bounds": [
                                   253.0,
-                                  210.3,
+                                  276.3,
                                   220.0,
                                   46.3
                                 ],
@@ -2073,7 +2115,7 @@
                                     ],
                                     "bounds": [
                                       262.0,
-                                      217.3,
+                                      283.3,
                                       202.0,
                                       15.0
                                     ],
@@ -2086,11 +2128,11 @@
                                     ],
                                     "bounds": [
                                       262.0,
-                                      233.3,
+                                      299.3,
                                       202.0,
                                       16.3
                                     ],
-                                    "name": "1",
+                                    "name": "2",
                                     "role": "label"
                                   }
                                 ],
@@ -2103,7 +2145,7 @@
                                 ],
                                 "bounds": [
                                   480.0,
-                                  210.3,
+                                  276.3,
                                   220.0,
                                   46.3
                                 ],
@@ -2114,7 +2156,7 @@
                                     ],
                                     "bounds": [
                                       489.0,
-                                      217.3,
+                                      283.3,
                                       202.0,
                                       15.0
                                     ],
@@ -2127,11 +2169,11 @@
                                     ],
                                     "bounds": [
                                       489.0,
-                                      233.3,
+                                      299.3,
                                       202.0,
                                       16.3
                                     ],
-                                    "name": "1",
+                                    "name": "3",
                                     "role": "label"
                                   }
                                 ],
@@ -2144,7 +2186,7 @@
                                 ],
                                 "bounds": [
                                   707.0,
-                                  210.3,
+                                  276.3,
                                   220.0,
                                   46.3
                                 ],
@@ -2155,7 +2197,7 @@
                                     ],
                                     "bounds": [
                                       716.0,
-                                      217.3,
+                                      283.3,
                                       202.0,
                                       15.0
                                     ],
@@ -2168,11 +2210,11 @@
                                     ],
                                     "bounds": [
                                       716.0,
-                                      233.3,
+                                      299.3,
                                       202.0,
                                       16.3
                                     ],
-                                    "name": "0",
+                                    "name": "1",
                                     "role": "label"
                                   }
                                 ],
@@ -2189,7 +2231,7 @@
                             ],
                             "bounds": [
                               253.0,
-                              264.5,
+                              330.5,
                               674.0,
                               15.0
                             ],
@@ -2202,7 +2244,7 @@
                             ],
                             "bounds": [
                               253.0,
-                              287.5,
+                              353.5,
                               674.0,
                               30.3
                             ],
@@ -2213,7 +2255,7 @@
                                 ],
                                 "bounds": [
                                   262.0,
-                                  294.5,
+                                  360.5,
                                   539.5,
                                   16.3
                                 ],
@@ -2226,7 +2268,7 @@
                                 ],
                                 "bounds": [
                                   801.5,
-                                  295.1,
+                                  361.1,
                                   116.5,
                                   15.0
                                 ],
@@ -2243,7 +2285,48 @@
                             ],
                             "bounds": [
                               253.0,
-                              325.8,
+                              391.8,
+                              674.0,
+                              30.3
+                            ],
+                            "children": [
+                              {
+                                "actions": [
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  262.0,
+                                  398.8,
+                                  537.1,
+                                  16.3
+                                ],
+                                "name": "Bruno Shop",
+                                "role": "label"
+                              },
+                              {
+                                "actions": [
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  799.1,
+                                  399.4,
+                                  118.9,
+                                  15.0
+                                ],
+                                "name": "1 folders · 2 requests",
+                                "role": "label"
+                              }
+                            ],
+                            "key": "http-import-collection-1",
+                            "role": "group"
+                          },
+                          {
+                            "actions": [
+                              "scroll-into-view"
+                            ],
+                            "bounds": [
+                              253.0,
+                              430.0,
                               674.0,
                               15.0
                             ],
@@ -2256,11 +2339,146 @@
                             ],
                             "bounds": [
                               253.0,
-                              348.8,
+                              453.0,
                               674.0,
-                              16.3
+                              28.0
                             ],
-                            "name": "No environments will be imported.",
+                            "children": [
+                              {
+                                "actions": [
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  261.0,
+                                  458.9,
+                                  597.7,
+                                  16.3
+                                ],
+                                "name": "Bruno Shop Variables",
+                                "role": "label"
+                              },
+                              {
+                                "actions": [
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  858.7,
+                                  459.5,
+                                  60.3,
+                                  15.0
+                                ],
+                                "name": "1 variables",
+                                "role": "label"
+                              }
+                            ],
+                            "key": "http-import-environment-0",
+                            "role": "group"
+                          },
+                          {
+                            "actions": [
+                              "scroll-into-view"
+                            ],
+                            "bounds": [
+                              253.0,
+                              489.0,
+                              674.0,
+                              15.0
+                            ],
+                            "name": "Environment values are imported as plain text. Review secrets before sharing the vault.",
+                            "role": "label"
+                          },
+                          {
+                            "actions": [
+                              "scroll-into-view"
+                            ],
+                            "bounds": [
+                              253.0,
+                              512.0,
+                              674.0,
+                              15.0
+                            ],
+                            "name": "Runtime review",
+                            "role": "label"
+                          },
+                          {
+                            "actions": [
+                              "scroll-into-view"
+                            ],
+                            "bounds": [
+                              253.0,
+                              535.0,
+                              674.0,
+                              43.0
+                            ],
+                            "children": [
+                              {
+                                "actions": [
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  261.0,
+                                  541.0,
+                                  658.0,
+                                  15.0
+                                ],
+                                "name": "Bruno Shop / Get User",
+                                "role": "label"
+                              },
+                              {
+                                "actions": [
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  261.0,
+                                  557.0,
+                                  658.0,
+                                  15.0
+                                ],
+                                "name": "Assertions: 2 · scripts: blocked",
+                                "role": "label"
+                              }
+                            ],
+                            "key": "http-import-runtime-0",
+                            "role": "group"
+                          },
+                          {
+                            "actions": [
+                              "scroll-into-view"
+                            ],
+                            "bounds": [
+                              253.0,
+                              586.0,
+                              674.0,
+                              15.0
+                            ],
+                            "name": "Imported scripts stay untrusted until you explicitly trust each request.",
+                            "role": "label"
+                          },
+                          {
+                            "actions": [
+                              "scroll-into-view"
+                            ],
+                            "bounds": [
+                              253.0,
+                              609.0,
+                              674.0,
+                              15.0
+                            ],
+                            "name": "Warnings",
+                            "role": "label"
+                          },
+                          {
+                            "actions": [
+                              "scroll-into-view"
+                            ],
+                            "bounds": [
+                              253.0,
+                              632.0,
+                              674.0,
+                              15.0
+                            ],
+                            "key": "http-import-warning-0",
+                            "name": "• Bruno Shop/Users/Get User: Bruno scripts require adaptation and are blocked for safety",
                             "role": "label"
                           }
                         ],
@@ -2273,7 +2491,7 @@
                     "scroll": [
                       0.0,
                       0.0,
-                      0.0
+                      59.0
                     ],
                     "states": [
                       "clips"
@@ -2335,7 +2553,7 @@
                   }
                 ],
                 "key": "http-import-dialog",
-                "name": "Import Postman",
+                "name": "Import HTTP files",
                 "role": "dialog"
               }
             ],
@@ -2362,7 +2580,7 @@
     "name": "Scripta",
     "role": "window"
   },
-  "anim_t": 2.2000000000000006,
+  "anim_t": 2.3000000000000007,
   "animating": false,
   "dark_system": true,
   "elements": [
@@ -2940,7 +3158,7 @@
       "rect": [
         86.0,
         13.88,
-        78.0,
+        126.0,
         16.25
       ],
       "role": "text",
@@ -2967,112 +3185,14 @@
       "focusVisible": false,
       "focusable": true,
       "focused": true,
-      "help": "Import Postman collection",
+      "help": "Import HTTP collections",
       "inert": false,
-      "key": "import-http-postman",
-      "label": "Import Postman collection",
+      "key": "import-http",
+      "label": "Import HTTP collections",
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/http-space-shell/http-space/http-sidebar/http-sidebar-title/import-http-postman",
-      "radius": 5.0,
-      "rect": [
-        164.0,
-        10.0,
-        24.0,
-        24.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "blur": 0.0,
-      "color": "#8b8b8bff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/http-space-shell/http-space/http-sidebar/http-sidebar-title/import-http-postman/#0",
-      "radius": 0.0,
-      "rect": [
-        169.0,
-        15.0,
-        14.0,
-        14.0
-      ],
-      "role": "icon",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 29.0,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "help": "Import OpenAPI document",
-      "inert": false,
-      "key": "import-http-openapi",
-      "label": "Import OpenAPI document",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/http-space-shell/http-space/http-sidebar/http-sidebar-title/import-http-openapi",
-      "radius": 5.0,
-      "rect": [
-        188.0,
-        10.0,
-        24.0,
-        24.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "blur": 0.0,
-      "color": "#8b8b8bff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/http-space-shell/http-space/http-sidebar/http-sidebar-title/import-http-openapi/#0",
-      "radius": 0.0,
-      "rect": [
-        193.0,
-        15.0,
-        14.0,
-        14.0
-      ],
-      "role": "icon",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 29.0,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "help": "Import Bruno/OpenCollection document",
-      "inert": false,
-      "key": "import-http-bruno",
-      "label": "Import Bruno/OpenCollection document",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/http-space-shell/http-space/http-sidebar/http-sidebar-title/import-http-bruno",
+      "path": "kit-root/app/http-space-shell/http-space/http-sidebar/http-sidebar-title/import-http",
       "radius": 5.0,
       "rect": [
         212.0,
@@ -3095,7 +3215,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/http-space-shell/http-space/http-sidebar/http-sidebar-title/import-http-bruno/#0",
+      "path": "kit-root/app/http-space-shell/http-space/http-sidebar/http-sidebar-title/import-http/#0",
       "radius": 0.0,
       "rect": [
         217.0,
@@ -7796,7 +7916,7 @@
       "focused": false,
       "inert": false,
       "key": "http-import-dialog",
-      "label": "Import Postman",
+      "label": "Import HTTP files",
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
@@ -7858,9 +7978,9 @@
       ],
       "role": "text",
       "scale": 1.0,
-      "text": "Import Postman",
+      "text": "Import",
       "textSize": [
-        99.66,
+        41.32,
         16.25
       ],
       "textStyle": {
@@ -7936,7 +8056,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 181.5,
+      "baseline": 193.88,
       "blur": 0.0,
       "clips": true,
       "fill": "#00000000",
@@ -7961,7 +8081,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 181.5,
+      "baseline": 193.88,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -7978,14 +8098,197 @@
         253.0,
         169.0,
         674.0,
-        196.0
+        478.0
       ],
       "role": "group",
       "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 181.5,
+      "baseline": 193.88,
+      "blur": 0.0,
+      "fill": "#212121ff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "http-import-dropzone",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/http-import-backdrop/http-import-dialog/http-import-preview-scroll/http-import-dialog-body/http-import-dropzone",
+      "radius": 5.0,
+      "rect": [
+        253.0,
+        169.0,
+        674.0,
+        58.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 193.88,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/http-import-backdrop/http-import-dialog/http-import-preview-scroll/http-import-dialog-body/http-import-dropzone/#0",
+      "radius": 0.0,
+      "rect": [
+        263.0,
+        181.38,
+        552.63,
+        33.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 193.88,
+      "blur": 0.0,
+      "color": "#e1e1e1ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/http-import-backdrop/http-import-dialog/http-import-preview-scroll/http-import-dialog-body/http-import-dropzone/#0/#0",
+      "radius": 0.0,
+      "rect": [
+        263.0,
+        181.38,
+        552.63,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Postman, OpenAPI, or Bruno/OpenCollection",
+      "textSize": [
+        274.46,
+        16.25
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 211.13,
+      "blur": 0.0,
+      "color": "#696969ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/http-import-backdrop/http-import-dialog/http-import-preview-scroll/http-import-dialog-body/http-import-dropzone/#0/#1",
+      "radius": 0.0,
+      "rect": [
+        263.0,
+        199.63,
+        552.63,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Choose .json, .yaml, .yml, or .zip files",
+      "textSize": [
+        213.38,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 202.0,
+      "blur": 0.0,
+      "fill": "#333333ff",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "http-import-choose-files",
+      "label": "Choose HTTP import files",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/http-import-backdrop/http-import-dialog/http-import-preview-scroll/http-import-dialog-body/http-import-dropzone/http-import-choose-files",
+      "radius": 5.0,
+      "rect": [
+        823.63,
+        184.0,
+        93.38,
+        28.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 202.0,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/http-import-backdrop/http-import-dialog/http-import-preview-scroll/http-import-dialog-body/http-import-dropzone/http-import-choose-files/#0",
+      "radius": 0.0,
+      "rect": [
+        834.63,
+        190.5,
+        71.38,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Choose files",
+      "textSize": [
+        71.38,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 247.5,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -8000,7 +8303,7 @@
       "radius": 0.0,
       "rect": [
         253.0,
-        169.0,
+        235.0,
         674.0,
         33.25
       ],
@@ -8009,7 +8312,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 181.5,
+      "baseline": 247.5,
       "blur": 0.0,
       "color": "#8b8b8bff",
       "fill": "#00000000",
@@ -8024,15 +8327,15 @@
       "radius": 0.0,
       "rect": [
         253.0,
-        169.0,
+        235.0,
         674.0,
         16.25
       ],
       "role": "text",
       "scale": 1.0,
-      "text": "Source file: postman-shop.json",
+      "text": "Source files: postman-shop.json, bruno-opencollection.yml",
       "textSize": [
-        192.01,
+        364.27,
         16.25
       ],
       "textStyle": {
@@ -8047,7 +8350,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 198.75,
+      "baseline": 264.75,
       "blur": 0.0,
       "color": "#696969ff",
       "fill": "#00000000",
@@ -8062,7 +8365,7 @@
       "radius": 0.0,
       "rect": [
         253.0,
-        187.25,
+        253.25,
         674.0,
         15.0
       ],
@@ -8084,7 +8387,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 228.75,
+      "baseline": 294.75,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -8099,7 +8402,7 @@
       "radius": 0.0,
       "rect": [
         253.0,
-        210.25,
+        276.25,
         674.0,
         46.25
       ],
@@ -8108,7 +8411,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 228.75,
+      "baseline": 294.75,
       "blur": 0.0,
       "fill": "#212121ff",
       "focusVisible": false,
@@ -8123,7 +8426,7 @@
       "radius": 5.0,
       "rect": [
         253.0,
-        210.25,
+        276.25,
         220.0,
         46.25
       ],
@@ -8132,7 +8435,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 228.75,
+      "baseline": 294.75,
       "blur": 0.0,
       "color": "#696969ff",
       "fill": "#00000000",
@@ -8147,7 +8450,7 @@
       "radius": 0.0,
       "rect": [
         262.0,
-        217.25,
+        283.25,
         202.0,
         15.0
       ],
@@ -8169,7 +8472,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 245.75,
+      "baseline": 311.75,
       "blur": 0.0,
       "color": "#e1e1e1ff",
       "fill": "#00000000",
@@ -8184,15 +8487,15 @@
       "radius": 0.0,
       "rect": [
         262.0,
-        233.25,
+        299.25,
         202.0,
         16.25
       ],
       "role": "text",
       "scale": 1.0,
-      "text": "1",
+      "text": "2",
       "textSize": [
-        5.5,
+        8.1,
         16.25
       ],
       "textStyle": {
@@ -8206,7 +8509,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 228.75,
+      "baseline": 294.75,
       "blur": 0.0,
       "fill": "#212121ff",
       "focusVisible": false,
@@ -8221,7 +8524,7 @@
       "radius": 5.0,
       "rect": [
         480.0,
-        210.25,
+        276.25,
         220.0,
         46.25
       ],
@@ -8230,7 +8533,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 228.75,
+      "baseline": 294.75,
       "blur": 0.0,
       "color": "#696969ff",
       "fill": "#00000000",
@@ -8245,7 +8548,7 @@
       "radius": 0.0,
       "rect": [
         489.0,
-        217.25,
+        283.25,
         202.0,
         15.0
       ],
@@ -8267,7 +8570,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 245.75,
+      "baseline": 311.75,
       "blur": 0.0,
       "color": "#e1e1e1ff",
       "fill": "#00000000",
@@ -8282,15 +8585,15 @@
       "radius": 0.0,
       "rect": [
         489.0,
-        233.25,
+        299.25,
         202.0,
         16.25
       ],
       "role": "text",
       "scale": 1.0,
-      "text": "1",
+      "text": "3",
       "textSize": [
-        5.5,
+        8.27,
         16.25
       ],
       "textStyle": {
@@ -8304,7 +8607,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 228.75,
+      "baseline": 294.75,
       "blur": 0.0,
       "fill": "#212121ff",
       "focusVisible": false,
@@ -8319,7 +8622,7 @@
       "radius": 5.0,
       "rect": [
         707.0,
-        210.25,
+        276.25,
         220.0,
         46.25
       ],
@@ -8328,7 +8631,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 228.75,
+      "baseline": 294.75,
       "blur": 0.0,
       "color": "#696969ff",
       "fill": "#00000000",
@@ -8343,7 +8646,7 @@
       "radius": 0.0,
       "rect": [
         716.0,
-        217.25,
+        283.25,
         202.0,
         15.0
       ],
@@ -8365,7 +8668,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 245.75,
+      "baseline": 311.75,
       "blur": 0.0,
       "color": "#e1e1e1ff",
       "fill": "#00000000",
@@ -8380,15 +8683,15 @@
       "radius": 0.0,
       "rect": [
         716.0,
-        233.25,
+        299.25,
         202.0,
         16.25
       ],
       "role": "text",
       "scale": 1.0,
-      "text": "0",
+      "text": "1",
       "textSize": [
-        8.58,
+        5.5,
         16.25
       ],
       "textStyle": {
@@ -8402,7 +8705,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 276.0,
+      "baseline": 342.0,
       "blur": 0.0,
       "color": "#e1e1e1ff",
       "fill": "#00000000",
@@ -8413,11 +8716,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/http-import-backdrop/http-import-dialog/http-import-preview-scroll/http-import-dialog-body/#2",
+      "path": "kit-root/http-import-backdrop/http-import-dialog/http-import-preview-scroll/http-import-dialog-body/#3",
       "radius": 0.0,
       "rect": [
         253.0,
-        264.5,
+        330.5,
         674.0,
         15.0
       ],
@@ -8439,7 +8742,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 307.0,
+      "baseline": 373.0,
       "blur": 0.0,
       "fill": "#212121ff",
       "focusVisible": false,
@@ -8454,7 +8757,7 @@
       "radius": 5.0,
       "rect": [
         253.0,
-        287.5,
+        353.5,
         674.0,
         30.25
       ],
@@ -8463,7 +8766,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 307.0,
+      "baseline": 373.0,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -8477,7 +8780,7 @@
       "radius": 0.0,
       "rect": [
         262.0,
-        294.5,
+        360.5,
         656.0,
         16.25
       ],
@@ -8486,7 +8789,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 307.0,
+      "baseline": 373.0,
       "blur": 0.0,
       "color": "#e1e1e1ff",
       "fill": "#00000000",
@@ -8501,7 +8804,7 @@
       "radius": 0.0,
       "rect": [
         262.0,
-        294.5,
+        360.5,
         539.48,
         16.25
       ],
@@ -8524,7 +8827,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 306.63,
+      "baseline": 372.63,
       "blur": 0.0,
       "color": "#696969ff",
       "fill": "#00000000",
@@ -8539,7 +8842,7 @@
       "radius": 0.0,
       "rect": [
         801.48,
-        295.13,
+        361.13,
         116.52,
         15.0
       ],
@@ -8561,7 +8864,54 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 337.25,
+      "baseline": 411.25,
+      "blur": 0.0,
+      "fill": "#212121ff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "http-import-collection-1",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/http-import-backdrop/http-import-dialog/http-import-preview-scroll/http-import-dialog-body/http-import-collection-1",
+      "radius": 5.0,
+      "rect": [
+        253.0,
+        391.75,
+        674.0,
+        30.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 411.25,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/http-import-backdrop/http-import-dialog/http-import-preview-scroll/http-import-dialog-body/http-import-collection-1/#0",
+      "radius": 0.0,
+      "rect": [
+        262.0,
+        398.75,
+        656.0,
+        16.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 411.25,
       "blur": 0.0,
       "color": "#e1e1e1ff",
       "fill": "#00000000",
@@ -8572,11 +8922,86 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/http-import-backdrop/http-import-dialog/http-import-preview-scroll/http-import-dialog-body/#4",
+      "path": "kit-root/http-import-backdrop/http-import-dialog/http-import-preview-scroll/http-import-dialog-body/http-import-collection-1/#0/#0",
+      "radius": 0.0,
+      "rect": [
+        262.0,
+        398.75,
+        537.06,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Bruno Shop",
+      "textSize": [
+        72.01,
+        16.25
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      },
+      "truncate": true
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 410.88,
+      "blur": 0.0,
+      "color": "#696969ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/http-import-backdrop/http-import-dialog/http-import-preview-scroll/http-import-dialog-body/http-import-collection-1/#0/#1",
+      "radius": 0.0,
+      "rect": [
+        799.06,
+        399.38,
+        118.94,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "1 folders · 2 requests",
+      "textSize": [
+        118.94,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 441.5,
+      "blur": 0.0,
+      "color": "#e1e1e1ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/http-import-backdrop/http-import-dialog/http-import-preview-scroll/http-import-dialog-body/#6",
       "radius": 0.0,
       "rect": [
         253.0,
-        325.75,
+        430.0,
         674.0,
         15.0
       ],
@@ -8598,7 +9023,69 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 361.25,
+      "baseline": 471.38,
+      "blur": 0.0,
+      "fill": "#212121ff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "http-import-environment-0",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/http-import-backdrop/http-import-dialog/http-import-preview-scroll/http-import-dialog-body/http-import-environment-0",
+      "radius": 4.0,
+      "rect": [
+        253.0,
+        453.0,
+        674.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 471.38,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/http-import-backdrop/http-import-dialog/http-import-preview-scroll/http-import-dialog-body/http-import-environment-0/#0",
+      "radius": 0.0,
+      "rect": [
+        261.0,
+        458.88,
+        597.66,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Bruno Shop Variables",
+      "textSize": [
+        132.29,
+        16.25
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      },
+      "truncate": true
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 471.0,
       "blur": 0.0,
       "color": "#696969ff",
       "fill": "#00000000",
@@ -8609,28 +9096,313 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/http-import-backdrop/http-import-dialog/http-import-preview-scroll/http-import-dialog-body/#5",
+      "path": "kit-root/http-import-backdrop/http-import-dialog/http-import-preview-scroll/http-import-dialog-body/http-import-environment-0/#1",
       "radius": 0.0,
       "rect": [
-        253.0,
-        348.75,
-        674.0,
-        16.25
+        858.66,
+        459.5,
+        60.34,
+        15.0
       ],
       "role": "text",
       "scale": 1.0,
-      "text": "No environments will be imported.",
+      "text": "1 variables",
       "textSize": [
-        209.95,
-        16.25
+        60.34,
+        15.0
       ],
       "textStyle": {
         "family": "Inter",
         "italic": false,
-        "lineHeight": 16.25,
-        "size": 13.0,
+        "lineHeight": 15.0,
+        "size": 12.0,
         "tracking": 0.0,
-        "weight": 400.0
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 500.5,
+      "blur": 0.0,
+      "color": "#696969ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/http-import-backdrop/http-import-dialog/http-import-preview-scroll/http-import-dialog-body/#8",
+      "radius": 0.0,
+      "rect": [
+        253.0,
+        489.0,
+        674.0,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Environment values are imported as plain text. Review secrets before sharing the vault.",
+      "textSize": [
+        497.73,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 523.5,
+      "blur": 0.0,
+      "color": "#e1e1e1ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/http-import-backdrop/http-import-dialog/http-import-preview-scroll/http-import-dialog-body/#9",
+      "radius": 0.0,
+      "rect": [
+        253.0,
+        512.0,
+        674.0,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Runtime review",
+      "textSize": [
+        88.18,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 552.5,
+      "blur": 0.0,
+      "fill": "#212121ff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "http-import-runtime-0",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/http-import-backdrop/http-import-dialog/http-import-preview-scroll/http-import-dialog-body/http-import-runtime-0",
+      "radius": 4.0,
+      "rect": [
+        253.0,
+        535.0,
+        674.0,
+        43.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 552.5,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/http-import-backdrop/http-import-dialog/http-import-preview-scroll/http-import-dialog-body/http-import-runtime-0/#0",
+      "radius": 0.0,
+      "rect": [
+        261.0,
+        541.0,
+        658.0,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Bruno Shop / Get User",
+      "textSize": [
+        128.22,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      },
+      "truncate": true
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 568.5,
+      "blur": 0.0,
+      "color": "#b9781eff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/http-import-backdrop/http-import-dialog/http-import-preview-scroll/http-import-dialog-body/http-import-runtime-0/#1",
+      "radius": 0.0,
+      "rect": [
+        261.0,
+        557.0,
+        658.0,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Assertions: 2 · scripts: blocked",
+      "textSize": [
+        176.95,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 597.5,
+      "blur": 0.0,
+      "color": "#696969ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/http-import-backdrop/http-import-dialog/http-import-preview-scroll/http-import-dialog-body/#11",
+      "radius": 0.0,
+      "rect": [
+        253.0,
+        586.0,
+        674.0,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Imported scripts stay untrusted until you explicitly trust each request.",
+      "textSize": [
+        397.73,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 620.5,
+      "blur": 0.0,
+      "color": "#e1e1e1ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/http-import-backdrop/http-import-dialog/http-import-preview-scroll/http-import-dialog-body/#12",
+      "radius": 0.0,
+      "rect": [
+        253.0,
+        609.0,
+        674.0,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Warnings",
+      "textSize": [
+        54.37,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 643.5,
+      "blur": 0.0,
+      "color": "#b9781eff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "http-import-warning-0",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/http-import-backdrop/http-import-dialog/http-import-preview-scroll/http-import-dialog-body/http-import-warning-0",
+      "radius": 0.0,
+      "rect": [
+        253.0,
+        632.0,
+        674.0,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "• Bruno Shop/Users/Get User: Bruno scripts require adaptation and are blocked for safety",
+      "textSize": [
+        513.73,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
       }
     },
     {
@@ -8806,14 +9578,14 @@
   ],
   "pointer": {
     "at": [
-      176.0,
+      224.0,
       22.0
     ],
     "cursor": "default"
   },
   "reduced_motion": false,
   "scale": 2.0,
-  "t": 2.2,
+  "t": 2.3000000000000003,
   "time_scale": 1.0,
   "title": "Scripta",
   "viewport": [

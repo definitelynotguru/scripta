@@ -10,7 +10,7 @@ Command:
 cargo test -p scripta-core --test behavior
 ```
 
-Result: 51 passed, 0 failed.
+Result: 52 passed, 0 failed.
 
 Covered behavior:
 
@@ -34,7 +34,7 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets
 ```
 
-Result: `cargo check` and formatting pass. Strict clippy (`-D warnings`) is not yet clean because the large declarative UI builders trigger pedantic size/style lints; functional warnings are being removed with the workflow port.
+Result: `cargo check` passes. `cargo fmt --all -- --check` is not clean in pre-existing unrelated files; changed files are formatted locally. Strict clippy (`-D warnings`) is not yet clean because the large declarative UI builders trigger pedantic size/style lints; functional warnings are being removed with the workflow port.
 
 ## Headless Rune scene proof
 
@@ -210,7 +210,7 @@ The same run verifies real note-folder creation, massCode-compatible notes state
 
 `fixtures/scripts/drawings-flow.json` creates a drawing, drags a native freehand stroke on the Rune vector canvas, waits for autosave, and verifies a massCode-compatible `.excalidraw` JSON file containing a freedraw element. `docs/assets/drawings.png` is the capture. `fixtures/scripts/drawing-export-flow.json` then exports the locally editable freedraw scene as bounded standalone SVG through Rune's native save dialog; the verification run wrote `/tmp/drawing-export.svg` with a `viewBox` and freedraw polyline geometry. `docs/assets/drawing-export.png` and its tree are the visual evidence. PNG export uses the same SVG through the existing pure-Rust resvg rasterization path. `fixtures/scripts/math-drawing-rename-flow.json` also renames `Sketch` through the drawing context menu, verifying the real vault file becomes `Roadmap.excalidraw`; `fixtures/scripts/drawing-restore-flow.json` restarts the app and verifies the persisted active drawing remains selected, with visual evidence in `docs/assets/drawing-restore.png`. Clipboard export, exact Excalidraw scene rendering, shapes/text/images/arrows, selection, zoom/pan, and notes embedding remain missing.
 
-`fixtures/scripts/http-import-preview-flow.json` uses Rune's scripted file-dialog event with `fixtures/http/postman-shop.json` and leaves the upstream-shaped review dialog open; `docs/assets/http-import-preview.png`/`docs/assets/http-import-preview-tree.json` verify collection/request/environment summary counts, collection metadata, and the explicit Cancel/Import actions before anything is written. `fixtures/scripts/http-import-postman-flow.json` then applies the reviewed import and verifies `Imported Shop API` / `Products` / `Create product` in the accessibility tree plus massCode-compatible files under `http/Imported Shop API`. `docs/assets/http-import-postman.png` is the capture. Core coverage verifies hierarchy, variables, bearer-inheritance intent, query splitting, URL-encoded body entries, request-file persistence, and no-write preview summaries for collections/environments/runtime warnings.
+`fixtures/scripts/http-import-preview-flow.json` uses Rune's scripted multi-file dialog event with `fixtures/http/postman-shop.json` plus `fixtures/http/bruno-opencollection.yml` and leaves the upstream-shaped review dialog open; `docs/assets/http-import-preview.png`/`docs/assets/http-import-preview-tree.json` verify automatic format detection, collection/request/environment summary counts, collection metadata, plaintext-environment/runtime notices, warnings, a choose-files affordance, and explicit Cancel/Import actions before anything is written. `fixtures/scripts/http-import-multi-flow.json` applies both files and verifies `Imported Shop API` plus `Bruno Shop` collections in the accessibility tree. `fixtures/scripts/http-import-postman-flow.json` verifies the same unified import path against a single Postman file, producing massCode-compatible files under `http/Imported Shop API`; `docs/assets/http-import-postman.png` is its capture. Core coverage verifies hierarchy, variables, bearer-inheritance intent, query splitting, URL-encoded body entries, request-file persistence, unsupported-file warnings, and no-write preview summaries for collections/environments/runtime warnings.
 
 `fixtures/scripts/http-transport-flow.json` opens Settings, enters `timeoutMs: 1234` and `maxRedirects: 2`, cycles follow redirects to false, sets `followOriginalHttpMethod: true`, `followAuthorizationHeader: false`, `skipCertificateVerification: true`, `encodeUrl: false`, and `removeRefererHeaderOnRedirect: true`, and verifies those exact runtime transport keys in request frontmatter. `docs/assets/http-transport.png` is the capture. Core coverage uses a real TLS loopback server with a self-signed certificate to prove that verification fails by default and succeeds only with explicit `skipCertificateVerification`. Core coverage uses a loopback server to prove `encodeUrl` changes both execution and generated request previews (`a/b%25` versus `a%2Fb%2525`). HTTP protocol-version controls remain unavailable.
 
