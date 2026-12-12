@@ -1,0 +1,5 @@
+[
+  {"t":0.1,"type":"tap","key":"open-preferences"},
+  {"t":0.35,"type":"tap","key":"settings-section-7"},
+  {"t":0.75,"type":"mark","name":"done"}
+]

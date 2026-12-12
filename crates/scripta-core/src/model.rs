@@ -104,6 +104,7 @@ pub struct FragmentPatch {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SnippetQuery {
     pub search: Option<String>,
+    pub search_name_only: bool,
     pub folder_id: Option<Id>,
     pub tag_id: Option<Id>,
     pub is_favorites: Option<u8>,

@@ -145,6 +145,26 @@ fn search_matches_content_case_and_diacritics_and_filters() {
         }),
         [] as [scripta_core::Snippet; 0]
     );
+    assert_eq!(
+        vault.search(&SnippetQuery {
+            search: Some("concurrently".into()),
+            search_name_only: true,
+            ..SnippetQuery::default()
+        }),
+        [] as [scripta_core::Snippet; 0]
+    );
+    assert_eq!(
+        vault
+            .search(&SnippetQuery {
+                search: Some("creer".into()),
+                search_name_only: true,
+                ..SnippetQuery::default()
+            })
+            .iter()
+            .map(|snippet: &Snippet| snippet.id)
+            .collect::<Vec<_>>(),
+        vec![id]
+    );
 }
 
 #[test]

@@ -1,0 +1,2512 @@
+{
+  "t": 0.8,
+  "anim_t": 0.7999999999999999,
+  "viewport": [
+    1180.0,
+    760.0
+  ],
+  "scale": 2.0,
+  "dark_system": true,
+  "reduced_motion": false,
+  "time_scale": 1.0,
+  "animating": true,
+  "elements": [
+    {
+      "path": "kit-root",
+      "role": "group",
+      "rect": [
+        0.0,
+        0.0,
+        1180.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "kit-root",
+      "baseline": 39.5
+    },
+    {
+      "path": "kit-root/app",
+      "role": "group",
+      "rect": [
+        0.0,
+        0.0,
+        1180.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#212121ff",
+      "key": "app",
+      "baseline": 39.5
+    },
+    {
+      "path": "kit-root/app/space-rail",
+      "role": "group",
+      "rect": [
+        0.0,
+        0.0,
+        72.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#212121ff",
+      "key": "space-rail",
+      "baseline": 39.5
+    },
+    {
+      "path": "kit-root/app/space-rail/space-code",
+      "role": "button",
+      "rect": [
+        0.0,
+        8.0,
+        42.0,
+        42.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 10.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "space-code",
+      "label": "Code snippets",
+      "help": "Code snippets",
+      "baseline": 39.5
+    },
+    {
+      "path": "kit-root/app/space-rail/space-code/#0",
+      "role": "icon",
+      "rect": [
+        10.5,
+        18.5,
+        21.0,
+        21.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/space-rail/space-notes",
+      "role": "button",
+      "rect": [
+        0.0,
+        52.0,
+        42.0,
+        42.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 10.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "space-notes",
+      "label": "Notes",
+      "help": "Notes",
+      "baseline": 83.5
+    },
+    {
+      "path": "kit-root/app/space-rail/space-notes/#0",
+      "role": "icon",
+      "rect": [
+        10.5,
+        62.5,
+        21.0,
+        21.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/space-rail/space-http",
+      "role": "button",
+      "rect": [
+        0.0,
+        96.0,
+        42.0,
+        42.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 10.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "space-http",
+      "label": "HTTP client",
+      "help": "HTTP client",
+      "baseline": 127.5
+    },
+    {
+      "path": "kit-root/app/space-rail/space-http/#0",
+      "role": "icon",
+      "rect": [
+        10.5,
+        106.5,
+        21.0,
+        21.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/space-rail/space-math",
+      "role": "button",
+      "rect": [
+        0.0,
+        140.0,
+        42.0,
+        42.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 10.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "space-math",
+      "label": "Math",
+      "help": "Math",
+      "baseline": 171.5
+    },
+    {
+      "path": "kit-root/app/space-rail/space-math/#0",
+      "role": "icon",
+      "rect": [
+        10.5,
+        150.5,
+        21.0,
+        21.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/space-rail/space-drawings",
+      "role": "button",
+      "rect": [
+        0.0,
+        184.0,
+        42.0,
+        42.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 10.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "space-drawings",
+      "label": "Drawings",
+      "help": "Drawings",
+      "baseline": 215.5
+    },
+    {
+      "path": "kit-root/app/space-rail/space-drawings/#0",
+      "role": "icon",
+      "rect": [
+        10.5,
+        194.5,
+        21.0,
+        21.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/space-rail/space-tools",
+      "role": "button",
+      "rect": [
+        0.0,
+        228.0,
+        42.0,
+        42.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 10.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "space-tools",
+      "label": "Tools",
+      "help": "Tools",
+      "baseline": 259.5
+    },
+    {
+      "path": "kit-root/app/space-rail/space-tools/#0",
+      "role": "icon",
+      "rect": [
+        10.5,
+        238.5,
+        21.0,
+        21.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/space-rail/#6",
+      "role": "group",
+      "rect": [
+        0.0,
+        272.0,
+        72.0,
+        436.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000"
+    },
+    {
+      "path": "kit-root/app/space-rail/open-preferences",
+      "role": "button",
+      "rect": [
+        0.0,
+        710.0,
+        42.0,
+        42.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 10.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "open-preferences",
+      "label": "Preferences",
+      "help": "Preferences",
+      "baseline": 741.5
+    },
+    {
+      "path": "kit-root/app/space-rail/open-preferences/#0",
+      "role": "icon",
+      "rect": [
+        10.5,
+        720.5,
+        21.0,
+        21.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/rail-divider",
+      "role": "group",
+      "rect": [
+        72.0,
+        0.0,
+        1.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#333333ff",
+      "key": "rail-divider"
+    },
+    {
+      "path": "kit-root/app/settings-space",
+      "role": "group",
+      "rect": [
+        73.0,
+        0.0,
+        1107.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "settings-space",
+      "baseline": 28.38,
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/settings-sidebar",
+      "role": "group",
+      "rect": [
+        73.0,
+        0.0,
+        200.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#212121ff",
+      "key": "settings-sidebar",
+      "baseline": 28.38,
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/settings-sidebar/#0",
+      "role": "group",
+      "rect": [
+        79.0,
+        8.0,
+        188.0,
+        32.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "baseline": 28.38,
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/settings-sidebar/#0/#0",
+      "role": "text",
+      "rect": [
+        87.0,
+        15.88,
+        50.09,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Settings",
+      "color": "#e1e1e1ff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        50.09,
+        16.25
+      ],
+      "baseline": 28.38,
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/settings-sidebar/settings-sections",
+      "role": "group",
+      "rect": [
+        79.0,
+        45.0,
+        188.0,
+        247.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "settings-sections",
+      "baseline": 64.38,
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/settings-sidebar/settings-sections/settings-section-0",
+      "role": "button",
+      "rect": [
+        79.0,
+        45.0,
+        188.0,
+        30.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#3c3c3c01",
+      "key": "settings-section-0",
+      "label": "Open settings section General",
+      "baseline": 64.38,
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/settings-sidebar/settings-sections/settings-section-0/#0",
+      "role": "text",
+      "rect": [
+        88.0,
+        51.88,
+        47.88,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "General",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        47.88,
+        16.25
+      ],
+      "baseline": 64.38,
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/settings-sidebar/settings-sections/settings-section-1",
+      "role": "button",
+      "rect": [
+        79.0,
+        76.0,
+        188.0,
+        30.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "settings-section-1",
+      "label": "Open settings section HTTP",
+      "baseline": 95.38,
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/settings-sidebar/settings-sections/settings-section-1/#0",
+      "role": "text",
+      "rect": [
+        88.0,
+        82.88,
+        34.75,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "HTTP",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        34.75,
+        16.25
+      ],
+      "baseline": 95.38,
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/settings-sidebar/settings-sections/settings-section-2",
+      "role": "button",
+      "rect": [
+        79.0,
+        107.0,
+        188.0,
+        30.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "settings-section-2",
+      "label": "Open settings section Storage",
+      "baseline": 126.38,
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/settings-sidebar/settings-sections/settings-section-2/#0",
+      "role": "text",
+      "rect": [
+        88.0,
+        113.88,
+        48.01,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Storage",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        48.01,
+        16.25
+      ],
+      "baseline": 126.38,
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/settings-sidebar/settings-sections/settings-section-3",
+      "role": "button",
+      "rect": [
+        79.0,
+        138.0,
+        188.0,
+        30.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "settings-section-3",
+      "label": "Open settings section About",
+      "baseline": 157.38,
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/settings-sidebar/settings-sections/settings-section-3/#0",
+      "role": "text",
+      "rect": [
+        88.0,
+        144.88,
+        36.66,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "About",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        36.66,
+        16.25
+      ],
+      "baseline": 157.38,
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/settings-sidebar/settings-sections/settings-section-4",
+      "role": "button",
+      "rect": [
+        79.0,
+        169.0,
+        188.0,
+        30.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "settings-section-4",
+      "label": "Open settings section Notes",
+      "baseline": 188.38,
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/settings-sidebar/settings-sections/settings-section-4/#0",
+      "role": "text",
+      "rect": [
+        88.0,
+        175.88,
+        36.16,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Notes",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        36.16,
+        16.25
+      ],
+      "baseline": 188.38,
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/settings-sidebar/settings-sections/settings-section-5",
+      "role": "button",
+      "rect": [
+        79.0,
+        200.0,
+        188.0,
+        30.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "settings-section-5",
+      "label": "Open settings section Math",
+      "baseline": 219.38,
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/settings-sidebar/settings-sections/settings-section-5/#0",
+      "role": "text",
+      "rect": [
+        88.0,
+        206.88,
+        30.98,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Math",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        30.98,
+        16.25
+      ],
+      "baseline": 219.38,
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/settings-sidebar/settings-sections/settings-section-6",
+      "role": "button",
+      "rect": [
+        79.0,
+        231.0,
+        188.0,
+        30.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "settings-section-6",
+      "label": "Open settings section Editor",
+      "baseline": 250.38,
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/settings-sidebar/settings-sections/settings-section-6/#0",
+      "role": "text",
+      "rect": [
+        88.0,
+        237.88,
+        35.74,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Editor",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        35.74,
+        16.25
+      ],
+      "baseline": 250.38,
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/settings-sidebar/settings-sections/settings-section-7",
+      "role": "button",
+      "rect": [
+        79.0,
+        262.0,
+        188.0,
+        30.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": true,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#3c3c3cfe",
+      "key": "settings-section-7",
+      "label": "Open settings section API",
+      "baseline": 281.38,
+      "moving": true,
+      "hover": 1.0,
+      "cursor": "default"
+    },
+    {
+      "path": "kit-root/app/settings-space/settings-sidebar/settings-sections/settings-section-7/#0",
+      "role": "text",
+      "rect": [
+        88.0,
+        268.88,
+        20.77,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "API",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        20.77,
+        16.25
+      ],
+      "baseline": 281.38,
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/sidebar-resize",
+      "role": "separator",
+      "rect": [
+        273.0,
+        0.0,
+        7.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "sidebar-resize",
+      "label": "Resize sidebar",
+      "help": "Drag to resize; double-click for the default width",
+      "baseline": 760.0,
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/sidebar-resize/#0",
+      "role": "group",
+      "rect": [
+        276.0,
+        0.0,
+        1.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#333333ff",
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/settings-content",
+      "role": "group",
+      "rect": [
+        280.0,
+        0.0,
+        900.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#212121ff",
+      "key": "settings-content",
+      "baseline": 32.5,
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/settings-content/settings-api",
+      "role": "group",
+      "rect": [
+        304.0,
+        20.0,
+        852.0,
+        293.25
+      ],
+      "opacity": 0.9980000257492065,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "settings-api",
+      "baseline": 32.5,
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/settings-content/settings-api/#0",
+      "role": "text",
+      "rect": [
+        304.0,
+        20.0,
+        852.0,
+        16.25
+      ],
+      "opacity": 0.9980000257492065,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "API",
+      "color": "#e1e1e1ff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 600.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        21.45,
+        16.25
+      ],
+      "baseline": 32.5,
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/settings-content/settings-api/#1",
+      "role": "text",
+      "rect": [
+        304.0,
+        46.25,
+        852.0,
+        15.0
+      ],
+      "opacity": 0.9980000257492065,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Loopback server: http://127.0.0.1:4321 · port changes require restart",
+      "color": "#696969ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        387.63,
+        15.0
+      ],
+      "baseline": 57.75,
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/settings-content/settings-api/settings-api-port-row",
+      "role": "group",
+      "rect": [
+        304.0,
+        71.25,
+        852.0,
+        68.0
+      ],
+      "opacity": 0.9980000257492065,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "settings-api-port-row",
+      "baseline": 82.75,
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/settings-content/settings-api/settings-api-port-row/#0",
+      "role": "text",
+      "rect": [
+        304.0,
+        71.25,
+        852.0,
+        15.0
+      ],
+      "opacity": 0.9980000257492065,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Port",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        23.8,
+        15.0
+      ],
+      "baseline": 82.75,
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/settings-content/settings-api/settings-api-port-row/#1",
+      "role": "text",
+      "rect": [
+        304.0,
+        90.25,
+        852.0,
+        15.0
+      ],
+      "opacity": 0.9980000257492065,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Loopback API port (1024–65535)",
+      "color": "#696969ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        188.8,
+        15.0
+      ],
+      "baseline": 101.75,
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/settings-content/settings-api/settings-api-port-row/settings-api-port",
+      "role": "textbox",
+      "rect": [
+        304.0,
+        109.25,
+        280.0,
+        30.0
+      ],
+      "opacity": 0.9980000257492065,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#212121ff",
+      "key": "settings-api-port",
+      "label": "Port",
+      "text": "4321",
+      "borderColor": "#333333ff",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "DejaVu Sans Mono"
+      },
+      "textSize": [
+        31.31,
+        16.25
+      ],
+      "baseline": 121.75,
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/settings-content/settings-api/settings-api-integrations-enabled",
+      "role": "button",
+      "rect": [
+        304.0,
+        149.25,
+        852.0,
+        42.0
+      ],
+      "opacity": 0.9980000257492065,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 5.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#2e2e2eff",
+      "key": "settings-api-integrations-enabled",
+      "label": "Toggle Enable API integrations",
+      "baseline": 167.13,
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/settings-content/settings-api/settings-api-integrations-enabled/#0",
+      "role": "group",
+      "rect": [
+        314.0,
+        154.63,
+        814.17,
+        31.25
+      ],
+      "opacity": 0.9980000257492065,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "baseline": 167.13,
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/settings-content/settings-api/settings-api-integrations-enabled/#0/#0",
+      "role": "text",
+      "rect": [
+        314.0,
+        154.63,
+        814.17,
+        16.25
+      ],
+      "opacity": 0.9980000257492065,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Enable API integrations",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        142.0,
+        16.25
+      ],
+      "baseline": 167.13,
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/settings-content/settings-api/settings-api-integrations-enabled/#0/#1",
+      "role": "text",
+      "rect": [
+        314.0,
+        170.88,
+        814.17,
+        15.0
+      ],
+      "opacity": 0.9980000257492065,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Allow external local clients to use protected integration endpoints",
+      "color": "#696969ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        374.64,
+        15.0
+      ],
+      "baseline": 182.38,
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/settings-content/settings-api/settings-api-integrations-enabled/#1",
+      "role": "text",
+      "rect": [
+        1128.17,
+        162.75,
+        17.83,
+        15.0
+      ],
+      "opacity": 0.9980000257492065,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Off",
+      "color": "#8b8b8bff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        17.83,
+        15.0
+      ],
+      "baseline": 174.25,
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/settings-content/settings-api/settings-api-token-row",
+      "role": "group",
+      "rect": [
+        304.0,
+        201.25,
+        852.0,
+        42.0
+      ],
+      "opacity": 0.9980000257492065,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 5.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#2e2e2eff",
+      "key": "settings-api-token-row",
+      "baseline": 219.13,
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/settings-content/settings-api/settings-api-token-row/#0",
+      "role": "group",
+      "rect": [
+        314.0,
+        206.63,
+        761.29,
+        31.25
+      ],
+      "opacity": 0.9980000257492065,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "baseline": 219.13,
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/settings-content/settings-api/settings-api-token-row/#0/#0",
+      "role": "text",
+      "rect": [
+        314.0,
+        206.63,
+        761.29,
+        16.25
+      ],
+      "opacity": 0.9980000257492065,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Integration token",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        103.6,
+        16.25
+      ],
+      "baseline": 219.13,
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/settings-content/settings-api/settings-api-token-row/#0/#1",
+      "role": "text",
+      "rect": [
+        314.0,
+        222.88,
+        761.29,
+        15.0
+      ],
+      "opacity": 0.9980000257492065,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "No token generated",
+      "color": "#696969ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "DejaVu Sans Mono"
+      },
+      "textSize": [
+        130.05,
+        15.0
+      ],
+      "baseline": 234.38,
+      "truncate": true,
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/settings-content/settings-api/settings-api-token-row/settings-api-token-generate",
+      "role": "button",
+      "rect": [
+        1075.29,
+        209.25,
+        70.71,
+        26.0
+      ],
+      "opacity": 0.9980000257492065,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#333333ff",
+      "key": "settings-api-token-generate",
+      "label": "Generate API integration token",
+      "baseline": 226.25,
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/settings-content/settings-api/settings-api-token-row/settings-api-token-generate/#0",
+      "role": "text",
+      "rect": [
+        1084.29,
+        214.75,
+        52.71,
+        15.0
+      ],
+      "opacity": 0.9980000257492065,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Generate",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        52.71,
+        15.0
+      ],
+      "baseline": 226.25,
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/settings-content/settings-api/settings-api-token-copy-empty",
+      "role": "group",
+      "rect": [
+        304.0,
+        253.25,
+        852.0,
+        0.0
+      ],
+      "opacity": 0.9980000257492065,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "settings-api-token-copy-empty",
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/settings-content/settings-api/settings-api-token-revoke-empty",
+      "role": "group",
+      "rect": [
+        304.0,
+        263.25,
+        852.0,
+        0.0
+      ],
+      "opacity": 0.9980000257492065,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "settings-api-token-revoke-empty",
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/settings-content/settings-api/#7",
+      "role": "text",
+      "rect": [
+        304.0,
+        273.25,
+        852.0,
+        15.0
+      ],
+      "opacity": 0.9980000257492065,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Implemented endpoints: snippet, folder, tag, system vault-path, and code/notes/HTTP captures.",
+      "color": "#696969ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        550.22,
+        15.0
+      ],
+      "baseline": 284.75,
+      "moving": true
+    },
+    {
+      "path": "kit-root/app/settings-space/settings-content/settings-api/#8",
+      "role": "text",
+      "rect": [
+        304.0,
+        298.25,
+        852.0,
+        15.0
+      ],
+      "opacity": 0.9980000257492065,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "MCP, Swagger, semantic search, notes/HTTP entity routes, import/internal-link routes, and the remaining upstream API surface are not ported yet.",
+      "color": "#696969ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        838.3,
+        15.0
+      ],
+      "baseline": 309.75,
+      "moving": true
+    }
+  ],
+  "warnings": [],
+  "title": "Scripta",
+  "pointer": {
+    "at": [
+      173.0,
+      277.0
+    ],
+    "cursor": "default"
+  },
+  "accessibility": {
+    "role": "window",
+    "name": "Scripta",
+    "bounds": [
+      0.0,
+      0.0,
+      1180.0,
+      760.0
+    ],
+    "children": [
+      {
+        "role": "group",
+        "key": "kit-root",
+        "bounds": [
+          0.0,
+          0.0,
+          1180.0,
+          760.0
+        ],
+        "children": [
+          {
+            "role": "group",
+            "key": "app",
+            "bounds": [
+              0.0,
+              0.0,
+              1180.0,
+              760.0
+            ],
+            "children": [
+              {
+                "role": "group",
+                "key": "space-rail",
+                "bounds": [
+                  0.0,
+                  0.0,
+                  72.0,
+                  760.0
+                ],
+                "children": [
+                  {
+                    "role": "button",
+                    "key": "space-code",
+                    "name": "Code snippets",
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      8.0,
+                      42.0,
+                      42.0
+                    ]
+                  },
+                  {
+                    "role": "button",
+                    "key": "space-notes",
+                    "name": "Notes",
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      52.0,
+                      42.0,
+                      42.0
+                    ]
+                  },
+                  {
+                    "role": "button",
+                    "key": "space-http",
+                    "name": "HTTP client",
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      96.0,
+                      42.0,
+                      42.0
+                    ]
+                  },
+                  {
+                    "role": "button",
+                    "key": "space-math",
+                    "name": "Math",
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      140.0,
+                      42.0,
+                      42.0
+                    ]
+                  },
+                  {
+                    "role": "button",
+                    "key": "space-drawings",
+                    "name": "Drawings",
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      184.0,
+                      42.0,
+                      42.0
+                    ]
+                  },
+                  {
+                    "role": "button",
+                    "key": "space-tools",
+                    "name": "Tools",
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      228.0,
+                      42.0,
+                      42.0
+                    ]
+                  },
+                  {
+                    "role": "button",
+                    "key": "open-preferences",
+                    "name": "Preferences",
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      710.0,
+                      42.0,
+                      42.0
+                    ]
+                  }
+                ]
+              },
+              {
+                "role": "group",
+                "key": "rail-divider",
+                "bounds": [
+                  72.0,
+                  0.0,
+                  1.0,
+                  760.0
+                ]
+              },
+              {
+                "role": "group",
+                "key": "settings-space",
+                "bounds": [
+                  73.0,
+                  0.0,
+                  1107.0,
+                  760.0
+                ],
+                "children": [
+                  {
+                    "role": "group",
+                    "key": "settings-sidebar",
+                    "bounds": [
+                      73.0,
+                      0.0,
+                      200.0,
+                      760.0
+                    ],
+                    "children": [
+                      {
+                        "role": "label",
+                        "name": "Settings",
+                        "bounds": [
+                          87.0,
+                          15.9,
+                          50.1,
+                          16.3
+                        ]
+                      },
+                      {
+                        "role": "group",
+                        "key": "settings-sections",
+                        "bounds": [
+                          79.0,
+                          45.0,
+                          188.0,
+                          247.0
+                        ],
+                        "children": [
+                          {
+                            "role": "button",
+                            "key": "settings-section-0",
+                            "name": "Open settings section General",
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              79.0,
+                              45.0,
+                              188.0,
+                              30.0
+                            ]
+                          },
+                          {
+                            "role": "button",
+                            "key": "settings-section-1",
+                            "name": "Open settings section HTTP",
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              79.0,
+                              76.0,
+                              188.0,
+                              30.0
+                            ]
+                          },
+                          {
+                            "role": "button",
+                            "key": "settings-section-2",
+                            "name": "Open settings section Storage",
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              79.0,
+                              107.0,
+                              188.0,
+                              30.0
+                            ]
+                          },
+                          {
+                            "role": "button",
+                            "key": "settings-section-3",
+                            "name": "Open settings section About",
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              79.0,
+                              138.0,
+                              188.0,
+                              30.0
+                            ]
+                          },
+                          {
+                            "role": "button",
+                            "key": "settings-section-4",
+                            "name": "Open settings section Notes",
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              79.0,
+                              169.0,
+                              188.0,
+                              30.0
+                            ]
+                          },
+                          {
+                            "role": "button",
+                            "key": "settings-section-5",
+                            "name": "Open settings section Math",
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              79.0,
+                              200.0,
+                              188.0,
+                              30.0
+                            ]
+                          },
+                          {
+                            "role": "button",
+                            "key": "settings-section-6",
+                            "name": "Open settings section Editor",
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              79.0,
+                              231.0,
+                              188.0,
+                              30.0
+                            ]
+                          },
+                          {
+                            "role": "button",
+                            "key": "settings-section-7",
+                            "name": "Open settings section API",
+                            "states": [
+                              "focused"
+                            ],
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              79.0,
+                              262.0,
+                              188.0,
+                              30.0
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "role": "splitter",
+                    "key": "sidebar-resize",
+                    "name": "Resize sidebar",
+                    "description": "Drag to resize; double-click for the default width",
+                    "bounds": [
+                      273.0,
+                      0.0,
+                      7.0,
+                      760.0
+                    ]
+                  },
+                  {
+                    "role": "group",
+                    "key": "settings-content",
+                    "bounds": [
+                      280.0,
+                      0.0,
+                      900.0,
+                      760.0
+                    ],
+                    "children": [
+                      {
+                        "role": "group",
+                        "key": "settings-api",
+                        "bounds": [
+                          304.0,
+                          20.0,
+                          852.0,
+                          293.3
+                        ],
+                        "children": [
+                          {
+                            "role": "label",
+                            "name": "API",
+                            "bounds": [
+                              304.0,
+                              20.0,
+                              852.0,
+                              16.3
+                            ]
+                          },
+                          {
+                            "role": "label",
+                            "name": "Loopback server: http://127.0.0.1:4321 · port changes require restart",
+                            "bounds": [
+                              304.0,
+                              46.3,
+                              852.0,
+                              15.0
+                            ]
+                          },
+                          {
+                            "role": "group",
+                            "key": "settings-api-port-row",
+                            "bounds": [
+                              304.0,
+                              71.3,
+                              852.0,
+                              68.0
+                            ],
+                            "children": [
+                              {
+                                "role": "label",
+                                "name": "Port",
+                                "bounds": [
+                                  304.0,
+                                  71.3,
+                                  852.0,
+                                  15.0
+                                ]
+                              },
+                              {
+                                "role": "label",
+                                "name": "Loopback API port (1024–65535)",
+                                "bounds": [
+                                  304.0,
+                                  90.3,
+                                  852.0,
+                                  15.0
+                                ]
+                              },
+                              {
+                                "role": "text-input",
+                                "key": "settings-api-port",
+                                "name": "Port",
+                                "value": "4321",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "set-value",
+                                  "replace-selected-text",
+                                  "set-text-selection"
+                                ],
+                                "bounds": [
+                                  304.0,
+                                  109.3,
+                                  280.0,
+                                  30.0
+                                ],
+                                "selection": [
+                                  1,
+                                  4,
+                                  1,
+                                  4
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "role": "button",
+                            "key": "settings-api-integrations-enabled",
+                            "name": "Toggle Enable API integrations",
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              304.0,
+                              149.3,
+                              852.0,
+                              42.0
+                            ],
+                            "children": [
+                              {
+                                "role": "label",
+                                "name": "Allow external local clients to use protected integration endpoints",
+                                "bounds": [
+                                  314.0,
+                                  170.9,
+                                  814.2,
+                                  15.0
+                                ]
+                              },
+                              {
+                                "role": "label",
+                                "name": "Off",
+                                "bounds": [
+                                  1128.2,
+                                  162.8,
+                                  17.8,
+                                  15.0
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "role": "group",
+                            "key": "settings-api-token-row",
+                            "bounds": [
+                              304.0,
+                              201.3,
+                              852.0,
+                              42.0
+                            ],
+                            "children": [
+                              {
+                                "role": "label",
+                                "name": "Integration token",
+                                "bounds": [
+                                  314.0,
+                                  206.6,
+                                  761.3,
+                                  16.3
+                                ]
+                              },
+                              {
+                                "role": "label",
+                                "name": "No token generated",
+                                "bounds": [
+                                  314.0,
+                                  222.9,
+                                  761.3,
+                                  15.0
+                                ]
+                              },
+                              {
+                                "role": "button",
+                                "key": "settings-api-token-generate",
+                                "name": "Generate API integration token",
+                                "actions": [
+                                  "click",
+                                  "focus"
+                                ],
+                                "bounds": [
+                                  1075.3,
+                                  209.3,
+                                  70.7,
+                                  26.0
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "role": "group",
+                            "key": "settings-api-token-copy-empty",
+                            "bounds": [
+                              304.0,
+                              253.3,
+                              852.0,
+                              0.0
+                            ]
+                          },
+                          {
+                            "role": "group",
+                            "key": "settings-api-token-revoke-empty",
+                            "bounds": [
+                              304.0,
+                              263.3,
+                              852.0,
+                              0.0
+                            ]
+                          },
+                          {
+                            "role": "label",
+                            "name": "Implemented endpoints: snippet, folder, tag, system vault-path, and code/notes/HTTP captures.",
+                            "bounds": [
+                              304.0,
+                              273.3,
+                              852.0,
+                              15.0
+                            ]
+                          },
+                          {
+                            "role": "label",
+                            "name": "MCP, Swagger, semantic search, notes/HTTP entity routes, import/internal-link routes, and the remaining upstream API surface are not ported yet.",
+                            "bounds": [
+                              304.0,
+                              298.3,
+                              852.0,
+                              15.0
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "role": "status",
+        "states": [
+          "live-polite"
+        ],
+        "bounds": [
+          0.0,
+          0.0,
+          1.0,
+          1.0
+        ]
+      }
+    ]
+  }
+}

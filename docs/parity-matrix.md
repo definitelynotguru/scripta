@@ -176,7 +176,7 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 | HTTP | transport, history, wrapping, preview default, response focus, certificate validation | **partial**: persisted default timeout/max redirects/follow redirects/certificate verification/URL encoding apply to HTTP execution when requests do not override them; remaining panes/options missing |
 | AI | provider/model/key/settings/prompt history | **missing** |
 | Semantic search | embedding model/index management/status | **missing** |
-| API | local HTTP API port, MCP server enable/edit permissions, integrations token | **missing** |
+| API | local HTTP API port, MCP server enable/edit permissions, integrations token | **partial**: persisted loopback port, enable/disable integration access, SHA-256-token generation/preview/revocation, live authorization updates, and server-status display exist; MCP controls, edit-permission toggles, full upstream navigation placement, and restart-free rebind are missing |
 | Updates | auto update setting/version state | **missing** |
 | Supporter | license/donation state | **missing** |
 | About | version/links/credits | **partial**: basic version/project/vault-format panel exists; upstream links/credits missing |
@@ -185,13 +185,13 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 
 | Surface | Upstream endpoints/capabilities | Rust + Rune status |
 | --- | --- | --- |
-| Snippet API | list/count/get/create/update/delete/trash/contents/order/tags | **partial** as direct core methods, no local HTTP API |
-| Folder/tag API | CRUD/tree/count behavior | **partial** in core, no local HTTP API |
-| Notes API | full notes/tags/folders/counts/dashboard/graph/tasks/internal-links | **missing** |
-| HTTP API | requests/folders/environments/history/import/captures | **missing** |
-| System API | vault path/cache reset/vault doctor | **missing** |
+| Snippet API | list/count/get/create/update/delete/trash/contents/order/tags | **partial**: loopback HTTP routes implement list/count/detail/create/update/permanent delete/trash emptying, content create/update/reorder/delete, snippet tag assignment/removal, and content-wide/name-only search filtering through the same Markdown Vault core; strict schema validation, cloud placeholders, exact error taxonomy, and async search behavior are missing |
+| Folder/tag API | CRUD/tree/count behavior | **partial**: loopback HTTP routes implement folder list/tree/create/update/delete and tag list/create/delete; unmanaged-file inspection, count endpoints, exact hydration/cloud errors, and full validation taxonomy are missing |
+| Notes API | full notes/tags/folders/counts/dashboard/graph/tasks/internal-links | **partial**: capture creation into the Notes Markdown space is implemented; note/folder/tag/count/dashboard/graph/tasks/internal-link entity routes are missing |
+| HTTP API | requests/folders/environments/history/import/captures | **partial**: capture creation into the HTTP Markdown space is implemented; request/folder/environment/history/import entity routes are missing |
+| System API | vault path/cache reset/vault doctor | **partial**: the loopback vault-path endpoint is implemented; cache reset, Vault Doctor mutation, storage-sync notifications, and remaining system routes are missing |
 | MCP server | optional MCP integration with edit permissions | **missing** |
-| Browser clipper integration | token-authenticated external capture endpoint | **missing** |
+| Browser clipper integration | token-authenticated external capture endpoint | **partial**: CORS-enabled integration-token capture endpoint creates code snippets, notes, and HTTP requests with upstream name resolution/sanitization/source metadata; strict DTO validation, browser-extension UI, and exact cloud/error semantics are missing |
 | Semantic search | local embedding index and async semantic search | **missing** |
 
 ## Immediate implementation order

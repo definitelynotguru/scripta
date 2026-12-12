@@ -247,3 +247,22 @@ The former `notes-inspector-flow` fixture and captures were removed because that
 `fixtures/scripts/snippet-image-drop-flow.json` selects the demo `Markdown Release Notes` fragment, drops `fixtures/markdown/paste-source.png` directly onto the editor, autosaves, and verifies both the copied vault-root asset and the persisted `![paste-source.png](./assets/<id>.png)` Markdown link in the massCode-compatible fragment file. `docs/assets/snippet-image-drop.png` is the capture. MIME-type detection is extension-based in Scripta because headless file drops expose paths rather than browser File objects.
 
 `fixtures/scripts/snippet-import-vscode-flow.json` opens the code-space Import dialog, chooses `fixtures/snippets/vscode-rust.json`, applies the reviewed import, and verifies the real `code/VS Code/Clone Arc.md` Markdown snippet with tags, description, language, and fragment content. `docs/assets/snippet-import-vscode.png` is the capture. `fixtures/scripts/snippet-import-raycast-flow.json` drops `fixtures/snippets/raycast.json` onto the same dialog, auto-detects Raycast, applies it, and verifies nested physical folders `code/Raycast/Prompts/Rust` plus `Rust review prompt.md`; `docs/assets/snippet-import-raycast.png` is the capture. Core coverage verifies VS Code bodies/prefix tags/scopes, Raycast folders/tags/descriptions, SnippetsLab nested folders/tags/fragments/notes/smart-group and attachment warnings, source auto-detection, unique imported folders/snippets/tags, and GitHub Gist response parsing into multi-fragment snippets. The dialog also supports drag/drop, explicit source selection, command-palette entries for all four snippet import sources, and a public GitHub Gist URL field with massCode's 15-second public-Gist request behavior. GitHub API access in this VM is rate-limited, so live end-to-end Gist fetching is not externally proven here; malformed/truncated-response parsing is covered locally. Exact localized warning taxonomy, upstream AI-import reporting hooks, and full Gist private/rate-limit UX remain missing.
+
+## Loopback integration API
+
+Command:
+
+```bash
+cargo build -p scripta
+SCRIPTA_API_VERIFY_XVFB=1 python3 fixtures/verify_api.py target/debug/scripta
+```
+
+Latest observed output:
+
+```text
+api verification passed
+```
+
+`fixtures/verify_api.py` launches the real application under Xvfb with an isolated HOME and vault, seeds only a test integration-token hash in that isolated preferences file, and verifies the running loopback server end to end. Coverage includes foreign-Host and missing/invalid-token rejection, integration-token read access limited to snippet list/detail, integration-token write rejection, snippet list/detail shape with list bodies omitted and detail bodies included, content-wide versus `searchNameOnly` filtering, snippet create/update/content create/update/reorder/delete, snippet tag assignment/removal, permanent snippet deletion, trash emptying, folder list/tree/create/update, tag create/delete, capture CORS preflight, integration-only capture authorization, and code/notes/HTTP capture persistence into real Markdown files. It also verifies massCode-style capture naming sanitization indirectly (`Captured: Example` becomes `Captured Example.md`, and `POST /widgets` becomes the filesystem-safe `POST widgets.md`) plus `/system/storage-vault-path`.
+
+`fixtures/scripts/settings-api-flow.json` opens the API preferences pane; `docs/assets/settings-api.png`/`docs/assets/settings-api-tree.json` verify the loopback server address, persisted port control, integration enable toggle, token preview/generate/revoke controls, and implemented-surface copy. `fixtures/scripts/settings-api-token-generate-flow.json` and `fixtures/scripts/settings-api-token-revoke-flow.json` drive token generation and revocation through the preferences UI; the resulting isolated preferences file was externally verified to contain an enabled 64-character hexadecimal token hash plus preview after generation, and null token fields after revocation. The API currently implements the upstream snippet/folder/tag routes, system vault-path route, and all three capture targets. Swagger/OpenAPI serving, MCP, notes/HTTP entity routes, import/internal-link/dashboard/graph routes, cloud placeholders, strict TypeBox-style request validation, exact storage-error taxonomy, live schema generation, and multi-instance port failover remain missing.

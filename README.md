@@ -15,6 +15,7 @@ Scripta is a native Rust + [Rune](https://github.com/anomalyco/rune) rewrite of 
 - Folder/tag/inbox/trash filtering, favorite flags, Unicode-insensitive content search.
 - Rune desktop UI with virtualized snippet rows, direct mutable state, keyboard shortcuts, scenes, PNG snapshots, and accessibility-tree export.
 - Fixture vault in `fixtures/demo-vault` for repeatable local runs.
+- Loopback integration API for snippets/folders/tags plus token-authenticated code, notes, and HTTP captures.
 
 ## Run
 
@@ -45,9 +46,11 @@ Shortcuts: `Ctrl/Cmd+S` saves the active fragment; `Ctrl/Cmd+N` creates a snippe
 ```bash
 cargo test -p scripta-core
 cargo check -p scripta
+cargo build -p scripta
+SCRIPTA_API_VERIFY_XVFB=1 python3 fixtures/verify_api.py target/debug/scripta
 ```
 
-Current verification: twenty-six core behavior tests pass; headless rendering exports accessibility trees; scripted input automation verifies snippet editing, Notes, HTTP runtime execution, Math, Drawings, DevTools, scripts, collections, environments, transport overrides, history restore, and persistence through to Markdown/YAML on disk. See [docs/verification.md](docs/verification.md).
+Current verification: seventy-four core behavior tests pass; headless rendering exports accessibility trees; scripted input automation verifies snippet editing, Notes, HTTP runtime execution, Math, Drawings, DevTools, scripts, collections, environments, transport overrides, history restore, and persistence through to Markdown/YAML on disk. See [docs/verification.md](docs/verification.md).
 
 ## Design documents
 

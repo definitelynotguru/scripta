@@ -3,6 +3,7 @@
 
 #![forbid(unsafe_code)]
 
+mod api;
 mod http_scripts;
 mod icons;
 mod languages;
@@ -1887,6 +1888,10 @@ struct State {
     http_dirty_deadline: Option<f64>,
     http_search_deadline: Option<f64>,
     preferences: scripta_core::PreferencesStore,
+    api_integration: Arc<Mutex<api::ApiIntegrationConfig>>,
+    api_bound_port: Option<u16>,
+    api_error: Option<String>,
+    generated_api_token: String,
     settings_section: usize,
     vault_doctor_report: Option<scripta_core::VaultDoctorReport>,
     settings_http_timeout_edit: TextEdit,
@@ -1894,6 +1899,7 @@ struct State {
     settings_editor_font_size_edit: TextEdit,
     settings_editor_font_family_edit: TextEdit,
     settings_editor_tab_size_edit: TextEdit,
+    settings_api_port_edit: TextEdit,
     settings_notes_font_size_edit: TextEdit,
     settings_notes_font_family_edit: TextEdit,
     settings_notes_code_font_family_edit: TextEdit,
@@ -2321,6 +2327,26 @@ impl State {
             .unwrap_or_else(|error| panic!("could not open Scripta preferences: {error}"));
         let preference_snapshot = preferences.preferences().clone();
         http.set_history_limit(preference_snapshot.http_history_limit);
+        let api_integration = Arc::new(Mutex::new(api::ApiIntegrationConfig {
+            enabled: preference_snapshot.api_integrations_enabled,
+            token_hash: preference_snapshot.api_integrations_token_hash.clone(),
+        }));
+        let api_session_token = std::env::var("SCRIPTA_API_TOKEN")
+            .ok()
+            .map(|token| token.trim().to_string())
+            .filter(|token| !token.is_empty())
+            .unwrap_or_else(api::generate_session_token);
+        let api_port = if (1024..=65535).contains(&preference_snapshot.api_port) {
+            preference_snapshot.api_port as u16
+        } else {
+            4321
+        };
+        let api_server = api::start_api_server(
+            root.clone(),
+            api_port,
+            api_session_token,
+            Arc::clone(&api_integration),
+        );
         let persisted = load_persisted_ui(&root);
         let palette_history = load_command_palette_history(&root);
         let mut state = Self {
@@ -2458,6 +2484,10 @@ impl State {
             http_dirty_deadline: None,
             http_search_deadline: None,
             preferences,
+            api_integration,
+            api_bound_port: api_server.bound_port,
+            api_error: api_server.error,
+            generated_api_token: String::new(),
             settings_section: 0,
             vault_doctor_report: None,
             settings_http_timeout_edit: TextEdit::new(
@@ -2475,6 +2505,7 @@ impl State {
             settings_editor_tab_size_edit: TextEdit::new(
                 preference_snapshot.editor_tab_size.to_string(),
             ),
+            settings_api_port_edit: TextEdit::new(preference_snapshot.api_port.to_string()),
             settings_notes_font_size_edit: TextEdit::new(
                 preference_snapshot.notes_editor_font_size.to_string(),
             ),
@@ -5528,6 +5559,57 @@ runtime:
         {
             self.note_editor.set_blocks(vec![block; lines]);
         }
+    }
+
+    fn sync_api_integration_config(&self) {
+        let preferences = self.preferences.preferences();
+        *self.api_integration.lock().expect("API integration config") = api::ApiIntegrationConfig {
+            enabled: preferences.api_integrations_enabled,
+            token_hash: preferences.api_integrations_token_hash.clone(),
+        };
+    }
+
+    fn save_api_settings(&mut self) {
+        if let Ok(port) = self.settings_api_port_edit.text.trim().parse::<u32>()
+            && (1024..=65535).contains(&port)
+        {
+            self.update_preferences(move |preferences| {
+                preferences.api_port = port;
+            });
+            self.status = "API port saved; restart Scripta to bind the new port".into();
+        } else {
+            self.status = "API port must be between 1024 and 65535".into();
+        }
+    }
+
+    fn toggle_api_integrations(&mut self) {
+        self.update_preferences(|preferences| {
+            preferences.api_integrations_enabled = !preferences.api_integrations_enabled;
+        });
+        self.sync_api_integration_config();
+    }
+
+    fn generate_api_token(&mut self) {
+        let (token, hash, preview) = api::generate_integration_token();
+        self.generated_api_token = token;
+        self.update_preferences(move |preferences| {
+            preferences.api_integrations_enabled = true;
+            preferences.api_integrations_token_hash = Some(hash);
+            preferences.api_integrations_token_preview = Some(preview);
+        });
+        self.sync_api_integration_config();
+        self.status = "API integration token generated".into();
+    }
+
+    fn revoke_api_token(&mut self) {
+        self.generated_api_token.clear();
+        self.update_preferences(|preferences| {
+            preferences.api_integrations_enabled = false;
+            preferences.api_integrations_token_hash = None;
+            preferences.api_integrations_token_preview = None;
+        });
+        self.sync_api_integration_config();
+        self.status = "API integration token revoked".into();
     }
 
     fn save_editor_settings(&mut self) {
@@ -24617,7 +24699,9 @@ fn settings_menu_row(
 }
 
 fn settings_space(s: &State) -> El {
-    const SECTIONS: &[&str] = &["General", "HTTP", "Storage", "About", "Notes", "Math", "Editor"];
+    const SECTIONS: &[&str] = &[
+        "General", "HTTP", "Storage", "About", "Notes", "Math", "Editor", "API",
+    ];
     let mut section_rows = col().key("settings-sections").w_full().gap(1.0);
     for (index, name) in SECTIONS.iter().enumerate() {
         let active = s.settings_section == index;
@@ -25335,6 +25419,115 @@ fn settings_space(s: &State) -> El {
             ))
             .child(text("Prettier formatting and active-line/bracket matching controls are not ported yet.").font(type_::LABEL).color(MC.faint))
             .into(),
+        7 => {
+            let token_display = if s.generated_api_token.is_empty() {
+                preferences
+                    .api_integrations_token_preview
+                    .clone()
+                    .unwrap_or_else(|| "No token generated".into())
+            } else {
+                s.generated_api_token.clone()
+            };
+            col()
+                .key("settings-api")
+                .w_full()
+                .gap(10.0)
+                .child(text("API").font(type_::TITLE).color(MC.text_strong))
+                .child(text(format!(
+                    "Loopback server: {} · port changes require restart",
+                    s.api_bound_port.map_or_else(
+                        || s.api_error.clone().unwrap_or_else(|| "not running".into()),
+                        |port| format!("http://127.0.0.1:{port}")
+                    )
+                )).font(type_::LABEL).color(MC.faint))
+                .child(settings_input_row(
+                    "settings-api-port",
+                    "Port",
+                    "Loopback API port (1024–65535)",
+                    &s.settings_api_port_edit,
+                    |s: &mut State| &mut s.settings_api_port_edit,
+                    |s: &mut State| s.save_api_settings(),
+                ))
+                .child(settings_toggle_row(
+                    "settings-api-integrations-enabled",
+                    "Enable API integrations",
+                    "Allow external local clients to use protected integration endpoints",
+                    preferences.api_integrations_enabled,
+                    |s: &mut State| s.toggle_api_integrations(),
+                ))
+                .child(
+                    row()
+                        .key("settings-api-token-row")
+                        .min_h(42.0)
+                        .px(10.0)
+                        .center_y()
+                        .radius(5.0)
+                        .fill(MC.list)
+                        .child(
+                            col()
+                                .grow(1.0)
+                                .child(text("Integration token").font(type_::BODY).color(MC.text))
+                                .child(text(token_display).font(type_::LABEL.mono()).color(MC.faint).truncate()),
+                        )
+                        .child(
+                            row()
+                                .key("settings-api-token-generate")
+                                .role("button")
+                                .label("Generate API integration token")
+                                .focusable(true)
+                                .h(26.0)
+                                .px(9.0)
+                                .center()
+                                .radius(4.0)
+                                .fill(MC.hover)
+                                .hover(MC.selected)
+                                .on_press(|s: &mut State, _: &mut Tx| s.generate_api_token())
+                                .child(text("Generate").font(type_::LABEL).color(MC.text)),
+                        ),
+                )
+                .child(if s.generated_api_token.is_empty() {
+                    col().key("settings-api-token-copy-empty").h(0.0).into()
+                } else {
+                    row()
+                        .key("settings-api-token-copy")
+                        .role("button")
+                        .label("Copy generated API integration token")
+                        .focusable(true)
+                        .h(30.0)
+                        .px(10.0)
+                        .center()
+                        .radius(4.0)
+                        .fill(MC.hover)
+                        .hover(MC.selected)
+                        .on_press(|s: &mut State, tx: &mut Tx| {
+                            tx.copy(s.generated_api_token.clone());
+                            s.status = "API integration token copied".into();
+                        })
+                        .child(text("Copy generated token").font(type_::LABEL).color(MC.text))
+                        .into()
+                })
+                .child(if preferences.api_integrations_token_hash.is_some() {
+                    row()
+                        .key("settings-api-token-revoke")
+                        .role("button")
+                        .label("Revoke API integration token")
+                        .focusable(true)
+                        .h(30.0)
+                        .px(10.0)
+                        .center()
+                        .radius(4.0)
+                        .fill(MC.hover)
+                        .hover(MC.selected)
+                        .on_press(|s: &mut State, _: &mut Tx| s.revoke_api_token())
+                        .child(text("Revoke token").font(type_::LABEL).color(MC.danger))
+                        .into()
+                } else {
+                    col().key("settings-api-token-revoke-empty").h(0.0).into()
+                })
+                .child(text("Implemented endpoints: snippet, folder, tag, system vault-path, and code/notes/HTTP captures.").font(type_::LABEL).color(MC.faint))
+                .child(text("MCP, Swagger, semantic search, notes/HTTP entity routes, import/internal-link routes, and the remaining upstream API surface are not ported yet.").font(type_::LABEL).color(MC.faint))
+                .into()
+        }
         _ => col()
             .key("settings-about")
             .w_full()

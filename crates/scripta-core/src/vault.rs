@@ -950,9 +950,13 @@ impl Vault {
                     && query
                         .is_inbox
                         .is_none_or(|inbox| snippet.folder_id.is_none() == inbox)
-                    && terms
-                        .iter()
-                        .all(|term| snippet_haystack(snippet).contains(term))
+                    && terms.iter().all(|term| {
+                        if query.search_name_only {
+                            normalized(&snippet.name).contains(term)
+                        } else {
+                            snippet_haystack(snippet).contains(term)
+                        }
+                    })
             })
             .cloned()
             .collect::<Vec<_>>();
