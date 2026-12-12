@@ -17,6 +17,7 @@ mod math;
 mod model;
 mod notes;
 mod notes_export;
+mod notes_inspect;
 mod preferences;
 mod vault;
 
@@ -66,5 +67,6 @@ pub use notes::{
 pub use notes_export::{
     NotesFolderSiteExport, export_notes_folder_site, note_html_document, note_pdf_bytes,
 };
+pub use notes_inspect::{NoteAnnotation, NoteOutlineHeading, note_annotations, note_outline};
 pub use preferences::{AppPreferences, PreferencesStore};
 pub use vault::Vault;

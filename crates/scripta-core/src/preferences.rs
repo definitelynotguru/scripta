@@ -24,6 +24,7 @@ pub struct AppPreferences {
     pub notes_dashboard_top_linked: bool,
     pub tasks_auto_cleanup_completed: String,
     pub notes_last_tasks_cleanup_at: u64,
+    pub compact_list_mode: bool,
 }
 
 impl Default for AppPreferences {
@@ -43,6 +44,7 @@ impl Default for AppPreferences {
             notes_dashboard_top_linked: true,
             tasks_auto_cleanup_completed: "never".into(),
             notes_last_tasks_cleanup_at: 0,
+            compact_list_mode: false,
         }
     }
 }

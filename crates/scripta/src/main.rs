@@ -164,6 +164,8 @@ struct PersistedUi {
     selected_note_tag: Option<Id>,
     note_create_task: bool,
     notes_hide_completed_tasks_in_folder: bool,
+    note_inspector_open: Option<bool>,
+    note_inspector_tab: Option<String>,
     note_sort: Option<ContentSortField>,
     note_order: Option<ContentSortOrder>,
     selected_http_request: Option<Id>,
@@ -458,6 +460,7 @@ enum CommandPaletteTarget {
     LayoutAllPanels,
     LayoutListEditor,
     LayoutEditorOnly,
+    ToggleCompactList,
 }
 
 #[derive(Clone, Debug)]
@@ -670,6 +673,8 @@ struct State {
     note_link_picker_index: usize,
     note_link_hover: Option<(String, [f32; 4])>,
     note_inspector_open: bool,
+    note_inspector_tab: String,
+    note_annotation_filter: String,
     note_properties_edit: TextEdit,
     note_task_due_edit: TextEdit,
     note_dirty: bool,
@@ -1001,6 +1006,8 @@ impl State {
             note_link_picker_index: 0,
             note_link_hover: None,
             note_inspector_open: true,
+            note_inspector_tab: "links".into(),
+            note_annotation_filter: "all".into(),
             note_properties_edit: TextEdit::new(""),
             note_task_due_edit: TextEdit::new(""),
             note_dirty: false,
@@ -1095,6 +1102,11 @@ impl State {
         }
         state.note_create_task = persisted.note_create_task;
         state.notes_hide_completed_tasks_in_folder = persisted.notes_hide_completed_tasks_in_folder;
+        state.note_inspector_open = persisted.note_inspector_open.unwrap_or(true);
+        state.note_inspector_tab = persisted
+            .note_inspector_tab
+            .filter(|tab| matches!(tab.as_str(), "outline" | "links" | "annotations"))
+            .unwrap_or_else(|| "links".into());
         state.note_sort = persisted.note_sort.unwrap_or(ContentSortField::CreatedAt);
         state.note_order = persisted.note_order.unwrap_or(ContentSortOrder::Desc);
         state.selected_note_folder = persisted
@@ -1171,6 +1183,8 @@ impl State {
             selected_note_tag: self.selected_note_tag,
             note_create_task: self.note_create_task,
             notes_hide_completed_tasks_in_folder: self.notes_hide_completed_tasks_in_folder,
+            note_inspector_open: Some(self.note_inspector_open),
+            note_inspector_tab: Some(self.note_inspector_tab.clone()),
             note_sort: Some(self.note_sort),
             note_order: Some(self.note_order),
             selected_http_request: self.http_selected,
@@ -1382,6 +1396,20 @@ impl State {
             self.load_note_editor();
         }
         self.persist_ui();
+    }
+
+    fn set_note_inspector_tab(&mut self, tab: &str) {
+        self.note_inspector_tab = tab.to_string();
+        self.persist_ui();
+    }
+
+    fn reveal_note_editor_position(&mut self, position: usize, tx: &mut Tx) {
+        self.note_edit_mode = true;
+        self.note_mindmap_open = false;
+        self.note_presentation_open = false;
+        let position = position.min(self.note_editor.text.len());
+        self.note_editor.set_selection(position, position);
+        tx.focus("note-editor", true);
     }
 
     fn set_note_sort_field(&mut self, sort: ContentSortField) {
@@ -3429,6 +3457,12 @@ runtime:
         if let Err(error) = self.preferences.update(mutate) {
             self.status = format!("Preferences save failed: {error}");
         }
+    }
+
+    fn toggle_compact_list_mode(&mut self) {
+        self.update_preferences(|preferences| {
+            preferences.compact_list_mode = !preferences.compact_list_mode;
+        });
     }
 
     fn toggle_preferred_descriptions(&mut self) {
@@ -5834,6 +5868,15 @@ log: {log}"
                 subtitle: "Hide sidebar and list panels".into(),
                 target: target.clone(),
             }),
+            CommandPaletteTarget::ToggleCompactList => Some(CommandPaletteResult {
+                title: if self.preferences.preferences().compact_list_mode {
+                    "Disable compact list".into()
+                } else {
+                    "Enable compact list".into()
+                },
+                subtitle: "Toggle single-line snippet and note rows".into(),
+                target: target.clone(),
+            }),
         }
     }
 
@@ -6026,6 +6069,7 @@ log: {log}"
             CommandPaletteTarget::LayoutAllPanels,
             CommandPaletteTarget::LayoutListEditor,
             CommandPaletteTarget::LayoutEditorOnly,
+            CommandPaletteTarget::ToggleCompactList,
         ] {
             if let Some(result) = self.command_palette_result_for_target(&target) {
                 push(result, &mut scored);
@@ -6411,6 +6455,9 @@ log: {log}"
             }
             CommandPaletteTarget::LayoutEditorOnly => {
                 self.set_layout_mode(LayoutMode::EditorOnly);
+            }
+            CommandPaletteTarget::ToggleCompactList => {
+                self.toggle_compact_list_mode();
             }
         }
     }
@@ -8670,6 +8717,72 @@ fn snippet_context_menu(favorited: bool, in_trash: bool) -> PopupMenu {
     menu
 }
 
+fn snippet_row_content(snippet: &scripta_core::Snippet, location: &str, compact: bool) -> El {
+    if compact {
+        return row()
+            .w_full()
+            .center_y()
+            .gap(6.0)
+            .child(
+                text(snippet.name.clone())
+                    .font(type_::BODY)
+                    .color(MC.text_strong)
+                    .grow(1.0)
+                    .shrink()
+                    .truncate(),
+            )
+            .child(if snippet.is_favorites == 1 {
+                icon(&icons::STAR, 12.0).color(rgb(230, 190, 80))
+            } else {
+                text("").font(type_::LABEL)
+            })
+            .child(
+                text(format_date(snippet.created_at))
+                    .font(type_::LABEL)
+                    .color(MC.faint)
+                    .shrink(),
+            );
+    }
+    col()
+        .w_full()
+        .gap(6.0)
+        .child(
+            row()
+                .w_full()
+                .center_y()
+                .gap(6.0)
+                .child(
+                    text(snippet.name.clone())
+                        .font(type_::BODY)
+                        .color(MC.text_strong)
+                        .grow(1.0)
+                        .shrink()
+                        .truncate(),
+                )
+                .child(if snippet.is_favorites == 1 {
+                    icon(&icons::STAR, 12.0).color(rgb(230, 190, 80))
+                } else {
+                    text("").font(type_::LABEL)
+                }),
+        )
+        .child(
+            row()
+                .w_full()
+                .center_y()
+                .child(
+                    text(location.to_string())
+                        .font(type_::LABEL)
+                        .color(MC.faint)
+                        .grow(1.0),
+                )
+                .child(
+                    text(format_date(snippet.created_at))
+                        .font(type_::LABEL)
+                        .color(MC.faint),
+                ),
+        )
+}
+
 fn snippet_row(s: &State, index: usize) -> El {
     let snippet = &s.visible[index];
     let id = snippet.id;
@@ -8694,6 +8807,7 @@ fn snippet_row(s: &State, index: usize) -> El {
         );
     let favorited = snippet.is_favorites == 1;
     let in_trash = s.library_mode == LibraryMode::Trash;
+    let compact = s.preferences.preferences().compact_list_mode;
     let card = col()
         .key(format!("snippet-card-{id}"))
         .role("listitem")
@@ -8702,8 +8816,8 @@ fn snippet_row(s: &State, index: usize) -> El {
         .w_full()
         .h_full()
         .px(10.0)
-        .py(7.0)
-        .gap(6.0)
+        .py(if compact { 3.0 } else { 7.0 })
+        .gap(if compact { 0.0 } else { 6.0 })
         .radius(6.0)
         .fill(if selected {
             MC.selected
@@ -8791,42 +8905,13 @@ fn snippet_row(s: &State, index: usize) -> El {
                 },
             );
         })
-        .child(
-            row()
-                .w_full()
-                .center_y()
-                .gap(6.0)
-                .child(
-                    text(snippet.name.clone())
-                        .font(type_::BODY)
-                        .color(MC.text_strong)
-                        .grow(1.0)
-                        .shrink()
-                        .truncate(),
-                )
-                .child(if snippet.is_favorites == 1 {
-                    icon(&icons::STAR, 12.0).color(rgb(230, 190, 80))
-                } else {
-                    text("").font(type_::LABEL)
-                }),
-        )
-        .child(
-            row()
-                .w_full()
-                .center_y()
-                .child(text(location).font(type_::LABEL).color(MC.faint).grow(1.0))
-                .child(
-                    text(format_date(snippet.created_at))
-                        .font(type_::LABEL)
-                        .color(MC.faint),
-                ),
-        );
+        .child(snippet_row_content(snippet, &location, compact));
     col()
         .key(format!("snippet-row-{id}"))
         .w_full()
-        .h(61.0)
+        .h(if compact { 37.0 } else { 61.0 })
         .px(8.0)
-        .child(card.h(60.0))
+        .child(card.h(if compact { 36.0 } else { 60.0 }))
         .child(row().h(1.0).w_full().fill(if selected {
             Color::TRANSPARENT
         } else {
@@ -10345,6 +10430,7 @@ fn note_row(s: &State, note: &Note) -> El {
     let note_content = note.content.clone();
     let note_favorited = note.is_favorites == 1;
     let note_in_trash = note.is_deleted == 1;
+    let compact = s.preferences.preferences().compact_list_mode;
     let note_is_task = note.properties.get("type").and_then(|value| value.as_str()) == Some("task");
     let task_status = note
         .properties
@@ -10387,7 +10473,11 @@ fn note_row(s: &State, note: &Note) -> El {
         })
         .map_or("Inbox", |folder| folder.name.as_str())
         .to_string();
-    let mut title_row = row().w_full().center_y().gap(6.0);
+    let mut title_row = if compact {
+        row().center_y().gap(6.0).grow(1.0).shrink()
+    } else {
+        row().w_full().center_y().gap(6.0)
+    };
     if note_is_task {
         title_row = title_row.child(
             row()
@@ -10452,10 +10542,10 @@ fn note_row(s: &State, note: &Note) -> El {
         .label(format!("Note {}", note.name))
         .focusable(true)
         .w_full()
-        .h(61.0)
+        .h(if compact { 37.0 } else { 61.0 })
         .px(12.0)
-        .py(8.0)
-        .gap(5.0)
+        .py(if compact { 3.0 } else { 8.0 })
+        .gap(if compact { 0.0 } else { 5.0 })
         .fill(if selected {
             MC.selected
         } else {
@@ -10545,7 +10635,14 @@ fn note_row(s: &State, note: &Note) -> El {
                 },
             );
         })
-        .child(
+        .child(if compact {
+            row()
+                .w_full()
+                .center_y()
+                .gap(6.0)
+                .child(title_row)
+                .child(trailing_meta)
+        } else {
             col().w_full().gap(6.0).child(title_row).child(
                 row()
                     .w_full()
@@ -10558,8 +10655,8 @@ fn note_row(s: &State, note: &Note) -> El {
                             .truncate(),
                     )
                     .child(trailing_meta),
-            ),
-        )
+            )
+        })
 }
 
 fn notes_list(s: &State) -> El {
@@ -11597,6 +11694,291 @@ fn note_inspector(s: &State, note: &Note) -> El {
             backlinks.push(candidate.id);
         }
     }
+
+    let mut tabs = row().key("note-inspector-tabs").w_full().gap(3.0);
+    for (tab, label) in [
+        ("outline", "Outline"),
+        ("links", "Links"),
+        ("annotations", "Annotations"),
+    ] {
+        let active = s.note_inspector_tab == tab;
+        tabs = tabs.child(
+            row()
+                .key(format!("note-inspector-tab-{tab}"))
+                .role("button")
+                .label(format!("Show note {label}"))
+                .focusable(true)
+                .h(25.0)
+                .px(7.0)
+                .center()
+                .radius(5.0)
+                .fill(if active {
+                    MC.selected
+                } else {
+                    Color::TRANSPARENT
+                })
+                .hover(MC.hover)
+                .on_press(move |s: &mut State, _: &mut Tx| s.set_note_inspector_tab(tab))
+                .child(text(label).font(type_::LABEL).color(if active {
+                    MC.text_strong
+                } else {
+                    MC.muted
+                })),
+        );
+    }
+
+    let content: El = match s.note_inspector_tab.as_str() {
+        "outline" => {
+            let headings = scripta_core::note_outline(&s.note_editor.text);
+            let mut rows = col().key("note-outline-rows").w_full().gap(1.0);
+            if headings.is_empty() {
+                rows = rows.child(
+                    text("No headings in this note")
+                        .font(type_::LABEL)
+                        .color(MC.faint)
+                        .px(2.0),
+                );
+            }
+            for heading in headings {
+                let position = heading.from;
+                let title = if heading.title.is_empty() {
+                    "Untitled heading".to_string()
+                } else {
+                    heading.title.clone()
+                };
+                rows = rows.child(
+                    row()
+                        .key(format!("note-outline-{position}"))
+                        .role("button")
+                        .label(format!("Reveal heading {title}"))
+                        .focusable(true)
+                        .w_full()
+                        .h(24.0)
+                        .px(6.0)
+                        .pl(6.0 + heading.depth as f32 * 13.0)
+                        .center_y()
+                        .radius(4.0)
+                        .fill(Color::TRANSPARENT)
+                        .hover(MC.hover)
+                        .on_press(move |s: &mut State, tx: &mut Tx| {
+                            s.reveal_note_editor_position(position, tx);
+                        })
+                        .child(
+                            text(format!("H{} {}", heading.level, title))
+                                .font(type_::LABEL)
+                                .color(MC.text)
+                                .truncate(),
+                        ),
+                );
+            }
+            rows.into()
+        }
+        "annotations" => {
+            let annotations = scripta_core::note_annotations(&s.note_editor.text);
+            let filter = s.note_annotation_filter.clone();
+            let count_for = |kind: &str| {
+                annotations
+                    .iter()
+                    .filter(|annotation| kind == "all" || annotation.kind == kind)
+                    .count()
+            };
+            let visible = annotations
+                .iter()
+                .filter(|annotation| filter == "all" || annotation.kind == filter)
+                .cloned()
+                .collect::<Vec<_>>();
+            let mut rows = col().key("note-annotation-rows").w_full().gap(5.0);
+            rows = rows.child(
+                text(format!("{} annotations", annotations.len()))
+                    .font(type_::LABEL)
+                    .color(MC.faint)
+                    .px(2.0),
+            );
+            let filter_label = if filter == "all" {
+                format!("All · {}", count_for("all"))
+            } else {
+                format!("{} · {}", filter, count_for(&filter))
+            };
+            let filter_is_all = filter == "all";
+            let filter_is_todo = filter == "TODO";
+            let filter_is_note = filter == "NOTE";
+            let filter_is_important = filter == "IMPORTANT";
+            let filter_is_warning = filter == "WARNING";
+            rows = rows.child(
+                row()
+                    .key("note-annotation-filter-menu")
+                    .role("button")
+                    .label(format!("Filter annotations: {filter_label}"))
+                    .focusable(true)
+                    .h(25.0)
+                    .px(7.0)
+                    .center()
+                    .radius(5.0)
+                    .fill(MC.hover)
+                    .hover(MC.selected)
+                    .on_press(move |_s: &mut State, tx: &mut Tx| {
+                        let menu = PopupMenu::new()
+                            .item(PopupItem::new("all", "All").checked(filter_is_all))
+                            .item(PopupItem::new("TODO", "Todo").checked(filter_is_todo))
+                            .item(PopupItem::new("NOTE", "Note").checked(filter_is_note))
+                            .item(
+                                PopupItem::new("IMPORTANT", "Important")
+                                    .checked(filter_is_important),
+                            )
+                            .item(PopupItem::new("WARNING", "Warning").checked(filter_is_warning));
+                        tx.popup_menu(
+                            menu,
+                            rune::PointerPress {
+                                x: 1010.0,
+                                y: 142.0,
+                            },
+                            move |s: &mut State, picked, _: &mut Tx| {
+                                if let Some(filter) = picked {
+                                    s.note_annotation_filter = filter.to_string();
+                                }
+                            },
+                        );
+                    })
+                    .child(text(filter_label).font(type_::LABEL).color(MC.text)),
+            );
+            if visible.is_empty() {
+                rows = rows.child(
+                    text(if annotations.is_empty() {
+                        "No TODO, NOTE, IMPORTANT, or WARNING callouts"
+                    } else {
+                        "No annotations match this filter"
+                    })
+                    .font(type_::LABEL)
+                    .color(MC.faint)
+                    .px(2.0),
+                );
+            }
+            for kind in ["TODO", "NOTE", "IMPORTANT", "WARNING"] {
+                let group = visible
+                    .iter()
+                    .filter(|annotation| annotation.kind == kind)
+                    .collect::<Vec<_>>();
+                if group.is_empty() {
+                    continue;
+                }
+                rows = rows.child(
+                    text(format!("{} · {}", kind, group.len()))
+                        .font(type_::LABEL)
+                        .color(MC.text_strong)
+                        .px(2.0),
+                );
+                for annotation in group {
+                    let position = annotation.from;
+                    let summary = if annotation.text.is_empty() {
+                        "Empty callout".to_string()
+                    } else {
+                        annotation
+                            .text
+                            .lines()
+                            .next()
+                            .unwrap_or_default()
+                            .to_string()
+                    };
+                    let color = match annotation.kind.as_str() {
+                        "TODO" => MC.accent,
+                        "IMPORTANT" => MC.danger,
+                        "WARNING" => rgb(216, 166, 62),
+                        _ => MC.muted,
+                    };
+                    rows = rows.child(
+                        row()
+                            .key(format!("note-annotation-{position}"))
+                            .role("button")
+                            .label(format!("Reveal {} annotation", annotation.kind))
+                            .focusable(true)
+                            .w_full()
+                            .min_h(32.0)
+                            .px(6.0)
+                            .py(5.0)
+                            .center_y()
+                            .gap(6.0)
+                            .radius(4.0)
+                            .fill(Color::TRANSPARENT)
+                            .hover(MC.hover)
+                            .on_press(move |s: &mut State, tx: &mut Tx| {
+                                s.reveal_note_editor_position(position, tx);
+                            })
+                            .child(
+                                text(annotation.kind.clone())
+                                    .font(type_::SECTION)
+                                    .color(color)
+                                    .shrink(),
+                            )
+                            .child(
+                                text(summary)
+                                    .font(type_::LABEL)
+                                    .color(MC.text)
+                                    .grow(1.0)
+                                    .truncate(),
+                            ),
+                    );
+                }
+            }
+            rows.into()
+        }
+        _ => col()
+            .key("note-links-content")
+            .w_full()
+            .gap(10.0)
+            .child(
+                col()
+                    .key("note-properties-section")
+                    .w_full()
+                    .gap(5.0)
+                    .child(text("Properties").font(type_::LABEL).color(MC.text_strong))
+                    .child(
+                        text_input(&s.note_properties_edit, type_::LABEL.mono())
+                            .key("note-properties")
+                            .label("YAML note properties")
+                            .placeholder("key: value", MC.faint)
+                            .color(MC.text)
+                            .w_full()
+                            .h(118.0)
+                            .px(7.0)
+                            .py(6.0)
+                            .fill(MC.editor)
+                            .border(1.0, MC.border)
+                            .radius(4.0)
+                            .return_inserts_newline(true)
+                            .on_edit(|s: &mut State| &mut s.note_properties_edit)
+                            .on_input_change(|s: &mut State, tx: &mut Tx| {
+                                s.mark_note_dirty(tx);
+                                s.update_note_link_picker();
+                            }),
+                    ),
+            )
+            .child(
+                col()
+                    .key("note-backlinks-section")
+                    .w_full()
+                    .gap(4.0)
+                    .child(
+                        text(format!("Backlinks {}", backlinks.len()))
+                            .font(type_::LABEL)
+                            .color(MC.text_strong),
+                    )
+                    .child(note_link_rows(s, &backlinks, "No backlinks", "backlink")),
+            )
+            .child(
+                col()
+                    .key("note-outgoing-section")
+                    .w_full()
+                    .gap(4.0)
+                    .child(
+                        text(format!("Outgoing links {}", outgoing.len()))
+                            .font(type_::LABEL)
+                            .color(MC.text_strong),
+                    )
+                    .child(outgoing_internal_link_rows(&outgoing)),
+            )
+            .into(),
+    };
+
     col()
         .key("note-inspector")
         .w(250.0)
@@ -11607,57 +11989,8 @@ fn note_inspector(s: &State, note: &Note) -> El {
         .gap(10.0)
         .scroll(ScrollSpec::default())
         .child(text("INSPECTOR").font(type_::SECTION).color(MC.faint))
-        .child(
-            col()
-                .key("note-properties-section")
-                .w_full()
-                .gap(5.0)
-                .child(text("Properties").font(type_::LABEL).color(MC.text_strong))
-                .child(
-                    text_input(&s.note_properties_edit, type_::LABEL.mono())
-                        .key("note-properties")
-                        .label("YAML note properties")
-                        .placeholder("key: value", MC.faint)
-                        .color(MC.text)
-                        .w_full()
-                        .h(118.0)
-                        .px(7.0)
-                        .py(6.0)
-                        .fill(MC.editor)
-                        .border(1.0, MC.border)
-                        .radius(4.0)
-                        .return_inserts_newline(true)
-                        .on_edit(|s: &mut State| &mut s.note_properties_edit)
-                        .on_input_change(|s: &mut State, tx: &mut Tx| {
-                            s.mark_note_dirty(tx);
-                            s.update_note_link_picker();
-                        }),
-                ),
-        )
-        .child(
-            col()
-                .key("note-backlinks-section")
-                .w_full()
-                .gap(4.0)
-                .child(
-                    text(format!("Backlinks {}", backlinks.len()))
-                        .font(type_::LABEL)
-                        .color(MC.text_strong),
-                )
-                .child(note_link_rows(s, &backlinks, "No backlinks", "backlink")),
-        )
-        .child(
-            col()
-                .key("note-outgoing-section")
-                .w_full()
-                .gap(4.0)
-                .child(
-                    text(format!("Outgoing links {}", outgoing.len()))
-                        .font(type_::LABEL)
-                        .color(MC.text_strong),
-                )
-                .child(outgoing_internal_link_rows(&outgoing)),
-        )
+        .child(tabs)
+        .child(content)
 }
 
 fn mindmap_node_text(markdown: &str) -> String {
@@ -19135,6 +19468,32 @@ fn settings_space(s: &State) -> El {
                             .color(if preferences.show_snippet_descriptions { MC.success } else { MC.muted }),
                     ),
             )
+            .child(
+                row()
+                    .key("setting-compact-list")
+                    .role("button")
+                    .label("Toggle compact list mode")
+                    .focusable(true)
+                    .w_full()
+                    .h(42.0)
+                    .px(10.0)
+                    .center_y()
+                    .radius(5.0)
+                    .fill(MC.list)
+                    .hover(MC.hover)
+                    .on_press(|s: &mut State, _: &mut Tx| s.toggle_compact_list_mode())
+                    .child(
+                        col()
+                            .grow(1.0)
+                            .child(text("Compact List").font(type_::BODY).color(MC.text))
+                            .child(text("Show snippet and note rows in a single line").font(type_::LABEL).color(MC.faint)),
+                    )
+                    .child(
+                        text(if preferences.compact_list_mode { "On" } else { "Off" })
+                            .font(type_::LABEL)
+                            .color(if preferences.compact_list_mode { MC.success } else { MC.muted }),
+                    ),
+            )
             .into(),
         1 => col()
             .key("settings-http")
@@ -20902,7 +21261,8 @@ fn command_palette_overlay(s: &State, window_width: f32, window_height: f32) -> 
             CommandPaletteTarget::OpenHttpEnvironments => "◎",
             CommandPaletteTarget::LayoutAllPanels
             | CommandPaletteTarget::LayoutListEditor
-            | CommandPaletteTarget::LayoutEditorOnly => "▦",
+            | CommandPaletteTarget::LayoutEditorOnly
+            | CommandPaletteTarget::ToggleCompactList => "▦",
         };
         let selected_row = selected == Some(index);
         let target = result.target.clone();

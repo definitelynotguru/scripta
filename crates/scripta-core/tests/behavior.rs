@@ -1679,6 +1679,7 @@ fn preferences_store_round_trips_atomically() {
             preferences.notes_dashboard_graph_preview = false;
             preferences.tasks_auto_cleanup_completed = "7d".into();
             preferences.notes_last_tasks_cleanup_at = 42;
+            preferences.compact_list_mode = true;
         })
         .unwrap();
     let reloaded = scripta_core::PreferencesStore::open_at(&path).unwrap();
@@ -1689,6 +1690,7 @@ fn preferences_store_round_trips_atomically() {
     assert!(!reloaded.preferences().notes_dashboard_graph_preview);
     assert_eq!(reloaded.preferences().tasks_auto_cleanup_completed, "7d");
     assert_eq!(reloaded.preferences().notes_last_tasks_cleanup_at, 42);
+    assert!(reloaded.preferences().compact_list_mode);
     assert!(path.exists());
 }
 
@@ -2760,5 +2762,48 @@ fn notes_property_filters_match_task_library_semantics() {
                 ..scripta_core::NoteQuery::default()
             })
             .is_empty()
+    );
+}
+
+#[test]
+fn note_outline_and_annotations_match_masscode_inspector_semantics() {
+    use scripta_core::{note_annotations, note_outline};
+
+    let content = "Intro\n\n# Root\n\n### Child\ntext\n\n## Next\n\n```md\n# Code\n```\n\n> # Quote\n\n- # List\n\nSetext\n======\n";
+    let headings = note_outline(content);
+    assert_eq!(
+        headings
+            .iter()
+            .map(|heading| (heading.title.as_str(), heading.level, heading.depth))
+            .collect::<Vec<_>>(),
+        vec![("Root", 1, 0), ("Child", 3, 1), ("Next", 2, 1), ("Setext", 1, 0)]
+    );
+    assert_eq!(headings[1].end, headings[2].from);
+    assert_eq!(headings[0].end, headings[3].from);
+
+    let annotations_content = "> [!TODO] Add example\n> First line\n> Second line\n\n> [!NOTE]\n> Context\n\n> [!IMPORTANT]\n> Important\n\n> [!WARNING]\n> Warning";
+    let annotations = note_annotations(annotations_content);
+    assert_eq!(
+        annotations
+            .iter()
+            .map(|annotation| annotation.kind.as_str())
+            .collect::<Vec<_>>(),
+        vec!["TODO", "NOTE", "IMPORTANT", "WARNING"]
+    );
+    assert_eq!(annotations[0].text, "Add example\nFirst line\nSecond line");
+    for annotation in &annotations {
+        assert_eq!(
+            &annotations_content[annotation.from..annotation.to],
+            annotation.raw
+        );
+    }
+
+    let ignored = "```md\n> [!TODO]\n> Example\n```\n\n> Regular quote\n\n> [!TODO]\n\n> [!todo]";
+    assert_eq!(
+        note_annotations(ignored)
+            .iter()
+            .map(|annotation| (annotation.kind.as_str(), annotation.text.as_str()))
+            .collect::<Vec<_>>(),
+        vec![("TODO", ""), ("TODO", "")]
     );
 }
