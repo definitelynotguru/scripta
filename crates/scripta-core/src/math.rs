@@ -458,6 +458,151 @@ impl MathNotebook {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MathFormatSettings {
+    pub locale: String,
+    pub decimal_places: usize,
+    pub date_format: String,
+}
+
+impl Default for MathFormatSettings {
+    fn default() -> Self {
+        Self {
+            locale: "en-US".into(),
+            decimal_places: 6,
+            date_format: "numeric".into(),
+        }
+    }
+}
+
+fn locale_separators(locale: &str) -> (char, char) {
+    match locale {
+        "de-DE" | "es-ES" | "it-IT" | "pt-BR" | "tr-TR" => ('.', ','),
+        "fr-FR" | "ru-RU" | "uk-UA" | "pl-PL" | "nl-NL" => ('\u{202f}', ','),
+        _ => (',', '.'),
+    }
+}
+
+fn format_math_number_with_locale(value: f64, settings: &MathFormatSettings) -> String {
+    if value.is_nan() || value.is_infinite() {
+        return value.to_string();
+    }
+    let decimals = settings.decimal_places.min(14);
+    let mut text = format!("{value:.decimals$}");
+    if decimals > 0 && text.contains('.') {
+        while text.ends_with('0') {
+            text.pop();
+        }
+        if text.ends_with('.') {
+            text.pop();
+        }
+    }
+    let negative = text.starts_with('-');
+    let unsigned = text.strip_prefix('-').unwrap_or(&text);
+    let (integer, fraction) = unsigned.split_once('.').unwrap_or((unsigned, ""));
+    let mut grouped = String::new();
+    for (index, ch) in integer.chars().enumerate() {
+        if index > 0 && (integer.len() - index) % 3 == 0 {
+            grouped.push(locale_separators(&settings.locale).0);
+        }
+        grouped.push(ch);
+    }
+    if grouped.is_empty() {
+        grouped.push('0');
+    }
+    let decimal_separator = locale_separators(&settings.locale).1;
+    let mut output = String::new();
+    if negative {
+        output.push('-');
+    }
+    output.push_str(&grouped);
+    if !fraction.is_empty() {
+        output.push(decimal_separator);
+        output.push_str(fraction);
+    }
+    output
+}
+
+fn format_math_date_with_locale(date: chrono::NaiveDate, settings: &MathFormatSettings) -> String {
+    let numeric_year_first = matches!(settings.locale.as_str(), "ja-JP" | "zh-CN" | "ko-KR");
+    let day = date.day();
+    let month = date.month();
+    let year = date.year();
+    match settings.date_format.as_str() {
+        "short" => {
+            let names = [
+                "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+            ];
+            if numeric_year_first {
+                format!("{}{}{}", year, month, day)
+            } else {
+                format!("{} {}, {}", names[(month - 1) as usize], day, year)
+            }
+        }
+        "long" => {
+            let names = [
+                "January",
+                "February",
+                "March",
+                "April",
+                "May",
+                "June",
+                "July",
+                "August",
+                "September",
+                "October",
+                "November",
+                "December",
+            ];
+            if numeric_year_first {
+                format!("{}{}{}", year, month, day)
+            } else {
+                format!("{} {}, {}", names[(month - 1) as usize], day, year)
+            }
+        }
+        _ if numeric_year_first => format!("{}/{}/{}", year, month, day),
+        _ if settings.locale == "en-US" => format!("{}/{}/{}", month, day, year),
+        _ => format!("{}.{}.{}", day, month, year),
+    }
+}
+
+/// Apply massCode math locale/decimal/date display preferences to an evaluator output.
+///
+/// The evaluator stores machine-readable numeric output; this function only changes presentation,
+/// preserving unit/date suffixes and nonnumeric errors.
+#[must_use]
+pub fn format_math_output(output: &str, settings: &MathFormatSettings) -> String {
+    let output = output.trim();
+    if output.is_empty() || output.starts_with("0x") {
+        return output.to_string();
+    }
+    if let Ok(date) = chrono::NaiveDate::parse_from_str(output, "%Y-%m-%d") {
+        return format_math_date_with_locale(date, settings);
+    }
+    let numeric_end = output
+        .char_indices()
+        .take_while(|(index, ch)| {
+            *index == 0 && *ch == '-'
+                || ch.is_ascii_digit()
+                || (*index > 0 && *ch == '.' && !output[..*index].contains('.'))
+        })
+        .map(|(index, ch)| index + ch.len_utf8())
+        .last()
+        .unwrap_or(0);
+    if numeric_end == 0 {
+        return output.to_string();
+    }
+    let (number, suffix) = output.split_at(numeric_end);
+    let Ok(value) = number.parse::<f64>() else {
+        return output.to_string();
+    };
+    format!(
+        "{}{}",
+        format_math_number_with_locale(value, settings),
+        suffix
+    )
+}
+
 fn format_number(value: f64) -> String {
     if value.is_nan() || value.is_infinite() {
         return value.to_string();

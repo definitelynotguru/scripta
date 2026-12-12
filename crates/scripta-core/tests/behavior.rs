@@ -1492,6 +1492,35 @@ fn math_highlight_tokens_match_masscode_classification() {
 }
 
 #[test]
+fn math_output_formatting_applies_locale_decimal_and_date_preferences() {
+    use scripta_core::{MathFormatSettings, format_math_output};
+
+    let mut settings = MathFormatSettings::default();
+    assert_eq!(
+        format_math_output("1234.5678912", &settings),
+        "1,234.567891"
+    );
+    assert_eq!(
+        format_math_output("3.1068559612 mile", &settings),
+        "3.106856 mile"
+    );
+    settings.decimal_places = 2;
+    assert_eq!(format_math_output("1234.5678912", &settings), "1,234.57");
+    settings.locale = "de-DE".into();
+    assert_eq!(
+        format_math_output("1234.5678912 km", &settings),
+        "1.234,57 km"
+    );
+    settings.locale = "en-US".into();
+    assert_eq!(format_math_output("2026-03-01", &settings), "3/1/2026");
+    settings.date_format = "short".into();
+    assert_eq!(format_math_output("2026-03-01", &settings), "Mar 1, 2026");
+    settings.date_format = "long".into();
+    assert_eq!(format_math_output("2026-03-01", &settings), "March 1, 2026");
+    assert_eq!(format_math_output("0xff", &settings), "0xff");
+}
+
+#[test]
 fn math_evaluator_covers_masscode_natural_units_dates_and_formats() {
     let results = scripta_core::evaluate_math_lines(
         "8 times 9\n2k + 3M\n15% of 200\n200 + 10%\n50 as a % of 100\n2/3 of 600\n5 km to mile\n2 hours to minutes\n500 ms to s\n1 inch to cm\n100 celsius into fahrenheit\ntotal of 3, 4 and 9\naverage of 10, 20\nmedian of 1, 9, 4\n1/3 to 2 dp\n37 to nearest 10\n255 in hex\ntoday + 3 days\ndays between 2026-03-01 and 2026-03-31\nday of week on January 1, 2024",
@@ -1780,6 +1809,9 @@ fn preferences_store_round_trips_atomically() {
             preferences.notes_editor_wrap_tables = true;
             preferences.notes_editor_line_numbers = true;
             preferences.notes_editor_indent_size = 4;
+            preferences.math_locale = "de-DE".into();
+            preferences.math_decimal_places = 2;
+            preferences.math_date_format = "short".into();
         })
         .unwrap();
     let reloaded = scripta_core::PreferencesStore::open_at(&path).unwrap();
@@ -1807,6 +1839,9 @@ fn preferences_store_round_trips_atomically() {
     assert!(reloaded.preferences().notes_editor_wrap_tables);
     assert!(reloaded.preferences().notes_editor_line_numbers);
     assert_eq!(reloaded.preferences().notes_editor_indent_size, 4);
+    assert_eq!(reloaded.preferences().math_locale, "de-DE");
+    assert_eq!(reloaded.preferences().math_decimal_places, 2);
+    assert_eq!(reloaded.preferences().math_date_format, "short");
     assert!(path.exists());
 }
 

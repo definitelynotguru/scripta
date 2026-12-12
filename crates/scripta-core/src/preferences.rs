@@ -36,6 +36,9 @@ pub struct AppPreferences {
     pub notes_editor_wrap_tables: bool,
     pub notes_editor_line_numbers: bool,
     pub notes_editor_indent_size: u32,
+    pub math_locale: String,
+    pub math_decimal_places: u32,
+    pub math_date_format: String,
 }
 
 impl Default for AppPreferences {
@@ -61,12 +64,16 @@ impl Default for AppPreferences {
             compact_list_mode: false,
             notes_editor_font_size: 14.0,
             notes_editor_font_family: "system-ui, -apple-system, sans-serif".into(),
-            notes_editor_code_font_family: "SF Mono, Consolas, Menlo, Ubuntu Mono, monospace".into(),
+            notes_editor_code_font_family: "SF Mono, Consolas, Menlo, Ubuntu Mono, monospace"
+                .into(),
             notes_editor_line_height: 1.54,
             notes_editor_limit_width: true,
             notes_editor_wrap_tables: false,
             notes_editor_line_numbers: false,
             notes_editor_indent_size: 2,
+            math_locale: "en-US".into(),
+            math_decimal_places: 6,
+            math_date_format: "numeric".into(),
         }
     }
 }

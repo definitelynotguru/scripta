@@ -33,13 +33,15 @@ use scripta_core::{
     ContentSortField, ContentSortOrder, FolderPatch, FragmentPatch, HttpAuth, HttpHistorySnapshot,
     HttpImportFile, HttpImportPreview, HttpKeyValue, HttpRequest, HttpRequestPatch,
     HttpResponseSnapshot, HttpRuntimeEvaluation, HttpVault, Id, InternalLinkLookupItem,
-    InternalLinkMatch, InternalLinkTargetKind, MathHighlightKind, NewFragment, Note,
+    InternalLinkMatch, InternalLinkTargetKind, MathFormatSettings, MathHighlightKind, NewFragment,
+    Note,
     NoteBacklinkLinker, NoteImportFile, NoteImportParseResult, NoteImportPreview, NoteOutlineMove,
     NotePatch, NoteQuery, NotesGraphLayoutNode, NotesGraphViewportPadding, NotesVault, Snippet,
     SnippetImportFile, SnippetImportParseResult, SnippetImportPreview, SnippetImportSource,
     SnippetPatch, SnippetQuery, Vault, create_note_outline_move, evaluate_http_runtime,
     evaluate_math_lines, execute_http_request_with_cookie_control,
-    export_notes_folder_site_with_previews, find_internal_links, math_highlight_tokens,
+    export_notes_folder_site_with_previews, find_internal_links, format_math_output,
+    math_highlight_tokens,
     normalize_internal_link_lookup_key, notes_graph_node_radius,
     notes_graph_reset_viewport_transform, notes_graph_zoom,
     promote_bare_backlinks_after_note_create, remap_collapsed_note_headings,
@@ -24290,8 +24292,55 @@ fn settings_toggle_row(
         )
 }
 
+fn settings_menu_row(
+    key: &'static str,
+    title: &'static str,
+    description: &'static str,
+    current: &str,
+    items: &'static [(&'static str, &'static str)],
+    on_pick: impl Fn(&mut State, &'static str) + Copy + 'static,
+) -> El {
+    let current_value = current.to_string();
+    let display_value = current.to_string();
+    row()
+        .key(key)
+        .role("button")
+        .label(format!("Choose {title}"))
+        .focusable(true)
+        .min_h(42.0)
+        .px(10.0)
+        .center_y()
+        .radius(5.0)
+        .fill(MC.list)
+        .hover(MC.hover)
+        .on_press(move |_: &mut State, tx: &mut Tx| {
+            let mut menu = PopupMenu::new();
+            for (value, label) in items {
+                menu = menu.item(PopupItem::new(*value, *label).checked(*value == current_value));
+            }
+            tx.popup_menu(
+                menu,
+                rune::PointerPress { x: 720.0, y: 260.0 },
+                move |s: &mut State, picked, _: &mut Tx| {
+                    if let Some(value) = picked.as_deref()
+                        && let Some((value, _)) = items.iter().find(|(candidate, _)| *candidate == value)
+                    {
+                        on_pick(s, value);
+                    }
+                },
+            );
+        })
+        .child(
+            col()
+                .grow(1.0)
+                .child(text(title).font(type_::BODY).color(MC.text))
+                .child(text(description).font(type_::LABEL).color(MC.faint)),
+        )
+        .child(text(display_value).font(type_::LABEL).color(MC.success))
+}
+
 fn settings_space(s: &State) -> El {
-    const SECTIONS: &[&str] = &["General", "HTTP", "Storage", "About", "Notes"];
+    const SECTIONS: &[&str] = &["General", "HTTP", "Storage", "About", "Notes", "Math"];
     let mut section_rows = col().key("settings-sections").w_full().gap(1.0);
     for (index, name) in SECTIONS.iter().enumerate() {
         let active = s.settings_section == index;
@@ -24853,6 +24902,124 @@ fn settings_space(s: &State) -> El {
                     .child(text("Move completed to trash").font(type_::LABEL).color(MC.danger)),
             )
             .into(),
+        5 => {
+            const MATH_LOCALES: &[(&str, &str)] = &[
+                ("en-US", "English (US)"),
+                ("en-GB", "English (UK)"),
+                ("de-DE", "Deutsch"),
+                ("fr-FR", "Français"),
+                ("ru-RU", "Русский"),
+                ("es-ES", "Español"),
+                ("pt-BR", "Português (BR)"),
+                ("ja-JP", ""),
+                ("zh-CN", ""),
+                ("ko-KR", "한국어"),
+                ("it-IT", "Italiano"),
+                ("pl-PL", "Polski"),
+                ("uk-UA", "Українська"),
+                ("tr-TR", "Türkçe"),
+                ("nl-NL", "Nederlands"),
+            ];
+            const MATH_DECIMALS: &[(&str, &str)] = &[
+                ("0", "0"),
+                ("1", "1"),
+                ("2", "2"),
+                ("3", "3"),
+                ("4", "4"),
+                ("5", "5"),
+                ("6", "6"),
+                ("7", "7"),
+                ("8", "8"),
+                ("9", "9"),
+                ("10", "10"),
+                ("11", "11"),
+                ("12", "12"),
+                ("13", "13"),
+                ("14", "14"),
+            ];
+            const MATH_DATE_FORMATS: &[(&str, &str)] = &[
+                ("numeric", "Numeric"),
+                ("short", "Short"),
+                ("long", "Long"),
+            ];
+            let settings = MathFormatSettings {
+                locale: preferences.math_locale.clone(),
+                decimal_places: preferences.math_decimal_places as usize,
+                date_format: preferences.math_date_format.clone(),
+            };
+            let locale_label = MATH_LOCALES
+                .iter()
+                .find(|(value, _)| *value == preferences.math_locale)
+                .map_or(preferences.math_locale.as_str(), |(_, label)| *label);
+            let date_label = MATH_DATE_FORMATS
+                .iter()
+                .find(|(value, _)| *value == preferences.math_date_format)
+                .map_or(preferences.math_date_format.as_str(), |(_, label)| *label);
+            let preview_number = format_math_output("1234.5678", &settings);
+            let preview_date = format_math_output("2026-03-01", &settings);
+            col()
+                .key("settings-math")
+                .w_full()
+                .gap(10.0)
+                .child(text("Math").font(type_::TITLE).color(MC.text_strong))
+                .child(settings_menu_row(
+                    "settings-math-locale",
+                    "Locale",
+                    "Number and date formatting locale",
+                    locale_label,
+                    MATH_LOCALES,
+                    |s: &mut State, value| {
+                        s.update_preferences(move |preferences| {
+                            preferences.math_locale = value.into();
+                        });
+                    },
+                ))
+                .child(
+                    text(format!("Preview: {preview_number} · {preview_date}"))
+                        .font(type_::LABEL)
+                        .color(MC.faint),
+                )
+                .child(settings_menu_row(
+                    "settings-math-decimals",
+                    "Decimal places",
+                    "Maximum fraction digits in math results",
+                    &preferences.math_decimal_places.to_string(),
+                    MATH_DECIMALS,
+                    |s: &mut State, value| {
+                        s.update_preferences(move |preferences| {
+                            preferences.math_decimal_places = value.parse().unwrap_or(6);
+                        });
+                    },
+                ))
+                .child(
+                    text(format!("1/3 = {}", format_math_output("0.3333333333", &settings)))
+                        .font(type_::LABEL)
+                        .color(MC.faint),
+                )
+                .child(settings_menu_row(
+                    "settings-math-date-format",
+                    "Date format",
+                    "Formatting style for date results",
+                    date_label,
+                    MATH_DATE_FORMATS,
+                    |s: &mut State, value| {
+                        s.update_preferences(move |preferences| {
+                            preferences.math_date_format = value.into();
+                        });
+                    },
+                ))
+                .child(
+                    text(format!("Date preview: {preview_date}"))
+                        .font(type_::LABEL)
+                        .color(MC.faint),
+                )
+                .child(
+                    text("Live fiat and cryptocurrency rate refreshing is not ported yet.")
+                        .font(type_::LABEL)
+                        .color(MC.faint),
+                )
+                .into()
+        }
         _ => col()
             .key("settings-about")
             .w_full()
@@ -25149,6 +25316,7 @@ fn math_space(s: &State) -> El {
         .collect::<Vec<_>>();
     sheets.sort_by_key(|sheet| std::cmp::Reverse(sheet.created_at));
     let filtered_sheets_empty = sheets.is_empty();
+    let compact_math_rows = s.preferences.preferences().compact_list_mode;
 
     let mut sheet_rows = col().key("math-sheet-rows").w_full().gap(1.0);
     for sheet in sheets {
@@ -25180,24 +25348,47 @@ fn math_space(s: &State) -> El {
                 })
                 .into()
         } else {
-            col()
-                .w(0.0)
-                .grow(1.0)
-                .min_w(0.0)
-                .gap(1.0)
-                .child(
-                    text(sheet.name.clone())
-                        .font(type_::BODY)
-                        .color(if active { MC.text_strong } else { MC.text })
-                        .truncate(),
-                )
-                .child(
-                    text(format_date(sheet.updated_at))
-                        .font(type_::LABEL)
-                        .color(MC.faint)
-                        .truncate(),
-                )
-                .into()
+            if compact_math_rows {
+                row()
+                    .w(0.0)
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .center_y()
+                    .gap(8.0)
+                    .child(
+                        text(sheet.name.clone())
+                            .font(type_::BODY)
+                            .color(if active { MC.text_strong } else { MC.text })
+                            .truncate(),
+                    )
+                    .child(spacer())
+                    .child(
+                        text(format_date(sheet.updated_at))
+                            .font(type_::LABEL)
+                            .color(MC.faint)
+                            .truncate(),
+                    )
+                    .into()
+            } else {
+                col()
+                    .w(0.0)
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .gap(1.0)
+                    .child(
+                        text(sheet.name.clone())
+                            .font(type_::BODY)
+                            .color(if active { MC.text_strong } else { MC.text })
+                            .truncate(),
+                    )
+                    .child(
+                        text(format_date(sheet.updated_at))
+                            .font(type_::LABEL)
+                            .color(MC.faint)
+                            .truncate(),
+                    )
+                    .into()
+            }
         };
         sheet_rows = sheet_rows.child(
             row()
@@ -25206,7 +25397,7 @@ fn math_space(s: &State) -> El {
                 .label(format!("Open math sheet {}", sheet.name))
                 .focusable(true)
                 .w_full()
-                .h(42.0)
+                .h(if compact_math_rows { 30.0 } else { 42.0 })
                 .px(8.0)
                 .center_y()
                 .gap(7.0)
@@ -25298,6 +25489,12 @@ fn math_space(s: &State) -> El {
             .into()
     };
 
+    let preferences = s.preferences.preferences();
+    let math_format_settings = MathFormatSettings {
+        locale: preferences.math_locale.clone(),
+        decimal_places: preferences.math_decimal_places as usize,
+        date_format: preferences.math_date_format.clone(),
+    };
     let evaluated = evaluate_math_lines(&s.math_editor.text);
     let active_line = s.math_editor.text[..s.math_editor.focus.min(s.math_editor.text.len())]
         .bytes()
@@ -25307,7 +25504,10 @@ fn math_space(s: &State) -> El {
     for (index, _) in s.math_editor.text.lines().take(1000).enumerate() {
         let line = index + 1;
         let result = evaluated.iter().find(|result| result.line == line);
-        let output = result.map_or("", |result| result.output.as_str());
+        let formatted_output = result.map_or_else(String::new, |result| {
+            format_math_output(&result.output, &math_format_settings)
+        });
+        let output = formatted_output.as_str();
         let copy_output = output.to_string();
         let error = result.is_some_and(|result| result.error);
         let numeric_active =
@@ -25353,7 +25553,7 @@ fn math_space(s: &State) -> El {
         .iter()
         .filter_map(|result| result.numeric_value)
         .sum::<f64>();
-    let total_text = format_math_total(total);
+    let total_text = format_math_output(&format_math_total(total), &math_format_settings);
     let total_copy = total_text.clone();
     let mut results_panel_column = col()
         .key("math-results")
