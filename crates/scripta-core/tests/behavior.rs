@@ -1893,14 +1893,22 @@ fn http_multi_file_import_auto_detects_formats_and_warns_for_unsupported() {
         scripta_core::HttpImportFile {
             name: "postman-shop.json".into(),
             content: include_str!("../../../fixtures/http/postman-shop.json").into(),
+            ..scripta_core::HttpImportFile::default()
         },
         scripta_core::HttpImportFile {
             name: "bruno-opencollection.yml".into(),
             content: include_str!("../../../fixtures/http/bruno-opencollection.yml").into(),
+            ..scripta_core::HttpImportFile::default()
+        },
+        scripta_core::HttpImportFile {
+            name: "postman-environment.json".into(),
+            content: include_str!("../../../fixtures/http/postman-environment.json").into(),
+            ..scripta_core::HttpImportFile::default()
         },
         scripta_core::HttpImportFile {
             name: "notes.txt".into(),
             content: "not an import".into(),
+            ..scripta_core::HttpImportFile::default()
         },
     ];
     assert_eq!(
@@ -1910,6 +1918,10 @@ fn http_multi_file_import_auto_detects_formats_and_warns_for_unsupported() {
     assert_eq!(
         scripta_core::detect_http_import_kind(&files[1].name, &files[1].content),
         Some(scripta_core::HttpImportKind::Bruno)
+    );
+    assert_eq!(
+        scripta_core::detect_http_import_kind(&files[2].name, &files[2].content),
+        Some(scripta_core::HttpImportKind::PostmanEnvironment)
     );
 
     let preview = scripta_core::preview_http_import_files(&files).unwrap();
@@ -1931,11 +1943,34 @@ fn http_multi_file_import_auto_detects_formats_and_warns_for_unsupported() {
             .iter()
             .any(|warning| warning.contains("Unsupported import file"))
     );
+    assert!(
+        preview
+            .environments
+            .iter()
+            .any(|environment| environment.name == "Shop Test" && environment.variables == 1)
+    );
 
     let temp = tempfile::tempdir().unwrap();
     let mut vault = scripta_core::HttpVault::open(temp.path()).unwrap();
     let summary = scripta_core::apply_http_import_files(&mut vault, &files).unwrap();
     assert_eq!(summary.requests, 3);
+    assert_eq!(summary.environments, 2);
+    let shop_environment = vault
+        .environments()
+        .iter()
+        .find(|environment| environment.name == "Shop Test")
+        .unwrap();
+    assert_eq!(
+        shop_environment.variables.get("baseUrl"),
+        Some(&"https://shop.example.test".to_string())
+    );
+    assert!(!shop_environment.variables.contains_key("legacyMode"));
+    assert!(
+        summary
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("Disabled variable \"legacyMode\" skipped"))
+    );
     assert!(
         vault
             .folders()
@@ -2016,6 +2051,39 @@ fn http_response_without_content_type_is_preserved_as_text() {
     assert_eq!(response.body_kind, "text");
     assert_eq!(response.body, "{}");
 }
+
+#[test]
+fn http_zip_import_expands_supported_entries_with_archive_names() {
+    let zip_file = scripta_core::http_import_file_from_bytes(
+        "postman-shop.zip",
+        include_bytes!("../../../fixtures/http/postman-shop.zip"),
+    );
+    assert_eq!(
+        zip_file.encoding,
+        scripta_core::HttpImportEncoding::Base64
+    );
+    let preview = scripta_core::preview_http_import_files(&[zip_file]).unwrap();
+    assert!(
+        preview
+            .collections
+            .iter()
+            .any(|collection| collection.name == "Imported Shop API")
+    );
+    assert!(
+        !preview
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("ZIP archives"))
+    );
+
+    let invalid = scripta_core::HttpImportFile {
+        name: "invalid.zip".into(),
+        content: "not a zip".into(),
+        ..scripta_core::HttpImportFile::default()
+    };
+    assert!(scripta_core::preview_http_import_files(&[invalid]).is_err());
+}
+
 #[test]
 fn note_export_renders_html_and_pdf() {
     let temp = tempfile::tempdir().unwrap();

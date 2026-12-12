@@ -1,0 +1,29 @@
+[
+  {
+    "t": 0.1,
+    "type": "tap",
+    "key": "space-http"
+  },
+  {
+    "t": 0.35,
+    "type": "tap",
+    "key": "import-http"
+  },
+  {
+    "t": 0.55,
+    "type": "file-dialog",
+    "paths": [
+      "/home/ubuntu/repos/scripta/fixtures/http/postman-shop.zip"
+    ]
+  },
+  {
+    "t": 1.05,
+    "type": "tap",
+    "key": "http-import-apply"
+  },
+  {
+    "t": 1.8,
+    "type": "mark",
+    "name": "done"
+  }
+]

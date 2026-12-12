@@ -1,9 +1,11 @@
 //! HTTP collection importers. The initial implementation covers Postman
 //! Collection v2.1 JSON while preserving massCode's Markdown Vault layout.
 
+use base64::Engine;
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::fs;
+use std::io::Read;
 
 use crate::error::{CoreError, Result};
 use crate::http::{
@@ -18,20 +20,124 @@ pub struct HttpImportSummary {
     pub collections: usize,
     pub folders: usize,
     pub requests: usize,
+    pub environments: usize,
     pub warnings: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HttpImportKind {
     Postman,
+    PostmanEnvironment,
     OpenApi,
     Bruno,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum HttpImportEncoding {
+    #[default]
+    Text,
+    Base64,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct HttpImportFile {
     pub name: String,
     pub content: String,
+    pub encoding: HttpImportEncoding,
+}
+
+const HTTP_IMPORT_FILE_LIMIT: usize = 2 * 1024 * 1024;
+const HTTP_IMPORT_TOTAL_LIMIT: usize = 16 * 1024 * 1024;
+const HTTP_IMPORT_COUNT_LIMIT: usize = 1000;
+
+/// Build a massCode-shaped import file from picked bytes. ZIP payloads use
+/// base64 because that is what massCode's renderer sends to its main process.
+#[must_use]
+pub fn http_import_file_from_bytes(name: impl Into<String>, bytes: &[u8]) -> HttpImportFile {
+    let name = name.into();
+    if name.to_ascii_lowercase().ends_with(".zip") {
+        HttpImportFile {
+            name,
+            content: base64::engine::general_purpose::STANDARD.encode(bytes),
+            encoding: HttpImportEncoding::Base64,
+        }
+    } else {
+        HttpImportFile {
+            name,
+            content: String::from_utf8_lossy(bytes).into_owned(),
+            encoding: HttpImportEncoding::Text,
+        }
+    }
+}
+
+fn validate_http_import_files(files: &[HttpImportFile]) -> Result<()> {
+    if files.len() > HTTP_IMPORT_COUNT_LIMIT {
+        return Err(CoreError::InvalidInput("HTTP import file limit exceeded"));
+    }
+    let mut total = 0_usize;
+    for file in files {
+        let size = file.content.len();
+        total += size;
+        let limit = if file.name.to_ascii_lowercase().ends_with(".zip") {
+            HTTP_IMPORT_TOTAL_LIMIT
+        } else {
+            HTTP_IMPORT_FILE_LIMIT
+        };
+        if size > limit || total > HTTP_IMPORT_TOTAL_LIMIT {
+            return Err(CoreError::InvalidInput("HTTP import file limit exceeded"));
+        }
+    }
+    Ok(())
+}
+
+fn expand_http_import_files(files: &[HttpImportFile]) -> Result<Vec<HttpImportFile>> {
+    validate_http_import_files(files)?;
+    let mut expanded = Vec::new();
+    let mut unpacked_size = 0_usize;
+    for file in files {
+        if !file.name.to_ascii_lowercase().ends_with(".zip") {
+            expanded.push(file.clone());
+            continue;
+        }
+        let bytes = match file.encoding {
+            HttpImportEncoding::Base64 => base64::engine::general_purpose::STANDARD
+                .decode(file.content.as_bytes())
+                .map_err(|_| CoreError::InvalidInput("invalid HTTP import archive"))?,
+            HttpImportEncoding::Text => file.content.as_bytes().to_vec(),
+        };
+        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes))
+            .map_err(|_| CoreError::InvalidInput("invalid HTTP import archive"))?;
+        for index in 0..archive.len() {
+            let mut entry = archive
+                .by_index(index)
+                .map_err(|_| CoreError::InvalidInput("invalid HTTP import archive"))?;
+            if entry.is_dir() {
+                continue;
+            }
+            let path = entry.name().replace('\\', "/");
+            let lower = path.to_ascii_lowercase();
+            if !(lower.ends_with(".json") || lower.ends_with(".yaml") || lower.ends_with(".yml")) {
+                continue;
+            }
+            if expanded.len() >= HTTP_IMPORT_COUNT_LIMIT {
+                return Err(CoreError::InvalidInput("HTTP import file limit exceeded"));
+            }
+            let mut bytes = Vec::new();
+            entry
+                .read_to_end(&mut bytes)
+                .map_err(|_| CoreError::InvalidInput("invalid HTTP import archive"))?;
+            unpacked_size += bytes.len();
+            if bytes.len() > HTTP_IMPORT_FILE_LIMIT || unpacked_size > HTTP_IMPORT_TOTAL_LIMIT {
+                return Err(CoreError::InvalidInput("invalid HTTP import archive"));
+            }
+            expanded.push(HttpImportFile {
+                name: format!("{}/{}", file.name, path),
+                content: String::from_utf8_lossy(&bytes).into_owned(),
+                encoding: HttpImportEncoding::Text,
+            });
+        }
+    }
+    Ok(expanded)
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -74,6 +180,7 @@ pub fn apply_http_import(
 ) -> Result<HttpImportSummary> {
     match kind {
         HttpImportKind::Postman => import_postman_collection(vault, source),
+        HttpImportKind::PostmanEnvironment => import_postman_environment(vault, source),
         HttpImportKind::OpenApi => import_openapi_document(vault, source),
         HttpImportKind::Bruno => import_bruno_opencollection(vault, source),
     }
@@ -192,6 +299,12 @@ pub fn detect_http_import_kind(name: &str, source: &str) -> Option<HttpImportKin
     {
         return Some(HttpImportKind::Postman);
     }
+    if lower.ends_with(".json")
+        && yaml_value(&mapping, "values").is_some_and(serde_yaml::Value::is_sequence)
+        && !yaml_value(&mapping, "item").is_some_and(serde_yaml::Value::is_sequence)
+    {
+        return Some(HttpImportKind::PostmanEnvironment);
+    }
     if yaml_value(&mapping, "opencollection").is_some() {
         return Some(HttpImportKind::Bruno);
     }
@@ -217,6 +330,7 @@ fn merge_import_summary(target: &mut HttpImportSummary, summary: HttpImportSumma
     target.collections += summary.collections;
     target.folders += summary.folders;
     target.requests += summary.requests;
+    target.environments += summary.environments;
     target.warnings.extend(summary.warnings);
 }
 
@@ -231,14 +345,13 @@ pub fn apply_http_import_files(
     vault: &mut HttpVault,
     files: &[HttpImportFile],
 ) -> Result<HttpImportSummary> {
+    let files = expand_http_import_files(files)?;
     let mut combined = HttpImportSummary::default();
-    for file in files {
+    for file in &files {
         let Some(kind) = detect_http_import_kind(&file.name, &file.content) else {
-            combined.warnings.push(if file.name.to_ascii_lowercase().ends_with(".zip") {
-                format!("{}: ZIP archives are not yet supported", file.name)
-            } else {
-                format!("{}: Unsupported import file skipped", file.name)
-            });
+            combined
+                .warnings
+                .push(format!("{}: Unsupported import file skipped", file.name));
             continue;
         };
         match apply_http_import(vault, kind, &file.content) {
@@ -633,6 +746,80 @@ fn import_items(
         summary.requests += 1;
     }
     Ok(())
+}
+
+fn import_environment_unique(
+    vault: &mut HttpVault,
+    base_name: &str,
+    variables: std::collections::BTreeMap<String, String>,
+) -> Result<Id> {
+    let base_name = if base_name.trim().is_empty() {
+        "Imported environment"
+    } else {
+        base_name.trim()
+    };
+    for suffix in 0..=10_000 {
+        let candidate = if suffix == 0 {
+            base_name.to_string()
+        } else {
+            format!("{base_name} {suffix}")
+        };
+        match vault.create_environment(&candidate, variables.clone()) {
+            Ok(id) => return Ok(id),
+            Err(CoreError::NameConflict(_)) => continue,
+            Err(error) => return Err(error),
+        }
+    }
+    Err(CoreError::NameConflict(
+        "cannot generate unique environment name".into(),
+    ))
+}
+
+fn import_postman_environment(vault: &mut HttpVault, source: &str) -> Result<HttpImportSummary> {
+    let root: Value = serde_json::from_str(source)
+        .map_err(|error| CoreError::Parse(format!("invalid Postman environment JSON: {error}")))?;
+    let object = root
+        .as_object()
+        .ok_or_else(|| CoreError::Parse("Postman environment must be an object".into()))?;
+    let values = object
+        .get("values")
+        .and_then(Value::as_array)
+        .ok_or_else(|| CoreError::Parse("Postman environment values missing".into()))?;
+    let mut variables = std::collections::BTreeMap::new();
+    let mut warnings = Vec::new();
+    for value in values {
+        let Some(entry) = value.as_object() else {
+            continue;
+        };
+        let key = entry.get("key").and_then(Value::as_str).unwrap_or_default();
+        if key.is_empty() {
+            continue;
+        }
+        if entry.get("disabled").and_then(Value::as_bool) == Some(true)
+            || entry.get("enabled").and_then(Value::as_bool) == Some(false)
+        {
+            warnings.push(format!("Disabled variable \"{key}\" skipped"));
+            continue;
+        }
+        variables.insert(
+            key.to_string(),
+            entry
+                .get("value")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string(),
+        );
+    }
+    let name = object
+        .get("name")
+        .and_then(Value::as_str)
+        .unwrap_or("Imported environment");
+    import_environment_unique(vault, name, variables)?;
+    Ok(HttpImportSummary {
+        environments: 1,
+        warnings,
+        ..HttpImportSummary::default()
+    })
 }
 
 /// Import a Postman Collection v2.1 JSON document into the HTTP space.
@@ -1210,10 +1397,8 @@ pub fn import_openapi_document(vault: &mut HttpVault, source: &str) -> Result<Ht
     )?;
     if !environment_variables.is_empty() {
         let environment_name = format!("{title} Examples");
-        match vault.create_environment(&environment_name, environment_variables) {
-            Ok(_) | Err(CoreError::NameConflict(_)) => {}
-            Err(error) => return Err(error),
-        }
+        import_environment_unique(vault, &environment_name, environment_variables)?;
+        summary.environments += 1;
     }
     if summary.requests == 0 {
         return Err(CoreError::Parse(
@@ -1748,10 +1933,8 @@ pub fn import_bruno_opencollection(
         })
         .unwrap_or_default();
     if !variables.is_empty() {
-        match vault.create_environment(&format!("{title} Variables"), variables) {
-            Ok(_) | Err(CoreError::NameConflict(_)) => {}
-            Err(error) => return Err(error),
-        }
+        import_environment_unique(vault, &format!("{title} Variables"), variables)?;
+        summary.environments += 1;
     }
     if summary.requests == 0 {
         return Err(CoreError::Parse(

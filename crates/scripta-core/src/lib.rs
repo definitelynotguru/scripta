@@ -49,9 +49,10 @@ pub use http::{
     write_http_runtime_rules, write_http_runtime_scripts,
 };
 pub use http_import::{
-    HttpImportFile, HttpImportKind, HttpImportPreview, HttpImportPreviewCollection,
-    HttpImportPreviewEnvironment, HttpImportPreviewRequest, HttpImportSummary, apply_http_import,
-    apply_http_import_files, detect_http_import_kind, import_bruno_opencollection,
+    HttpImportEncoding, HttpImportFile, HttpImportKind, HttpImportPreview,
+    HttpImportPreviewCollection, HttpImportPreviewEnvironment, HttpImportPreviewRequest,
+    HttpImportSummary, apply_http_import, apply_http_import_files, detect_http_import_kind,
+    http_import_file_from_bytes, import_bruno_opencollection,
     import_openapi_document, import_postman_collection, preview_http_import,
     preview_http_import_files,
 };

@@ -5305,10 +5305,10 @@ runtime:
                         s.status = "Import failed: file count or size limit exceeded".into();
                         return;
                     }
-                    files.push(HttpImportFile {
-                        name: file.name().to_string(),
-                        content: String::from_utf8_lossy(&bytes).into_owned(),
-                    });
+                    files.push(scripta_core::http_import_file_from_bytes(
+                        file.name().to_string(),
+                        &bytes,
+                    ));
                 }
                 if files.is_empty() {
                     return;
@@ -5350,9 +5350,14 @@ runtime:
                 self.http_selected = summary.first_request;
                 self.load_http_editor();
                 self.status = format!(
-                    "Imported {} requests in {} collections{}",
+                    "Imported {} requests in {} collections{}{}",
                     summary.requests,
                     summary.collections,
+                    if summary.environments == 0 {
+                        String::new()
+                    } else {
+                        format!(" and {} environments", summary.environments)
+                    },
                     if summary.warnings.is_empty() {
                         String::new()
                     } else {

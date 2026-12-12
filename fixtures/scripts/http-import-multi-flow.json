@@ -14,7 +14,8 @@
     "type": "file-dialog",
     "paths": [
       "/home/ubuntu/repos/scripta/fixtures/http/postman-shop.json",
-      "/home/ubuntu/repos/scripta/fixtures/http/bruno-opencollection.yml"
+      "/home/ubuntu/repos/scripta/fixtures/http/bruno-opencollection.yml",
+      "/home/ubuntu/repos/scripta/fixtures/http/postman-environment.json"
     ]
   },
   {
