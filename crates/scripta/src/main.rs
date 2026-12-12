@@ -199,6 +199,52 @@ fn markdown_editor_spans(content: &str, font_size: f32) -> Vec<Span> {
     spans
 }
 
+fn markdown_editor_span_styles(
+    content: &str,
+    body_family: &str,
+    code_family: &str,
+    override_code_block_default: bool,
+) -> Vec<rune::SpanStyle> {
+    static INLINE_CODE: LazyLock<regex::Regex> =
+        LazyLock::new(|| regex::Regex::new(r"`([^`\n]+)`").expect("inline code regex"));
+    let body_family = body_family.trim();
+    let code_family = code_family.trim();
+    if content.is_empty() || body_family.is_empty() || code_family.is_empty() {
+        return Vec::new();
+    }
+
+    let mut styles = Vec::new();
+    let mut in_fence = false;
+    let mut offset = 0;
+    for raw_line in content.split_inclusive('\n') {
+        let line = raw_line.strip_suffix('\n').unwrap_or(raw_line);
+        let start = offset;
+        let end = start + line.len();
+        if start < end {
+            let trimmed = line.trim_start();
+            let fence = trimmed.starts_with("```") || trimmed.starts_with("~~~");
+            if fence || in_fence {
+                styles.push(rune::SpanStyle::new(start, end).family(code_family));
+            } else {
+                if override_code_block_default {
+                    styles.push(rune::SpanStyle::new(start, end).family(body_family));
+                }
+                for found in INLINE_CODE.find_iter(line) {
+                    styles.push(
+                        rune::SpanStyle::new(start + found.start(), start + found.end())
+                            .family(code_family),
+                    );
+                }
+            }
+            if fence {
+                in_fence = !in_fence;
+            }
+        }
+        offset += raw_line.len();
+    }
+    styles
+}
+
 fn markdown_line_bounds(content: &str, offset: usize) -> (usize, usize) {
     let bytes = content.as_bytes();
     let offset = offset.min(bytes.len());
@@ -637,25 +683,6 @@ fn remote_note_image(cache: &rune::ImageCache, source: &str, width: f32) -> Opti
         });
     }
     None
-}
-
-fn markdown_drawing_preview_block_keys(source: &str) -> Vec<(usize, String)> {
-    let mut keys = Vec::new();
-    let mut offset = 0;
-    for line in source.split_inclusive('\n') {
-        let trimmed = line.trim_end_matches(['\r', '\n']);
-        if let Some(captures) = IMAGE_PATTERN.captures(trimmed)
-            && let Some(target) = captures.get(2).map(|group| group.as_str())
-            && let Some(encoded_id) = target.strip_prefix("masscode://drawing/")
-        {
-            keys.push((
-                offset,
-                format!("note-drawing-preview-{}", percent_decode_path(encoded_id)),
-            ));
-        }
-        offset += line.len();
-    }
-    keys
 }
 
 fn embedded_note_image_for_source(
@@ -9641,22 +9668,19 @@ fn folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32) -> E
                 }
             },
         )
-        .on_payload_drop(
-            move |s: &mut State, payload: &DragPayload, point, _: &mut Tx| {
-                if let Some(drag) = payload.downcast_ref::<SnippetDrag>() {
-                    s.move_snippets_to_folder(&drag.0, Some(id));
-                } else if let Some(drag) = payload.downcast_ref::<FolderDrag>() {
-                    let position = if point.y < point.h * 0.25 {
-                        FolderDropPosition::Before
-                    } else if point.y > point.h * 0.75 {
-                        FolderDropPosition::After
-                    } else {
-                        FolderDropPosition::Center
-                    };
-                    s.move_folders_relative(&drag.0, id, position);
-                }
-            },
-        )
+        .on_payload_drop_as(move |s: &mut State, drag: &SnippetDrag, _, _: &mut Tx| {
+            s.move_snippets_to_folder(&drag.0, Some(id));
+        })
+        .on_payload_drop_as(move |s: &mut State, drag: &FolderDrag, point, _: &mut Tx| {
+            let position = if point.y < point.h * 0.25 {
+                FolderDropPosition::Before
+            } else if point.y > point.h * 0.75 {
+                FolderDropPosition::After
+            } else {
+                FolderDropPosition::Center
+            };
+            s.move_folders_relative(&drag.0, id, position);
+        })
         .on_drag_payload(move |_: &State| {
             Some(DragPayload::tagged(
                 "masscode/folders",
@@ -11294,22 +11318,22 @@ fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32)
                 }
             },
         )
-        .on_payload_drop(
-            move |s: &mut State, payload: &DragPayload, point, _: &mut Tx| {
-                if let Some(drag) = payload.downcast_ref::<NoteDrag>() {
-                    for note_id in &drag.0 {
-                        s.move_note_to_folder(*note_id, Some(id));
-                    }
-                } else if let Some(drag) = payload.downcast_ref::<NoteFolderDrag>() {
-                    let position = if point.y < point.h * 0.25 {
-                        FolderDropPosition::Before
-                    } else if point.y > point.h * 0.75 {
-                        FolderDropPosition::After
-                    } else {
-                        FolderDropPosition::Center
-                    };
-                    s.move_note_folders_relative(&drag.0, id, position);
-                }
+        .on_payload_drop_as(move |s: &mut State, drag: &NoteDrag, _, _: &mut Tx| {
+            for note_id in &drag.0 {
+                s.move_note_to_folder(*note_id, Some(id));
+            }
+            s.payload_hover_note_folder = None;
+        })
+        .on_payload_drop_as(
+            move |s: &mut State, drag: &NoteFolderDrag, point, _: &mut Tx| {
+                let position = if point.y < point.h * 0.25 {
+                    FolderDropPosition::Before
+                } else if point.y > point.h * 0.75 {
+                    FolderDropPosition::After
+                } else {
+                    FolderDropPosition::Center
+                };
+                s.move_note_folders_relative(&drag.0, id, position);
                 s.payload_hover_note_folder = None;
             },
         )
@@ -15089,6 +15113,12 @@ fn note_detail(s: &State) -> El {
             &s.note_editor.text,
             notes_editor_preferences.notes_editor_font_size,
         ))
+        .span_styles(markdown_editor_span_styles(
+            &s.note_editor.text,
+            &notes_editor_preferences.notes_editor_font_family,
+            &notes_editor_preferences.notes_editor_code_font_family,
+            s.note_editor_mode == NotesEditorMode::Raw,
+        ))
         .rich_style(RichStyle {
             code_bg: Color::TRANSPARENT,
             code_block_bg: Color::TRANSPARENT,
@@ -15312,7 +15342,6 @@ fn note_detail(s: &State) -> El {
             .child(
                 Markdown::new(s.note_editor.text.clone())
                     .style(markdown_style)
-                    .block_keys(markdown_drawing_preview_block_keys(&s.note_editor.text))
                     .images(move |source| {
                         let (root, path) = preview_image_context.as_ref()?;
                         let image = embedded_note_image_for_source(

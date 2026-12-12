@@ -12,7 +12,7 @@ Entries are separated into:
 
 ### RU-001: Script modifiers distinguish physical Ctrl from primary-command chords
 
-Status: filed upstream documentation issue [#6480](https://github.com/anomalyco/rune/issues/6480).
+Status: fixed upstream in [#6494](https://github.com/anomalyco/rune/pull/6494); issue [#6480](https://github.com/anomalyco/rune/issues/6480) is closed. Scripta pins the fixed Rune revision.
 
 Observed while scripting the app in `fixtures/scripts/edit-flow.json`:
 
@@ -77,7 +77,7 @@ Current investigation update: `rune-kit` Markdown is now integrated in the notes
 
 ### RU-006: Multiline `text_input` requires an explicit newline mode
 
-Status: filed upstream documentation issue [#6481](https://github.com/anomalyco/rune/issues/6481).
+Status: fixed upstream in [#6494](https://github.com/anomalyco/rune/pull/6494); issue [#6481](https://github.com/anomalyco/rune/issues/6481) is closed. Scripta pins the fixed Rune revision.
 
 Observed in math/notes/tool editors: Enter activation does not insert a newline in multiline text inputs unless the element sets:
 
@@ -91,7 +91,7 @@ Possible upstream documentation note: multiline editor examples should explicitl
 
 ### RU-007: Mixed typed drag payloads require an untyped fallback path
 
-Status: filed upstream documentation/API issue [#6483](https://github.com/anomalyco/rune/issues/6483).
+Status: fixed upstream in [#6498](https://github.com/anomalyco/rune/pull/6498); issue [#6483](https://github.com/anomalyco/rune/issues/6483) is closed. Scripta now chains typed `.on_payload_drop_as` handlers for mixed snippet/folder and note/folder drop targets.
 
 Rune supports typed drag payloads through `DragPayload`, `.on_drag_payload`, `.drag_preview_label`, `.accepts_payload`, and `.on_payload_drop`. In the Scripta sidebar, rows can accept multiple payload types (for example snippets and HTTP requests/folders). The reliable composition is untyped `.on_payload_drop` plus `downcast_ref` for each concrete payload type.
 
@@ -99,7 +99,7 @@ This is workable, but the typed API gives the impression that multiple typed han
 
 ### RU-008: Scripted `type` targets focus, not element position
 
-Status: filed upstream documentation issue [#6482](https://github.com/anomalyco/rune/issues/6482).
+Status: fixed upstream in [#6494](https://github.com/anomalyco/rune/pull/6494); issue [#6482](https://github.com/anomalyco/rune/issues/6482) is closed. Scripta pins the fixed Rune revision.
 
 Headless scripts must first tap/focus a text input before:
 
@@ -133,7 +133,7 @@ Do not file an issue from speculation; each candidate must have a minimal reprod
 
 ### RU-010: Per-range font families inside editable `text_input`
 
-Status: filed upstream feature request [#6556](https://github.com/anomalyco/rune/issues/6556).
+Status: implemented upstream in [#6569](https://github.com/anomalyco/rune/pull/6569); issue [#6556](https://github.com/anomalyco/rune/issues/6556) is closed. Scripta now applies configured body/code families with input-safe `.span_styles`.
 
 massCode Notes has separate `fontFamily` and `codeFontFamily` settings. A faithful raw Markdown editor needs normal text in the configured body family while inline and fenced code ranges use the configured code family.
 
@@ -144,15 +144,15 @@ Current Rune evidence:
 - `El::span_family` accepts arbitrary families, but its API documentation says it is ignored on `text_input`.
 - `Block::Code` provides the line-number gutter used by Scripta, but code blocks force monospace shaping for every line, so it cannot be combined with a proportional configured body font.
 
-Consequence: Scripta currently chooses the built-in gutter and accepts monospaced raw-editor text as a compromise. A minimal upstream feature request should ask for input-safe per-range family overrides, or a line-number gutter API that does not require reclassifying every paragraph as `Block::Code`.
+Consequence before the fix: Scripta chose the built-in gutter and accepted monospaced raw-editor text as a compromise. After Rune #6569, raw-mode noncode ranges explicitly use the configured body family while inline and fenced code ranges use the configured code family, preserving the `Block::Code` line-number gutter.
 
 ### RU-011: `Markdown::image_frame` keys are overwritten by top-level block keys
 
-Status: filed upstream API/documentation issue [#6575](https://github.com/anomalyco/rune/issues/6575).
+Status: fixed upstream in [#6576](https://github.com/anomalyco/rune/pull/6576); issue [#6575](https://github.com/anomalyco/rune/issues/6575) is closed. Scripta removed the `block_keys` workaround and keys clickable drawing frames directly.
 
 Scripta needed a stable automation/accessibility key for clickable drawing embeds in static Markdown Preview. The `image_frame` documentation says an app can key the returned image element, but the Markdown block renderer applies its generated `b{index}` key (or a `block_keys` key) to that same element after the callback returns. Because `El::key` replaces rather than wraps, the frame callback key is lost.
 
-Workaround: compute drawing-image top-level block byte offsets and pass stable keys through `Markdown::block_keys`. That is now implemented for Preview drawing navigation, but the API/documentation mismatch remains upstream.
+Former workaround: compute drawing-image top-level block byte offsets and pass stable keys through `Markdown::block_keys`. Rune #6576 now preserves explicit keys inside block containers, so Scripta keys the image frame directly and no longer passes those block keys.
 
 ## Performance observations that may become upstream reports
 
