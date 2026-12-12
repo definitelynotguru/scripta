@@ -414,6 +414,48 @@ def main():
             for cleanup_id in (source_note_id, linked_target_id):
                 request("DELETE", f"/notes/{cleanup_id}", token="test-session")
 
+            postman = json.dumps({
+                "info": {"name": "Imported API", "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
+                "item": [{"name": "Get widgets", "request": {"method": "GET", "url": "https://api.example.com/widgets"}}],
+            })
+            import_files = [{"name": "collection.json", "content": postman}]
+            status, preview, _ = request("POST", "/http-import/preview", {"files": import_files}, token="test-session")
+            expect(status == 200 and preview["collections"] and preview["collections"][0]["name"] == "Imported API", "http import preview collection")
+            expect(preview["collections"][0]["requests"] == 1 and preview["collections"][0]["index"] == 0, "http import preview counts")
+            status, applied, _ = request("POST", "/http-import/apply", {"files": import_files}, token="test-session")
+            expect(status == 200 and applied["requests"] == 1 and applied["collections"] == 1, "http import apply counts")
+            expect(applied["createdCollectionNames"] == ["Imported API"], "http import created names")
+            status, folders_after, _ = request("GET", "/http-folders", token="test-session")
+            expect(any(item["name"] == "Imported API" for item in folders_after), "http import folder persisted")
+            status, applied_none, _ = request("POST", "/http-import/apply", {"files": import_files, "selectedCollectionIndexes": []}, token="test-session")
+            expect(status == 200 and applied_none["collections"] == 0 and applied_none["requests"] == 0, "http import empty selection")
+            status, applied_dupe, _ = request("POST", "/http-import/apply", {"files": import_files}, token="test-session")
+            expect(status == 200 and applied_dupe["createdCollectionNames"] == ["Imported API 2"], "http import unique naming")
+            status, preview_files, _ = request("POST", "/http-import/preview", {"files": [{"name": "bad.json", "content": "not json"}]}, token="test-session")
+            expect(status in (200, 400), "http import invalid handled")
+            for folder in list(folders_after):
+                if folder["name"].startswith("Imported API"):
+                    request("DELETE", f"/http-folders/{folder['id']}", token="test-session")
+            status, folders_clean, _ = request("GET", "/http-folders", token="test-session")
+            for folder in folders_clean:
+                if folder["name"].startswith("Imported API"):
+                    request("DELETE", f"/http-folders/{folder['id']}", token="test-session")
+
+            vscode = json.dumps({"Clone Arc": {"prefix": "cl", "body": ["fn clone() {}"], "description": "test"}})
+            status, snippet_preview, _ = request("POST", "/imports/preview", {"source": "vscode-snippets", "files": [{"name": "rust.code-snippets", "content": vscode}]}, token="test-session")
+            expect(status == 200 and snippet_preview["snippets"] == 1 and snippet_preview["source"] == "vscode-snippets", "snippet import preview")
+            status, snippet_applied, _ = request("POST", "/imports/apply", {"source": "vscode-snippets", "files": [{"name": "rust.code-snippets", "content": vscode}]}, token="test-session")
+            expect(status == 200 and snippet_applied["snippets"] == 1 and "Clone Arc" in snippet_applied["createdSnippetNames"], "snippet import apply")
+            expect(snippet_applied["createdRootFolderName"], "snippet import root folder")
+
+            obsidian_files = [{"name": "note.md", "content": "# Imported Note\n\nsome words here"}]
+            status, obsidian_preview, _ = request("POST", "/imports/preview", {"source": "obsidian", "files": obsidian_files}, token="test-session")
+            expect(status == 200 and obsidian_preview["notes"] == 1 and obsidian_preview["source"] == "obsidian", "obsidian import preview")
+            status, obsidian_applied, _ = request("POST", "/imports/apply", {"source": "obsidian", "files": obsidian_files}, token="test-session")
+            expect(status == 200 and obsidian_applied["notes"] == 1, "obsidian import apply")
+            status, auto_preview, _ = request("POST", "/imports/preview", {"files": obsidian_files}, token="test-session")
+            expect(status == 200 and auto_preview["source"] == "obsidian", "import source auto-detection")
+
             status, body, _ = request("GET", "/system/storage-vault-path", token="test-session")
             expect(status == 200 and body["vaultPath"] == str(vault), "system vault path")
             print("api verification passed")

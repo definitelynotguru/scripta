@@ -10,10 +10,13 @@ use std::sync::{Arc, Mutex};
 
 use scripta_core::{
     ContentSortField, ContentSortOrder, CoreError, Folder, FolderPatch, FragmentPatch,
-    HttpAuth, HttpFolder, HttpFolderPatch, HttpFormDataEntry, HttpKeyValue, HttpRequest,
-    HttpRequestPatch, HttpRequestQuery, HttpVault, InternalLinkLookupItem,
-    InternalLinkTargetKind, NewFragment, Note, NotePatch, NoteQuery, NotesVault, Snippet,
-    SnippetPatch, SnippetQuery, Vault, build_internal_link_markdown, find_internal_links,
+    HttpAuth, HttpFolder, HttpFolderPatch, HttpFormDataEntry, HttpImportEncoding, HttpImportFile,
+    HttpKeyValue, HttpRequest, HttpRequestPatch, HttpRequestQuery, HttpVault,
+    InternalLinkLookupItem, InternalLinkTargetKind, NewFragment, Note, NoteImportFile, NotePatch,
+    NoteQuery, NotesVault, Snippet, SnippetImportFile, SnippetImportSource, SnippetPatch,
+    SnippetQuery, Vault, apply_http_import_files, apply_obsidian_import, apply_snippet_import_result, build_internal_link_markdown, detect_snippet_import_source,
+    fetch_github_gist_import, find_internal_links, preview_http_import_files,
+    preview_obsidian_import, preview_snippet_import_result,
     resolve_internal_link_target,
 };
 use serde_json::json;
@@ -793,6 +796,313 @@ fn graph_notes_and_items(root: &PathBuf) -> Result<(Vec<Note>, Vec<(u64, String)
     Ok((notes, snippets, http_requests, vault))
 }
 
+fn import_warning_json(warning: &str) -> serde_json::Value {
+    if let Some((source, message)) = warning.split_once(": ") {
+        json!({ "message": message, "source": source })
+    } else {
+        json!({ "message": warning, "source": "" })
+    }
+}
+
+fn structured_import_warning_json(warning: &str) -> serde_json::Value {
+    if let Some((source, message)) = warning.split_once(": ") {
+        json!({ "code": "import-warning", "source": source, "details": { "message": message } })
+    } else {
+        json!({ "code": "import-warning", "source": "", "details": { "message": warning } })
+    }
+}
+
+fn body_import_files(body: &serde_json::Value) -> Vec<(String, String, bool, String)> {
+    body.get("files")
+        .and_then(|value| value.as_array())
+        .map(|files| {
+            files
+                .iter()
+                .filter_map(|file| {
+                    let name = file.get("name").and_then(|value| value.as_str())?.to_string();
+                    let content = file
+                        .get("content")
+                        .and_then(|value| value.as_str())
+                        .unwrap_or_default()
+                        .to_string();
+                    let base64 =
+                        file.get("encoding").and_then(|value| value.as_str()) == Some("base64");
+                    let relative_path = file
+                        .get("relativePath")
+                        .and_then(|value| value.as_str())
+                        .unwrap_or_default()
+                        .to_string();
+                    Some((name, content, base64, relative_path))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn http_import_files_from_body(body: &serde_json::Value) -> Result<Vec<HttpImportFile>, String> {
+    let mut files = Vec::new();
+    for (name, content, base64, _relative) in body_import_files(body) {
+        let is_zip = name.to_ascii_lowercase().ends_with(".zip");
+        if base64 && !is_zip {
+            let bytes = base64::Engine::decode(
+                &base64::engine::general_purpose::STANDARD,
+                content.as_bytes(),
+            )
+            .map_err(|_| format!("{name}: invalid base64 import content"))?;
+            files.push(HttpImportFile {
+                name,
+                content: String::from_utf8_lossy(&bytes).to_string(),
+                encoding: HttpImportEncoding::Text,
+            });
+        } else {
+            files.push(HttpImportFile {
+                name,
+                content,
+                encoding: if base64 {
+                    HttpImportEncoding::Base64
+                } else {
+                    HttpImportEncoding::Text
+                },
+            });
+        }
+    }
+    Ok(files)
+}
+
+fn unique_http_child_name(
+    vault: &HttpVault,
+    parent_id: Option<u64>,
+    base: &str,
+    folder: bool,
+) -> String {
+    let mut name = base.to_string();
+    let mut suffix = 2u32;
+    loop {
+        let conflict = if folder {
+            vault.folders().iter().any(|item| {
+                item.parent_id == parent_id && item.name.eq_ignore_ascii_case(&name)
+            })
+        } else {
+            vault.requests().iter().any(|item| {
+                item.folder_id == parent_id
+                    && item.is_deleted == 0
+                    && item.name.eq_ignore_ascii_case(&name)
+            })
+        };
+        if !conflict {
+            return name;
+        }
+        name = format!("{base} {suffix}");
+        suffix += 1;
+    }
+}
+
+fn copy_http_request_into(
+    temp: &HttpVault,
+    real: &mut HttpVault,
+    request_id: u64,
+    folder_id: Option<u64>,
+) -> Result<(), CoreError> {
+    let request = temp
+        .requests()
+        .iter()
+        .find(|request| request.id == request_id)
+        .ok_or(CoreError::InvalidInput("imported request missing"))?
+        .clone();
+    let name = unique_http_child_name(real, folder_id, &request.name, false);
+    let id = real.create_request(&name, folder_id)?;
+    real.update_request(
+        id,
+        HttpRequestPatch {
+            protocol: Some(request.protocol.clone()),
+            method: Some(request.method.clone()),
+            url: Some(request.url.clone()),
+            headers: Some(request.headers.clone()),
+            query: Some(request.query.clone()),
+            body_type: Some(request.body_type.clone()),
+            body: Some(request.body.clone()),
+            form_data: Some(request.form_data.clone()),
+            auth: Some(request.auth.clone()),
+            runtime: Some(request.runtime.clone()),
+            description: Some(request.description.clone()),
+            is_favorites: Some(request.is_favorites),
+            ..HttpRequestPatch::default()
+        },
+    )
+}
+
+fn copy_http_folder_into(
+    temp: &HttpVault,
+    real: &mut HttpVault,
+    temp_folder_id: u64,
+    real_parent: Option<u64>,
+    counts: &mut (usize, usize),
+) -> Result<u64, CoreError> {
+    let folder = temp
+        .folders()
+        .iter()
+        .find(|folder| folder.id == temp_folder_id)
+        .ok_or(CoreError::InvalidInput("imported folder missing"))?
+        .clone();
+    let name = unique_http_child_name(real, real_parent, &folder.name, true);
+    let new_id = real.create_folder(&name, real_parent)?;
+    let mut patch = HttpFolderPatch::default();
+    if folder.icon.is_some() {
+        patch.icon = Some(folder.icon.clone());
+    }
+    if folder.collection_config.is_some() {
+        patch.collection_config = Some(folder.collection_config.clone());
+    }
+    if patch != HttpFolderPatch::default() {
+        real.update_folder(new_id, patch)?;
+    }
+    counts.0 += 1;
+    for request in temp
+        .requests()
+        .iter()
+        .filter(|request| request.folder_id == Some(temp_folder_id))
+        .map(|request| request.id)
+        .collect::<Vec<_>>()
+    {
+        copy_http_request_into(temp, real, request, Some(new_id))?;
+        counts.1 += 1;
+    }
+    for child in temp
+        .folders()
+        .iter()
+        .filter(|folder| folder.parent_id == Some(temp_folder_id))
+        .map(|folder| folder.id)
+        .collect::<Vec<_>>()
+    {
+        copy_http_folder_into(temp, real, child, Some(new_id), counts)?;
+    }
+    Ok(new_id)
+}
+
+fn apply_http_import_api(
+    root: &PathBuf,
+    files: &[HttpImportFile],
+    selected_collections: Option<&Vec<u64>>,
+    selected_environments: Option<&Vec<u64>>,
+) -> Result<serde_json::Value, CoreError> {
+    let temp_root = std::env::temp_dir().join(format!(
+        "scripta-api-import-{}",
+        uuid::Uuid::new_v4()
+    ));
+    std::fs::create_dir_all(&temp_root).map_err(|_error| CoreError::InvalidInput("import preview workspace unavailable"))?;
+    let result = (|| {
+        let mut temp = HttpVault::open(&temp_root)?;
+        let summary = apply_http_import_files(&mut temp, files)?;
+        let mut real = HttpVault::open(root)?;
+        let collection_ids = temp
+            .folders()
+            .iter()
+            .filter(|folder| folder.parent_id.is_none())
+            .map(|folder| folder.id)
+            .collect::<Vec<_>>();
+        let environment_ids = temp
+            .environments()
+            .iter()
+            .map(|environment| environment.id)
+            .collect::<Vec<_>>();
+        let mut counts = (0usize, 0usize);
+        let mut collections_created = 0usize;
+        let mut created_names = Vec::new();
+        for (index, folder_id) in collection_ids.iter().enumerate() {
+            let selected = selected_collections
+                .is_none_or(|selection| selection.contains(&(index as u64)));
+            if !selected {
+                continue;
+            }
+            let copied_id = copy_http_folder_into(&temp, &mut real, *folder_id, None, &mut counts)?;
+            collections_created += 1;
+            if let Some(folder) = real.folders().iter().find(|folder| folder.id == copied_id) {
+                created_names.push(folder.name.clone());
+            }
+        }
+        let mut environments_created = 0usize;
+        for (index, environment_id) in environment_ids.iter().enumerate() {
+            let selected = selected_environments
+                .is_none_or(|selection| selection.contains(&(index as u64)));
+            if !selected {
+                continue;
+            }
+            if let Some(environment) = temp
+                .environments()
+                .iter()
+                .find(|environment| environment.id == *environment_id)
+            {
+                if real
+                    .create_environment(&environment.name, environment.variables.clone())
+                    .is_ok()
+                {
+                    environments_created += 1;
+                }
+            }
+        }
+        Ok(json!({
+            "collections": collections_created,
+            "createdCollectionNames": created_names,
+            "environments": environments_created,
+            "folders": counts.0,
+            "requests": counts.1,
+            "warnings": summary
+                .warnings
+                .iter()
+                .map(|warning| import_warning_json(warning))
+                .collect::<Vec<_>>(),
+        }))
+    })();
+    let _ = std::fs::remove_dir_all(&temp_root);
+    result
+}
+
+fn http_import_preview_json(preview: scripta_core::HttpImportPreview) -> serde_json::Value {
+    json!({
+        "collections": preview
+            .collections
+            .iter()
+            .enumerate()
+            .map(|(index, collection)| {
+                json!({
+                    "index": index,
+                    "name": collection.name,
+                    "folders": collection.folders,
+                    "requests": collection.requests,
+                    "runtime": collection
+                        .runtime
+                        .iter()
+                        .map(|request| {
+                            json!({
+                                "name": request.name,
+                                "assertions": request.assertions,
+                                "scripts": request.scripts,
+                            })
+                        })
+                        .collect::<Vec<_>>(),
+                })
+            })
+            .collect::<Vec<_>>(),
+        "environments": preview
+            .environments
+            .iter()
+            .enumerate()
+            .map(|(index, environment)| {
+                json!({
+                    "index": index,
+                    "name": environment.name,
+                    "variables": environment.variables,
+                })
+            })
+            .collect::<Vec<_>>(),
+        "warnings": preview
+            .warnings
+            .iter()
+            .map(|warning| import_warning_json(warning))
+            .collect::<Vec<_>>(),
+    })
+}
+
 fn read_json_body(
     request: &mut tiny_http::Request,
 ) -> Result<serde_json::Value, Response<std::io::Cursor<Vec<u8>>>> {
@@ -1136,6 +1446,13 @@ fn note_capture_content(body: &serde_json::Value) -> String {
     source_lines.push(format!("Captured: {}", capture_timestamp(body)));
     lines.extend(source_lines.into_iter().map(|line| format!("> {line}")));
     lines.join("\n")
+}
+
+fn finish_request(
+    request: tiny_http::Request,
+    response: Response<std::io::Cursor<Vec<u8>>>,
+) {
+    let _ = request.respond(response);
 }
 
 fn handle_request(
@@ -2480,6 +2797,281 @@ fn handle_request(
             }
             Err(response) => response,
         },
+        ("POST", ["http-import", "preview"]) => match read_json_body(&mut request) {
+            Ok(body) => match http_import_files_from_body(&body) {
+                Ok(files) => match preview_http_import_files(&files) {
+                    Ok(preview) => json_response(200, http_import_preview_json(preview)),
+                    Err(error) => core_error_response(error),
+                },
+                Err(message) => error_response(400, &message),
+            },
+            Err(response) => response,
+        },
+        ("POST", ["http-import", "apply"]) => match read_json_body(&mut request) {
+            Ok(body) => match http_import_files_from_body(&body) {
+                Ok(files) => {
+                    let selected_collections = body
+                        .get("selectedCollectionIndexes")
+                        .and_then(|value| value.as_array())
+                        .map(|items| items.iter().filter_map(|value| value.as_u64()).collect::<Vec<_>>());
+                    let selected_environments = body
+                        .get("selectedEnvironmentIndexes")
+                        .and_then(|value| value.as_array())
+                        .map(|items| items.iter().filter_map(|value| value.as_u64()).collect::<Vec<_>>());
+                    match apply_http_import_api(
+                        root,
+                        &files,
+                        selected_collections.as_ref(),
+                        selected_environments.as_ref(),
+                    ) {
+                        Ok(value) => json_response(200, value),
+                        Err(error) => core_error_response(error),
+                    }
+                }
+                Err(message) => error_response(400, &message),
+            },
+            Err(response) => response,
+        },
+        ("POST", ["imports", "preview"]) | ("POST", ["imports", "apply"]) => {
+            let applying = segments.as_slice() == ["imports", "apply"];
+            match read_json_body(&mut request) {
+                Ok(body) => {
+                    let files = body_import_files(&body)
+                        .iter()
+                        .map(|(name, content, base64, relative)| {
+                            let decoded = if *base64 {
+                                base64::Engine::decode(
+                                    &base64::engine::general_purpose::STANDARD,
+                                    content.as_bytes(),
+                                )
+                                .map(|bytes| String::from_utf8_lossy(&bytes).to_string())
+                                .unwrap_or_else(|_| content.clone())
+                            } else {
+                                content.clone()
+                            };
+                            (name.clone(), decoded, relative.clone())
+                        })
+                        .collect::<Vec<_>>();
+                    let explicit_source = body.get("source").and_then(|value| value.as_str());
+                    let space = body.get("space").and_then(|value| value.as_str());
+                    let url = body
+                        .get("url")
+                        .and_then(|value| value.as_str())
+                        .unwrap_or_default()
+                        .trim()
+                        .to_string();
+                    let snippet_files = files
+                        .iter()
+                        .map(|(name, content, relative)| SnippetImportFile {
+                            name: name.clone(),
+                            content: content.clone(),
+                            relative_path: relative.clone(),
+                        })
+                        .collect::<Vec<_>>();
+                    let note_files = files
+                        .iter()
+                        .map(|(name, content, relative)| NoteImportFile {
+                            name: name.clone(),
+                            content: content.clone(),
+                            relative_path: relative.clone(),
+                        })
+                        .collect::<Vec<_>>();
+                    let has_markdown = files.iter().any(|(name, _, relative)| {
+                        let path = if relative.is_empty() { name } else { relative };
+                        path.to_ascii_lowercase().ends_with(".md")
+                    });
+                    let detected = explicit_source.map(|value| value.to_string()).or_else(|| {
+                        if space == Some("notes") {
+                            Some("obsidian".into())
+                        } else if !url.is_empty() {
+                            Some("github-gists".into())
+                        } else if space == Some("code") {
+                            detect_snippet_import_source(&snippet_files).map(|source| match source {
+                                SnippetImportSource::VSCode => "vscode-snippets".into(),
+                                SnippetImportSource::Raycast => "raycast-snippets".into(),
+                                SnippetImportSource::SnippetsLab => "snippetslab".into(),
+                                SnippetImportSource::GitHubGist => "github-gists".into(),
+                            })
+                        } else if has_markdown {
+                            Some("obsidian".into())
+                        } else {
+                            detect_snippet_import_source(&snippet_files).map(|source| match source {
+                                SnippetImportSource::VSCode => "vscode-snippets".into(),
+                                SnippetImportSource::Raycast => "raycast-snippets".into(),
+                                SnippetImportSource::SnippetsLab => "snippetslab".into(),
+                                SnippetImportSource::GitHubGist => "github-gists".into(),
+                            })
+                        }
+                    });
+                    let Some(source) = detected else {
+                        return finish_request(
+                            request,
+                            error_response(400, "Import format could not be detected"),
+                        );
+                    };
+                    let snippet_source = match source.as_str() {
+                        "vscode-snippets" => Some(SnippetImportSource::VSCode),
+                        "raycast-snippets" => Some(SnippetImportSource::Raycast),
+                        "snippetslab" => Some(SnippetImportSource::SnippetsLab),
+                        "github-gists" => Some(SnippetImportSource::GitHubGist),
+                        _ => None,
+                    };
+                    if source == "obsidian" {
+                        if applying {
+                            let result = with_notes_vault(root, |vault| {
+                                let before = vault
+                                    .notes()
+                                    .iter()
+                                    .map(|note| note.id)
+                                    .collect::<std::collections::HashSet<_>>();
+                                let summary = apply_obsidian_import(vault, &note_files)?;
+                                let created = vault
+                                    .notes()
+                                    .iter()
+                                    .filter(|note| !before.contains(&note.id))
+                                    .map(|note| note.name.clone())
+                                    .collect::<Vec<_>>();
+                                let root_name = summary
+                                    .root_folder
+                                    .and_then(|id| {
+                                        vault.folders().iter().find(|folder| folder.id == id)
+                                    })
+                                    .map(|folder| folder.name.clone())
+                                    .unwrap_or_default();
+                                Ok(json!({
+                                    "createdRootFolderName": root_name,
+                                    "createdSnippetNames": created,
+                                    "folders": summary.folders,
+                                    "notes": summary.notes,
+                                    "snippets": 0,
+                                    "source": "obsidian",
+                                    "tags": summary.tags,
+                                    "warnings": summary
+                                        .warnings
+                                        .iter()
+                                        .map(|warning| structured_import_warning_json(warning))
+                                        .collect::<Vec<_>>(),
+                                }))
+                            });
+                            match result {
+                                Ok(value) => json_response(200, value),
+                                Err(error) => core_error_response(error),
+                            }
+                        } else {
+                            let preview = preview_obsidian_import(&note_files);
+                            json_response(
+                                200,
+                                json!({
+                                    "folders": preview
+                                        .folders
+                                        .iter()
+                                        .map(|(path, count)| json!({ "path": path, "snippets": count }))
+                                        .collect::<Vec<_>>(),
+                                    "groups": [],
+                                    "notes": preview.notes,
+                                    "snippets": 0,
+                                    "source": "obsidian",
+                                    "tags": preview.tags,
+                                    "warnings": preview
+                                        .warnings
+                                        .iter()
+                                        .map(|warning| structured_import_warning_json(warning))
+                                        .collect::<Vec<_>>(),
+                                }),
+                            )
+                        }
+                    } else if let Some(snippet_source) = snippet_source {
+                        let parsed = if snippet_source == SnippetImportSource::GitHubGist {
+                            match fetch_github_gist_import(&url) {
+                                Ok(result) => Some(result),
+                                Err(_) => None,
+                            }
+                        } else {
+                            Some(scripta_core::parse_snippet_import_files(
+                                snippet_source,
+                                &snippet_files,
+                            ))
+                        };
+                        let Some(parsed) = parsed else {
+                            return finish_request(
+                                request,
+                                error_response(400, "GitHub Gist import failed"),
+                            );
+                        };
+                        if applying {
+                            let result = with_vault(root, |vault| {
+                                let before = vault
+                                    .snippets()
+                                    .iter()
+                                    .map(|snippet| snippet.id)
+                                    .collect::<std::collections::HashSet<_>>();
+                                let summary = apply_snippet_import_result(
+                                    vault,
+                                    snippet_source,
+                                    parsed,
+                                )?;
+                                let created = vault
+                                    .snippets()
+                                    .iter()
+                                    .filter(|snippet| !before.contains(&snippet.id))
+                                    .map(|snippet| snippet.name.clone())
+                                    .collect::<Vec<_>>();
+                                let root_name = summary
+                                    .root_folder
+                                    .and_then(|id| {
+                                        vault.folders().iter().find(|folder| folder.id == id)
+                                    })
+                                    .map(|folder| folder.name.clone())
+                                    .unwrap_or_default();
+                                Ok(json!({
+                                    "createdRootFolderName": root_name,
+                                    "createdSnippetNames": created,
+                                    "folders": summary.folders,
+                                    "notes": 0,
+                                    "snippets": summary.snippets,
+                                    "source": source,
+                                    "tags": summary.tags,
+                                    "warnings": summary
+                                        .warnings
+                                        .iter()
+                                        .map(|warning| structured_import_warning_json(warning))
+                                        .collect::<Vec<_>>(),
+                                }))
+                            });
+                            match result {
+                                Ok(value) => json_response(200, value),
+                                Err(error) => core_error_response(error),
+                            }
+                        } else {
+                            let preview = preview_snippet_import_result(&parsed);
+                            json_response(
+                                200,
+                                json!({
+                                    "folders": preview
+                                        .folders
+                                        .iter()
+                                        .map(|(path, count)| json!({ "path": path, "snippets": count }))
+                                        .collect::<Vec<_>>(),
+                                    "groups": [],
+                                    "notes": 0,
+                                    "snippets": preview.snippets,
+                                    "source": source,
+                                    "tags": preview.tags,
+                                    "warnings": preview
+                                        .warnings
+                                        .iter()
+                                        .map(|warning| structured_import_warning_json(warning))
+                                        .collect::<Vec<_>>(),
+                                }),
+                            )
+                        }
+                    } else {
+                        error_response(400, "Import format could not be detected")
+                    }
+                }
+                Err(response) => response,
+            }
+        }
         ("GET", ["http-requests"]) => {
             let query_pairs = parsed
                 .query_pairs()

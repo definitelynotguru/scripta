@@ -234,7 +234,7 @@ fn summarize_import_preview(vault: &HttpVault, warnings: Vec<String>) -> HttpImp
                 } else if pre_request.trim().is_empty() && post_response.trim().is_empty() {
                     "none"
                 } else {
-                    "translated"
+                    "converted"
                 };
                 HttpImportPreviewRequest {
                     collection: root_folder.name.clone(),
