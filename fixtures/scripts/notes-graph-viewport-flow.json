@@ -2,7 +2,7 @@
   {"t":0.1,"type":"tap","key":"space-notes"},
   {"t":0.45,"type":"tap","key":"notes-dashboard-open"},
   {"t":0.9,"type":"tap","key":"open-notes-graph"},
-  {"t":1.2,"type":"wheel","key":"notes-graph-full-canvas","dy":-40},
-  {"t":1.45,"type":"drag","key":"notes-graph-full-canvas","dx":80,"dy":50,"dur":0.2},
+  {"t":1.2,"type":"wheel","x":500,"y":150,"dy":-40},
+  {"t":1.45,"type":"drag","x":500,"y":150,"dx":80,"dy":50,"dur":0.2},
   {"t":2.0,"type":"mark","name":"done"}
 ]

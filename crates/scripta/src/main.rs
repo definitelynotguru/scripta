@@ -35,11 +35,12 @@ use scripta_core::{
     HttpResponseSnapshot, HttpRuntimeEvaluation, HttpVault, Id, InternalLinkLookupItem,
     InternalLinkMatch, InternalLinkTargetKind, NewFragment, Note, NoteBacklinkLinker,
     NoteImportFile, NoteImportParseResult, NoteImportPreview, NoteOutlineMove, NotePatch,
-    NoteQuery, NotesVault, Snippet, SnippetImportFile, SnippetImportParseResult,
-    SnippetImportPreview, SnippetImportSource, SnippetPatch, SnippetQuery, Vault,
-    create_note_outline_move, evaluate_http_runtime, evaluate_math_lines,
-    execute_http_request_with_cookie_control, export_notes_folder_site_with_previews,
-    find_internal_links, normalize_internal_link_lookup_key,
+    NoteQuery, NotesGraphLayoutNode, NotesGraphViewportPadding, NotesVault, Snippet,
+    SnippetImportFile, SnippetImportParseResult, SnippetImportPreview, SnippetImportSource,
+    SnippetPatch, SnippetQuery, Vault, create_note_outline_move, evaluate_http_runtime,
+    evaluate_math_lines, execute_http_request_with_cookie_control,
+    export_notes_folder_site_with_previews, find_internal_links,
+    normalize_internal_link_lookup_key, notes_graph_reset_viewport_transform, notes_graph_zoom,
     promote_bare_backlinks_after_note_create, remap_collapsed_note_headings,
     resolve_internal_link_target, rewrite_backlinks_after_folder_update,
     rewrite_backlinks_after_note_update, run_note_editor_command, run_note_table_command,
@@ -1890,6 +1891,7 @@ struct State {
     notes_graph_pan: [f32; 2],
     notes_graph_pan_start: [f32; 2],
     notes_graph_zoom: f32,
+    notes_graph_viewport_manipulated: bool,
     notes_graph_hover: Option<Id>,
     notes_dashboard_settings_open: bool,
     note_editor_mode: NotesEditorMode,
@@ -2210,7 +2212,7 @@ fn move_note_outline_section(
         s.status = "That outline section cannot be moved there".into();
         return;
     };
-    s.note_editor.replace_text(content);
+    s.note_editor.replace_text_recorded(content);
     s.note_editor.set_caret(anchor);
     s.mark_note_dirty(tx);
 }
@@ -2460,6 +2462,7 @@ impl State {
             notes_graph_pan: [0.0, 0.0],
             notes_graph_pan_start: [0.0, 0.0],
             notes_graph_zoom: 1.0,
+            notes_graph_viewport_manipulated: false,
             notes_graph_hover: None,
             notes_dashboard_settings_open: false,
             note_editor_mode: persisted.note_editor_mode.unwrap_or_default(),
@@ -16461,7 +16464,7 @@ fn notes_graph_shape(
         let Some(&position) = layout.get(&node.id) else {
             continue;
         };
-        let radius = 5.0 + (degree.get(&node.id).copied().unwrap_or(0).min(7) as f32 * 0.8);
+        let radius = notes_graph_node_radius(degree.get(&node.id).copied().unwrap_or(0));
         let is_active = active == Some(node.id);
         shape = shape.fill(
             circle_points(position, radius + 5.0),
@@ -16485,19 +16488,63 @@ fn notes_graph_shape(
     shape
 }
 
+fn notes_graph_node_radius(degree: usize) -> f32 {
+    5.0 + degree.min(7) as f32 * 0.8
+}
+
+fn notes_graph_viewport(
+    s: &State,
+    nodes: &[NotesGraphNode],
+    edges: &[(Id, Id)],
+    layout: &std::collections::HashMap<Id, (f32, f32)>,
+    width: f32,
+    height: f32,
+    compact: bool,
+    interactive: bool,
+) -> (f32, [f32; 2], f32) {
+    let mut degree = std::collections::HashMap::<Id, usize>::new();
+    for (source, target) in edges {
+        *degree.entry(*source).or_insert(0) += 1;
+        *degree.entry(*target).or_insert(0) += 1;
+    }
+    let layout_nodes = nodes
+        .iter()
+        .filter_map(|node| {
+            layout.get(&node.id).map(|&(x, y)| NotesGraphLayoutNode {
+                x,
+                y,
+                radius: notes_graph_node_radius(degree.get(&node.id).copied().unwrap_or(0)),
+            })
+        })
+        .collect::<Vec<_>>();
+    let fitted = notes_graph_reset_viewport_transform(
+        &layout_nodes,
+        compact,
+        width,
+        height,
+        NotesGraphViewportPadding::default(),
+    );
+    if !interactive || !s.notes_graph_viewport_manipulated {
+        (fitted.zoom, [fitted.pan_x, fitted.pan_y], fitted.zoom)
+    } else {
+        (s.notes_graph_zoom, s.notes_graph_pan, fitted.zoom)
+    }
+}
+
 fn notes_graph_hover_at(s: &State, width: f32, height: f32, x: f32, y: f32) -> Option<Id> {
     let (nodes, edges) = notes_graph_data(s);
     let layout = notes_graph_layout(&nodes, &edges, width, height);
     let mut nearest = None;
     let mut nearest_distance = f32::INFINITY;
+    let compact = width < 500.0;
+    let (zoom, pan, _) =
+        notes_graph_viewport(s, &nodes, &edges, &layout, width, height, compact, true);
     for node in &nodes {
         let Some((raw_x, raw_y)) = layout.get(&node.id).copied() else {
             continue;
         };
-        let node_x =
-            (raw_x - width * 0.5) * s.notes_graph_zoom + width * 0.5 + s.notes_graph_pan[0];
-        let node_y =
-            (raw_y - height * 0.5) * s.notes_graph_zoom + height * 0.5 + s.notes_graph_pan[1];
+        let node_x = raw_x * zoom + pan[0];
+        let node_y = raw_y * zoom + pan[1];
         let distance = ((x - node_x).powi(2) + (y - node_y).powi(2)).sqrt();
         if distance < nearest_distance {
             nearest = Some(node.id);
@@ -16516,22 +16563,20 @@ fn notes_graph_panel(
 ) -> El {
     let (nodes, edges) = notes_graph_data(s);
     let layout = notes_graph_layout(&nodes, &edges, width, height);
-    let (zoom, pan) = if interactive {
-        (s.notes_graph_zoom, s.notes_graph_pan)
-    } else {
-        (1.0, [0.0, 0.0])
-    };
+    let compact = width < 500.0;
+    let (zoom, pan, fitted_zoom) = notes_graph_viewport(
+        s,
+        &nodes,
+        &edges,
+        &layout,
+        width,
+        height,
+        compact,
+        interactive,
+    );
     let view_layout = layout
         .iter()
-        .map(|(id, (x, y))| {
-            (
-                *id,
-                (
-                    (x - width * 0.5) * zoom + width * 0.5 + pan[0],
-                    (y - height * 0.5) * zoom + height * 0.5 + pan[1],
-                ),
-            )
-        })
+        .map(|(id, (x, y))| (*id, (x * zoom + pan[0], y * zoom + pan[1])))
         .collect::<std::collections::HashMap<_, _>>();
     let active_node = if interactive {
         s.notes_graph_hover
@@ -16548,8 +16593,13 @@ fn notes_graph_panel(
     if interactive {
         graph_canvas = graph_canvas
             .on_drag(
-                |s: &mut State, drag: &mut Drag, tx: &mut Tx| match drag.phase {
-                    Phase::Down => s.notes_graph_pan_start = s.notes_graph_pan,
+                move |s: &mut State, drag: &mut Drag, tx: &mut Tx| match drag.phase {
+                    Phase::Down => {
+                        s.notes_graph_viewport_manipulated = true;
+                        s.notes_graph_zoom = zoom;
+                        s.notes_graph_pan_start = pan;
+                        s.notes_graph_pan = pan;
+                    }
                     Phase::Move => {
                         s.notes_graph_pan = [
                             s.notes_graph_pan_start[0] + drag.dx,
@@ -16569,9 +16619,20 @@ fn notes_graph_panel(
                     }
                 },
             )
-            .on_wheel(|s: &mut State, event, tx: &mut Tx| {
-                let factor = if event.dy < 0.0 { 1.12 } else { 1.0 / 1.12 };
-                s.notes_graph_zoom = (s.notes_graph_zoom * factor).clamp(0.35, 3.0);
+            .on_wheel(move |s: &mut State, event, tx: &mut Tx| {
+                let factor = if event.dy > 0.0 {
+                    if compact { 0.9 } else { 0.88 }
+                } else if compact {
+                    1.1
+                } else {
+                    1.12
+                };
+                let next_zoom = notes_graph_zoom(zoom * factor, fitted_zoom, compact);
+                let graph_x = (event.x - pan[0]) / zoom;
+                let graph_y = (event.y - pan[1]) / zoom;
+                s.notes_graph_zoom = next_zoom;
+                s.notes_graph_pan = [event.x - graph_x * next_zoom, event.y - graph_y * next_zoom];
+                s.notes_graph_viewport_manipulated = true;
                 tx.instant();
                 true
             })
@@ -17241,6 +17302,7 @@ fn notes_graph_view(s: &State) -> El {
                         .on_press(|s: &mut State, _: &mut Tx| {
                             s.notes_graph_zoom = 1.0;
                             s.notes_graph_pan = [0.0, 0.0];
+                            s.notes_graph_viewport_manipulated = false;
                         })
                         .child(text("Reset").font(type_::LABEL).color(MC.text)),
                 )

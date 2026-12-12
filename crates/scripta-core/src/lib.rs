@@ -11,8 +11,8 @@ mod drawings;
 mod error;
 mod http;
 mod http_import;
-mod internal_links;
 mod http_ws;
+mod internal_links;
 mod markdown;
 mod math;
 mod model;
@@ -20,6 +20,7 @@ mod note_editor_commands;
 mod note_import;
 mod notes;
 mod notes_export;
+mod notes_graph;
 mod notes_inspect;
 mod preferences;
 mod snippet_import;
@@ -63,6 +64,14 @@ pub use http_ws::{
     HttpWebSocketConnection, HttpWebSocketEvent, WS_MESSAGE_LIMIT, WS_PREVIEW_LIMIT,
     connect_http_websocket, connect_http_websocket_with_headers,
 };
+pub use internal_links::{
+    InternalLinkLookupItem, InternalLinkMatch, InternalLinkRewrite, InternalLinkTargetKind,
+    NoteBacklinkLinker, build_internal_link_markdown, escape_internal_link_part,
+    find_internal_links, normalize_internal_link_folder_path, normalize_internal_link_lookup_key,
+    promote_bare_backlinks_after_note_create, resolve_internal_link_target,
+    rewrite_backlinks_after_folder_update, rewrite_backlinks_after_note_update,
+    rewrite_internal_links, split_internal_link_target,
+};
 pub use markdown::{parse_snippet_markdown, serialize_snippet_markdown};
 pub use math::{MathLineResult, MathNotebook, MathSheet, evaluate_math_lines};
 pub use model::{
@@ -87,13 +96,10 @@ pub use notes_export::{
     export_notes_folder_site_with_previews, note_html_document, note_html_document_with_drawings,
     note_html_document_with_previews, note_mermaid_code_blocks, note_pdf_bytes,
 };
-pub use internal_links::{
-    InternalLinkLookupItem, InternalLinkMatch, InternalLinkRewrite, InternalLinkTargetKind,
-    NoteBacklinkLinker, build_internal_link_markdown, escape_internal_link_part,
-    find_internal_links, normalize_internal_link_folder_path, normalize_internal_link_lookup_key,
-    promote_bare_backlinks_after_note_create, resolve_internal_link_target,
-    rewrite_backlinks_after_folder_update, rewrite_backlinks_after_note_update,
-    rewrite_internal_links, split_internal_link_target,
+pub use notes_graph::{
+    NotesGraphBounds, NotesGraphLayoutNode, NotesGraphViewportPadding, NotesGraphViewportTransform,
+    notes_graph_bounds, notes_graph_reset_viewport_transform, notes_graph_viewport_focus_point,
+    notes_graph_viewport_transform, notes_graph_zoom,
 };
 pub use notes_inspect::{
     NoteAnnotation, NoteExternalLink, NoteOutlineHeading, NoteOutlineMove,

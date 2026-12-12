@@ -4014,3 +4014,64 @@ fn note_editor_table_commands_preserve_escaped_pipes_and_detect_header() {
     assert!(result.text.contains("| x\\|y | z |"));
     assert!(result.text.ends_with("|  |  |"));
 }
+
+#[test]
+fn notes_graph_viewport_matches_masscode_reset_math() {
+    use scripta_core::{
+        NotesGraphLayoutNode, NotesGraphViewportPadding, notes_graph_reset_viewport_transform,
+        notes_graph_zoom,
+    };
+
+    let transform = notes_graph_reset_viewport_transform(
+        &[
+            NotesGraphLayoutNode {
+                x: 100.0,
+                y: 84.0,
+                radius: 4.0,
+            },
+            NotesGraphLayoutNode {
+                x: 120.0,
+                y: 104.0,
+                radius: 4.0,
+            },
+        ],
+        true,
+        560.0,
+        240.0,
+        NotesGraphViewportPadding::default(),
+    );
+    assert_eq!(transform.pan_x, 159.0);
+    assert_eq!(transform.pan_y, 16.6);
+    assert_eq!(transform.zoom, 1.1);
+
+    let padded = notes_graph_reset_viewport_transform(
+        &[
+            NotesGraphLayoutNode {
+                x: 64.0,
+                y: 44.0,
+                radius: 4.0,
+            },
+            NotesGraphLayoutNode {
+                x: 156.0,
+                y: 116.0,
+                radius: 4.0,
+            },
+        ],
+        true,
+        560.0,
+        240.0,
+        NotesGraphViewportPadding {
+            top: 16.0,
+            right: 96.0,
+            bottom: 12.0,
+            left: 16.0,
+        },
+    );
+    assert_eq!(padded.pan_x, 119.0);
+    assert_eq!(padded.pan_y, 34.0);
+    assert_eq!(padded.zoom, 1.1);
+
+    let fit = 0.0043;
+    assert!(notes_graph_zoom(fit * 0.9, fit, true) < fit);
+    assert_eq!(notes_graph_zoom(0.0, fit, true), fit * 0.5);
+}
