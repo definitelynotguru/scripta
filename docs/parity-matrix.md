@@ -92,7 +92,7 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 | State metadata | `.masscode/state.json` ids/counters/folder UI/index metadata | **partial** compatible shape, including folder expansion/default language; not full upstream scanner/cache semantics |
 | Folder metadata | `.meta.yaml` with display metadata | **partial**: rename/open/default-language persist; custom icons are missing |
 | Inbox/trash | hidden `.masscode/inbox` and `.masscode/trash` | **verified** |
-| External changes | watcher-driven incremental reload and conflict handling | **partial**: manual reload only |
+| External changes | watcher-driven incremental reload and conflict handling | **partial**: polling watcher (1s cadence) reloads snippets/notes/HTTP vaults after external edits; no conflict UI, no OS-native fs events |
 | Vault doctor | duplicate ids, merge markers, invalid frontmatter scan/preview/apply safe fixes | **partial**: Storage settings scan previews duplicate ids, merge markers, invalid frontmatter, missing folder metadata, unregistered files, conflicted-copy warnings, and math/environment state issues while malformed files no longer prevent vault access; non-destructive safe repairs are implemented, but explicit duplicate-id winner decisions are implemented, but merge-conflict resolution UI, exact upstream status rows, cloud placeholders, notes asset migration, secret remapping, and result-row lifecycle are missing |
 | Multi-space vault | `code`, `notes`, `http`, `drawings`, `math` spaces coexist under one vault | **partial**: code, notes, and HTTP coexist in massCode-compatible flat space directories |
 | Cloud placeholders | iCloud/cloud placeholder detection and download orchestration | **missing** |

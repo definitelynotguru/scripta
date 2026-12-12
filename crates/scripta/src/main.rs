@@ -2033,6 +2033,8 @@ struct State {
     sidebar_width: f32,
     restore_window_size: Option<(f32, f32)>,
     window_size_restored: bool,
+    watch_fingerprint: u64,
+    watch_next_check: f64,
     list_width: f32,
     note_inspector_width: f32,
     notes_workspace_width: f32,
@@ -2664,6 +2666,8 @@ impl State {
             sidebar_width: 200.0,
             restore_window_size: None,
             window_size_restored: false,
+            watch_fingerprint: 0,
+            watch_next_check: 0.0,
             list_width: 300.0,
             note_inspector_width: 300.0,
             notes_workspace_width: 1180.0,
@@ -2724,6 +2728,7 @@ impl State {
         if let Some(size) = persisted.window_size {
             state.restore_window_size = Some(size);
         }
+        state.watch_fingerprint = vault_fingerprint(&state.root);
         if let Some(width) = persisted.sidebar_width {
             state.sidebar_width = width.clamp(160.0, 420.0);
         }
@@ -30949,6 +30954,35 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             tx.resize_window_instant((width, height));
         }
     }
+    tx.wake_at(clock + 1.0);
+    if clock >= s.watch_next_check {
+        s.watch_next_check = clock + 1.0;
+        if !s.dirty && !s.note_dirty {
+            let fingerprint = vault_fingerprint(&s.root);
+            if s.watch_fingerprint != 0 && fingerprint != s.watch_fingerprint {
+                let mut reloaded = false;
+                if s.vault.reload().is_ok() {
+                    s.refresh_visible();
+                    reloaded = true;
+                }
+                if s.notes.reload().is_ok() {
+                    s.refresh_note_visible();
+                    reloaded = true;
+                }
+                if s.http.reload().is_ok() {
+                    reloaded = true;
+                }
+                s.watch_fingerprint = if reloaded {
+                    s.status = "Vault reloaded after external changes".into();
+                    vault_fingerprint(&s.root)
+                } else {
+                    fingerprint
+                };
+            } else if s.watch_fingerprint == 0 {
+                s.watch_fingerprint = fingerprint;
+            }
+        }
+    }
     if let Some(deadline) = s.note_link_hover_open_deadline
         && clock >= deadline
     {
@@ -31716,6 +31750,55 @@ fn app_menu_items(s: &State) -> Vec<MenuItem<State>> {
         menu_entry("View in GitHub", menu_help_github, "Help", None, None),
         menu_entry("Report Issue", menu_help_report, "Help", None, None),
     ]
+}
+
+fn vault_fingerprint(root: &std::path::Path) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut entries = Vec::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(read) = std::fs::read_dir(&dir) else { continue };
+        for entry in read.flatten() {
+            let path = entry.path();
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if path.is_dir() {
+                if !name.starts_with('.') {
+                    stack.push(path);
+                }
+                continue;
+            }
+            let relevant = matches!(
+                name.as_ref(),
+                "meta.yaml" | ".meta.yaml"
+            ) || name.ends_with(".md")
+                || name.ends_with(".yaml")
+                || name.ends_with(".json")
+                || name.ends_with(".excalidraw");
+            if !relevant {
+                continue;
+            }
+            if name.starts_with('.') && name != ".meta.yaml" {
+                continue;
+            }
+            if let Ok(meta) = entry.metadata() {
+                let mtime = meta
+                    .modified()
+                    .ok()
+                    .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map_or(0, |duration| duration.as_millis() as u64);
+                entries.push((path, mtime, meta.len()));
+            }
+        }
+    }
+    entries.sort();
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    for (path, mtime, len) in entries {
+        path.hash(&mut hasher);
+        mtime.hash(&mut hasher);
+        len.hash(&mut hasher);
+    }
+    hasher.finish()
 }
 
 fn percent_decode(value: &str) -> String {
