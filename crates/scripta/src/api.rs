@@ -11,8 +11,10 @@ use std::sync::{Arc, Mutex};
 use scripta_core::{
     ContentSortField, ContentSortOrder, CoreError, Folder, FolderPatch, FragmentPatch,
     HttpAuth, HttpFolder, HttpFolderPatch, HttpFormDataEntry, HttpKeyValue, HttpRequest,
-    HttpRequestPatch, HttpRequestQuery, HttpVault, NewFragment, Note, NotePatch, NoteQuery,
-    NotesVault, Snippet, SnippetPatch, SnippetQuery, Vault,
+    HttpRequestPatch, HttpRequestQuery, HttpVault, InternalLinkLookupItem,
+    InternalLinkTargetKind, NewFragment, Note, NotePatch, NoteQuery, NotesVault, Snippet,
+    SnippetPatch, SnippetQuery, Vault, build_internal_link_markdown, find_internal_links,
+    resolve_internal_link_target,
 };
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -639,6 +641,158 @@ fn http_query_from_pairs(
     }
 }
 
+fn folder_path_map(entries: &[(u64, String, Option<u64>)]) -> std::collections::HashMap<u64, String> {
+    let by_id = entries
+        .iter()
+        .map(|(id, name, parent)| (*id, (name.clone(), *parent)))
+        .collect::<std::collections::HashMap<_, _>>();
+    let mut paths = std::collections::HashMap::new();
+    for (id, _) in &by_id {
+        let mut parts = Vec::new();
+        let mut cursor = Some(*id);
+        let mut guard = 0usize;
+        while let Some(current) = cursor {
+            guard += 1;
+            if guard > entries.len() + 1 {
+                break;
+            }
+            let Some((name, parent)) = by_id.get(&current) else {
+                break;
+            };
+            parts.push(name.clone());
+            cursor = *parent;
+        }
+        parts.reverse();
+        paths.insert(*id, parts.join("/"));
+    }
+    paths
+}
+
+fn note_folder_ref_json(vault: &NotesVault, folder_id: Option<u64>) -> serde_json::Value {
+    folder_id
+        .and_then(|id| vault.folders().iter().find(|folder| folder.id == id))
+        .map(|folder| json!({ "id": folder.id, "name": folder.name }))
+        .unwrap_or(serde_json::Value::Null)
+}
+
+struct NotesGraphData {
+    nodes: Vec<serde_json::Value>,
+    edges: Vec<serde_json::Value>,
+    incoming: std::collections::HashMap<u64, u64>,
+}
+
+fn build_notes_graph_data(
+    notes: &[Note],
+    note_folder_paths: &std::collections::HashMap<u64, String>,
+    http_requests: &[HttpRequest],
+    http_folder_paths: &std::collections::HashMap<u64, String>,
+    snippet_items: &[(u64, String)],
+) -> NotesGraphData {
+    let mut items = Vec::new();
+    for (id, name) in snippet_items {
+        items.push(InternalLinkLookupItem {
+            id: *id,
+            kind: InternalLinkTargetKind::Snippet,
+            name: name.clone(),
+            folder_path: String::new(),
+        });
+    }
+    for note in notes {
+        items.push(InternalLinkLookupItem {
+            id: note.id,
+            kind: InternalLinkTargetKind::Note,
+            name: note.name.clone(),
+            folder_path: note
+                .folder_id
+                .and_then(|id| note_folder_paths.get(&id).cloned())
+                .unwrap_or_default(),
+        });
+    }
+    for request in http_requests {
+        items.push(InternalLinkLookupItem {
+            id: request.id,
+            kind: InternalLinkTargetKind::HttpRequest,
+            name: request.name.clone(),
+            folder_path: request
+                .folder_id
+                .and_then(|id| http_folder_paths.get(&id).cloned())
+                .unwrap_or_default(),
+        });
+    }
+
+    let note_ids = notes.iter().map(|note| note.id).collect::<std::collections::HashSet<_>>();
+    let mut incoming = std::collections::HashMap::<u64, u64>::new();
+    let mut edge_keys = std::collections::HashSet::new();
+    let mut edges = Vec::new();
+    for note in notes {
+        let linker_path = note
+            .folder_id
+            .and_then(|id| note_folder_paths.get(&id).cloned())
+            .unwrap_or_default();
+        for link in find_internal_links(&note.content) {
+            if link.planned_target.is_some() {
+                continue;
+            }
+            let target = if let Some((kind, id)) = link.legacy_target {
+                (kind == InternalLinkTargetKind::Note && note_ids.contains(&id)).then_some(id)
+            } else {
+                resolve_internal_link_target(&link.target, &items, &linker_path).and_then(
+                    |(kind, id)| (kind == InternalLinkTargetKind::Note).then_some(id),
+                )
+            };
+            let Some(target_id) = target else {
+                continue;
+            };
+            if target_id == note.id || !edge_keys.insert((note.id, target_id)) {
+                continue;
+            }
+            edges.push(json!({ "source": note.id, "target": target_id }));
+            *incoming.entry(target_id).or_insert(0) += 1;
+        }
+    }
+
+    let nodes = notes
+        .iter()
+        .map(|note| {
+            json!({
+                "id": note.id,
+                "name": note.name,
+                "folderId": note.folder_id,
+                "incomingLinksCount": incoming.get(&note.id).copied().unwrap_or(0),
+                "tagIds": note.tags,
+            })
+        })
+        .collect();
+    NotesGraphData { nodes, edges, incoming }
+}
+
+fn graph_notes_and_items(root: &PathBuf) -> Result<(Vec<Note>, Vec<(u64, String)>, Vec<HttpRequest>, NotesVault), CoreError> {
+    let vault = NotesVault::open(root)?;
+    let notes = vault
+        .notes()
+        .iter()
+        .filter(|note| note.is_deleted == 0)
+        .cloned()
+        .collect::<Vec<_>>();
+    let snippets = with_vault(root, |vault| {
+        Ok(vault
+            .snippets()
+            .iter()
+            .filter(|snippet| snippet.is_deleted == 0)
+            .map(|snippet| (snippet.id, snippet.name.clone()))
+            .collect::<Vec<_>>())
+    })?;
+    let http_requests = with_http_vault(root, |vault| {
+        Ok(vault
+            .requests()
+            .iter()
+            .filter(|request| request.is_deleted == 0)
+            .cloned()
+            .collect::<Vec<_>>())
+    })?;
+    Ok((notes, snippets, http_requests, vault))
+}
+
 fn read_json_body(
     request: &mut tiny_http::Request,
 ) -> Result<serde_json::Value, Response<std::io::Cursor<Vec<u8>>>> {
@@ -1157,6 +1311,384 @@ fn handle_request(
                 Err(error) => core_error_response(error),
             }
         }
+        ("GET", ["notes", "dashboard"]) => {
+            match graph_notes_and_items(root).and_then(
+                |(notes, snippet_items, http_requests, vault)| {
+                    let note_folder_paths = folder_path_map(
+                        &vault
+                            .folders()
+                            .iter()
+                            .map(|folder| (folder.id, folder.name.clone(), folder.parent_id))
+                            .collect::<Vec<_>>(),
+                    );
+                    let http_folder_paths = with_http_vault(root, |http| {
+                        Ok(folder_path_map(
+                            &http
+                                .folders()
+                                .iter()
+                                .map(|folder| (folder.id, folder.name.clone(), folder.parent_id))
+                                .collect::<Vec<_>>(),
+                        ))
+                    })?;
+                    let graph = build_notes_graph_data(
+                        &notes,
+                        &note_folder_paths,
+                        &http_requests,
+                        &http_folder_paths,
+                        &snippet_items,
+                    );
+                    let words = notes
+                        .iter()
+                        .map(|note| note.content.split_whitespace().count() as u64)
+                        .sum::<u64>();
+                    let mut days = serde_json::Map::new();
+                    let mut today_count = 0u64;
+                    let mut week_count = 0u64;
+                    let now = chrono::Local::now();
+                    let today_start = now
+                        .date_naive()
+                        .and_hms_opt(0, 0, 0)
+                        .map(|time| {
+                            chrono::DateTime::<chrono::Local>::from_naive_utc_and_offset(
+                                time,
+                                *chrono::Local::now().offset(),
+                            )
+                            .timestamp_millis()
+                        })
+                        .unwrap_or(0);
+                    let week_start = today_start - 6 * 24 * 60 * 60 * 1000;
+                    for note in &notes {
+                        let Some(datetime) =
+                            chrono::DateTime::from_timestamp_millis(note.updated_at as i64)
+                        else {
+                            continue;
+                        };
+                        let key = datetime
+                            .with_timezone(&chrono::Local)
+                            .format("%Y-%m-%d")
+                            .to_string();
+                        let entry = days.entry(key).or_insert(json!(0));
+                        if let Some(count) = entry.as_u64() {
+                            *entry = json!(count + 1);
+                        }
+                        if note.updated_at as i64 >= today_start {
+                            today_count += 1;
+                        }
+                        if note.updated_at as i64 >= week_start {
+                            week_count += 1;
+                        }
+                    }
+                    let mut recent = notes.clone();
+                    recent.sort_by(|left, right| right.updated_at.cmp(&left.updated_at));
+                    let recent = recent
+                        .iter()
+                        .take(6)
+                        .map(|note| {
+                            json!({
+                                "id": note.id,
+                                "name": note.name,
+                                "folder": note_folder_ref_json(&vault, note.folder_id),
+                                "updatedAt": note.updated_at,
+                            })
+                        })
+                        .collect::<Vec<_>>();
+                    let mut top_linked = notes
+                        .iter()
+                        .filter_map(|note| {
+                            let count = graph.incoming.get(&note.id).copied().unwrap_or(0);
+                            (count > 0).then(|| {
+                                (note.id, note.name.clone(), count)
+                            })
+                        })
+                        .collect::<Vec<_>>();
+                    top_linked.sort_by(|left, right| right.2.cmp(&left.2));
+                    let top_linked = top_linked
+                        .iter()
+                        .take(6)
+                        .map(|(id, name, count)| {
+                            json!({ "id": id, "name": name, "incomingLinksCount": count })
+                        })
+                        .collect::<Vec<_>>();
+                    let preview_nodes = graph
+                        .nodes
+                        .iter()
+                        .map(|node| {
+                            json!({
+                                "id": node["id"],
+                                "name": node["name"],
+                                "folderId": node["folderId"],
+                                "incomingLinksCount": node["incomingLinksCount"],
+                            })
+                        })
+                        .collect::<Vec<_>>();
+                    Ok(json!({
+                        "stats": {
+                            "notesCount": notes.len(),
+                            "wordsCount": words,
+                            "foldersCount": vault.folders().len(),
+                            "tagsCount": vault.tags().len(),
+                        },
+                        "activity": {
+                            "days": serde_json::Value::Object(days),
+                            "notesUpdatedToday": today_count,
+                            "notesUpdatedLast7Days": week_count,
+                        },
+                        "recent": recent,
+                        "topLinked": top_linked,
+                        "graphPreview": {
+                            "nodes": preview_nodes,
+                            "edges": graph.edges,
+                        },
+                    }))
+                },
+            ) {
+                Ok(value) => json_response(200, value),
+                Err(error) => core_error_response(error),
+            }
+        }
+        ("GET", ["notes", "graph"]) => {
+            match graph_notes_and_items(root).and_then(
+                |(notes, snippet_items, http_requests, vault)| {
+                    let note_folder_paths = folder_path_map(
+                        &vault
+                            .folders()
+                            .iter()
+                            .map(|folder| (folder.id, folder.name.clone(), folder.parent_id))
+                            .collect::<Vec<_>>(),
+                    );
+                    let http_folder_paths = with_http_vault(root, |http| {
+                        Ok(folder_path_map(
+                            &http
+                                .folders()
+                                .iter()
+                                .map(|folder| (folder.id, folder.name.clone(), folder.parent_id))
+                                .collect::<Vec<_>>(),
+                        ))
+                    })?;
+                    let graph = build_notes_graph_data(
+                        &notes,
+                        &note_folder_paths,
+                        &http_requests,
+                        &http_folder_paths,
+                        &snippet_items,
+                    );
+                    Ok(json!({ "nodes": graph.nodes, "edges": graph.edges }))
+                },
+            ) {
+                Ok(value) => json_response(200, value),
+                Err(error) => core_error_response(error),
+            }
+        }
+        ("POST", ["internal-links", "resolve"]) => match read_json_body(&mut request) {
+            Ok(body) => {
+                let mut titles = Vec::new();
+                if let Some(items) = body.get("titles").and_then(|value| value.as_array()) {
+                    for title in items.iter().filter_map(|value| value.as_str()) {
+                        let trimmed = title.trim();
+                        if !trimmed.is_empty() && !titles.iter().any(|item| item == trimmed) {
+                            titles.push(trimmed.to_string());
+                        }
+                        if titles.len() >= 500 {
+                            break;
+                        }
+                    }
+                }
+                if titles.is_empty() {
+                    json_response(200, serde_json::Value::Array(Vec::new()))
+                } else {
+                    let result = (|| -> Result<Vec<serde_json::Value>, CoreError> {
+                        let snippet_vault = Vault::open(root)?;
+                        let notes_vault = NotesVault::open(root)?;
+                        let http_vault = HttpVault::open(root)?;
+                        let snippets = snippet_vault
+                            .snippets()
+                            .iter()
+                            .filter(|snippet| snippet.is_deleted == 0)
+                            .cloned()
+                            .collect::<Vec<_>>();
+                        let notes = notes_vault
+                            .notes()
+                            .iter()
+                            .filter(|note| note.is_deleted == 0)
+                            .cloned()
+                            .collect::<Vec<_>>();
+                        let http_requests = http_vault
+                            .requests()
+                            .iter()
+                            .filter(|request| request.is_deleted == 0)
+                            .cloned()
+                            .collect::<Vec<_>>();
+                        let note_folder_paths = folder_path_map(
+                            &notes_vault
+                                .folders()
+                                .iter()
+                                .map(|folder| (folder.id, folder.name.clone(), folder.parent_id))
+                                .collect::<Vec<_>>(),
+                        );
+                        let http_folder_paths = folder_path_map(
+                            &http_vault
+                                .folders()
+                                .iter()
+                                .map(|folder| (folder.id, folder.name.clone(), folder.parent_id))
+                                .collect::<Vec<_>>(),
+                        );
+                        let mut items = Vec::new();
+                        for snippet in &snippets {
+                            items.push(InternalLinkLookupItem {
+                                id: snippet.id,
+                                kind: InternalLinkTargetKind::Snippet,
+                                name: snippet.name.clone(),
+                                folder_path: String::new(),
+                            });
+                        }
+                        for note in &notes {
+                            items.push(InternalLinkLookupItem {
+                                id: note.id,
+                                kind: InternalLinkTargetKind::Note,
+                                name: note.name.clone(),
+                                folder_path: note
+                                    .folder_id
+                                    .and_then(|id| note_folder_paths.get(&id).cloned())
+                                    .unwrap_or_default(),
+                            });
+                        }
+                        for request in &http_requests {
+                            items.push(InternalLinkLookupItem {
+                                id: request.id,
+                                kind: InternalLinkTargetKind::HttpRequest,
+                                name: request.name.clone(),
+                                folder_path: request
+                                    .folder_id
+                                    .and_then(|id| http_folder_paths.get(&id).cloned())
+                                    .unwrap_or_default(),
+                            });
+                        }
+                        let responses = titles
+                            .iter()
+                            .map(|title| {
+                                let markdown = build_internal_link_markdown(title, None);
+                                let legacy = find_internal_links(&markdown)
+                                    .first()
+                                    .and_then(|link| link.legacy_target);
+                                let target = legacy.or_else(|| {
+                                    resolve_internal_link_target(title, &items, "")
+                                });
+                                let Some((kind, id)) = target else {
+                                    return json!({ "title": title, "resolved": null });
+                                };
+                                match kind {
+                                    InternalLinkTargetKind::Snippet => {
+                                        let Some(snippet) =
+                                            snippet_vault.snippets().iter().find(|s| s.id == id)
+                                        else {
+                                            return json!({ "title": title, "resolved": null });
+                                        };
+                                        let folder = snippet
+                                            .folder_id
+                                            .and_then(|fid| {
+                                                snippet_vault
+                                                    .folders()
+                                                    .iter()
+                                                    .find(|folder| folder.id == fid)
+                                            })
+                                            .map(|folder| {
+                                                json!({ "id": folder.id, "name": folder.name })
+                                            })
+                                            .unwrap_or(serde_json::Value::Null);
+                                        let first_content = snippet
+                                            .fragments
+                                            .first()
+                                            .map(|fragment| {
+                                                json!({
+                                                    "language": fragment.language,
+                                                    "value": fragment.value,
+                                                })
+                                            })
+                                            .unwrap_or(serde_json::Value::Null);
+                                        json!({
+                                            "title": title,
+                                            "resolved": {
+                                                "type": "snippet",
+                                                "id": snippet.id,
+                                                "name": snippet.name,
+                                                "folder": folder,
+                                                "isDeleted": snippet.is_deleted,
+                                                "firstContent": first_content,
+                                            },
+                                        })
+                                    }
+                                    InternalLinkTargetKind::HttpRequest => {
+                                        let Some(request) =
+                                            http_vault.requests().iter().find(|r| r.id == id)
+                                        else {
+                                            return json!({ "title": title, "resolved": null });
+                                        };
+                                        json!({
+                                            "title": title,
+                                            "resolved": {
+                                                "type": "http-request",
+                                                "id": request.id,
+                                                "name": request.name,
+                                                "folder": null,
+                                                "isDeleted": request.is_deleted,
+                                                "request": {
+                                                    "method": request.method,
+                                                    "url": request.url,
+                                                    "description": request.description,
+                                                },
+                                            },
+                                        })
+                                    }
+                                    InternalLinkTargetKind::Note => {
+                                        let Some(note) =
+                                            notes_vault.notes().iter().find(|n| n.id == id)
+                                        else {
+                                            return json!({ "title": title, "resolved": null });
+                                        };
+                                        let folder = note
+                                            .folder_id
+                                            .and_then(|fid| {
+                                                notes_vault
+                                                    .folders()
+                                                    .iter()
+                                                    .find(|folder| folder.id == fid)
+                                            })
+                                            .map(|folder| {
+                                                json!({ "id": folder.id, "name": folder.name })
+                                            })
+                                            .unwrap_or(serde_json::Value::Null);
+                                        let excerpt = note
+                                            .content
+                                            .chars()
+                                            .take(400)
+                                            .collect::<String>()
+                                            .trim()
+                                            .to_string();
+                                        json!({
+                                            "title": title,
+                                            "resolved": {
+                                                "type": "note",
+                                                "id": note.id,
+                                                "name": note.name,
+                                                "folder": folder,
+                                                "isDeleted": note.is_deleted,
+                                                "contentExcerpt": excerpt,
+                                            },
+                                        })
+                                    }
+                                }
+                            })
+                            .collect();
+                        Ok(responses)
+                    })();
+                    match result {
+                        Ok(items) => json_response(200, serde_json::Value::Array(items)),
+                        Err(error) => core_error_response(error),
+                    }
+                }
+            }
+            Err(response) => response,
+        },
         ("GET", ["notes"]) => {
             let query_pairs = parsed
                 .query_pairs()

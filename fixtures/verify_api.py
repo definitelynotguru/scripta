@@ -380,6 +380,40 @@ def main():
             status, body, _ = request("DELETE", f"/http-folders/{hf_id}", token="test-session")
             expect(status == 200 and body["message"] == "Folder deleted", "http folder deletion")
 
+            status, linked_note, _ = request("POST", "/notes", {"name": "Linked Target"}, token="test-session")
+            linked_target_id = linked_note["id"]
+            status, source_note, _ = request("POST", "/notes", {"name": "Link Source"}, token="test-session")
+            source_note_id = source_note["id"]
+            status, body, _ = request("PATCH", f"/notes/{source_note_id}/content", {"content": "See [[Linked Target]] and [[Missing Note]] words"}, token="test-session")
+            expect(status == 200, "note content for graph")
+
+            status, graph, _ = request("GET", "/notes/graph", token="test-session")
+            expect(status == 200 and any(edge["source"] == source_note_id and edge["target"] == linked_target_id for edge in graph["edges"]), "notes graph edge")
+            target_node = next((node for node in graph["nodes"] if node["id"] == linked_target_id), {})
+            expect(target_node.get("incomingLinksCount") == 1 and "tagIds" in target_node, "notes graph node")
+
+            status, dashboard, _ = request("GET", "/notes/dashboard", token="test-session")
+            expect(status == 200 and dashboard["stats"]["notesCount"] >= 2 and dashboard["stats"]["wordsCount"] >= 7, "notes dashboard stats")
+            expect(dashboard["activity"]["notesUpdatedToday"] >= 1, "notes dashboard activity")
+            expect(any(item["id"] == linked_target_id for item in dashboard["topLinked"]), "notes dashboard top linked")
+            expect(any(node["id"] == linked_target_id for node in dashboard["graphPreview"]["nodes"]), "notes dashboard graph preview")
+
+            status, resolved, _ = request("POST", "/internal-links/resolve", {"titles": ["Linked Target", "Missing Note"]}, token="test-session")
+            expect(status == 200 and len(resolved) == 2, "internal-links resolve count")
+            first = next(item for item in resolved if item["title"] == "Linked Target")
+            expect(first["resolved"]["type"] == "note" and first["resolved"]["id"] == linked_target_id and "contentExcerpt" in first["resolved"], "internal-links resolve note")
+            missing = next(item for item in resolved if item["title"] == "Missing Note")
+            expect(missing["resolved"] is None, "internal-links resolve missing")
+            status, resolved_http, _ = request("POST", "/internal-links/resolve", {"titles": ["API Widgets"]}, token="test-session")
+            expect(status == 200 and resolved_http[0]["resolved"] is None, "internal-links resolve excludes deleted http request")
+            status, created_req3, _ = request("POST", "/http-requests", {"name": "Resolvable Request", "url": "https://resolvable.example.com"}, token="test-session")
+            resolvable_id = created_req3["id"]
+            status, resolved_http2, _ = request("POST", "/internal-links/resolve", {"titles": ["Resolvable Request"]}, token="test-session")
+            expect(resolved_http2[0]["resolved"]["type"] == "http-request" and resolved_http2[0]["resolved"]["request"]["method"] == "GET", "internal-links resolve http request")
+            request("DELETE", f"/http-requests/{resolvable_id}", token="test-session")
+            for cleanup_id in (source_note_id, linked_target_id):
+                request("DELETE", f"/notes/{cleanup_id}", token="test-session")
+
             status, body, _ = request("GET", "/system/storage-vault-path", token="test-session")
             expect(status == 200 and body["vaultPath"] == str(vault), "system vault path")
             print("api verification passed")
