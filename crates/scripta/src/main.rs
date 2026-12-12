@@ -1878,6 +1878,7 @@ struct State {
     ai_write_receiver: std::sync::mpsc::Receiver<AiWriteRequest>,
     ai_undo_stack: Vec<Vec<scripta_core::UndoEntry>>,
     ai_streaming: bool,
+    ai_cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     ai_status: String,
     semantic_query_seq: u64,
     update_result: Option<UpdateCheckResult>,
@@ -2519,6 +2520,7 @@ impl State {
             ai_write_receiver: write_receiver,
             ai_undo_stack: Vec::new(),
             ai_streaming: false,
+            ai_cancel: None,
             ai_status: String::new(),
             semantic_status: "off".into(),
             semantic_indexed: 0,
@@ -6217,6 +6219,8 @@ Current vault context:
         let snapshot = self.ai_workspace_snapshot();
         let (sender, receiver) = std::sync::mpsc::channel::<AiStreamEvent>();
         let write_sender = self.ai_write_sender.clone();
+        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        self.ai_cancel = Some(cancel.clone());
         std::thread::spawn(move || {
             // massCode's agentic loop: the model calls vault tools, the app
             // executes them against saved storage and resends the growing
@@ -6230,6 +6234,11 @@ Current vault context:
             let mut additions: Vec<scripta_core::AiMessage> = Vec::new();
             for round in 0..8 {
                 let round_sender = sender.clone();
+                if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                    let _ = sender.send(AiStreamEvent::Done(additions));
+                    return;
+                }
+                let round_cancel = cancel.clone();
                 let result = scripta_core::stream_chat_with_tools(
                     &base_url,
                     &api_key,
@@ -6239,6 +6248,7 @@ Current vault context:
                     move |delta| {
                         let _ = round_sender.send(AiStreamEvent::Delta(delta.to_string()));
                     },
+                    Some(round_cancel),
                 );
                 let outcome = match result {
                     Ok(outcome) => outcome,
@@ -31660,9 +31670,17 @@ fn ai_panel_overlay(s: &State, window_width: f32, window_height: f32) -> Option<
                         .radius(5.0)
                         .fill(if s.ai_streaming { MC.hover } else { MC.accent })
                         .hover(MC.selected)
-                        .on_press(|s: &mut State, _: &mut Tx| s.ai_send())
+                        .on_press(|s: &mut State, _: &mut Tx| {
+                            if s.ai_streaming {
+                                if let Some(flag) = &s.ai_cancel {
+                                    flag.store(true, std::sync::atomic::Ordering::Relaxed);
+                                }
+                            } else {
+                                s.ai_send();
+                            }
+                        })
                         .child(
-                            text(if s.ai_streaming { "Streaming…" } else { "Send" })
+                            text(if s.ai_streaming { "Stop" } else { "Send" })
                                 .font(type_::LABEL)
                                 .color(MC.text_strong),
                         ),

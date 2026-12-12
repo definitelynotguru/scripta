@@ -371,7 +371,7 @@ pub fn stream_chat(
     messages: &[AiMessage],
     on_delta: impl FnMut(&str),
 ) -> Result<String, String> {
-    stream_chat_with_tools(base_url, api_key, model, messages, None, on_delta)
+    stream_chat_with_tools(base_url, api_key, model, messages, None, on_delta, None)
         .map(|outcome| outcome.text)
 }
 
@@ -386,6 +386,7 @@ pub fn stream_chat_with_tools(
     messages: &[AiMessage],
     tools: Option<&serde_json::Value>,
     mut on_delta: impl FnMut(&str),
+    cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
 ) -> Result<StreamOutcome, String> {
     crate::install_crypto_provider();
     let url = format!("{}/chat/completions", base_url.trim_end_matches('/'));
@@ -413,6 +414,10 @@ pub fn stream_chat_with_tools(
     let mut line = String::new();
     loop {
         line.clear();
+        if cancel.as_ref().is_some_and(|flag| flag.load(std::sync::atomic::Ordering::Relaxed)) {
+            // upstream keeps the partial text when the user stops generation
+            break;
+        }
         let read = reader.read_line(&mut line).map_err(|error| error.to_string())?;
         if read == 0 {
             break;
