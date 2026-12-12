@@ -25388,6 +25388,7 @@ fn math_space(s: &State) -> El {
         let id = sheet.id.clone();
         let double_id = sheet.id.clone();
         let menu_id = sheet.id.clone();
+        let key_id = sheet.id.clone();
         let active = s.math.active_sheet_id() == Some(sheet.id.as_str());
         let editing = s.editing_math_sheet.as_deref() == Some(sheet.id.as_str());
         let name_content: El = if editing {
@@ -25474,6 +25475,23 @@ fn math_space(s: &State) -> El {
                 })
                 .hover(MC.hover)
                 .on_press(move |s: &mut State, _: &mut Tx| s.select_math_sheet(id.clone()))
+                .on_key(move |s: &mut State, ev: &KeyEvent, _: &mut Tx| match ev.key {
+                    Key::Backspace | Key::Delete => {
+                        if s.editing_math_sheet.is_none() {
+                            s.confirm_action = Some(ConfirmAction::DeleteMathSheet(key_id.clone()));
+                        }
+                        true
+                    }
+                    Key::Down => {
+                        move_math_sheet_selection(s, 1);
+                        true
+                    }
+                    Key::Up => {
+                        move_math_sheet_selection(s, -1);
+                        true
+                    }
+                    _ => false,
+                })
                 .on_double_press(move |s: &mut State, tx: &mut Tx| {
                     s.start_rename_math_sheet(double_id.clone(), tx)
                 })
