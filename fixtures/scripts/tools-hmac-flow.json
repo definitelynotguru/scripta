@@ -1,0 +1,9 @@
+[
+  {"t":0.1,"type":"tap","key":"space-tools"},
+  {"t":0.3,"type":"tap","key":"tool-10"},
+  {"t":0.5,"type":"tap","key":"tool-input"},
+  {"t":0.65,"type":"paste","text":"abc"},
+  {"t":0.9,"type":"tap","key":"tool-secret-input"},
+  {"t":1.05,"type":"paste","text":"key"},
+  {"t":1.6,"type":"mark","name":"done"}
+]

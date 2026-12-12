@@ -1910,6 +1910,7 @@ struct State {
     drawing_dirty_deadline: Option<f64>,
     tool_selected: usize,
     tool_input: TextEdit,
+    tool_secret_input: TextEdit,
     tool_output: TextEdit,
     note_visible: Vec<Note>,
     note_query: TextEdit,
@@ -2489,6 +2490,7 @@ impl State {
             drawing_dirty_deadline: None,
             tool_selected: 0,
             tool_input: TextEdit::new(""),
+            tool_secret_input: TextEdit::new(""),
             tool_output: TextEdit::new(""),
             note_visible: Vec::new(),
             note_query: TextEdit::new(""),
@@ -6044,7 +6046,11 @@ runtime:
     }
 
     fn run_tool(&mut self) {
-        let output = transform_tool(self.tool_selected, &self.tool_input.text);
+        let output = transform_tool(
+            self.tool_selected,
+            &self.tool_input.text,
+            &self.tool_secret_input.text,
+        );
         self.tool_output.replace_text(output);
     }
 
@@ -25309,7 +25315,39 @@ fn tools_space(s: &State) -> El {
         );
     }
     let tool_name = DEV_TOOLS.get(s.tool_selected).copied().unwrap_or("Tool");
-    let generator = matches!(s.tool_selected, 9 | 10 | 15);
+    let generator = matches!(s.tool_selected, 11 | 12 | 16);
+    let secret_panel: El = if s.tool_selected == 10 {
+        col()
+            .key("tool-secret-panel")
+            .w_full()
+            .gap(2.0)
+            .child(
+                row()
+                    .key("tool-secret-title")
+                    .h(24.0)
+                    .px(10.0)
+                    .center_y()
+                    .child(text("SECRET KEY").font(type_::SECTION).color(MC.faint)),
+            )
+            .child(
+                text_input(&s.tool_secret_input, type_::BODY.mono())
+                    .key("tool-secret-input")
+                    .label("HMAC secret key")
+                    .placeholder("Enter secret key", MC.faint)
+                    .color(MC.text_strong)
+                    .single_line()
+                    .w_full()
+                    .h(34.0)
+                    .px(10.0)
+                    .fill(MC.editor)
+                    .on_edit(|s: &mut State| &mut s.tool_secret_input)
+                    .on_input_change(|s: &mut State, _: &mut Tx| s.run_tool()),
+            )
+            .into()
+    } else {
+        col().key("tool-secret-empty").h(0.0).into()
+    };
+
     let input_panel: El = if generator {
         col().key("tool-input-empty").w(0.0).into()
     } else {
@@ -25327,22 +25365,29 @@ fn tools_space(s: &State) -> El {
                     .center_y()
                     .child(text("INPUT").font(type_::SECTION).color(MC.faint)),
             )
-            .child(
-                text_input(&s.tool_input, type_::BODY.mono())
+            .child({
+                let editor = text_input(&s.tool_input, type_::BODY.mono())
                     .key("tool-input")
                     .label("Developer tool input")
                     .placeholder("Enter input", MC.faint)
                     .color(MC.text_strong)
                     .w_full()
-                    .grow(1.0)
-                    .min_h(0.0)
                     .px(10.0)
-                    .py(8.0)
                     .fill(MC.editor)
-                    .return_inserts_newline(true)
                     .on_edit(|s: &mut State| &mut s.tool_input)
-                    .on_input_change(|s: &mut State, _: &mut Tx| s.run_tool()),
-            )
+                    .on_input_change(|s: &mut State, _: &mut Tx| s.run_tool());
+                if s.tool_selected == 10 {
+                    editor.single_line().h(34.0).into()
+                } else {
+                    editor
+                        .grow(1.0)
+                        .min_h(0.0)
+                        .py(8.0)
+                        .return_inserts_newline(true)
+                        .into()
+                }
+            })
+            .child(secret_panel)
             .into()
     };
 
@@ -26039,13 +26084,14 @@ const DEV_TOOLS: &[&str] = &[
     "JSON to YAML",
     "JSON to TOML",
     "JSON to XML",
+    "Color Converter",
     "Hash",
+    "HMAC",
     "Password Generator",
     "UUID Generator",
     "URL Parser",
-    "Slugify",
     "URL Encoder",
-    "Color Converter",
+    "Slugify",
     "Lorem Ipsum Generator",
 ];
 
@@ -26171,7 +26217,63 @@ fn analyze_color(input: &str) -> Result<String, String> {
     ))
 }
 
-fn transform_tool(tool: usize, input: &str) -> String {
+fn digest_hex<D: Digest>(input: &str) -> String {
+    hex::encode(D::digest(input.as_bytes()))
+}
+
+fn hash_tool_output(input: &str) -> String {
+    if input.is_empty() {
+        return String::new();
+    }
+    [
+        ("SHA-1", digest_hex::<sha1::Sha1>(input)),
+        ("SHA-224", digest_hex::<sha2::Sha224>(input)),
+        ("SHA-256", digest_hex::<sha2::Sha256>(input)),
+        ("SHA-384", digest_hex::<sha2::Sha384>(input)),
+        ("SHA-512", digest_hex::<sha2::Sha512>(input)),
+        ("SHA-3", digest_hex::<sha3::Sha3_512>(input)),
+        ("MD5", digest_hex::<md5::Md5>(input)),
+        ("RIPEMD-160", digest_hex::<ripemd::Ripemd160>(input)),
+    ]
+    .into_iter()
+    .map(|(label, value)| format!("{label}:\n{value}"))
+    .collect::<Vec<_>>()
+    .join("\n\n")
+}
+
+macro_rules! hmac_hex {
+    ($digest:ty, $secret:expr, $input:expr) => {{
+        use hmac::Mac as _;
+
+        type HmacDigest = hmac::Hmac<$digest>;
+        let mut mac = <HmacDigest as hmac::Mac>::new_from_slice(($secret).as_bytes())
+            .expect("HMAC accepts keys of any length");
+        mac.update(($input).as_bytes());
+        hex::encode(mac.finalize().into_bytes())
+    }};
+}
+
+fn hmac_tool_output(input: &str, secret: &str) -> String {
+    if input.is_empty() {
+        return String::new();
+    }
+    [
+        ("SHA-1", hmac_hex!(sha1::Sha1, secret, input)),
+        ("SHA-224", hmac_hex!(sha2::Sha224, secret, input)),
+        ("SHA-256", hmac_hex!(sha2::Sha256, secret, input)),
+        ("SHA-384", hmac_hex!(sha2::Sha384, secret, input)),
+        ("SHA-512", hmac_hex!(sha2::Sha512, secret, input)),
+        ("SHA-3", hmac_hex!(sha3::Sha3_512, secret, input)),
+        ("MD5", hmac_hex!(md5::Md5, secret, input)),
+        ("RIPEMD-160", hmac_hex!(ripemd::Ripemd160, secret, input)),
+    ]
+    .into_iter()
+    .map(|(label, value)| format!("{label}:\n{value}"))
+    .collect::<Vec<_>>()
+    .join("\n\n")
+}
+
+fn transform_tool(tool: usize, input: &str, secret: &str) -> String {
     use base64::Engine as _;
     match tool {
         0 => {
@@ -26246,19 +26348,21 @@ fn transform_tool(tool: usize, input: &str) -> String {
             }
             Err(error) => format!("JSON error: {error}"),
         },
-        8 => format!(
-            "SHA-256:\n{:x}\n\nSHA-512:\n{:x}",
-            Sha256::digest(input.as_bytes()),
-            sha2::Sha512::digest(input.as_bytes())
-        ),
-        9 => (0..4)
+        8 => analyze_color(input).unwrap_or_else(|error| error),
+        9 => {
+            hash_tool_output(input)
+        },
+        10 => {
+            hmac_tool_output(input, secret)
+        },
+        11 => (0..4)
             .map(|_| uuid::Uuid::new_v4().simple().to_string())
             .collect::<String>()
             .chars()
             .take(32)
             .collect(),
-        10 => uuid::Uuid::new_v4().to_string(),
-        11 => match url::Url::parse(input.trim()) {
+        12 => uuid::Uuid::new_v4().to_string(),
+        13 => match url::Url::parse(input.trim()) {
             Ok(url) => format!(
                 "scheme: {}\nhost: {}\nport: {}\npath: {}\nquery: {}\nfragment: {}",
                 url.scheme(),
@@ -26270,8 +26374,7 @@ fn transform_tool(tool: usize, input: &str) -> String {
             ),
             Err(error) => format!("URL error: {error}"),
         },
-        12 => slugify_text(input),
-        13 => {
+        14 => {
             let encoded = input
                 .bytes()
                 .map(|byte| {
@@ -26300,8 +26403,8 @@ fn transform_tool(tool: usize, input: &str) -> String {
                 .unwrap_or_else(|_| "input is not valid UTF-8 percent-encoding".into());
             format!("encoded:\n{encoded}\n\ndecoded:\n{decoded}")
         }
-        14 => analyze_color(input).unwrap_or_else(|error| error),
-        15 => "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Integer nec odio. Praesent libero. Sed cursus ante dapibus diam.\n\nSed nisi. Nulla quis sem at nibh elementum imperdiet. Duis sagittis ipsum. Praesent mauris. Fusce nec tellus sed augue semper porta.".into(),
+        15 => slugify_text(input),
+        16 => "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Integer nec odio. Praesent libero. Sed cursus ante dapibus diam.\n\nSed nisi. Nulla quis sem at nibh elementum imperdiet. Duis sagittis ipsum. Praesent mauris. Fusce nec tellus sed augue semper porta.".into(),
         _ => String::new(),
     }
 }
