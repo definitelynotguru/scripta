@@ -33,7 +33,7 @@ use scripta_core::{
     HttpRequest, HttpRequestPatch, HttpResponseSnapshot, HttpRuntimeEvaluation, HttpVault, Id,
     NewFragment, Note, NotePatch, NoteQuery, NotesVault, Snippet, SnippetPatch, SnippetQuery,
     Vault, evaluate_http_runtime, evaluate_math_lines, execute_http_request_with_cookie_control,
-    export_notes_folder_site,
+    export_notes_folder_site_with_previews,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -43,6 +43,44 @@ const APP_ID: &str = "dev.scripta.app";
 static IMAGE_PATTERN: LazyLock<regex::Regex> = LazyLock::new(|| {
     regex::Regex::new(r"!\[([^\]\n]*)\]\(([^)\s]+)(?:\s+[^)]*)?\)").expect("Markdown image regex")
 });
+
+fn note_export_diagram_previews<'a>(
+    contents: impl Iterator<Item = &'a str>,
+) -> BTreeMap<String, String> {
+    let mut previews = BTreeMap::new();
+    for content in contents {
+        for code in scripta_core::note_mermaid_code_blocks(content) {
+            if previews.contains_key(&code) {
+                continue;
+            }
+            let mut style = rune_mermaid::DiagramStyle::neutral(false).min_scale(0.0);
+            style.max_width = 680.0;
+            if let Ok(svg) = rune_mermaid::try_render_svg(&code, &style) {
+                previews.insert(code, svg);
+            }
+        }
+    }
+    previews
+}
+
+fn note_folder_scope_ids(notes: &NotesVault, root: Id) -> Vec<Id> {
+    let mut scope = vec![root];
+    let mut index = 0;
+    while index < scope.len() && scope.len() < 512 {
+        let current = scope[index];
+        for folder in notes
+            .folders()
+            .iter()
+            .filter(|folder| folder.parent_id == Some(current))
+        {
+            if !scope.contains(&folder.id) {
+                scope.push(folder.id);
+            }
+        }
+        index += 1;
+    }
+    scope
+}
 
 fn cached_font_family(family: &str) -> rune::tok::Family {
     static CACHE: LazyLock<Mutex<BTreeMap<String, &'static str>>> =
@@ -3499,10 +3537,23 @@ impl State {
     }
 
     fn export_note(&mut self, id: Id, format: &'static str, tx: &mut Tx) {
+        if self.selected_note == Some(id) && self.note_dirty {
+            self.save_note_current();
+            if self.note_dirty {
+                return;
+            }
+        }
         let Some(note) = self.notes.note(id).cloned() else {
             return;
         };
-        let html = scripta_core::note_html_document(&note.name, &note.content, &self.notes);
+        let diagrams = note_export_diagram_previews(std::iter::once(note.content.as_str()));
+        let html = scripta_core::note_html_document_with_previews(
+            &note.name,
+            &note.content,
+            &self.notes,
+            Some(&self.drawings),
+            Some(&diagrams),
+        );
         let safe_name = note
             .name
             .chars()
@@ -11357,7 +11408,26 @@ fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32)
                         tx.open_folder(options, move |s: &mut State, result, _tx: &mut Tx| {
                             match result {
                                 Ok(Some(parent)) => {
-                                    match export_notes_folder_site(&s.notes, id, &parent) {
+                                    let scope_ids = note_folder_scope_ids(&s.notes, id);
+                                    let diagrams = note_export_diagram_previews(
+                                        s.notes
+                                            .notes()
+                                            .iter()
+                                            .filter(|note| {
+                                                note.is_deleted == 0
+                                                    && note.folder_id.is_some_and(|folder| {
+                                                        scope_ids.contains(&folder)
+                                                    })
+                                            })
+                                            .map(|note| note.content.as_str()),
+                                    );
+                                    match export_notes_folder_site_with_previews(
+                                        &s.notes,
+                                        id,
+                                        &parent,
+                                        Some(&s.drawings),
+                                        Some(&diagrams),
+                                    ) {
                                         Ok(export) => {
                                             s.status = format!(
                                                 "Exported {} notes to {}",

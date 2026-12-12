@@ -1,10 +1,13 @@
 //! massCode-compatible note HTML/PDF export rendering.
 
 use std::collections::BTreeMap;
+use std::sync::LazyLock;
 
-use pulldown_cmark::{Options, Parser, html};
+use base64::Engine as _;
+use pulldown_cmark::{html, Options, Parser};
 use regex::Regex;
 
+use crate::drawings::{drawing_strokes_svg, parse_drawing_strokes, DrawingsVault};
 use crate::error::{CoreError, Result};
 use crate::notes::NotesVault;
 
@@ -46,6 +49,15 @@ fn escape_html(value: &str) -> String {
         .replace('\'', "&#39;")
 }
 
+fn unescape_html(value: &str) -> String {
+    value
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&")
+}
+
 fn export_link_markdown(source: &str, notes: &NotesVault) -> String {
     let wikilink = Regex::new(r"\[\[([^\[\]|]+)(?:\|([^\[\]]+))?\]\]").expect("wikilink regex");
     wikilink
@@ -64,7 +76,233 @@ fn export_link_markdown(source: &str, notes: &NotesVault) -> String {
         .into_owned()
 }
 
-fn render_markdown(content: &str, notes: &NotesVault) -> String {
+fn percent_decode(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut output = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' && index + 2 < bytes.len() {
+            let hex = std::str::from_utf8(&bytes[index + 1..index + 3]).unwrap_or("");
+            if let Ok(value) = u8::from_str_radix(hex, 16) {
+                output.push(value);
+                index += 3;
+                continue;
+            }
+        }
+        output.push(bytes[index]);
+        index += 1;
+    }
+    String::from_utf8_lossy(&output).into_owned()
+}
+
+fn valid_notes_asset_name(name: &str) -> bool {
+    let Some((stem, extension)) = name.rsplit_once('.') else {
+        return false;
+    };
+    matches!(
+        extension,
+        "png" | "jpg" | "jpeg" | "gif" | "svg" | "webp" | "bmp"
+    ) && matches!(stem.len(), 16 | 21)
+        && stem
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+}
+
+fn notes_asset_mime(name: &str) -> Option<&'static str> {
+    match name.rsplit_once('.')?.1 {
+        "png" => Some("image/png"),
+        "jpg" | "jpeg" => Some("image/jpeg"),
+        "gif" => Some("image/gif"),
+        "svg" => Some("image/svg+xml"),
+        "webp" => Some("image/webp"),
+        "bmp" => Some("image/bmp"),
+        _ => None,
+    }
+}
+
+struct EmbeddedImage {
+    source: String,
+    width: Option<u32>,
+    height: Option<u32>,
+}
+
+impl EmbeddedImage {
+    fn dimensions(&self) -> String {
+        match (self.width, self.height) {
+            (Some(width), Some(height)) => format!(" width=\"{width}\" height=\"{height}\""),
+            _ => String::new(),
+        }
+    }
+}
+
+fn svg_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
+    let tree = resvg::usvg::Tree::from_data(bytes, &resvg::usvg::Options::default()).ok()?;
+    let size = tree.size();
+    Some((size.width().round() as u32, size.height().round() as u32))
+}
+
+fn image_dimensions(mime: &str, bytes: &[u8]) -> Option<(u32, u32)> {
+    if mime == "image/svg+xml" {
+        return svg_dimensions(bytes);
+    }
+    image::load_from_memory(bytes)
+        .ok()
+        .map(|image| (image.width(), image.height()))
+}
+
+fn notes_asset_data_uri(notes: &NotesVault, name: &str) -> Option<EmbeddedImage> {
+    if !valid_notes_asset_name(name) {
+        return None;
+    }
+    let primary = notes
+        .notes_root()
+        .join(".masscode")
+        .join("assets")
+        .join(name);
+    let legacy = notes.notes_root().join("assets").join(name);
+    let path = if primary.exists() { primary } else { legacy };
+    let bytes = std::fs::read(path).ok()?;
+    let mime = notes_asset_mime(name)?;
+    let dimensions = image_dimensions(mime, &bytes);
+    Some(EmbeddedImage {
+        source: format!(
+            "data:{};base64,{}",
+            mime,
+            base64::engine::general_purpose::STANDARD.encode(bytes)
+        ),
+        width: dimensions.map(|dimensions| dimensions.0),
+        height: dimensions.map(|dimensions| dimensions.1),
+    })
+}
+
+fn svg_bytes_to_png(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mut options = resvg::usvg::Options::default();
+    options.fontdb_mut().load_system_fonts();
+    let tree = resvg::usvg::Tree::from_data(bytes, &options).ok()?;
+    let scale = 2.0;
+    let size = tree.size().to_int_size();
+    let width = ((size.width() as f32) * scale).ceil() as u32;
+    let height = ((size.height() as f32) * scale).ceil() as u32;
+    let mut pixmap = resvg::tiny_skia::Pixmap::new(width.max(1), height.max(1))?;
+    resvg::render(
+        &tree,
+        resvg::tiny_skia::Transform::from_scale(scale, scale),
+        &mut pixmap.as_mut(),
+    );
+    pixmap.encode_png().ok()
+}
+
+fn safe_export_svg(svg: &str) -> bool {
+    static SVG_START: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)^\s*(?:<\?xml[^>]*>\s*)?<svg\b").expect("SVG start regex")
+    });
+    static UNSAFE_SVG: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(
+            r#"(?i)<(?:script|foreignobject)\b|\bon[a-z]+\s*=|javascript\s*:|\b(?:href|src)\s*=\s*["']\s*https?:|url\([^)]*https?:"#,
+        )
+        .expect("unsafe SVG regex")
+    });
+    SVG_START.is_match(svg) && !UNSAFE_SVG.is_match(svg)
+}
+
+fn embed_mermaid_diagrams(rendered: String, diagrams: Option<&BTreeMap<String, String>>) -> String {
+    static MERMAID_BLOCK: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"(?s)<pre><code class="language-mermaid">(.*?)</code></pre>"#)
+            .expect("mermaid export block regex")
+    });
+    MERMAID_BLOCK
+        .replace_all(&rendered, |capture: &regex::Captures<'_>| {
+            let encoded = capture.get(1).map_or("", |part| part.as_str());
+            let code = unescape_html(encoded);
+            let svg = diagrams
+                .and_then(|diagrams| diagrams.get(code.trim()))
+                .filter(|svg| safe_export_svg(svg));
+            let Some(svg) = svg else {
+                return capture.get(0).map_or("", |part| part.as_str()).to_string();
+            };
+            let dimensions = svg_dimensions(svg.as_bytes());
+            let image = EmbeddedImage {
+                source: format!(
+                    "data:image/svg+xml;base64,{}",
+                    base64::engine::general_purpose::STANDARD.encode(svg)
+                ),
+                width: dimensions.map(|dimensions| dimensions.0),
+                height: dimensions.map(|dimensions| dimensions.1),
+            };
+            let dimensions = image.dimensions();
+            let source = image.source;
+            let alt = escape_html(code.trim());
+            format!("<img src=\"{source}\" class=\"diagram-preview\" alt=\"{alt}\"{dimensions}>")
+        })
+        .into_owned()
+}
+
+fn embed_export_images(
+    rendered: String,
+    notes: &NotesVault,
+    drawings: Option<&DrawingsVault>,
+) -> String {
+    static ASSET_IMAGE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"<img src="masscode://notes-asset/([^"]+)"([^>]*)>"#)
+            .expect("asset export image regex")
+    });
+    static DRAWING_IMAGE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"<img src="masscode://drawing/([^"]+)"([^>]*)>"#)
+            .expect("drawing export image regex")
+    });
+    let with_assets = ASSET_IMAGE.replace_all(&rendered, |capture: &regex::Captures<'_>| {
+        let name = capture.get(1).map_or("", |part| part.as_str());
+        let after = capture.get(2).map_or("", |part| part.as_str());
+        notes_asset_data_uri(notes, name).map_or_else(
+            || capture.get(0).map_or("", |part| part.as_str()).to_string(),
+            |image| {
+                let dimensions = image.dimensions();
+                let source = image.source;
+                format!("<img src=\"{source}\" class=\"managed-image\"{dimensions}{after}>")
+            },
+        )
+    });
+    let Some(drawings) = drawings else {
+        return with_assets.into_owned();
+    };
+    DRAWING_IMAGE
+        .replace_all(&with_assets, |capture: &regex::Captures<'_>| {
+            let encoded_id = capture.get(1).map_or("", |part| part.as_str());
+            let after = capture.get(2).map_or("", |part| part.as_str());
+            let id = percent_decode(encoded_id);
+            let image = drawings
+                .drawing_path(&id)
+                .ok()
+                .and_then(|path| std::fs::read_to_string(path).ok())
+                .map(|content| parse_drawing_strokes(&content))
+                .map(|strokes| drawing_strokes_svg(&strokes));
+            image.map_or_else(
+                || capture.get(0).map_or("", |part| part.as_str()).to_string(),
+                |svg| {
+                    let dimensions = svg_dimensions(svg.as_bytes());
+                    let image = EmbeddedImage {
+                        source: format!(
+                            "data:image/svg+xml;base64,{}",
+                            base64::engine::general_purpose::STANDARD.encode(&svg)
+                        ),
+                        width: dimensions.map(|dimensions| dimensions.0),
+                        height: dimensions.map(|dimensions| dimensions.1),
+                    };
+                    let dimensions = image.dimensions();
+                    let source = image.source;
+                    format!("<img src=\"{source}\" class=\"drawing-preview\"{dimensions}{after}>")
+                },
+            )
+        })
+        .into_owned()
+}
+
+fn render_markdown(
+    content: &str,
+    notes: &NotesVault,
+    drawings: Option<&DrawingsVault>,
+    diagrams: Option<&BTreeMap<String, String>>,
+) -> String {
     let linked = export_link_markdown(content, notes);
     let mut options = Options::empty();
     options.insert(Options::ENABLE_TABLES);
@@ -75,12 +313,65 @@ fn render_markdown(content: &str, notes: &NotesVault) -> String {
     let parser = Parser::new_ext(&linked, options);
     let mut rendered = String::new();
     html::push_html(&mut rendered, parser);
-    rendered
+    embed_export_images(embed_mermaid_diagrams(rendered, diagrams), notes, drawings)
+}
+
+/// Extract trimmed Mermaid code blocks using the same Markdown parser as note export.
+#[must_use]
+pub fn note_mermaid_code_blocks(content: &str) -> Vec<String> {
+    use pulldown_cmark::{CodeBlockKind, Event, Tag, TagEnd};
+
+    let mut blocks = Vec::new();
+    let mut in_mermaid = false;
+    let mut current = String::new();
+    for event in Parser::new(content) {
+        match event {
+            Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(language)))
+                if language.trim().eq_ignore_ascii_case("mermaid") =>
+            {
+                in_mermaid = true;
+                current.clear();
+            }
+            Event::Text(text) if in_mermaid => current.push_str(&text),
+            Event::End(TagEnd::CodeBlock) if in_mermaid => {
+                let code = current.trim().to_string();
+                if !code.is_empty() && !blocks.contains(&code) {
+                    blocks.push(code);
+                }
+                in_mermaid = false;
+            }
+            _ => {}
+        }
+    }
+    blocks
 }
 
 /// Render a note into massCode's standalone HTML document shape.
 #[must_use]
 pub fn note_html_document(name: &str, content: &str, notes: &NotesVault) -> String {
+    note_html_document_with_drawings(name, content, notes, None)
+}
+
+/// Render a note into massCode's standalone HTML document shape, embedding supported drawing previews.
+#[must_use]
+pub fn note_html_document_with_drawings(
+    name: &str,
+    content: &str,
+    notes: &NotesVault,
+    drawings: Option<&DrawingsVault>,
+) -> String {
+    note_html_document_with_previews(name, content, notes, drawings, None)
+}
+
+/// Render a note into massCode's standalone HTML document shape, embedding drawing and diagram previews.
+#[must_use]
+pub fn note_html_document_with_previews(
+    name: &str,
+    content: &str,
+    notes: &NotesVault,
+    drawings: Option<&DrawingsVault>,
+    diagrams: Option<&BTreeMap<String, String>>,
+) -> String {
     let frontmatter =
         Regex::new(r"(?s)^---\r?\n(.*?)\r?\n---\r?\n?(.*)$").expect("frontmatter regex");
     let body = if let Some(capture) = frontmatter.captures(content) {
@@ -89,13 +380,13 @@ pub fn note_html_document(name: &str, content: &str, notes: &NotesVault) -> Stri
         format!(
             "<pre class=\"frontmatter\"><code class=\"language-yaml\">{}</code></pre>\n{}",
             escape_html(&format!("---\n{yaml}\n---")),
-            render_markdown(rest, notes)
+            render_markdown(rest, notes, drawings, diagrams)
         )
     } else {
-        render_markdown(content, notes)
+        render_markdown(content, notes, drawings, diagrams)
     };
     format!(
-        "<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\"/>\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"/>\n  <title>{}</title>\n  <style>{}</style>\n</head>\n<body>\n{}</body>\n</html>\n",
+        "<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\"/>\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"/>\n  <meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'\"/>\n  <title>{}</title>\n  <style>{}</style>\n</head>\n<body>\n{}</body>\n</html>\n",
         escape_html(name),
         DOCUMENT_STYLES,
         body
@@ -107,7 +398,37 @@ pub fn note_html_document(name: &str, content: &str, notes: &NotesVault) -> Stri
 /// # Errors
 /// Returns an error when printpdf cannot lay out the HTML or serialize the PDF.
 pub fn note_pdf_bytes(html_document: &str) -> Result<Vec<u8>> {
-    let images = BTreeMap::new();
+    static DATA_IMAGE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"src="(data:image/[^;"]+;base64,([^"]+))""#).expect("data image regex")
+    });
+    let mut rewritten = html_document.to_string();
+    let mut images = BTreeMap::new();
+    for (index, capture) in DATA_IMAGE
+        .captures_iter(html_document)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .enumerate()
+    {
+        let Some(source) = capture.get(1).map(|part| part.as_str()) else {
+            continue;
+        };
+        let Some(encoded) = capture.get(2).map(|part| part.as_str()) else {
+            continue;
+        };
+        let key = format!("scripta-export-image-{index}");
+        rewritten = rewritten.replace(&format!("src=\"{source}\""), &format!("src=\"{key}\""));
+        let image = if source.starts_with("data:image/svg+xml;base64,") {
+            base64::engine::general_purpose::STANDARD
+                .decode(encoded)
+                .ok()
+                .and_then(|bytes| svg_bytes_to_png(&bytes))
+                .map(printpdf::Base64OrRaw::Raw)
+                .unwrap_or_else(|| printpdf::Base64OrRaw::B64(encoded.to_string()))
+        } else {
+            printpdf::Base64OrRaw::B64(encoded.to_string())
+        };
+        images.insert(key, image);
+    }
     let fonts = BTreeMap::new();
     let options = printpdf::GeneratePdfOptions {
         margin_top: Some(18.0),
@@ -118,7 +439,7 @@ pub fn note_pdf_bytes(html_document: &str) -> Result<Vec<u8>> {
     };
     let mut warnings = Vec::new();
     let document =
-        printpdf::PdfDocument::from_html(html_document, &images, &fonts, &options, &mut warnings)
+        printpdf::PdfDocument::from_html(&rewritten, &images, &fonts, &options, &mut warnings)
             .map_err(|_| CoreError::InvalidInput("PDF layout failed"))?;
     let bytes = document.save(&printpdf::PdfSaveOptions::default(), &mut warnings);
     if bytes.starts_with(b"%PDF") {
@@ -139,7 +460,8 @@ fn sanitize_site_component(value: &str) -> String {
     let mut output = value
         .chars()
         .map(|ch| {
-            if matches!(ch, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') || ch <= '\u{1f}' {
+            if matches!(ch, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') || ch <= '\u{1f}'
+            {
                 '-'
             } else {
                 ch
@@ -208,20 +530,27 @@ fn site_internal_links(source: &str, pages: &std::collections::BTreeMap<String, 
         .replace_all(source, |capture: &regex::Captures<'_>| {
             let target = capture.get(1).map_or("", |part| part.as_str()).trim();
             let label = capture.get(2).map_or(target, |part| part.as_str()).trim();
-            pages.get(&target.to_ascii_lowercase()).map_or_else(
-                || label.to_string(),
-                |href| format!("[{label}]({href})"),
-            )
+            pages
+                .get(&target.to_ascii_lowercase())
+                .map_or_else(|| label.to_string(), |href| format!("[{label}]({href})"))
         })
         .into_owned()
 }
 
-fn folder_path_label(notes: &NotesVault, folder_id: Option<crate::model::Id>, root_id: crate::model::Id) -> String {
+fn folder_path_label(
+    notes: &NotesVault,
+    folder_id: Option<crate::model::Id>,
+    root_id: crate::model::Id,
+) -> String {
     let mut parts = Vec::new();
     let mut current = folder_id;
     for _ in 0..64 {
-        let Some(id) = current.filter(|id| *id != root_id) else { break };
-        let Some(folder) = notes.folders().iter().find(|folder| folder.id == id) else { break };
+        let Some(id) = current.filter(|id| *id != root_id) else {
+            break;
+        };
+        let Some(folder) = notes.folders().iter().find(|folder| folder.id == id) else {
+            break;
+        };
         parts.push(folder.name.clone());
         current = folder.parent_id;
     }
@@ -229,13 +558,23 @@ fn folder_path_label(notes: &NotesVault, folder_id: Option<crate::model::Id>, ro
     parts.join(" / ")
 }
 
-fn site_nav(notes: &NotesVault, folder_id: crate::model::Id, root_id: crate::model::Id, pages: &std::collections::BTreeMap<crate::model::Id, String>, active: crate::model::Id, depth: usize) -> String {
+fn site_nav(
+    notes: &NotesVault,
+    folder_id: crate::model::Id,
+    root_id: crate::model::Id,
+    pages: &std::collections::BTreeMap<crate::model::Id, String>,
+    active: crate::model::Id,
+    depth: usize,
+) -> String {
     let Some(folder) = notes.folders().iter().find(|folder| folder.id == folder_id) else {
         return String::new();
     };
     let mut output = String::new();
     if folder_id != root_id {
-        output.push_str(&format!("<div class=\"site-folder\">{}</div>", escape_html(&folder.name)));
+        output.push_str(&format!(
+            "<div class=\"site-folder\">{}</div>",
+            escape_html(&folder.name)
+        ));
     }
     output.push_str("<ul>");
     let mut children = notes
@@ -243,7 +582,11 @@ fn site_nav(notes: &NotesVault, folder_id: crate::model::Id, root_id: crate::mod
         .iter()
         .filter(|note| note.folder_id == Some(folder_id) && note.is_deleted == 0)
         .collect::<Vec<_>>();
-    children.sort_by(|left, right| left.name.to_ascii_lowercase().cmp(&right.name.to_ascii_lowercase()));
+    children.sort_by(|left, right| {
+        left.name
+            .to_ascii_lowercase()
+            .cmp(&right.name.to_ascii_lowercase())
+    });
     for note in children {
         let href = pages.get(&note.id).map_or("#", String::as_str);
         let active_class = if note.id == active { " is-active" } else { "" };
@@ -260,7 +603,10 @@ fn site_nav(notes: &NotesVault, folder_id: crate::model::Id, root_id: crate::mod
     subfolders.sort_by_key(|folder| folder.order_index);
     for child in subfolders {
         if depth < 32 {
-            output.push_str(&format!("<li>{}</li>", site_nav(notes, child.id, root_id, pages, active, depth + 1)));
+            output.push_str(&format!(
+                "<li>{}</li>",
+                site_nav(notes, child.id, root_id, pages, active, depth + 1)
+            ));
         }
     }
     output.push_str("</ul>");
@@ -280,9 +626,41 @@ pub fn export_notes_folder_site(
     folder_id: crate::model::Id,
     parent: &std::path::Path,
 ) -> Result<NotesFolderSiteExport> {
+    export_notes_folder_site_with_drawings(notes, folder_id, parent, None)
+}
+
+/// Export a Notes folder subtree as a static HTML site, embedding supported drawing previews.
+///
+/// # Errors
+/// Returns filesystem errors or `notes folder not found` for an unknown folder.
+pub fn export_notes_folder_site_with_drawings(
+    notes: &NotesVault,
+    folder_id: crate::model::Id,
+    parent: &std::path::Path,
+    drawings: Option<&DrawingsVault>,
+) -> Result<NotesFolderSiteExport> {
+    export_notes_folder_site_with_previews(notes, folder_id, parent, drawings, None)
+}
+
+/// Export a Notes folder subtree as a static HTML site, embedding drawing and diagram previews.
+///
+/// # Errors
+/// Returns filesystem errors or `notes folder not found` for an unknown folder.
+pub fn export_notes_folder_site_with_previews(
+    notes: &NotesVault,
+    folder_id: crate::model::Id,
+    parent: &std::path::Path,
+    drawings: Option<&DrawingsVault>,
+    diagrams: Option<&BTreeMap<String, String>>,
+) -> Result<NotesFolderSiteExport> {
     use std::fmt::Write as _;
 
-    let Some(root_folder) = notes.folders().iter().find(|folder| folder.id == folder_id).cloned() else {
+    let Some(root_folder) = notes
+        .folders()
+        .iter()
+        .find(|folder| folder.id == folder_id)
+        .cloned()
+    else {
         return Err(CoreError::InvalidInput("notes folder not found"));
     };
     let folder_ids = folder_descendants(notes, folder_id);
@@ -294,7 +672,11 @@ pub fn export_notes_folder_site(
         })
         .cloned()
         .collect::<Vec<_>>();
-    scope_notes.sort_by(|left, right| left.name.to_ascii_lowercase().cmp(&right.name.to_ascii_lowercase()));
+    scope_notes.sort_by(|left, right| {
+        left.name
+            .to_ascii_lowercase()
+            .cmp(&right.name.to_ascii_lowercase())
+    });
 
     let destination = available_site_destination(parent, &root_folder.name);
     std::fs::create_dir_all(&destination).map_err(|error| CoreError::io(&destination, error))?;
@@ -305,7 +687,11 @@ pub fn export_notes_folder_site(
         .collect::<std::collections::BTreeMap<_, _>>();
     let page_by_name = scope_notes
         .iter()
-        .filter_map(|note| page_files.get(&note.id).map(|file| (note.name.to_ascii_lowercase(), file.clone())))
+        .filter_map(|note| {
+            page_files
+                .get(&note.id)
+                .map(|file| (note.name.to_ascii_lowercase(), file.clone()))
+        })
         .collect::<std::collections::BTreeMap<_, _>>();
     let search_entries = scope_notes
         .iter()
@@ -323,12 +709,22 @@ pub fn export_notes_folder_site(
 
     let mut note_count = 0_usize;
     for note in &scope_notes {
-        let Some(file) = page_files.get(&note.id) else { continue };
+        let Some(file) = page_files.get(&note.id) else {
+            continue;
+        };
         let nav = site_nav(notes, folder_id, folder_id, &page_files, note.id, 0);
-        let body = render_markdown(&site_internal_links(&note.content, &page_by_name), notes);
+        let body = render_markdown(
+            &site_internal_links(&note.content, &page_by_name),
+            notes,
+            drawings,
+            diagrams,
+        );
         let folder_label = folder_path_label(notes, note.folder_id, folder_id);
         let breadcrumbs = if folder_label.is_empty() {
-            format!("<a href=\"index.html\">{}</a>", escape_html(&root_folder.name))
+            format!(
+                "<a href=\"index.html\">{}</a>",
+                escape_html(&root_folder.name)
+            )
         } else {
             format!(
                 "<a href=\"index.html\">{}</a><span class=\"breadcrumb-separator\">/</span><span>{}</span>",
@@ -355,12 +751,19 @@ pub fn export_notes_folder_site(
     }
 
     let mut index_list = String::from("<div class=\"site-index-list\">");
-    for folder in folder_ids.iter().filter_map(|id| notes.folders().iter().find(|folder| folder.id == *id)) {
+    for folder in folder_ids
+        .iter()
+        .filter_map(|id| notes.folders().iter().find(|folder| folder.id == *id))
+    {
         let mut entries = scope_notes
             .iter()
             .filter(|note| note.folder_id == Some(folder.id))
             .collect::<Vec<_>>();
-        entries.sort_by(|left, right| left.name.to_ascii_lowercase().cmp(&right.name.to_ascii_lowercase()));
+        entries.sort_by(|left, right| {
+            left.name
+                .to_ascii_lowercase()
+                .cmp(&right.name.to_ascii_lowercase())
+        });
         if entries.is_empty() {
             continue;
         }

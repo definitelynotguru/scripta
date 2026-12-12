@@ -65,7 +65,9 @@ pub use notes::{
     Note, NotePatch, NoteQuery, NotesVault, parse_note_markdown, serialize_note_markdown,
 };
 pub use notes_export::{
-    NotesFolderSiteExport, export_notes_folder_site, note_html_document, note_pdf_bytes,
+    NotesFolderSiteExport, export_notes_folder_site, export_notes_folder_site_with_drawings,
+    export_notes_folder_site_with_previews, note_html_document, note_html_document_with_drawings,
+    note_html_document_with_previews, note_mermaid_code_blocks, note_pdf_bytes,
 };
 pub use notes_inspect::{NoteAnnotation, NoteOutlineHeading, note_annotations, note_outline};
 pub use preferences::{AppPreferences, PreferencesStore};

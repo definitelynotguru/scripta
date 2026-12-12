@@ -3671,6 +3671,7 @@ dependencies = [
  "flate2",
  "getrandom 0.4.4",
  "glyph-names",
+ "image",
  "lopdf",
  "rust-fontconfig",
  "serde",
@@ -4766,14 +4767,17 @@ dependencies = [
 name = "scripta-core"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "chrono",
  "cookie_store",
  "evalexpr",
  "futures-util",
  "graphql-parser",
+ "image",
  "printpdf",
  "pulldown-cmark",
  "regex",
+ "resvg",
  "rustls",
  "rustls-pemfile",
  "serde",

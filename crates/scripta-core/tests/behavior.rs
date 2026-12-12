@@ -1885,13 +1885,39 @@ fn notes_folder_site_export_writes_linked_static_pages() {
         .update_note(
             source,
             scripta_core::NotePatch {
-                content: Some("# Guide\n\nSee [[Target Note|the target]].\n\n- [x] shipped".into()),
+                content: Some(
+                    "# Guide\n\nSee [[Target Note|the target]].\n\n- [x] shipped\n\n![sketch](masscode://drawing/Sketch)\n\n```mermaid\ngraph TD\nA-->B\n```"
+                        .into(),
+                ),
                 ..scripta_core::NotePatch::default()
             },
         )
         .unwrap();
 
-    let export = scripta_core::export_notes_folder_site(&notes, folder, output.path()).unwrap();
+    let drawings = scripta_core::DrawingsVault::open(temp.path()).unwrap();
+    fs::write(
+        temp.path().join("drawings").join("Sketch.excalidraw"),
+        r##"{
+          "type":"excalidraw",
+          "version":2,
+          "elements":[{"type":"line","x":0,"y":0,"strokeColor":"#123456","points":[[0,0],[20,0]],"isDeleted":false}],
+          "appState":{},
+          "files":{}
+        }"##,
+    )
+    .unwrap();
+    let diagrams = std::collections::BTreeMap::from([(
+        "graph TD\nA-->B".to_string(),
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40"><rect width="120" height="40" fill="white"/></svg>"#.to_string(),
+    )]);
+    let export = scripta_core::export_notes_folder_site_with_previews(
+        &notes,
+        folder,
+        output.path(),
+        Some(&drawings),
+        Some(&diagrams),
+    )
+    .unwrap();
     assert_eq!(export.notes, 2);
     assert_eq!(export.folders, 2);
     assert!(export.destination.join("index.html").exists());
@@ -1917,6 +1943,9 @@ fn notes_folder_site_export_writes_linked_static_pages() {
     );
     assert!(guide.contains(">the target</a>"));
     assert!(guide.contains("checked"));
+    assert!(guide.contains("class=\"drawing-preview\""));
+    assert!(guide.contains("class=\"diagram-preview\""));
+    assert!(guide.contains("data:image/svg+xml;base64,"));
     assert!(guide.contains("const notes="));
     let index = fs::read_to_string(export.destination.join("index.html")).unwrap();
     assert!(index.contains("Target Note"));
@@ -2825,4 +2854,74 @@ fn note_outline_and_annotations_match_masscode_inspector_semantics() {
             .collect::<Vec<_>>(),
         vec![("TODO", ""), ("TODO", "")]
     );
+}
+
+#[test]
+fn note_export_embeds_managed_assets_and_drawing_previews() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut notes = scripta_core::NotesVault::open(temp.path()).unwrap();
+    let note_id = notes.create_note("Embedded Export", None, None).unwrap();
+    notes
+        .update_note(
+            note_id,
+            scripta_core::NotePatch {
+                content: Some(
+                    "# Embedded Export\n\n![asset](masscode://notes-asset/abcdefghijklmnop.png)\n\n![sketch](masscode://drawing/Sketch)\n\n```mermaid\ngraph TD\nA-->B\n```\n"
+                        .into(),
+                ),
+                ..scripta_core::NotePatch::default()
+            },
+        )
+        .unwrap();
+    let assets = notes.notes_root().join(".masscode").join("assets");
+    fs::create_dir_all(&assets).unwrap();
+    fs::write(
+        assets.join("abcdefghijklmnop.png"),
+        include_bytes!("../../../fixtures/markdown/paste-source.png"),
+    )
+    .unwrap();
+    let drawings = scripta_core::DrawingsVault::open(temp.path()).unwrap();
+    fs::write(
+        temp.path().join("drawings").join("Sketch.excalidraw"),
+        r##"{
+          "type":"excalidraw",
+          "version":2,
+          "elements":[{"type":"freedraw","x":10,"y":10,"strokeColor":"#123456","points":[[0,0],[20,10]],"isDeleted":false}],
+          "appState":{},
+          "files":{}
+        }"##,
+    )
+    .unwrap();
+
+    let note = notes.note(note_id).unwrap().clone();
+    let blocks = scripta_core::note_mermaid_code_blocks(&note.content);
+    assert_eq!(blocks, vec!["graph TD\nA-->B".to_string()]);
+    let diagrams = std::collections::BTreeMap::from([(
+        blocks[0].clone(),
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40"><rect width="120" height="40" fill="white"/></svg>"#.to_string(),
+    )]);
+    let html = scripta_core::note_html_document_with_previews(
+        &note.name,
+        &note.content,
+        &notes,
+        Some(&drawings),
+        Some(&diagrams),
+    );
+    assert!(html.contains("class=\"managed-image\""));
+    assert!(html.contains("data:image/png;base64,"));
+    assert!(html.contains("class=\"drawing-preview\""));
+    assert!(html.contains("class=\"diagram-preview\""));
+    assert!(html.contains("data:image/svg+xml;base64,"));
+    assert!(!html.contains("language-mermaid"));
+    assert!(html.contains("width=\"1\" height=\"1\""));
+    assert!(html.contains("width=\"52\" height=\"42\""));
+    assert!(!html.contains("masscode://notes-asset/abcdefghijklmnop.png"));
+    assert!(!html.contains("masscode://drawing/Sketch"));
+    let pdf = scripta_core::note_pdf_bytes(&html).unwrap();
+    assert!(pdf.starts_with(b"%PDF"));
+    let image_objects = pdf
+        .windows(14)
+        .filter(|window| *window == b"/Subtype/Image")
+        .count();
+    assert!(image_objects >= 3, "expected embedded export images: {image_objects}");
 }
