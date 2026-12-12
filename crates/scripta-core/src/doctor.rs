@@ -576,3 +576,234 @@ pub fn scan_vault_doctor(root: &Path) -> VaultDoctorReport {
     report.summary.warnings = report.warnings.len();
     report
 }
+
+fn yaml_key(key: &str) -> serde_yaml::Value {
+    serde_yaml::Value::String(key.into())
+}
+
+fn write_yaml_atomic(path: &Path, value: &serde_yaml::Value) -> bool {
+    let Ok(text) = serde_yaml::to_string(value) else {
+        return false;
+    };
+    let temporary = path.with_extension("doctor-tmp");
+    if fs::write(&temporary, text).is_err() {
+        return false;
+    }
+    fs::rename(&temporary, path).is_ok()
+}
+
+fn repair_math_state(root: &Path) {
+    let path = root.join("math/.state.yaml");
+    let Ok(bytes) = fs::read(&path) else {
+        return;
+    };
+    let Ok(mut value) = serde_yaml::from_slice::<serde_yaml::Value>(&bytes) else {
+        return;
+    };
+    let Some(mapping) = value.as_mapping_mut() else {
+        return;
+    };
+    let sheets_key = yaml_key("sheets");
+    let sheets = mapping
+        .get(&sheets_key)
+        .and_then(serde_yaml::Value::as_sequence)
+        .cloned()
+        .unwrap_or_default();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |duration| duration.as_millis() as u64);
+    let mut repaired = Vec::new();
+    let mut seen = HashSet::new();
+    for (index, sheet) in sheets.into_iter().enumerate() {
+        let mut sheet = sheet
+            .as_mapping()
+            .cloned()
+            .unwrap_or_else(serde_yaml::Mapping::new);
+        let id_key = yaml_key("id");
+        let valid_id = sheet
+            .get(&id_key)
+            .and_then(serde_yaml::Value::as_str)
+            .filter(|id| !id.is_empty() && !seen.contains(*id))
+            .map(str::to_owned);
+        let id = valid_id.unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+        seen.insert(id.clone());
+        sheet.insert(id_key, serde_yaml::Value::String(id));
+        for (key, fallback) in [
+            (
+                "name",
+                serde_yaml::Value::String(format!("Untitled {}", index + 1)),
+            ),
+            ("content", serde_yaml::Value::String(String::new())),
+        ] {
+            let yaml_key = yaml_key(key);
+            if sheet.get(&yaml_key).is_none_or(|value| value.is_null()) {
+                sheet.insert(yaml_key, fallback);
+            }
+        }
+        for key in ["createdAt", "updatedAt"] {
+            let yaml_key = yaml_key(key);
+            if sheet
+                .get(&yaml_key)
+                .and_then(serde_yaml::Value::as_u64)
+                .is_none()
+            {
+                sheet.insert(yaml_key, serde_yaml::Value::Number(now.into()));
+            }
+        }
+        repaired.push(serde_yaml::Value::Mapping(sheet));
+    }
+    let active_key = yaml_key("activeSheetId");
+    let active = mapping
+        .get(&active_key)
+        .and_then(serde_yaml::Value::as_str)
+        .map(str::to_owned);
+    let active_valid = active.as_deref().is_some_and(|active| {
+        repaired
+            .iter()
+            .any(|sheet| sheet.get("id").and_then(serde_yaml::Value::as_str) == Some(active))
+    });
+    let next_active = if active_valid {
+        active
+    } else {
+        repaired
+            .first()
+            .and_then(|sheet| sheet.get("id").and_then(serde_yaml::Value::as_str))
+            .map(str::to_owned)
+    };
+    match next_active {
+        Some(id) => {
+            mapping.insert(active_key, serde_yaml::Value::String(id));
+        }
+        None => {
+            mapping.insert(active_key, serde_yaml::Value::Null);
+        }
+    }
+    mapping.insert(sheets_key, serde_yaml::Value::Sequence(repaired));
+    let _ = write_yaml_atomic(&path, &value);
+}
+
+fn repair_http_environment_state(root: &Path) {
+    let path = root.join("http/.state.yaml");
+    let Ok(bytes) = fs::read(&path) else {
+        return;
+    };
+    let Ok(mut value) = serde_yaml::from_slice::<serde_yaml::Value>(&bytes) else {
+        return;
+    };
+    let Some(mapping) = value.as_mapping_mut() else {
+        return;
+    };
+    let environments_key = yaml_key("environments");
+    let environments = mapping
+        .get(&environments_key)
+        .and_then(serde_yaml::Value::as_sequence)
+        .cloned()
+        .unwrap_or_default();
+    let counters_key = yaml_key("counters");
+    let mut next_id = mapping
+        .get(&counters_key)
+        .and_then(|counters| counters.get("environmentId"))
+        .and_then(serde_yaml::Value::as_u64)
+        .unwrap_or(0);
+    for environment in &environments {
+        next_id = next_id.max(
+            environment
+                .get("id")
+                .and_then(serde_yaml::Value::as_u64)
+                .unwrap_or(0),
+        );
+    }
+    let mut seen = HashSet::new();
+    let mut repaired = Vec::new();
+    for environment in environments {
+        let mut environment = environment
+            .as_mapping()
+            .cloned()
+            .unwrap_or_else(serde_yaml::Mapping::new);
+        let id_key = yaml_key("id");
+        let id = environment
+            .get(&id_key)
+            .and_then(serde_yaml::Value::as_u64)
+            .filter(|id| *id > 0 && !seen.contains(id));
+        let id = if let Some(id) = id {
+            id
+        } else {
+            next_id += 1;
+            next_id
+        };
+        seen.insert(id);
+        environment.insert(id_key, serde_yaml::Value::Number(id.into()));
+        let variables_key = yaml_key("variables");
+        if environment
+            .get(&variables_key)
+            .and_then(serde_yaml::Value::as_mapping)
+            .is_none()
+        {
+            environment.insert(
+                variables_key,
+                serde_yaml::Value::Mapping(Default::default()),
+            );
+        }
+        repaired.push(serde_yaml::Value::Mapping(environment));
+    }
+    let active_key = yaml_key("activeEnvironmentId");
+    let active = mapping.get(&active_key).and_then(serde_yaml::Value::as_u64);
+    let active_valid = active.is_some_and(|active| {
+        repaired.iter().any(|environment| {
+            environment.get("id").and_then(serde_yaml::Value::as_u64) == Some(active)
+        })
+    });
+    if active.is_some() && !active_valid {
+        mapping.insert(active_key, serde_yaml::Value::Null);
+    }
+    if let Some(counters) = mapping
+        .get_mut(&counters_key)
+        .and_then(serde_yaml::Value::as_mapping_mut)
+    {
+        counters.insert(
+            yaml_key("environmentId"),
+            serde_yaml::Value::Number(next_id.into()),
+        );
+    }
+    mapping.insert(environments_key, serde_yaml::Value::Sequence(repaired));
+    let _ = write_yaml_atomic(&path, &value);
+}
+
+/// Apply Vault Doctor's safe, non-destructive repairs and rescan.
+///
+/// Space runtime synchronization registers valid unregistered Markdown files and
+/// folder metadata only when that space has no blocked or decision-requiring
+/// conflict. Conflict copies and duplicate-id ownership are never guessed here.
+#[must_use]
+pub fn apply_vault_doctor(root: &Path) -> VaultDoctorReport {
+    let before = scan_vault_doctor(root);
+    let conflicted_spaces = before
+        .items
+        .iter()
+        .filter(|item| item.status == "blocked" || item.status == "needs-decision")
+        .map(|item| item.space.clone())
+        .collect::<HashSet<_>>();
+
+    if !conflicted_spaces.contains("code")
+        && let Ok(mut vault) = crate::Vault::open(root)
+        && vault.reload().is_err()
+    {
+        // The rescan below is authoritative; synchronization failure simply
+        // leaves the corresponding pending items visible.
+    }
+    if !conflicted_spaces.contains("notes")
+        && let Ok(mut notes) = crate::NotesVault::open(root)
+        && notes.reload().is_err()
+    {
+        // See above: repairs are best-effort and never destructive.
+    }
+    if !conflicted_spaces.contains("http")
+        && let Ok(mut http) = crate::HttpVault::open(root)
+        && http.reload().is_err()
+    {
+        // See above: repairs are best-effort and never destructive.
+    }
+    repair_http_environment_state(root);
+    repair_math_state(root);
+    scan_vault_doctor(root)
+}

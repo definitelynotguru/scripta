@@ -2810,6 +2810,28 @@ runtime:
         self.vault_doctor_report = Some(report);
     }
 
+    fn apply_vault_doctor(&mut self) {
+        let report = scripta_core::apply_vault_doctor(&self.root);
+        let _ = self.vault.reload();
+        let _ = self.notes.reload();
+        let _ = self.http.reload();
+        if let Ok(math) = scripta_core::MathNotebook::open(&self.root) {
+            self.math = math;
+            self.load_math_editor();
+        }
+        self.refresh_visible();
+        self.refresh_note_visible();
+        self.status = if report.items.is_empty() && report.warnings.is_empty() {
+            "Vault Doctor repairs applied; vault is clean".into()
+        } else {
+            format!(
+                "Vault Doctor applied safe repairs; {} items remain",
+                report.items.len()
+            )
+        };
+        self.vault_doctor_report = Some(report);
+    }
+
     fn save_settings_numbers(&mut self) {
         let timeout = self.settings_http_timeout_edit.text.trim().parse::<u64>();
         let redirects = self.settings_http_redirects_edit.text.trim().parse::<u32>();
@@ -17683,7 +17705,7 @@ fn vault_doctor_settings_panel(s: &State) -> El {
                 .child(item_rows),
         )
         .child(
-            text("Preview scan only: repairs and conflict decisions are not applied yet.")
+            text("Safe repairs can be applied here; merge-conflict and duplicate-id ownership decisions are not guessed.")
                 .font(type_::LABEL)
                 .color(MC.faint),
         )
@@ -17919,6 +17941,21 @@ fn settings_space(s: &State) -> El {
                     .hover(MC.selected)
                     .on_press(|s: &mut State, _: &mut Tx| s.scan_vault_doctor())
                     .child(text("Scan with Vault Doctor").font(type_::LABEL).color(MC.text)),
+            )
+            .child(
+                row()
+                    .key("settings-vault-doctor-apply")
+                    .role("button")
+                    .label("Apply safe Vault Doctor repairs")
+                    .focusable(true)
+                    .h(30.0)
+                    .px(10.0)
+                    .center()
+                    .radius(4.0)
+                    .fill(MC.hover)
+                    .hover(MC.selected)
+                    .on_press(|s: &mut State, _: &mut Tx| s.apply_vault_doctor())
+                    .child(text("Apply safe repairs").font(type_::LABEL).color(MC.text)),
             )
             .child(vault_doctor_settings_panel(s))
             .into(),

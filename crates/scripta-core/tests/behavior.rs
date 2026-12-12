@@ -2447,3 +2447,54 @@ fn corrupt_markdown_files_do_not_prevent_vault_doctor_access() {
     assert!(scripta_core::NotesVault::open(temp.path()).is_ok());
     assert!(scripta_core::HttpVault::open(temp.path()).is_ok());
 }
+
+#[test]
+fn vault_doctor_applies_safe_repairs_without_touching_conflicts() {
+    let temp = tempfile::tempdir().unwrap();
+    let code = temp.path().join("code/Unregistered");
+    fs::create_dir_all(&code).unwrap();
+    fs::write(code.join("Plain.md"), "plain snippet body\n").unwrap();
+    fs::create_dir_all(temp.path().join("math")).unwrap();
+    fs::write(
+        temp.path().join("math/.state.yaml"),
+        "activeSheetId: missing\nsheets:\n- id: sheet-one\n  name: Budget\n  content: 1 + 1\n  createdAt: 1\n  updatedAt: 1\n",
+    )
+    .unwrap();
+
+    let before = scripta_core::scan_vault_doctor(temp.path());
+    assert!(
+        before
+            .items
+            .iter()
+            .any(|item| item.action == "write-frontmatter" && item.path == "Unregistered/Plain.md")
+    );
+    let after = scripta_core::apply_vault_doctor(temp.path());
+    assert!(
+        !after
+            .items
+            .iter()
+            .any(|item| item.path == "Unregistered/Plain.md"
+                && (item.action == "write-frontmatter" || item.action == "register-file"))
+    );
+    assert!(code.join(".meta.yaml").exists());
+    fs::write(
+        code.join("Merged.md"),
+        "---\nid: 4\nname: Merged\n---\n<<<<<<< HEAD\na\n=======\nb\n>>>>>>> other\n",
+    )
+    .unwrap();
+    let conflicted = scripta_core::apply_vault_doctor(temp.path());
+    assert!(
+        conflicted
+            .conflict_groups
+            .iter()
+            .any(|group| group.reason == "merge-markers")
+    );
+    let math: serde_yaml::Value =
+        serde_yaml::from_str(&fs::read_to_string(temp.path().join("math/.state.yaml")).unwrap())
+            .unwrap();
+    assert_eq!(
+        math.get("activeSheetId")
+            .and_then(serde_yaml::Value::as_str),
+        Some("sheet-one")
+    );
+}
