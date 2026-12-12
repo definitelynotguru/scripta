@@ -194,3 +194,9 @@ Measured evidence from the demo note at a 265-point editor width: the mounted ta
 - **Upstream behavior**: massCode renders the rotating sponsor prompt vertically in the space rail via CSS `writing-mode: vertical-rl` + `rotate-180`.
 - **Rune gap**: no element-level 2D rotation or vertical writing-mode support found in the public API (only `rotateY` perspective material bindings). Workaround in Scripta: horizontal tooltip + heart icon.
 - **Needed for filing**: confirm whether any transform/rotation API exists for elements; otherwise file as a feature request.
+
+## RU-014 — scripted harness does not terminate in release builds (investigating, not yet filed)
+
+**Status:** investigating — reproduction evidence incomplete, do not file yet.
+
+**Observed:** the same `--scene demo --script flow.json --snap out.png --snap-at done` invocation exits cleanly within seconds against a debug binary but times out against a release binary of the same source under xvfb. strace shows the release process alive and idle in its epoll main loop (X11 traffic flowing, no spin) — the app itself runs fine; the scripted harness simply never completes or exits. The snap sometimes fires and sometimes does not across runs, which suggests a frame-pacing/timing interaction rather than deterministic script progression. Suspected areas: frame-driven script step scheduling interacting with release-mode frame rates (vsync behavior, timerfd quantum), or the headless exit path waiting on a condition the release runtime never satisfies. Needs a minimal reproduction outside Scripta (one of Rune's own examples built in release with a trivial script) before filing upstream.
