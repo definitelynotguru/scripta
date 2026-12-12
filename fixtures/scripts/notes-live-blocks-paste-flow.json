@@ -1,0 +1,6 @@
+[
+  {"t":0.1,"type":"tap","key":"space-notes"},
+  {"t":0.5,"type":"tap","key":"note-editor"},
+  {"t":0.8,"type":"paste","png":"fixtures/markdown/paste-source.png"},
+  {"t":2.2,"type":"mark","name":"done"}
+]

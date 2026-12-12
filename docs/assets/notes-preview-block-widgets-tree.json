@@ -881,7 +881,7 @@
                                       587.0,
                                       53.0,
                                       343.0,
-                                      561.8
+                                      862.9
                                     ],
                                     "children": [
                                       {
@@ -1272,7 +1272,21 @@
                                         ],
                                         "bounds": [
                                           605.0,
-                                          321.4,
+                                          333.4,
+                                          307.0,
+                                          115.1
+                                        ],
+                                        "key": "b4",
+                                        "name": "Embedded asset",
+                                        "role": "image"
+                                      },
+                                      {
+                                        "actions": [
+                                          "scroll-into-view"
+                                        ],
+                                        "bounds": [
+                                          605.0,
+                                          472.5,
                                           307.0,
                                           231.0
                                         ],
@@ -1283,7 +1297,7 @@
                                             ],
                                             "bounds": [
                                               605.0,
-                                              321.4,
+                                              472.5,
                                               307.0,
                                               231.0
                                             ],
@@ -1294,7 +1308,7 @@
                                                 ],
                                                 "bounds": [
                                                   704.3,
-                                                  337.4,
+                                                  488.5,
                                                   108.5,
                                                   199.0
                                                 ],
@@ -1305,7 +1319,7 @@
                                                     ],
                                                     "bounds": [
                                                       704.3,
-                                                      337.4,
+                                                      488.5,
                                                       108.5,
                                                       199.0
                                                     ],
@@ -1316,7 +1330,7 @@
                                                         ],
                                                         "bounds": [
                                                           735.8,
-                                                          347.9,
+                                                          499.0,
                                                           45.5,
                                                           18.0
                                                         ],
@@ -1330,7 +1344,7 @@
                                                         ],
                                                         "bounds": [
                                                           718.8,
-                                                          427.9,
+                                                          579.0,
                                                           79.5,
                                                           18.0
                                                         ],
@@ -1344,7 +1358,7 @@
                                                         ],
                                                         "bounds": [
                                                           727.9,
-                                                          507.9,
+                                                          659.0,
                                                           61.2,
                                                           18.0
                                                         ],
@@ -1367,7 +1381,7 @@
                                             "role": "figure"
                                           }
                                         ],
-                                        "key": "b4",
+                                        "key": "b5",
                                         "role": "group"
                                       },
                                       {
@@ -1376,13 +1390,28 @@
                                         ],
                                         "bounds": [
                                           605.0,
-                                          576.4,
+                                          727.5,
                                           307.0,
                                           22.4
                                         ],
-                                        "key": "b5",
+                                        "key": "b6",
                                         "name": "After diagram.",
                                         "role": "label"
+                                      },
+                                      {
+                                        "actions": [
+                                          "click",
+                                          "scroll-into-view"
+                                        ],
+                                        "bounds": [
+                                          605.0,
+                                          773.9,
+                                          307.0,
+                                          125.9
+                                        ],
+                                        "key": "b7",
+                                        "name": "Sketch",
+                                        "role": "button"
                                       }
                                     ],
                                     "key": "note-preview-content",
@@ -1394,7 +1423,7 @@
                                 "scroll": [
                                   0.0,
                                   0.0,
-                                  0.0
+                                  183.9
                                 ],
                                 "states": [
                                   "clips"
@@ -1721,12 +1750,12 @@
                               },
                               {
                                 "bounds": [
-                                  1029.4,
+                                  1031.3,
                                   738.5,
-                                  136.6,
+                                  134.7,
                                   15.0
                                 ],
-                                "name": "Words 58, Symbols 299",
+                                "name": "Words 61, Symbols 393",
                                 "role": "label"
                               }
                             ],
@@ -1769,7 +1798,7 @@
     "name": "Scripta",
     "role": "window"
   },
-  "anim_t": 1.4,
+  "anim_t": 3.9999999999999907,
   "animating": false,
   "dark_system": true,
   "elements": [
@@ -4588,7 +4617,7 @@
         587.0,
         53.0,
         343.0,
-        561.79
+        862.86
       ],
       "role": "group",
       "scale": 1.0
@@ -4611,7 +4640,7 @@
         605.0,
         69.0,
         307.0,
-        529.79
+        830.86
       ],
       "role": "group",
       "scale": 1.0
@@ -5505,7 +5534,6 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 536.39,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -5513,14 +5541,39 @@
       "focused": false,
       "inert": false,
       "key": "b4",
+      "label": "Embedded asset",
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
       "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b4",
+      "radius": 4.0,
+      "rect": [
+        605.0,
+        333.39,
+        307.0,
+        115.13
+      ],
+      "role": "image",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 687.52,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "b5",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b5",
       "radius": 0.0,
       "rect": [
         605.0,
-        321.39,
+        472.52,
         307.0,
         231.0
       ],
@@ -5529,7 +5582,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 536.39,
+      "baseline": 687.52,
       "blur": 0.0,
       "borderColor": "#ffffff0e",
       "clips": true,
@@ -5544,11 +5597,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b4/card",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b5/card",
       "radius": 6.0,
       "rect": [
         605.0,
-        321.39,
+        472.52,
         307.0,
         231.0
       ],
@@ -5567,11 +5620,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b4/card/diagram",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b5/card/diagram",
       "radius": 0.0,
       "rect": [
         704.23,
-        337.39,
+        488.52,
         108.53,
         199.0
       ],
@@ -5590,11 +5643,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b4/card/diagram/fit",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b5/card/diagram/fit",
       "radius": 0.0,
       "rect": [
         704.23,
-        337.39,
+        488.52,
         108.53,
         199.0
       ],
@@ -5613,11 +5666,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b4/card/diagram/fit/e:A>B|v",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b5/card/diagram/fit/e:A>B|v",
       "radius": 0.0,
       "rect": [
         754.8,
-        373.14,
+        524.27,
         7.4,
         45.75
       ],
@@ -5625,7 +5678,7 @@
       "scale": 1.0,
       "target": [
         704.23,
-        337.39,
+        488.52,
         7.4,
         45.75
       ]
@@ -5642,11 +5695,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b4/card/diagram/fit/e:B>C|v",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b5/card/diagram/fit/e:B>C|v",
       "radius": 0.0,
       "rect": [
         754.8,
-        453.14,
+        604.27,
         7.4,
         45.75
       ],
@@ -5654,7 +5707,7 @@
       "scale": 1.0,
       "target": [
         704.23,
-        337.39,
+        488.52,
         7.4,
         45.75
       ]
@@ -5671,11 +5724,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b4/card/diagram/fit/n:A",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b5/card/diagram/fit/n:A",
       "radius": 0.0,
       "rect": [
         721.24,
-        337.39,
+        488.52,
         74.52,
         39.0
       ],
@@ -5683,7 +5736,7 @@
       "scale": 1.0,
       "target": [
         704.23,
-        337.39,
+        488.52,
         74.52,
         39.0
       ]
@@ -5700,11 +5753,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b4/card/diagram/fit/n:B",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b5/card/diagram/fit/n:B",
       "radius": 0.0,
       "rect": [
         704.23,
-        417.39,
+        568.52,
         108.53,
         39.0
       ],
@@ -5712,7 +5765,7 @@
       "scale": 1.0,
       "target": [
         704.23,
-        337.39,
+        488.52,
         108.53,
         39.0
       ]
@@ -5729,11 +5782,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b4/card/diagram/fit/n:C",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b5/card/diagram/fit/n:C",
       "radius": 0.0,
       "rect": [
         713.4,
-        497.39,
+        648.52,
         90.2,
         39.0
       ],
@@ -5741,14 +5794,14 @@
       "scale": 1.0,
       "target": [
         704.23,
-        337.39,
+        488.52,
         90.2,
         39.0
       ]
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 361.39,
+      "baseline": 512.52,
       "blur": 0.0,
       "color": "#eff0f2ff",
       "fill": "#00000000",
@@ -5760,11 +5813,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b4/card/diagram/fit/n:A.t0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b5/card/diagram/fit/n:A.t0",
       "radius": 0.0,
       "rect": [
         735.74,
-        347.89,
+        499.02,
         45.52,
         18.0
       ],
@@ -5772,7 +5825,7 @@
       "scale": 1.0,
       "target": [
         704.23,
-        337.39,
+        488.52,
         45.52,
         18.0
       ],
@@ -5792,7 +5845,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 441.39,
+      "baseline": 592.52,
       "blur": 0.0,
       "color": "#eff0f2ff",
       "fill": "#00000000",
@@ -5804,11 +5857,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b4/card/diagram/fit/n:B.t0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b5/card/diagram/fit/n:B.t0",
       "radius": 0.0,
       "rect": [
         718.73,
-        427.89,
+        579.02,
         79.53,
         18.0
       ],
@@ -5816,7 +5869,7 @@
       "scale": 1.0,
       "target": [
         704.23,
-        337.39,
+        488.52,
         79.53,
         18.0
       ],
@@ -5836,7 +5889,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 521.39,
+      "baseline": 672.52,
       "blur": 0.0,
       "color": "#eff0f2ff",
       "fill": "#00000000",
@@ -5848,11 +5901,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b4/card/diagram/fit/n:C.t0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b5/card/diagram/fit/n:C.t0",
       "radius": 0.0,
       "rect": [
         727.9,
-        507.89,
+        659.02,
         61.2,
         18.0
       ],
@@ -5860,7 +5913,7 @@
       "scale": 1.0,
       "target": [
         704.23,
-        337.39,
+        488.52,
         61.2,
         18.0
       ],
@@ -5890,11 +5943,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b4/card/diagram/fit/hover:e:A>B|v.0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b5/card/diagram/fit/hover:e:A>B|v.0",
       "radius": 0.0,
       "rect": [
         750.5,
-        374.89,
+        526.02,
         16.0,
         44.0
       ],
@@ -5902,7 +5955,7 @@
       "scale": 1.0,
       "target": [
         704.23,
-        337.39,
+        488.52,
         16.0,
         44.0
       ]
@@ -5918,11 +5971,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 0.0,
-      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b4/card/diagram/fit/hover:e:A>B|v.0/#0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b5/card/diagram/fit/hover:e:A>B|v.0/#0",
       "radius": 0.0,
       "rect": [
         704.23,
-        337.39,
+        488.52,
         108.53,
         199.0
       ],
@@ -5930,7 +5983,7 @@
       "scale": 1.0,
       "target": [
         657.97,
-        299.89,
+        451.02,
         108.53,
         199.0
       ]
@@ -5947,11 +6000,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 0.0,
-      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b4/card/diagram/fit/hover:e:A>B|v.0/#0/lit",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b5/card/diagram/fit/hover:e:A>B|v.0/#0/lit",
       "radius": 0.0,
       "rect": [
         704.23,
-        337.39,
+        488.52,
         108.53,
         199.0
       ],
@@ -5959,7 +6012,7 @@
       "scale": 1.0,
       "target": [
         657.97,
-        299.89,
+        451.02,
         108.53,
         199.0
       ]
@@ -5976,11 +6029,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b4/card/diagram/fit/hover:e:B>C|v.0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b5/card/diagram/fit/hover:e:B>C|v.0",
       "radius": 0.0,
       "rect": [
         750.5,
-        454.89,
+        606.02,
         16.0,
         44.0
       ],
@@ -5988,7 +6041,7 @@
       "scale": 1.0,
       "target": [
         704.23,
-        337.39,
+        488.52,
         16.0,
         44.0
       ]
@@ -6004,11 +6057,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 0.0,
-      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b4/card/diagram/fit/hover:e:B>C|v.0/#0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b5/card/diagram/fit/hover:e:B>C|v.0/#0",
       "radius": 0.0,
       "rect": [
         704.23,
-        337.39,
+        488.52,
         108.53,
         199.0
       ],
@@ -6016,7 +6069,7 @@
       "scale": 1.0,
       "target": [
         657.97,
-        219.89,
+        371.02,
         108.53,
         199.0
       ]
@@ -6033,11 +6086,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 0.0,
-      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b4/card/diagram/fit/hover:e:B>C|v.0/#0/lit",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b5/card/diagram/fit/hover:e:B>C|v.0/#0/lit",
       "radius": 0.0,
       "rect": [
         704.23,
-        337.39,
+        488.52,
         108.53,
         199.0
       ],
@@ -6045,7 +6098,7 @@
       "scale": 1.0,
       "target": [
         657.97,
-        219.89,
+        371.02,
         108.53,
         199.0
       ]
@@ -6062,11 +6115,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b4/card/diagram/fit/hover:n:A",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b5/card/diagram/fit/hover:n:A",
       "radius": 0.0,
       "rect": [
         722.74,
-        338.89,
+        490.02,
         71.52,
         36.0
       ],
@@ -6074,7 +6127,7 @@
       "scale": 1.0,
       "target": [
         704.23,
-        337.39,
+        488.52,
         71.52,
         36.0
       ]
@@ -6090,11 +6143,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 0.0,
-      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b4/card/diagram/fit/hover:n:A/#0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b5/card/diagram/fit/hover:n:A/#0",
       "radius": 0.0,
       "rect": [
         704.23,
-        337.39,
+        488.52,
         108.53,
         199.0
       ],
@@ -6102,7 +6155,7 @@
       "scale": 1.0,
       "target": [
         685.73,
-        335.89,
+        487.02,
         108.53,
         199.0
       ]
@@ -6119,11 +6172,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 0.0,
-      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b4/card/diagram/fit/hover:n:A/#0/lit",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b5/card/diagram/fit/hover:n:A/#0/lit",
       "radius": 0.0,
       "rect": [
         704.23,
-        337.39,
+        488.52,
         108.53,
         199.0
       ],
@@ -6131,7 +6184,7 @@
       "scale": 1.0,
       "target": [
         685.73,
-        335.89,
+        487.02,
         108.53,
         199.0
       ]
@@ -6148,11 +6201,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b4/card/diagram/fit/hover:n:B",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b5/card/diagram/fit/hover:n:B",
       "radius": 0.0,
       "rect": [
         705.73,
-        418.89,
+        570.02,
         105.53,
         36.0
       ],
@@ -6160,7 +6213,7 @@
       "scale": 1.0,
       "target": [
         704.23,
-        337.39,
+        488.52,
         105.53,
         36.0
       ]
@@ -6176,11 +6229,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 0.0,
-      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b4/card/diagram/fit/hover:n:B/#0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b5/card/diagram/fit/hover:n:B/#0",
       "radius": 0.0,
       "rect": [
         704.23,
-        337.39,
+        488.52,
         108.53,
         199.0
       ],
@@ -6188,7 +6241,7 @@
       "scale": 1.0,
       "target": [
         702.73,
-        255.89,
+        407.02,
         108.53,
         199.0
       ]
@@ -6205,11 +6258,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 0.0,
-      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b4/card/diagram/fit/hover:n:B/#0/lit",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b5/card/diagram/fit/hover:n:B/#0/lit",
       "radius": 0.0,
       "rect": [
         704.23,
-        337.39,
+        488.52,
         108.53,
         199.0
       ],
@@ -6217,7 +6270,7 @@
       "scale": 1.0,
       "target": [
         702.73,
-        255.89,
+        407.02,
         108.53,
         199.0
       ]
@@ -6234,11 +6287,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b4/card/diagram/fit/hover:n:C",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b5/card/diagram/fit/hover:n:C",
       "radius": 0.0,
       "rect": [
         714.9,
-        498.89,
+        650.02,
         87.2,
         36.0
       ],
@@ -6246,7 +6299,7 @@
       "scale": 1.0,
       "target": [
         704.23,
-        337.39,
+        488.52,
         87.2,
         36.0
       ]
@@ -6262,11 +6315,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 0.0,
-      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b4/card/diagram/fit/hover:n:C/#0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b5/card/diagram/fit/hover:n:C/#0",
       "radius": 0.0,
       "rect": [
         704.23,
-        337.39,
+        488.52,
         108.53,
         199.0
       ],
@@ -6274,7 +6327,7 @@
       "scale": 1.0,
       "target": [
         693.57,
-        175.89,
+        327.02,
         108.53,
         199.0
       ]
@@ -6291,11 +6344,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 0.0,
-      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b4/card/diagram/fit/hover:n:C/#0/lit",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b5/card/diagram/fit/hover:n:C/#0/lit",
       "radius": 0.0,
       "rect": [
         704.23,
-        337.39,
+        488.52,
         108.53,
         199.0
       ],
@@ -6303,14 +6356,14 @@
       "scale": 1.0,
       "target": [
         693.57,
-        175.89,
+        327.02,
         108.53,
         199.0
       ]
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 592.39,
+      "baseline": 743.52,
       "blur": 0.0,
       "color": "#eff0f2ff",
       "fill": "#00000000",
@@ -6318,15 +6371,15 @@
       "focusable": false,
       "focused": false,
       "inert": false,
-      "key": "b5",
+      "key": "b6",
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b5",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b6",
       "radius": 0.0,
       "rect": [
         605.0,
-        576.39,
+        727.52,
         307.0,
         22.4
       ],
@@ -6345,6 +6398,30 @@
         "tracking": 0.0,
         "weight": 400.0
       }
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "b7",
+      "label": "Sketch",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-preview-scroll/note-preview-content/#0/b7",
+      "radius": 4.0,
+      "rect": [
+        605.0,
+        773.91,
+        307.0,
+        125.95
+      ],
+      "role": "button",
+      "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
@@ -7126,7 +7203,7 @@
       "rect": [
         680.13,
         746.0,
-        341.28,
+        343.18,
         0.0
       ],
       "role": "group",
@@ -7148,16 +7225,16 @@
       "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-footer/#2",
       "radius": 0.0,
       "rect": [
-        1029.41,
+        1031.3,
         738.5,
-        136.59,
+        134.7,
         15.0
       ],
       "role": "text",
       "scale": 1.0,
-      "text": "Words 58, Symbols 299",
+      "text": "Words 61, Symbols 393",
       "textSize": [
-        136.59,
+        134.7,
         15.0
       ],
       "textStyle": {
@@ -7172,7 +7249,7 @@
   ],
   "reduced_motion": false,
   "scale": 2.0,
-  "t": 1.4,
+  "t": 4.0,
   "time_scale": 1.0,
   "title": "Scripta",
   "viewport": [

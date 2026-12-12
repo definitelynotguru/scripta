@@ -156,6 +156,14 @@ impl DrawingsVault {
         Ok(())
     }
 
+    /// Return the validated filesystem path for a drawing id without requiring it to exist.
+    ///
+    /// # Errors
+    /// Returns invalid-name errors.
+    pub fn drawing_path(&self, id: &str) -> Result<PathBuf> {
+        self.path(id)
+    }
+
     fn path(&self, id: &str) -> Result<PathBuf> {
         if id.trim().is_empty()
             || id.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|'])

@@ -1,0 +1,25 @@
+{
+  "type": "excalidraw",
+  "version": 2,
+  "source": "scripta-fixture",
+  "elements": [
+    {
+      "type": "freedraw",
+      "x": 20,
+      "y": 20,
+      "strokeColor": "#7aa2f7",
+      "points": [[0, 0], [90, 20], [180, 0], [240, 80]],
+      "isDeleted": false
+    },
+    {
+      "type": "line",
+      "x": 30,
+      "y": 100,
+      "strokeColor": "#9ece6a",
+      "points": [[0, 0], [200, 0]],
+      "isDeleted": false
+    }
+  ],
+  "appState": {},
+  "files": {}
+}

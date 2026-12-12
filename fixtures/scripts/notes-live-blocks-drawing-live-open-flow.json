@@ -1,0 +1,7 @@
+[
+  {"t":0.1,"type":"tap","key":"space-notes"},
+  {"t":0.7,"hold":"ctrl+cmd"},
+  {"t":0.9,"type":"tap","key":"notes-live-image-3"},
+  {"t":1.3,"hold":""},
+  {"t":2.0,"type":"mark","name":"done"}
+]

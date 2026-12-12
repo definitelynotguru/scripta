@@ -1,0 +1,5 @@
+[
+  {"t":0.1,"type":"tap","key":"space-notes"},
+  {"t":1.0,"type":"tap","key":"notes-live-table-0"},
+  {"t":1.8,"type":"mark","name":"done"}
+]

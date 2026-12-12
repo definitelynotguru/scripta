@@ -24,7 +24,7 @@ use rune::{
     AppSpec, Block, CodeBlockStyle, Color, Cursor, Cx, Drag, DragPayload, El, FileDialogOptions,
     GrowthSpec, Icon, Key, KeyEvent, PayloadHoverPhase, Phase, PillStyle, PopupItem, PopupMenu,
     PopupMenuRequest, RichStyle, ScrollSpec, SecretInput, Shape, Span, TextEdit, TextHighlight, Tx,
-    canvas, col, icon, row, secret_input, spacer, text, text_input,
+    canvas, col, el, icon, row, secret_input, spacer, text, text_input,
 };
 use rune_highlights::{Highlighter, Lang};
 use rune_kit::{InputEdit, InputTransform, Kit, Markdown, MarkdownStyle, Menu};
@@ -39,6 +39,10 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 const APP_ID: &str = "dev.scripta.app";
+
+static IMAGE_PATTERN: LazyLock<regex::Regex> = LazyLock::new(|| {
+    regex::Regex::new(r"!\[([^\]\n]*)\]\(([^)\s]+)(?:\s+[^)]*)?\)").expect("Markdown image regex")
+});
 
 fn cached_font_family(family: &str) -> rune::tok::Family {
     static CACHE: LazyLock<Mutex<BTreeMap<String, &'static str>>> =
@@ -230,6 +234,7 @@ fn markdown_external_url_at(content: &str, offset: usize) -> Option<String> {
 enum MarkdownLiveBlockKind {
     Table,
     Mermaid,
+    Image { target: String, alt: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -273,6 +278,202 @@ fn markdown_table_separator(line: &str) -> bool {
             && cell.chars().filter(|ch| *ch == ':').count() <= 2
             && without_alignment.chars().all(|ch| ch == '-')
     })
+}
+
+fn percent_decode_path(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut output = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' && index + 2 < bytes.len() {
+            let hex = std::str::from_utf8(&bytes[index + 1..index + 3]).unwrap_or("");
+            if let Ok(value) = u8::from_str_radix(hex, 16) {
+                output.push(value);
+                index += 3;
+                continue;
+            }
+        }
+        output.push(bytes[index]);
+        index += 1;
+    }
+    String::from_utf8_lossy(&output).into_owned()
+}
+
+fn valid_note_asset_name(name: &str) -> bool {
+    !name.is_empty()
+        && name != "."
+        && name != ".."
+        && !name.contains(['/', '\\'])
+        && !name.contains('\0')
+}
+
+fn resolve_note_image_path(
+    notes_root: &std::path::Path,
+    note_path: &std::path::Path,
+    source: &str,
+) -> Option<PathBuf> {
+    let source = source.trim();
+    if source.is_empty() {
+        return None;
+    }
+    if let Some(asset) = source.strip_prefix("masscode://notes-asset/") {
+        let name = percent_decode_path(asset);
+        if !valid_note_asset_name(&name) {
+            return None;
+        }
+        let primary = notes_root.join(".masscode").join("assets").join(&name);
+        if primary.exists() {
+            return Some(primary);
+        }
+        let legacy = notes_root.join("assets").join(&name);
+        return Some(if legacy.exists() { legacy } else { primary });
+    }
+    if source.starts_with("masscode://")
+        || source.starts_with("http://")
+        || source.starts_with("https://")
+        || source.starts_with("data:")
+    {
+        return None;
+    }
+    let decoded = percent_decode_path(source.strip_prefix("file://").unwrap_or(source));
+    let path = PathBuf::from(decoded);
+    if path.is_absolute() {
+        Some(path)
+    } else {
+        note_path.parent().map(|parent| parent.join(path))
+    }
+}
+
+fn note_image_for_source(
+    cache: &rune::ImageCache,
+    notes_root: &std::path::Path,
+    note_path: &std::path::Path,
+    source: &str,
+    width: f32,
+) -> Option<rune::Image> {
+    let path = resolve_note_image_path(notes_root, note_path, source)?;
+    Some(cache.file_scaled(path, width.max(24.0), 1.0))
+}
+
+fn drawing_embed_image(
+    cache: &rune::ImageCache,
+    drawings: &scripta_core::DrawingsVault,
+    id: &str,
+    width: f32,
+) -> Option<rune::Image> {
+    thread_local! {
+        static CACHE: RefCell<BTreeMap<String, (u64, rune::Image)>> = RefCell::new(BTreeMap::new());
+    }
+    let path = drawings.drawing_path(id).ok()?;
+    let modified = std::fs::metadata(&path)
+        .and_then(|metadata| metadata.modified())
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |duration| duration.as_millis() as u64);
+    let key = format!("{id}\n{width:.1}");
+    CACHE.with(|entries| {
+        let mut entries = entries.borrow_mut();
+        if let Some((cached_modified, image)) = entries.get(&key)
+            && *cached_modified == modified
+        {
+            return Some(image.clone());
+        }
+        let content = std::fs::read_to_string(&path).ok()?;
+        let strokes = scripta_core::parse_drawing_strokes(&content);
+        let svg = scripta_core::drawing_strokes_svg(&strokes).replace(
+            "<rect width=\"100%\" height=\"100%\" fill=\"white\"/>\n",
+            "",
+        );
+        let image = cache.svg(svg.into_bytes(), width, 1.0);
+        if entries.len() >= 64 {
+            entries.clear();
+        }
+        entries.insert(key, (modified, image.clone()));
+        Some(image)
+    })
+}
+
+fn write_notes_asset_png(notes_root: &std::path::Path, png: &[u8]) -> Result<String, String> {
+    use base64::Engine as _;
+
+    if png.len() < 8 || png[..8] != *b"\x89PNG\r\n\x1a\n" {
+        return Err("clipboard image is not a valid PNG".into());
+    }
+    let assets = notes_root.join(".masscode").join("assets");
+    std::fs::create_dir_all(&assets)
+        .map_err(|error| format!("could not create notes assets directory: {error}"))?;
+    for _ in 0..32 {
+        let random = uuid::Uuid::new_v4();
+        let file_name = format!(
+            "{}.png",
+            base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&random.as_bytes()[..12])
+        );
+        let destination = assets.join(&file_name);
+        if destination.exists() {
+            continue;
+        }
+        let temporary = assets.join(format!(
+            ".{file_name}.{}.tmp",
+            uuid::Uuid::new_v4().simple()
+        ));
+        let write_result = std::fs::OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .open(&temporary)
+            .and_then(|mut file| std::io::Write::write_all(&mut file, png));
+        if let Err(error) = write_result {
+            let _ = std::fs::remove_file(&temporary);
+            return Err(format!("could not write notes asset: {error}"));
+        }
+        if destination.exists() {
+            let _ = std::fs::remove_file(&temporary);
+            continue;
+        }
+        return match std::fs::rename(&temporary, &destination) {
+            Ok(()) => Ok(format!("masscode://notes-asset/{file_name}")),
+            Err(error) => {
+                let _ = std::fs::remove_file(&temporary);
+                Err(format!("could not commit notes asset: {error}"))
+            }
+        };
+    }
+    Err("could not allocate a unique notes asset name".into())
+}
+
+fn markdown_drawing_preview_block_keys(source: &str) -> Vec<(usize, String)> {
+    let mut keys = Vec::new();
+    let mut offset = 0;
+    for line in source.split_inclusive('\n') {
+        let trimmed = line.trim_end_matches(['\r', '\n']);
+        if let Some(captures) = IMAGE_PATTERN.captures(trimmed)
+            && let Some(target) = captures.get(2).map(|group| group.as_str())
+            && let Some(encoded_id) = target.strip_prefix("masscode://drawing/")
+        {
+            keys.push((
+                offset,
+                format!("note-drawing-preview-{}", percent_decode_path(encoded_id)),
+            ));
+        }
+        offset += line.len();
+    }
+    keys
+}
+
+fn embedded_note_image_for_source(
+    cache: &Option<Arc<rune::ImageCache>>,
+    drawings: &scripta_core::DrawingsVault,
+    notes_root: &std::path::Path,
+    note_path: &std::path::Path,
+    source: &str,
+    width: f32,
+) -> Option<rune::Image> {
+    let cache = cache.as_ref()?;
+    let width = width.max(24.0);
+    if let Some(encoded_id) = source.strip_prefix("masscode://drawing/") {
+        let id = percent_decode_path(encoded_id);
+        return drawing_embed_image(cache, drawings, &id, width);
+    }
+    note_image_for_source(cache, notes_root, note_path, source, width)
 }
 
 fn markdown_live_block_caret_active(caret: usize, range: &std::ops::Range<usize>) -> bool {
@@ -354,6 +555,33 @@ fn markdown_live_blocks(content: &str, caret: usize) -> Vec<MarkdownLiveBlock> {
             index += 1;
             continue;
         }
+        if let Some(captures) = IMAGE_PATTERN.captures(line) {
+            let Some(matched) = captures.get(0) else {
+                index += 1;
+                continue;
+            };
+            let range = lines[index].start + matched.start()..lines[index].start + matched.end();
+            if !markdown_live_block_caret_active(caret, &range) {
+                blocks.push(MarkdownLiveBlock {
+                    range,
+                    anchor: lines[index].start,
+                    source: line[matched.start()..matched.end()].to_string(),
+                    kind: MarkdownLiveBlockKind::Image {
+                        target: captures
+                            .get(2)
+                            .map(|target| target.as_str().to_string())
+                            .unwrap_or_default(),
+                        alt: captures
+                            .get(1)
+                            .map(|alt| alt.as_str().to_string())
+                            .unwrap_or_default(),
+                    },
+                });
+            }
+            index += 1;
+            continue;
+        }
+
         if index + 1 < lines.len()
             && markdown_table_cells(line).is_some()
             && markdown_table_separator(lines[index + 1].text)
@@ -393,6 +621,70 @@ fn markdown_live_table_widget(source: &str, key: usize) -> Option<(f32, El)> {
                 .w_full()
                 .py(4.0)
                 .child(Markdown::new(source_key).build(&KIT))
+        },
+    );
+    Some((height, widget))
+}
+
+fn markdown_live_image_widget(
+    target: &str,
+    alt: &str,
+    key: usize,
+    width: f32,
+    cache: &Option<Arc<rune::ImageCache>>,
+    drawings: &scripta_core::DrawingsVault,
+    notes_root: &std::path::Path,
+    note_path: &std::path::Path,
+) -> Option<(f32, El)> {
+    let width = ((width * 2.0).round() / 2.0).clamp(160.0, 680.0);
+    let image =
+        embedded_note_image_for_source(cache, drawings, notes_root, note_path, target, width)?;
+    if image.error().is_some() || image.is_not_found() {
+        return None;
+    }
+    let intrinsic = image.intrinsic_size();
+    let (display_width, display_height) = if let Some([natural_width, natural_height]) = intrinsic
+        && natural_width > 0.0
+        && natural_height > 0.0
+    {
+        let display_width = natural_width.min(width).max(1.0);
+        (
+            display_width,
+            (natural_height * display_width / natural_width).max(1.0),
+        )
+    } else {
+        (width.min(320.0), 120.0)
+    };
+    let height = display_height + 10.0;
+    let pixels = image.pixels().clone();
+    let target_key = target.to_string();
+    let alt = alt.to_string();
+    let width_bits = width.to_bits();
+    let intrinsic_key = intrinsic.map_or([0, 0], |[width, height]| {
+        [width.to_bits(), height.to_bits()]
+    });
+    let widget = rune::memo(
+        format!("notes-live-image-{key}"),
+        (target_key, alt.clone(), width_bits, intrinsic_key),
+        move || {
+            col()
+                .key(format!("notes-live-image-{key}"))
+                .w_full()
+                .py(5.0)
+                .child(
+                    el().key(format!("notes-live-image-content-{key}"))
+                        .role("image")
+                        .label(if alt.is_empty() {
+                            "Embedded image".to_string()
+                        } else {
+                            alt.clone()
+                        })
+                        .size(display_width, display_height)
+                        .radius(6.0)
+                        .clip_rounded(6.0)
+                        .border(1.0, MC.border)
+                        .pixels_fit(&pixels, rune::SurfaceFit::Fit),
+                )
         },
     );
     Some((height, widget))
@@ -1081,6 +1373,7 @@ struct State {
     vault: Vault,
     notes: NotesVault,
     http: HttpVault,
+    image_cache: Option<Arc<rune::ImageCache>>,
     visible: Vec<Snippet>,
     http_selected: Option<Id>,
     http_selected_folder: Option<Id>,
@@ -1416,6 +1709,7 @@ impl State {
             vault,
             notes,
             http,
+            image_cache: None,
             visible: Vec::new(),
             http_selected: None,
             http_selected_folder: None,
@@ -2399,6 +2693,30 @@ impl State {
         });
         if let Err(error) = result {
             self.status = format!("Dashboard preference failed: {error}");
+        }
+    }
+
+    fn paste_note_image(&mut self, content: &rune::ClipboardContent, tx: &mut Tx) -> bool {
+        if content.has_plain() {
+            return false;
+        }
+        let Some(image) = content.image() else {
+            return false;
+        };
+        if self.selected_note.is_none() {
+            return false;
+        }
+        match write_notes_asset_png(self.notes.notes_root(), image.png()) {
+            Ok(url) => {
+                self.note_editor.insert(&format!("![image]({url})"));
+                self.mark_note_dirty(tx);
+                self.status = "Inserted notes image".into();
+                true
+            }
+            Err(error) => {
+                self.status = format!("Image insert failed: {error}");
+                true
+            }
         }
     }
 
@@ -14548,6 +14866,7 @@ fn note_detail(s: &State) -> El {
                 .gutter_divider(Color::TRANSPARENT),
         )
         .on_edit(|s: &mut State| &mut s.note_editor)
+        .on_input_paste(|s: &mut State, content, tx| s.paste_note_image(content, tx))
         .on_input_press(|s: &mut State, press: &rune::InputPress, tx: &mut Tx| {
             if s.note_editor_mode != NotesEditorMode::LivePreview {
                 return false;
@@ -14646,30 +14965,67 @@ fn note_detail(s: &State) -> El {
             let (mut concealed, replacements) =
                 markdown_live_preview_projection(&s.note_editor.text, caret);
             let blocks = markdown_live_blocks(&s.note_editor.text, caret);
-            for block in &blocks {
-                concealed.push(block.range.clone());
-            }
-            let mut editor = editor.conceal(concealed).replace_ranges(replacements);
+            let note_image_context = s.selected_note_obj().and_then(|note| {
+                s.notes
+                    .note_absolute_path(note.id)
+                    .map(|path| (s.notes.notes_root().to_path_buf(), path))
+            });
+            let mut line_widgets = Vec::new();
             for (index, block) in blocks.iter().enumerate() {
-                let widget = match block.kind {
+                let widget = match &block.kind {
                     MarkdownLiveBlockKind::Table => {
                         markdown_live_table_widget(&block.source, index)
                     }
                     MarkdownLiveBlockKind::Mermaid => {
                         markdown_live_mermaid_widget(&block.source, index, s.note_live_widget_width)
                     }
-                };
-                if let Some((height, child)) = widget {
-                    let position = block.anchor;
-                    let child = child
-                        .on_press(move |s: &mut State, tx: &mut Tx| {
-                            s.reveal_note_editor_position(position, tx);
+                    MarkdownLiveBlockKind::Image { target, alt } => {
+                        note_image_context.as_ref().and_then(|(root, path)| {
+                            markdown_live_image_widget(
+                                target,
+                                alt,
+                                index,
+                                s.note_live_widget_width,
+                                &s.image_cache,
+                                &s.drawings,
+                                root,
+                                path,
+                            )
                         })
-                        .on_layout_tx(|s: &mut State, rect, _| {
-                            s.note_live_widget_width = rect[2];
-                        });
-                    editor = editor.line_widget(block.anchor, height, child);
+                    }
+                };
+                let conceal_source =
+                    widget.is_some() || !matches!(block.kind, MarkdownLiveBlockKind::Image { .. });
+                if conceal_source {
+                    concealed.push(block.range.clone());
                 }
+                if let Some((height, child)) = widget {
+                    let drawing_open_id = match &block.kind {
+                        MarkdownLiveBlockKind::Image { target, .. } => target
+                            .strip_prefix("masscode://drawing/")
+                            .map(percent_decode_path),
+                        _ => None,
+                    };
+                    line_widgets.push((block.anchor, height, child, drawing_open_id));
+                }
+            }
+            let mut editor = editor.conceal(concealed).replace_ranges(replacements);
+            for (anchor, height, child, drawing_open_id) in line_widgets {
+                let child = child
+                    .on_press(move |s: &mut State, tx: &mut Tx| {
+                        if tx.mods().primary()
+                            && let Some(id) = drawing_open_id.clone()
+                        {
+                            s.select_space(Space::Drawings);
+                            s.select_drawing(id);
+                        } else {
+                            s.reveal_note_editor_position(anchor, tx);
+                        }
+                    })
+                    .on_layout_tx(|s: &mut State, rect, _| {
+                        s.note_live_widget_width = rect[2];
+                    });
+                editor = editor.line_widget(anchor, height, child);
             }
             editor
         } else {
@@ -14698,6 +15054,13 @@ fn note_detail(s: &State) -> El {
         let notes_editor_preferences = s.preferences.preferences();
         let markdown_width = (s.note_preview_width - 36.0).clamp(120.0, 680.0);
         let markdown_style = MarkdownStyle::from_kit(&KIT).diagram_max_width(markdown_width);
+        let preview_image_context = s.selected_note_obj().and_then(|note| {
+            s.notes
+                .note_absolute_path(note.id)
+                .map(|path| (s.notes.notes_root().to_path_buf(), path))
+        });
+        let preview_image_cache = s.image_cache.clone();
+        let preview_drawings = s.drawings.clone();
         let preview_content = col()
             .key("note-preview-content")
             .w_full()
@@ -14709,7 +15072,37 @@ fn note_detail(s: &State) -> El {
             .child(
                 Markdown::new(s.note_editor.text.clone())
                     .style(markdown_style)
+                    .block_keys(markdown_drawing_preview_block_keys(&s.note_editor.text))
+                    .images(move |source| {
+                        let (root, path) = preview_image_context.as_ref()?;
+                        let image = embedded_note_image_for_source(
+                            &preview_image_cache,
+                            &preview_drawings,
+                            root,
+                            path,
+                            source,
+                            (markdown_width / 24.0).ceil() * 24.0,
+                        )?;
+                        if !image.is_ready() && image.error().is_none() {
+                            let _ = image.wait();
+                        }
+                        Some(image)
+                    })
                     .input_transform(link_transform)
+                    .image_frame(|element, frame| {
+                        if let Some(encoded_id) = frame.src.strip_prefix("masscode://drawing/") {
+                            let id = percent_decode_path(encoded_id);
+                            element
+                                .key(format!("note-drawing-preview-{id}"))
+                                .role("button")
+                                .on_press(move |s: &mut State, _: &mut Tx| {
+                                    s.select_space(Space::Drawings);
+                                    s.select_drawing(id.clone());
+                                })
+                        } else {
+                            element
+                        }
+                    })
                     .link_pill(|url| {
                         (url.starts_with("masscode-note:")
                             || url.starts_with("masscode-snippet:")
@@ -23608,6 +24001,10 @@ fn close_request(s: &mut State, _: &mut Tx) -> rune::CloseResponse {
     }
 }
 
+fn setup(s: &mut State, waker: rune::Waker) {
+    s.image_cache = Some(Arc::new(rune::ImageCache::new(waker)));
+}
+
 fn quit_request(s: &mut State, _: &mut Tx) -> rune::QuitResponse {
     if s.dirty {
         s.save_current();
@@ -23623,6 +24020,7 @@ fn main() {
     rune::set_app_id(APP_ID);
     rune::App::new(AppSpec::<State> {
         scenes: &[("demo", seed_demo)],
+        setup: Some(setup),
         poll: Some(poll),
         on_key: Some(on_key),
         ..AppSpec::new("Scripta", (1180.0, 760.0), State::open, view)

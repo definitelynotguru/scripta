@@ -1,0 +1,8 @@
+[
+  {"t":0.1,"type":"tap","key":"space-notes"},
+  {"t":0.4,"type":"tap","key":"note-editor-mode-menu"},
+  {"t":0.7,"type":"menu-pick","id":"mode-preview"},
+  {"t":1.0,"type":"wheel","key":"note-preview-scroll","x":700,"y":500,"dy":-400},
+  {"t":1.3,"type":"tap","key":"note-drawing-preview-Sketch"},
+  {"t":2.0,"type":"mark","name":"done"}
+]

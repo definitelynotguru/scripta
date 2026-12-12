@@ -873,9 +873,9 @@
                                 ],
                                 "bounds": [
                                   587.0,
-                                  175.2,
+                                  7.0,
                                   343.0,
-                                  434.6
+                                  771.0
                                 ],
                                 "children": [
                                   {
@@ -884,7 +884,7 @@
                                     ],
                                     "bounds": [
                                       601.0,
-                                      323.2,
+                                      155.0,
                                       315.0,
                                       80.0
                                     ],
@@ -892,7 +892,7 @@
                                       {
                                         "bounds": [
                                           601.0,
-                                          327.2,
+                                          159.0,
                                           196.7,
                                           105.2
                                         ],
@@ -900,7 +900,7 @@
                                           {
                                             "bounds": [
                                               601.5,
-                                              327.7,
+                                              159.5,
                                               195.7,
                                               34.4
                                             ],
@@ -908,7 +908,7 @@
                                               {
                                                 "bounds": [
                                                   601.5,
-                                                  327.7,
+                                                  159.5,
                                                   63.4,
                                                   34.4
                                                 ],
@@ -916,7 +916,7 @@
                                                   {
                                                     "bounds": [
                                                       611.5,
-                                                      333.7,
+                                                      165.5,
                                                       43.4,
                                                       22.4
                                                     ],
@@ -931,7 +931,7 @@
                                               {
                                                 "bounds": [
                                                   664.9,
-                                                  327.7,
+                                                  159.5,
                                                   67.3,
                                                   34.4
                                                 ],
@@ -939,7 +939,7 @@
                                                   {
                                                     "bounds": [
                                                       674.9,
-                                                      333.7,
+                                                      165.5,
                                                       47.3,
                                                       22.4
                                                     ],
@@ -954,7 +954,7 @@
                                               {
                                                 "bounds": [
                                                   732.2,
-                                                  327.7,
+                                                  159.5,
                                                   64.9,
                                                   34.4
                                                 ],
@@ -962,7 +962,7 @@
                                                   {
                                                     "bounds": [
                                                       742.2,
-                                                      333.7,
+                                                      165.5,
                                                       44.9,
                                                       22.4
                                                     ],
@@ -982,7 +982,7 @@
                                           {
                                             "bounds": [
                                               601.5,
-                                              362.6,
+                                              194.4,
                                               195.7,
                                               34.4
                                             ],
@@ -990,7 +990,7 @@
                                               {
                                                 "bounds": [
                                                   601.5,
-                                                  362.6,
+                                                  194.4,
                                                   63.4,
                                                   34.4
                                                 ],
@@ -998,7 +998,7 @@
                                                   {
                                                     "bounds": [
                                                       611.5,
-                                                      368.6,
+                                                      200.4,
                                                       43.4,
                                                       22.4
                                                     ],
@@ -1013,7 +1013,7 @@
                                               {
                                                 "bounds": [
                                                   664.9,
-                                                  362.6,
+                                                  194.4,
                                                   67.3,
                                                   34.4
                                                 ],
@@ -1021,7 +1021,7 @@
                                                   {
                                                     "bounds": [
                                                       674.9,
-                                                      368.6,
+                                                      200.4,
                                                       47.3,
                                                       22.4
                                                     ],
@@ -1036,7 +1036,7 @@
                                               {
                                                 "bounds": [
                                                   732.2,
-                                                  362.6,
+                                                  194.4,
                                                   64.9,
                                                   34.4
                                                 ],
@@ -1044,7 +1044,7 @@
                                                   {
                                                     "bounds": [
                                                       742.2,
-                                                      368.6,
+                                                      200.4,
                                                       44.9,
                                                       22.4
                                                     ],
@@ -1064,7 +1064,7 @@
                                           {
                                             "bounds": [
                                               601.5,
-                                              397.5,
+                                              229.3,
                                               195.7,
                                               34.4
                                             ],
@@ -1072,7 +1072,7 @@
                                               {
                                                 "bounds": [
                                                   601.5,
-                                                  397.5,
+                                                  229.3,
                                                   63.4,
                                                   34.4
                                                 ],
@@ -1080,7 +1080,7 @@
                                                   {
                                                     "bounds": [
                                                       611.5,
-                                                      403.5,
+                                                      235.3,
                                                       43.4,
                                                       22.4
                                                     ],
@@ -1095,7 +1095,7 @@
                                               {
                                                 "bounds": [
                                                   664.9,
-                                                  397.5,
+                                                  229.3,
                                                   67.3,
                                                   34.4
                                                 ],
@@ -1103,7 +1103,7 @@
                                                   {
                                                     "bounds": [
                                                       674.9,
-                                                      403.5,
+                                                      235.3,
                                                       47.3,
                                                       22.4
                                                     ],
@@ -1118,7 +1118,7 @@
                                               {
                                                 "bounds": [
                                                   732.2,
-                                                  397.5,
+                                                  229.3,
                                                   64.9,
                                                   34.4
                                                 ],
@@ -1126,7 +1126,7 @@
                                                   {
                                                     "bounds": [
                                                       742.2,
-                                                      403.5,
+                                                      235.3,
                                                       44.9,
                                                       22.4
                                                     ],
@@ -1157,7 +1157,34 @@
                                     ],
                                     "bounds": [
                                       601.0,
-                                      489.2,
+                                      321.0,
+                                      315.0,
+                                      128.1
+                                    ],
+                                    "children": [
+                                      {
+                                        "bounds": [
+                                          601.0,
+                                          326.0,
+                                          315.0,
+                                          118.1
+                                        ],
+                                        "key": "notes-live-image-content-1",
+                                        "name": "Embedded asset",
+                                        "role": "image"
+                                      }
+                                    ],
+                                    "key": "notes-live-image-1",
+                                    "name": "Embedded asset",
+                                    "role": "button"
+                                  },
+                                  {
+                                    "actions": [
+                                      "click"
+                                    ],
+                                    "bounds": [
+                                      601.0,
+                                      492.5,
                                       315.0,
                                       65.4
                                     ],
@@ -1165,7 +1192,7 @@
                                       {
                                         "bounds": [
                                           617.0,
-                                          509.2,
+                                          512.5,
                                           283.0,
                                           31.4
                                         ],
@@ -1173,7 +1200,7 @@
                                           {
                                             "bounds": [
                                               617.0,
-                                              509.2,
+                                              512.5,
                                               283.0,
                                               31.4
                                             ],
@@ -1181,7 +1208,7 @@
                                               {
                                                 "bounds": [
                                                   628.8,
-                                                  517.8,
+                                                  521.1,
                                                   36.2,
                                                   14.3
                                                 ],
@@ -1192,7 +1219,7 @@
                                               {
                                                 "bounds": [
                                                   720.6,
-                                                  517.8,
+                                                  521.1,
                                                   63.3,
                                                   14.3
                                                 ],
@@ -1203,7 +1230,7 @@
                                               {
                                                 "bounds": [
                                                   839.6,
-                                                  517.8,
+                                                  521.1,
                                                   48.7,
                                                   14.3
                                                 ],
@@ -1220,7 +1247,34 @@
                                         "role": "group"
                                       }
                                     ],
-                                    "key": "notes-live-mermaid-1",
+                                    "key": "notes-live-mermaid-2",
+                                    "role": "button"
+                                  },
+                                  {
+                                    "actions": [
+                                      "click"
+                                    ],
+                                    "bounds": [
+                                      601.0,
+                                      622.5,
+                                      315.0,
+                                      122.0
+                                    ],
+                                    "children": [
+                                      {
+                                        "bounds": [
+                                          601.0,
+                                          627.5,
+                                          272.0,
+                                          112.0
+                                        ],
+                                        "key": "notes-live-image-content-3",
+                                        "name": "Sketch",
+                                        "role": "image"
+                                      }
+                                    ],
+                                    "key": "notes-live-image-3",
+                                    "name": "Sketch",
                                     "role": "button"
                                   }
                                 ],
@@ -1228,12 +1282,12 @@
                                 "name": "Markdown note editor",
                                 "role": "multiline-text-input",
                                 "selection": [
-                                  12,
+                                  16,
                                   0,
-                                  12,
+                                  16,
                                   0
                                 ],
-                                "value": "Live blocks\n\nNote Live Preview hides the marker while keeping the source editable.\n\n\n\nAfter table.\n\n\nAfter diagram.\n"
+                                "value": "Live blocks\n\nNote Live Preview hides the marker while keeping the source editable.\n\n\n\nAfter table.\n\n\n\n\nAfter diagram.\n\n\n"
                               },
                               {
                                 "actions": [
@@ -1553,12 +1607,12 @@
                               },
                               {
                                 "bounds": [
-                                  1029.4,
+                                  1031.3,
                                   738.5,
-                                  136.6,
+                                  134.7,
                                   15.0
                                 ],
-                                "name": "Words 58, Symbols 299",
+                                "name": "Words 61, Symbols 393",
                                 "role": "label"
                               }
                             ],
@@ -1611,7 +1665,7 @@
     "name": "Scripta",
     "role": "window"
   },
-  "anim_t": 1.0000000000000013,
+  "anim_t": 2.9999999999999942,
   "animating": false,
   "dark_system": true,
   "elements": [
@@ -4366,7 +4420,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 207.69,
+      "baseline": 39.51,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -4390,7 +4444,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 207.7,
+      "baseline": 39.51,
       "blur": 0.0,
       "color": "#bebebeff",
       "fill": "#212121ff",
@@ -4407,16 +4461,16 @@
       "radius": 0.0,
       "rect": [
         587.0,
-        175.2,
+        7.01,
         343.0,
-        434.62
+        770.98
       ],
       "role": "textbox",
       "scale": 1.0,
-      "text": "Live blocks\n\nNote Live Preview hides the marker while keeping the source editable.\n\n\n\nAfter table.\n\n\nAfter diagram.\n",
+      "text": "Live blocks\n\nNote Live Preview hides the marker while keeping the source editable.\n\n\n\nAfter table.\n\n\n\n\nAfter diagram.\n\n\n",
       "textSize": [
         272.64,
-        410.62
+        746.98
       ],
       "textStyle": {
         "family": "Inter",
@@ -4429,7 +4483,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 349.7,
+      "baseline": 181.51,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -4444,7 +4498,7 @@
       "radius": 0.0,
       "rect": [
         601.0,
-        323.2,
+        155.01,
         315.0,
         80.0
       ],
@@ -4453,7 +4507,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 349.7,
+      "baseline": 181.51,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -4467,7 +4521,7 @@
       "radius": 0.0,
       "rect": [
         601.0,
-        327.2,
+        159.01,
         315.0,
         105.2
       ],
@@ -4476,7 +4530,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 349.7,
+      "baseline": 181.51,
       "blur": 0.0,
       "borderColor": "#ffffff0e",
       "clips": true,
@@ -4493,7 +4547,7 @@
       "radius": 6.0,
       "rect": [
         601.0,
-        327.2,
+        159.01,
         196.65,
         105.2
       ],
@@ -4502,7 +4556,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 349.7,
+      "baseline": 181.51,
       "blur": 0.0,
       "clips": true,
       "fill": "#121314ff",
@@ -4518,7 +4572,7 @@
       "radius": 0.0,
       "rect": [
         601.5,
-        327.7,
+        159.51,
         195.65,
         34.4
       ],
@@ -4527,7 +4581,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 349.7,
+      "baseline": 181.51,
       "blur": 0.0,
       "clips": true,
       "fill": "#00000000",
@@ -4543,7 +4597,7 @@
       "radius": 0.0,
       "rect": [
         601.5,
-        327.7,
+        159.51,
         63.4,
         34.4
       ],
@@ -4552,7 +4606,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 349.7,
+      "baseline": 181.51,
       "blur": 0.0,
       "color": "#eff0f2ff",
       "fill": "#00000000",
@@ -4567,7 +4621,7 @@
       "radius": 0.0,
       "rect": [
         611.5,
-        333.7,
+        165.51,
         43.4,
         22.4
       ],
@@ -4589,7 +4643,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 349.7,
+      "baseline": 181.51,
       "blur": 0.0,
       "clips": true,
       "fill": "#00000000",
@@ -4605,7 +4659,7 @@
       "radius": 0.0,
       "rect": [
         664.9,
-        327.7,
+        159.51,
         67.33,
         34.4
       ],
@@ -4614,7 +4668,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 349.7,
+      "baseline": 181.51,
       "blur": 0.0,
       "color": "#eff0f2ff",
       "fill": "#00000000",
@@ -4629,7 +4683,7 @@
       "radius": 0.0,
       "rect": [
         674.9,
-        333.7,
+        165.51,
         47.33,
         22.4
       ],
@@ -4651,7 +4705,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 349.7,
+      "baseline": 181.51,
       "blur": 0.0,
       "clips": true,
       "fill": "#00000000",
@@ -4667,7 +4721,7 @@
       "radius": 0.0,
       "rect": [
         732.23,
-        327.7,
+        159.51,
         64.92,
         34.4
       ],
@@ -4676,7 +4730,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 349.7,
+      "baseline": 181.51,
       "blur": 0.0,
       "color": "#eff0f2ff",
       "fill": "#00000000",
@@ -4691,7 +4745,7 @@
       "radius": 0.0,
       "rect": [
         742.23,
-        333.7,
+        165.51,
         44.92,
         22.4
       ],
@@ -4727,7 +4781,7 @@
       "radius": 0.0,
       "rect": [
         601.5,
-        362.09,
+        193.91,
         195.65,
         0.5
       ],
@@ -4736,7 +4790,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 384.59,
+      "baseline": 216.41,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -4751,7 +4805,7 @@
       "radius": 0.0,
       "rect": [
         601.5,
-        362.59,
+        194.41,
         195.65,
         34.4
       ],
@@ -4760,7 +4814,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 384.59,
+      "baseline": 216.41,
       "blur": 0.0,
       "clips": true,
       "fill": "#00000000",
@@ -4776,7 +4830,7 @@
       "radius": 0.0,
       "rect": [
         601.5,
-        362.59,
+        194.41,
         63.4,
         34.4
       ],
@@ -4785,7 +4839,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 384.59,
+      "baseline": 216.41,
       "blur": 0.0,
       "color": "#eff0f2ff",
       "fill": "#00000000",
@@ -4800,7 +4854,7 @@
       "radius": 0.0,
       "rect": [
         611.5,
-        368.59,
+        200.41,
         43.4,
         22.4
       ],
@@ -4822,7 +4876,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 384.59,
+      "baseline": 216.41,
       "blur": 0.0,
       "clips": true,
       "fill": "#00000000",
@@ -4838,7 +4892,7 @@
       "radius": 0.0,
       "rect": [
         664.9,
-        362.59,
+        194.41,
         67.33,
         34.4
       ],
@@ -4847,7 +4901,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 384.59,
+      "baseline": 216.41,
       "blur": 0.0,
       "color": "#eff0f2ff",
       "fill": "#00000000",
@@ -4862,7 +4916,7 @@
       "radius": 0.0,
       "rect": [
         674.9,
-        368.59,
+        200.41,
         47.33,
         22.4
       ],
@@ -4884,7 +4938,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 384.59,
+      "baseline": 216.41,
       "blur": 0.0,
       "clips": true,
       "fill": "#00000000",
@@ -4900,7 +4954,7 @@
       "radius": 0.0,
       "rect": [
         732.23,
-        362.59,
+        194.41,
         64.92,
         34.4
       ],
@@ -4909,7 +4963,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 384.59,
+      "baseline": 216.41,
       "blur": 0.0,
       "color": "#eff0f2ff",
       "fill": "#00000000",
@@ -4924,7 +4978,7 @@
       "radius": 0.0,
       "rect": [
         742.23,
-        368.59,
+        200.41,
         44.92,
         22.4
       ],
@@ -4960,7 +5014,7 @@
       "radius": 0.0,
       "rect": [
         601.5,
-        396.99,
+        228.8,
         195.65,
         0.5
       ],
@@ -4969,7 +5023,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 419.49,
+      "baseline": 251.3,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -4984,7 +5038,7 @@
       "radius": 0.0,
       "rect": [
         601.5,
-        397.49,
+        229.3,
         195.65,
         34.4
       ],
@@ -4993,7 +5047,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 419.49,
+      "baseline": 251.3,
       "blur": 0.0,
       "clips": true,
       "fill": "#00000000",
@@ -5009,7 +5063,7 @@
       "radius": 0.0,
       "rect": [
         601.5,
-        397.49,
+        229.3,
         63.4,
         34.4
       ],
@@ -5018,7 +5072,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 419.49,
+      "baseline": 251.3,
       "blur": 0.0,
       "color": "#eff0f2ff",
       "fill": "#00000000",
@@ -5033,7 +5087,7 @@
       "radius": 0.0,
       "rect": [
         611.5,
-        403.49,
+        235.3,
         43.4,
         22.4
       ],
@@ -5055,7 +5109,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 419.49,
+      "baseline": 251.3,
       "blur": 0.0,
       "clips": true,
       "fill": "#00000000",
@@ -5071,7 +5125,7 @@
       "radius": 0.0,
       "rect": [
         664.9,
-        397.49,
+        229.3,
         67.33,
         34.4
       ],
@@ -5080,7 +5134,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 419.49,
+      "baseline": 251.3,
       "blur": 0.0,
       "color": "#eff0f2ff",
       "fill": "#00000000",
@@ -5095,7 +5149,7 @@
       "radius": 0.0,
       "rect": [
         674.9,
-        403.49,
+        235.3,
         47.33,
         22.4
       ],
@@ -5117,7 +5171,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 419.49,
+      "baseline": 251.3,
       "blur": 0.0,
       "clips": true,
       "fill": "#00000000",
@@ -5133,7 +5187,7 @@
       "radius": 0.0,
       "rect": [
         732.23,
-        397.49,
+        229.3,
         64.92,
         34.4
       ],
@@ -5142,7 +5196,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 419.49,
+      "baseline": 251.3,
       "blur": 0.0,
       "color": "#eff0f2ff",
       "fill": "#00000000",
@@ -5157,7 +5211,7 @@
       "radius": 0.0,
       "rect": [
         742.23,
-        403.49,
+        235.3,
         44.92,
         22.4
       ],
@@ -5179,22 +5233,72 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 540.63,
+      "baseline": 444.13,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
       "focusable": false,
       "focused": false,
       "inert": false,
-      "key": "notes-live-mermaid-1",
+      "key": "notes-live-image-1",
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-editor/notes-live-mermaid-1",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-editor/notes-live-image-1",
       "radius": 0.0,
       "rect": [
         601.0,
-        489.2,
+        321.01,
+        315.0,
+        128.13
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "borderColor": "#333333ff",
+      "clips": true,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "notes-live-image-content-1",
+      "label": "Embedded asset",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-editor/notes-live-image-1/notes-live-image-content-1",
+      "radius": 6.0,
+      "rect": [
+        601.0,
+        326.01,
+        315.0,
+        118.13
+      ],
+      "role": "image",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 543.94,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "notes-live-mermaid-2",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-editor/notes-live-mermaid-2",
+      "radius": 0.0,
+      "rect": [
+        601.0,
+        492.51,
         315.0,
         65.43
       ],
@@ -5203,7 +5307,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 540.63,
+      "baseline": 543.94,
       "blur": 0.0,
       "borderColor": "#ffffff0e",
       "fill": "#121314ff",
@@ -5214,11 +5318,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-editor/notes-live-mermaid-1/#0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-editor/notes-live-mermaid-2/#0",
       "radius": 8.0,
       "rect": [
         601.0,
-        493.2,
+        496.51,
         315.0,
         63.43
       ],
@@ -5227,7 +5331,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 540.63,
+      "baseline": 543.94,
       "blur": 0.0,
       "fill": "#00000000",
       "focusVisible": false,
@@ -5237,11 +5341,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-editor/notes-live-mermaid-1/#0/#0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-editor/notes-live-mermaid-2/#0/#0",
       "radius": 0.0,
       "rect": [
         617.0,
-        509.2,
+        512.51,
         283.0,
         31.43
       ],
@@ -5260,11 +5364,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-editor/notes-live-mermaid-1/#0/#0/diagram",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-editor/notes-live-mermaid-2/#0/#0/diagram",
       "radius": 0.0,
       "rect": [
         617.0,
-        509.2,
+        512.51,
         283.0,
         31.43
       ],
@@ -5283,11 +5387,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-editor/notes-live-mermaid-1/#0/#0/diagram/fit",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-editor/notes-live-mermaid-2/#0/#0/diagram/fit",
       "radius": 0.0,
       "rect": [
         617.0,
-        509.2,
+        512.51,
         283.0,
         31.43
       ],
@@ -5306,11 +5410,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-editor/notes-live-mermaid-1/#0/#0/diagram/fit/e:A>B",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-editor/notes-live-mermaid-2/#0/#0/diagram/fit/e:A>B",
       "radius": 0.0,
       "rect": [
         673.89,
-        521.96,
+        525.28,
         36.39,
         5.88
       ],
@@ -5318,7 +5422,7 @@
       "scale": 1.0,
       "target": [
         617.0,
-        509.19,
+        512.51,
         36.39,
         5.89
       ]
@@ -5335,11 +5439,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-editor/notes-live-mermaid-1/#0/#0/diagram/fit/e:B>C",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-editor/notes-live-mermaid-2/#0/#0/diagram/fit/e:B>C",
       "radius": 0.0,
       "rect": [
         792.84,
-        521.96,
+        525.28,
         36.39,
         5.88
       ],
@@ -5347,7 +5451,7 @@
       "scale": 1.0,
       "target": [
         617.0,
-        509.19,
+        512.51,
         36.39,
         5.89
       ]
@@ -5364,11 +5468,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-editor/notes-live-mermaid-1/#0/#0/diagram/fit/n:A",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-editor/notes-live-mermaid-2/#0/#0/diagram/fit/n:A",
       "radius": 0.0,
       "rect": [
         617.2,
-        509.4,
+        512.71,
         59.27,
         31.02
       ],
@@ -5376,7 +5480,7 @@
       "scale": 1.0,
       "target": [
         617.0,
-        509.19,
+        512.51,
         59.28,
         31.02
       ]
@@ -5393,11 +5497,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-editor/notes-live-mermaid-1/#0/#0/diagram/fit/n:B",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-editor/notes-live-mermaid-2/#0/#0/diagram/fit/n:B",
       "radius": 0.0,
       "rect": [
         709.09,
-        509.4,
+        512.71,
         86.34,
         31.02
       ],
@@ -5405,7 +5509,7 @@
       "scale": 1.0,
       "target": [
         617.0,
-        509.19,
+        512.51,
         86.33,
         31.02
       ]
@@ -5422,11 +5526,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-editor/notes-live-mermaid-1/#0/#0/diagram/fit/n:C",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-editor/notes-live-mermaid-2/#0/#0/diagram/fit/n:C",
       "radius": 0.0,
       "rect": [
         828.04,
-        509.4,
+        512.71,
         71.76,
         31.02
       ],
@@ -5434,14 +5538,14 @@
       "scale": 1.0,
       "target": [
         617.0,
-        509.19,
+        512.51,
         71.75,
         31.02
       ]
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 528.49,
+      "baseline": 531.8,
       "blur": 0.0,
       "color": "#eff0f2ff",
       "fill": "#00000000",
@@ -5453,11 +5557,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-editor/notes-live-mermaid-1/#0/#0/diagram/fit/n:A.t0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-editor/notes-live-mermaid-2/#0/#0/diagram/fit/n:A.t0",
       "radius": 0.0,
       "rect": [
         628.74,
-        517.75,
+        521.06,
         36.2,
         14.32
       ],
@@ -5465,7 +5569,7 @@
       "scale": 0.7954999804496765,
       "target": [
         617.0,
-        509.19,
+        512.51,
         45.52,
         18.0
       ],
@@ -5485,7 +5589,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 528.49,
+      "baseline": 531.8,
       "blur": 0.0,
       "color": "#eff0f2ff",
       "fill": "#00000000",
@@ -5497,11 +5601,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-editor/notes-live-mermaid-1/#0/#0/diagram/fit/n:B.t0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-editor/notes-live-mermaid-2/#0/#0/diagram/fit/n:B.t0",
       "radius": 0.0,
       "rect": [
         720.63,
-        517.75,
+        521.06,
         63.27,
         14.32
       ],
@@ -5509,7 +5613,7 @@
       "scale": 0.7954999804496765,
       "target": [
         617.0,
-        509.19,
+        512.51,
         79.53,
         18.0
       ],
@@ -5529,7 +5633,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 528.49,
+      "baseline": 531.8,
       "blur": 0.0,
       "color": "#eff0f2ff",
       "fill": "#00000000",
@@ -5541,11 +5645,11 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-editor/notes-live-mermaid-1/#0/#0/diagram/fit/n:C.t0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-editor/notes-live-mermaid-2/#0/#0/diagram/fit/n:C.t0",
       "radius": 0.0,
       "rect": [
         839.58,
-        517.75,
+        521.06,
         48.69,
         14.32
       ],
@@ -5553,7 +5657,7 @@
       "scale": 0.7954999804496765,
       "target": [
         617.0,
-        509.19,
+        512.51,
         61.2,
         18.0
       ],
@@ -5570,6 +5674,56 @@
         "tracking": 0.0,
         "weight": 400.0
       }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 739.51,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "notes-live-image-3",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-editor/notes-live-image-3",
+      "radius": 0.0,
+      "rect": [
+        601.0,
+        622.51,
+        315.0,
+        122.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "borderColor": "#333333ff",
+      "clips": true,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "notes-live-image-content-3",
+      "label": "Sketch",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-body-with-inspector/note-editor/notes-live-image-3/notes-live-image-content-3",
+      "radius": 6.0,
+      "rect": [
+        601.0,
+        627.51,
+        272.0,
+        112.0
+      ],
+      "role": "image",
+      "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
@@ -6351,7 +6505,7 @@
       "rect": [
         706.84,
         746.0,
-        314.56,
+        316.46,
         0.0
       ],
       "role": "group",
@@ -6373,16 +6527,16 @@
       "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-footer/#2",
       "radius": 0.0,
       "rect": [
-        1029.41,
+        1031.3,
         738.5,
-        136.59,
+        134.7,
         15.0
       ],
       "role": "text",
       "scale": 1.0,
-      "text": "Words 58, Symbols 299",
+      "text": "Words 61, Symbols 393",
       "textSize": [
-        136.59,
+        134.7,
         15.0
       ],
       "textStyle": {
@@ -6404,7 +6558,7 @@
   },
   "reduced_motion": false,
   "scale": 2.0,
-  "t": 1.0,
+  "t": 3.0,
   "time_scale": 1.0,
   "title": "Scripta",
   "tooltip": {

@@ -145,6 +145,14 @@ Current Rune evidence:
 
 Consequence: Scripta currently chooses the built-in gutter and accepts monospaced raw-editor text as a compromise. A minimal upstream feature request should ask for input-safe per-range family overrides, or a line-number gutter API that does not require reclassifying every paragraph as `Block::Code`.
 
+### RU-011: `Markdown::image_frame` keys are overwritten by top-level block keys
+
+Status: filed upstream API/documentation issue [#6575](https://github.com/anomalyco/rune/issues/6575).
+
+Scripta needed a stable automation/accessibility key for clickable drawing embeds in static Markdown Preview. The `image_frame` documentation says an app can key the returned image element, but the Markdown block renderer applies its generated `b{index}` key (or a `block_keys` key) to that same element after the callback returns. Because `El::key` replaces rather than wraps, the frame callback key is lost.
+
+Workaround: compute drawing-image top-level block byte offsets and pass stable keys through `Markdown::block_keys`. That is now implemented for Preview drawing navigation, but the API/documentation mismatch remains upstream.
+
 ## Performance observations that may become upstream reports
 
 The first scripted input run showed input-heavy frames above the 16.67 ms budget:
