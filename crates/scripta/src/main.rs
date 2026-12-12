@@ -18,7 +18,7 @@ use std::io::Write as _;
 use std::num::NonZeroU8;
 use std::path::PathBuf;
 use std::process::Command;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 
 use base64::Engine as _;
@@ -1348,6 +1348,21 @@ enum LayoutMode {
     EditorOnly,
 }
 
+static WINDOW_SIZE_BITS: AtomicU64 = AtomicU64::new(0);
+
+fn store_window_size(size: (f32, f32)) {
+    let bits = ((size.0.to_bits() as u64) << 32) | size.1.to_bits() as u64;
+    WINDOW_SIZE_BITS.store(bits, Ordering::Relaxed);
+}
+
+fn load_window_size() -> (f32, f32) {
+    let bits = WINDOW_SIZE_BITS.load(Ordering::Relaxed);
+    (
+        f32::from_bits((bits >> 32) as u32),
+        f32::from_bits(bits as u32),
+    )
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 struct PersistedUi {
@@ -1359,6 +1374,7 @@ struct PersistedUi {
     http_layout_mode: Option<LayoutMode>,
     sidebar_width: Option<f32>,
     list_width: Option<f32>,
+    window_size: Option<(f32, f32)>,
     note_inspector_width: Option<f32>,
     selected_folder: Option<Id>,
     selected_tag: Option<Id>,
@@ -2014,6 +2030,8 @@ struct State {
     notes_layout_mode: LayoutMode,
     http_layout_mode: LayoutMode,
     sidebar_width: f32,
+    restore_window_size: Option<(f32, f32)>,
+    window_size_restored: bool,
     list_width: f32,
     note_inspector_width: f32,
     notes_workspace_width: f32,
@@ -2642,6 +2660,8 @@ impl State {
             notes_layout_mode: persisted.notes_layout_mode.unwrap_or_default(),
             http_layout_mode: persisted.http_layout_mode.unwrap_or_default(),
             sidebar_width: 200.0,
+            restore_window_size: None,
+            window_size_restored: false,
             list_width: 300.0,
             note_inspector_width: 300.0,
             notes_workspace_width: 1180.0,
@@ -2698,6 +2718,9 @@ impl State {
             state.library_mode = mode;
         }
         state.sidebar_hidden = persisted.sidebar_hidden;
+        if let Some(size) = persisted.window_size {
+            state.restore_window_size = Some(size);
+        }
         if let Some(width) = persisted.sidebar_width {
             state.sidebar_width = width.clamp(160.0, 420.0);
         }
@@ -2799,6 +2822,7 @@ impl State {
             http_layout_mode: Some(self.http_layout_mode),
             sidebar_width: Some(self.sidebar_width),
             list_width: Some(self.list_width),
+            window_size: Some(load_window_size()),
             note_inspector_width: Some(self.note_inspector_width),
             selected_folder: self.selected_folder,
             selected_tag: self.selected_tag,
@@ -30231,6 +30255,7 @@ fn confirmation_overlay(s: &State, window_width: f32, window_height: f32) -> Opt
 }
 
 fn view(s: &State, cx: &mut Cx<State>) -> El {
+    store_window_size(cx.window_size());
     MC_IS_DARK.store(
         match s.preferences.preferences().theme.as_str() {
             "light" => false,
@@ -30883,6 +30908,17 @@ fn note_link_modifiers(s: &mut State, mods: rune::Mods, tx: &mut Tx) {
 }
 
 fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
+    if !s.window_size_restored {
+        s.window_size_restored = true;
+        if let Some((width, height)) = s.restore_window_size
+            && width >= 400.0
+            && height >= 300.0
+            && width <= 7680.0
+            && height <= 4320.0
+        {
+            tx.resize_window_instant((width, height));
+        }
+    }
     if let Some(deadline) = s.note_link_hover_open_deadline
         && clock >= deadline
     {
