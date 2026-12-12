@@ -558,6 +558,7 @@ struct State {
     http_search_deadline: Option<f64>,
     preferences: scripta_core::PreferencesStore,
     settings_section: usize,
+    vault_doctor_report: Option<scripta_core::VaultDoctorReport>,
     settings_http_timeout_edit: TextEdit,
     settings_http_redirects_edit: TextEdit,
     math: scripta_core::MathNotebook,
@@ -872,6 +873,7 @@ impl State {
             http_search_deadline: None,
             preferences,
             settings_section: 0,
+            vault_doctor_report: None,
             settings_http_timeout_edit: TextEdit::new(
                 preference_snapshot.http_timeout_ms.to_string(),
             ),
@@ -2792,6 +2794,20 @@ runtime:
         self.update_preferences(move |preferences| {
             preferences.show_snippet_descriptions = visible;
         });
+    }
+
+    fn scan_vault_doctor(&mut self) {
+        let report = scripta_core::scan_vault_doctor(&self.root);
+        self.status = if report.items.is_empty() && report.warnings.is_empty() {
+            "Vault Doctor found no issues".into()
+        } else {
+            format!(
+                "Vault Doctor found {} items and {} warnings",
+                report.items.len(),
+                report.warnings.len()
+            )
+        };
+        self.vault_doctor_report = Some(report);
     }
 
     fn save_settings_numbers(&mut self) {
@@ -17532,6 +17548,148 @@ fn drawings_space(s: &State) -> El {
         )
 }
 
+fn vault_doctor_settings_panel(s: &State) -> El {
+    let Some(report) = &s.vault_doctor_report else {
+        return col().key("vault-doctor-report-empty").h(0.0).into();
+    };
+
+    let mut item_rows = col().key("vault-doctor-item-rows").w_full().gap(1.0);
+    if report.items.is_empty() && report.warnings.is_empty() {
+        item_rows = item_rows.child(
+            row().key("vault-doctor-clean").h(34.0).center().child(
+                text("No vault integrity issues found")
+                    .font(type_::BODY)
+                    .color(MC.success),
+            ),
+        );
+    }
+    for (index, item) in report.items.iter().take(12).enumerate() {
+        item_rows = item_rows.child(
+            row()
+                .key(format!("vault-doctor-item-{index}"))
+                .w_full()
+                .h(28.0)
+                .px(7.0)
+                .center_y()
+                .gap(6.0)
+                .fill(if index % 2 == 0 {
+                    Color::TRANSPARENT
+                } else {
+                    MC.hover.alpha(0.35)
+                })
+                .child(
+                    text(match item.status.as_str() {
+                        "blocked" => "blocked",
+                        "needs-decision" => "decision",
+                        "pending" => "pending",
+                        "skipped" => "skipped",
+                        _ => "item",
+                    })
+                    .font(type_::LABEL)
+                    .color(match item.status.as_str() {
+                        "blocked" => MC.danger,
+                        "needs-decision" => rgb(224, 166, 70),
+                        "pending" => MC.accent,
+                        _ => MC.muted,
+                    })
+                    .w(62.0),
+                )
+                .child(
+                    text(format!("{} · {}", item.space, item.action))
+                        .font(type_::LABEL)
+                        .color(MC.text)
+                        .w(158.0)
+                        .truncate(),
+                )
+                .child(
+                    text(item.path.clone())
+                        .font(type_::LABEL.mono())
+                        .color(MC.muted)
+                        .grow(1.0)
+                        .truncate(),
+                ),
+        );
+    }
+    for (index, warning) in report.warnings.iter().take(4).enumerate() {
+        item_rows = item_rows.child(
+            row()
+                .key(format!("vault-doctor-warning-{index}"))
+                .w_full()
+                .h(25.0)
+                .px(7.0)
+                .center_y()
+                .gap(6.0)
+                .child(
+                    text("warning")
+                        .font(type_::LABEL)
+                        .color(rgb(224, 166, 70))
+                        .w(62.0),
+                )
+                .child(
+                    text(warning.code.clone())
+                        .font(type_::LABEL)
+                        .color(MC.text)
+                        .w(158.0)
+                        .truncate(),
+                )
+                .child(
+                    text(warning.path.clone())
+                        .font(type_::LABEL.mono())
+                        .color(MC.muted)
+                        .grow(1.0)
+                        .truncate(),
+                ),
+        );
+    }
+
+    col()
+        .key("vault-doctor-report")
+        .w_full()
+        .gap(6.0)
+        .px(9.0)
+        .py(8.0)
+        .radius(5.0)
+        .fill(MC.list)
+        .border(1.0, MC.border)
+        .child(
+            row()
+                .key("vault-doctor-summary")
+                .w_full()
+                .center_y()
+                .child(
+                    text("Vault Doctor")
+                        .font(type_::BODY)
+                        .color(MC.text_strong)
+                        .grow(1.0),
+                )
+                .child(
+                    text(format!(
+                        "{} pending · {} blocked · {} conflicts · {} warnings",
+                        report.summary.affected_files,
+                        report.summary.blocked,
+                        report.summary.conflicts,
+                        report.summary.warnings
+                    ))
+                    .font(type_::LABEL)
+                    .color(MC.muted),
+                ),
+        )
+        .child(
+            col()
+                .key("vault-doctor-results-scroll")
+                .w_full()
+                .h(250.0)
+                .scroll(ScrollSpec::default())
+                .child(item_rows),
+        )
+        .child(
+            text("Preview scan only: repairs and conflict decisions are not applied yet.")
+                .font(type_::LABEL)
+                .color(MC.faint),
+        )
+        .into()
+}
+
 fn settings_space(s: &State) -> El {
     const SECTIONS: &[&str] = &["General", "HTTP", "Storage", "About"];
     let mut section_rows = col().key("settings-sections").w_full().gap(1.0);
@@ -17747,6 +17905,22 @@ fn settings_space(s: &State) -> El {
                     .on_press(|s: &mut State, _: &mut Tx| s.open_vault_location())
                     .child(text("Open location").font(type_::LABEL).color(MC.text)),
             )
+            .child(
+                row()
+                    .key("settings-vault-doctor-scan")
+                    .role("button")
+                    .label("Scan vault integrity")
+                    .focusable(true)
+                    .h(30.0)
+                    .px(10.0)
+                    .center()
+                    .radius(4.0)
+                    .fill(MC.hover)
+                    .hover(MC.selected)
+                    .on_press(|s: &mut State, _: &mut Tx| s.scan_vault_doctor())
+                    .child(text("Scan with Vault Doctor").font(type_::LABEL).color(MC.text)),
+            )
+            .child(vault_doctor_settings_panel(s))
             .into(),
         _ => col()
             .key("settings-about")

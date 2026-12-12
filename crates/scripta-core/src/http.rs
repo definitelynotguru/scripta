@@ -2321,7 +2321,9 @@ impl HttpVault {
             });
             let source = fs::read_to_string(entry.path())
                 .map_err(|error| CoreError::io(entry.path(), error))?;
-            requests.push(parse_http_request_markdown(&source, &relative, fallback)?);
+            if let Ok(request) = parse_http_request_markdown(&source, &relative, fallback) {
+                requests.push(request);
+            }
         }
         Ok(requests)
     }

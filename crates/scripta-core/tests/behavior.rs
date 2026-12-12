@@ -2358,3 +2358,92 @@ fn drawing_strokes_export_svg_bounds_and_geometry() {
     assert!(svg.contains("points=\"10.00,20.00 110.00,80.00 140.00,30.00\""));
     assert!(svg.contains("stroke=\"#1f2328\""));
 }
+
+#[test]
+fn vault_doctor_detects_conflicts_duplicates_and_missing_metadata() {
+    let temp = tempfile::tempdir().unwrap();
+    let code = temp.path().join("code");
+    fs::create_dir_all(code.join("Orphan")).unwrap();
+    let valid = |id| format!("---\nid: {id}\nname: Entity\n---\nbody\n");
+    fs::write(code.join("Orphan/One.md"), valid(1)).unwrap();
+    fs::write(code.join("Orphan/Copy.md"), valid(1)).unwrap();
+    fs::write(
+        code.join("Orphan/Broken.md"),
+        "---\nid: [unclosed\nname: Broken\n---\nbody\n",
+    )
+    .unwrap();
+    fs::write(
+        code.join("Orphan/Merged.md"),
+        "---\nid: 4\nname: Merged\n---\n<<<<<<< HEAD\na\n=======\nb\n>>>>>>> other\n",
+    )
+    .unwrap();
+    fs::write(code.join("Orphan/Conflicted copy.md"), valid(5)).unwrap();
+
+    let report = scripta_core::scan_vault_doctor(temp.path());
+    let reasons = report
+        .conflict_groups
+        .iter()
+        .map(|group| group.reason.as_str())
+        .collect::<Vec<_>>();
+    assert!(reasons.contains(&"duplicate-id"));
+    assert!(reasons.contains(&"invalid-frontmatter"));
+    assert!(reasons.contains(&"merge-markers"));
+    let duplicate = report
+        .conflict_groups
+        .iter()
+        .find(|group| group.reason == "duplicate-id")
+        .unwrap();
+    assert_eq!(duplicate.items.len(), 2);
+    assert!(
+        duplicate
+            .items
+            .iter()
+            .all(|item| item.status == "needs-decision")
+    );
+    assert!(
+        report
+            .items
+            .iter()
+            .any(|item| item.action == "create-folder-metadata" && item.path == "Orphan")
+    );
+    assert!(
+        report
+            .warnings
+            .iter()
+            .any(|warning| warning.code == "CONFLICTED_COPY_NAME")
+    );
+    assert_eq!(report.summary.conflicts, 3);
+    assert!(report.summary.blocked >= 2);
+    assert!(report.summary.affected_files >= 3);
+}
+
+#[test]
+fn corrupt_markdown_files_do_not_prevent_vault_doctor_access() {
+    let temp = tempfile::tempdir().unwrap();
+    for (space, name) in [
+        ("code", "Broken snippet"),
+        ("notes", "Broken note"),
+        ("http", "Broken request"),
+    ] {
+        let directory = temp.path().join(space);
+        fs::create_dir_all(&directory).unwrap();
+        fs::write(
+            directory.join(format!("{name}.md")),
+            "---\nid: [unclosed\nname: Broken\n---\nbody\n",
+        )
+        .unwrap();
+    }
+
+    let report = scripta_core::scan_vault_doctor(temp.path());
+    assert_eq!(
+        report
+            .conflict_groups
+            .iter()
+            .filter(|group| group.reason == "invalid-frontmatter")
+            .count(),
+        3
+    );
+    assert!(scripta_core::Vault::open(temp.path()).is_ok());
+    assert!(scripta_core::NotesVault::open(temp.path()).is_ok());
+    assert!(scripta_core::HttpVault::open(temp.path()).is_ok());
+}

@@ -1126,7 +1126,9 @@ impl Vault {
                 .to_path_buf();
             let source = fs::read_to_string(entry.path())
                 .map_err(|error| CoreError::io(entry.path(), error))?;
-            let mut snippet = parse_snippet_markdown(&source, &relative, 0)?;
+            let Ok(mut snippet) = parse_snippet_markdown(&source, &relative, 0) else {
+                continue;
+            };
             let mut rewrite = false;
             if snippet.id == 0 {
                 max_snippet_id += 1;

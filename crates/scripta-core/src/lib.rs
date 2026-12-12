@@ -6,6 +6,7 @@
 
 #![forbid(unsafe_code)]
 
+mod doctor;
 mod drawings;
 mod error;
 mod http;
@@ -19,6 +20,10 @@ mod notes_export;
 mod preferences;
 mod vault;
 
+pub use doctor::{
+    VaultDoctorConflictGroup, VaultDoctorFingerprint, VaultDoctorItem, VaultDoctorReport,
+    VaultDoctorSummary, VaultDoctorWarning, scan_vault_doctor,
+};
 pub use drawings::{
     DrawingRecord, DrawingStroke, DrawingsVault, drawing_strokes_svg, empty_drawing_content,
     parse_drawing_strokes, serialize_drawing_strokes,

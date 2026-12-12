@@ -791,12 +791,9 @@ impl NotesVault {
                 .unwrap_or_else(|| self.next_scanned_note_id(&notes));
             let source = fs::read_to_string(entry.path())
                 .map_err(|error| CoreError::io(entry.path(), error))?;
-            notes.push(parse_note_markdown(
-                &source,
-                &relative,
-                fallback_id,
-                &folder_ids,
-            )?);
+            if let Ok(note) = parse_note_markdown(&source, &relative, fallback_id, &folder_ids) {
+                notes.push(note);
+            }
         }
         Ok(notes)
     }
