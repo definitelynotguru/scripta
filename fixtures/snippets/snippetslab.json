@@ -1,0 +1,41 @@
+{
+  "schema": "snippetslab",
+  "contents": {
+    "folders": [
+      {
+        "uuid": "folder-rust",
+        "title": "Rust",
+        "children": [
+          {
+            "uuid": "folder-async",
+            "title": "Async",
+            "children": []
+          }
+        ]
+      }
+    ],
+    "tags": [
+      {
+        "uuid": "tag-rust",
+        "title": "rust"
+      }
+    ],
+    "smartGroups": [],
+    "snippets": [
+      {
+        "uuid": "snippet-1",
+        "title": "Spawn task",
+        "folder": "folder-async",
+        "tags": ["tag-rust"],
+        "fragments": [
+          {
+            "title": "tokio",
+            "language": "RustLexer",
+            "content": "tokio::spawn(async move { work().await });",
+            "note": "Requires the tokio runtime"
+          }
+        ]
+      }
+    ]
+  }
+}

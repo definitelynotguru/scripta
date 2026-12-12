@@ -1,0 +1,17 @@
+{
+  "id": "1234567890abcdef1234",
+  "description": "SQLite snippets",
+  "html_url": "https://gist.github.com/user/1234567890abcdef1234",
+  "files": {
+    "query.sql": {
+      "filename": "query.sql",
+      "language": "SQL",
+      "content": "select * from snippets;"
+    },
+    "readme.md": {
+      "filename": "readme.md",
+      "language": "Markdown",
+      "content": "# Query notes"
+    }
+  }
+}

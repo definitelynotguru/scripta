@@ -10,7 +10,7 @@ Command:
 cargo test -p scripta-core --test behavior
 ```
 
-Result: 54 passed, 0 failed.
+Result: 55 passed, 0 failed.
 
 Covered behavior:
 
@@ -230,3 +230,5 @@ The same run verifies real note-folder creation, massCode-compatible notes state
 `fixtures/scripts/http-environment-rename-flow.json` renames the active environment through the Variables tab and verifies `name: Renamed local` in `http/.state.yaml`. `docs/assets/http-environment-rename.png` is the capture.
 
 `fixtures/scripts/http-secrets-flow.json` seeds `secretKeys` in `.state.yaml`; the resulting accessibility tree shows the locked `API_KEY` row, a Rune `password-input`, protection/reveal controls, and no secret value in the vault. The app uses the OS keychain when available and redacts secret/session values before writing history snapshots. Headless Linux secret-service availability is platform-dependent, so keychain persistence itself is not proven in this VM. `docs/assets/http-secrets.png` is the capture.
+
+`fixtures/scripts/snippet-import-vscode-flow.json` opens the code-space Import dialog, chooses `fixtures/snippets/vscode-rust.json`, applies the reviewed import, and verifies the real `code/VS Code/Clone Arc.md` Markdown snippet with tags, description, language, and fragment content. `docs/assets/snippet-import-vscode.png` is the capture. `fixtures/scripts/snippet-import-raycast-flow.json` drops `fixtures/snippets/raycast.json` onto the same dialog, auto-detects Raycast, applies it, and verifies nested physical folders `code/Raycast/Prompts/Rust` plus `Rust review prompt.md`; `docs/assets/snippet-import-raycast.png` is the capture. Core coverage verifies VS Code bodies/prefix tags/scopes, Raycast folders/tags/descriptions, SnippetsLab nested folders/tags/fragments/notes/smart-group and attachment warnings, source auto-detection, unique imported folders/snippets/tags, and GitHub Gist response parsing into multi-fragment snippets. The dialog also supports drag/drop, explicit source selection, command-palette entries for all four snippet import sources, and a public GitHub Gist URL field with massCode's 15-second public-Gist request behavior. GitHub API access in this VM is rate-limited, so live end-to-end Gist fetching is not externally proven here; malformed/truncated-response parsing is covered locally. Obsidian notes import, exact localized warning taxonomy, upstream AI-import reporting hooks, and full Gist private/rate-limit UX remain missing.

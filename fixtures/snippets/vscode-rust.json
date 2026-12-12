@@ -1,0 +1,10 @@
+{
+  "Clone Arc": {
+    "prefix": ["arc", "clone"],
+    "body": [
+      "let clone = Arc::clone(&value);"
+    ],
+    "description": "Clone an Arc value",
+    "scope": "rust"
+  }
+}

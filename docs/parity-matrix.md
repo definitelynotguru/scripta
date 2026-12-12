@@ -52,7 +52,7 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 | Tags | tag rows, counts, selection, context operations | **partial**: selection, delete context action, and live nondeleted-snippet counts exist |
 | Sorting | created/updated/name with ASC/DESC per content type | **partial**: created/updated/name cycling and ascending/descending toggle are persisted and reorder the virtual list; exact upstream menu/control placement and per-content-type independence missing |
 | Content counts | library counts endpoint behavior and trash/inbox/favorites semantics | **partial** in core queries, not full UI parity |
-| Import dialog | VS Code/snippets import preview/apply | **missing** |
+| Import dialog | VS Code, Raycast, SnippetsLab, GitHub Gist import preview/apply | **partial**: file picker and drag/drop review/apply dialog, auto-detection, command-palette source entries, nested folders/tags/descriptions/multi-fragments, warnings, unique names, and public-Gist URL parsing/fetch path exist; Obsidian notes import, exact localized warning taxonomy, live Gist proof, and upstream AI-import reporting hooks remain missing |
 | Cloud download state | placeholder/pending download rows and lazy content materialization | **missing** |
 
 ### Snippet list

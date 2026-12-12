@@ -1,0 +1,12 @@
+{
+  "snippets": [
+    {
+      "id": "ray-1",
+      "name": "Rust review prompt",
+      "text": "Review this Rust patch for ownership issues.",
+      "description": "Prompt for code review",
+      "folder": "Prompts/Rust",
+      "tags": ["prompt", "rust"]
+    }
+  ]
+}

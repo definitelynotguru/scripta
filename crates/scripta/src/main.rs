@@ -32,8 +32,9 @@ use scripta_core::{
     ContentSortField, ContentSortOrder, FolderPatch, FragmentPatch, HttpAuth, HttpHistorySnapshot,
     HttpImportFile, HttpImportPreview, HttpKeyValue, HttpRequest, HttpRequestPatch,
     HttpResponseSnapshot, HttpRuntimeEvaluation, HttpVault, Id, NewFragment, Note, NotePatch,
-    NoteQuery, NotesVault, Snippet, SnippetPatch, SnippetQuery, Vault, evaluate_http_runtime,
-    evaluate_math_lines, execute_http_request_with_cookie_control,
+    NoteQuery, NotesVault, Snippet, SnippetImportFile, SnippetImportParseResult,
+    SnippetImportPreview, SnippetImportSource, SnippetPatch, SnippetQuery, Vault,
+    evaluate_http_runtime, evaluate_math_lines, execute_http_request_with_cookie_control,
     export_notes_folder_site_with_previews,
 };
 use serde::{Deserialize, Serialize};
@@ -1554,6 +1555,10 @@ enum CommandPaletteTarget {
     ImportPostman,
     ImportOpenApi,
     ImportBruno,
+    ImportVSCodeSnippets,
+    ImportRaycastSnippets,
+    ImportSnippetsLab,
+    ImportGitHubGist,
     NewMathSheet,
     NewDrawing,
     Preferences,
@@ -1567,6 +1572,27 @@ enum CommandPaletteTarget {
 struct HttpImportDialogState {
     files: Vec<HttpImportFile>,
     preview: HttpImportPreview,
+}
+
+#[derive(Clone, Debug)]
+struct SnippetImportDialogState {
+    source: SnippetImportSource,
+    files: Vec<SnippetImportFile>,
+    parsed: Option<SnippetImportParseResult>,
+    source_selected: bool,
+    preview: SnippetImportPreview,
+}
+
+impl Default for SnippetImportDialogState {
+    fn default() -> Self {
+        Self {
+            source: SnippetImportSource::VSCode,
+            files: Vec::new(),
+            parsed: None,
+            source_selected: false,
+            preview: SnippetImportPreview::default(),
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -1715,6 +1741,8 @@ struct State {
     http_cookie_extra: Vec<String>,
     http_cookie_error: Option<String>,
     http_import_dialog: Option<HttpImportDialogState>,
+    snippet_import_dialog: Option<SnippetImportDialogState>,
+    snippet_import_gist_edit: TextEdit,
     command_palette_open: bool,
     command_palette_query: TextEdit,
     command_palette_index: usize,
@@ -2154,6 +2182,8 @@ impl State {
             http_cookie_extra: Vec::new(),
             http_cookie_error: None,
             http_import_dialog: None,
+            snippet_import_dialog: None,
+            snippet_import_gist_edit: TextEdit::new(""),
             command_palette_open: false,
             command_palette_query: TextEdit::new(""),
             command_palette_index: 0,
@@ -5398,6 +5428,170 @@ runtime:
         self.open_http_import_dialog();
     }
 
+    fn open_snippet_import_dialog(&mut self) {
+        self.snippet_import_dialog = Some(SnippetImportDialogState::default());
+        self.snippet_import_gist_edit.replace_text("");
+        self.status = "Choose snippet import files".into();
+    }
+
+    fn close_snippet_import_dialog(&mut self) {
+        self.snippet_import_dialog = None;
+    }
+
+    fn preview_snippet_import_data(&mut self, picked: Vec<(String, Vec<u8>)>) {
+        if picked.is_empty() {
+            return;
+        }
+        if picked.len() > 1000
+            || picked.iter().map(|(_, bytes)| bytes.len()).sum::<usize>() > 16 * 1024 * 1024
+        {
+            self.status = "Import failed: file count or size limit exceeded".into();
+            return;
+        }
+        let files = picked
+            .into_iter()
+            .map(|(name, bytes)| SnippetImportFile {
+                relative_path: name.clone(),
+                name: name.rsplit('/').next().unwrap_or(&name).to_string(),
+                content: String::from_utf8_lossy(&bytes).into_owned(),
+            })
+            .collect::<Vec<_>>();
+        let Some(mut dialog) = self.snippet_import_dialog.take() else {
+            return;
+        };
+        dialog.files = files;
+        if !dialog.source_selected
+            && let Some(detected) = scripta_core::detect_snippet_import_source(&dialog.files)
+        {
+            dialog.source = detected;
+        }
+        let parsed = scripta_core::parse_snippet_import_files(dialog.source, &dialog.files);
+        dialog.preview = scripta_core::preview_snippet_import_result(&parsed);
+        dialog.parsed = Some(parsed);
+        self.status = "Snippet import preview ready".into();
+        self.snippet_import_dialog = Some(dialog);
+    }
+
+    fn import_snippet_dropped_files(&mut self, paths: &[PathBuf]) {
+        let mut picked = Vec::new();
+        for path in paths {
+            if let Err(error) = collect_http_import_path(path, &mut picked) {
+                self.status = format!("Import read failed: {error}");
+                return;
+            }
+        }
+        self.preview_snippet_import_data(picked);
+    }
+
+    fn import_snippet_documents(&mut self, tx: &mut Tx) {
+        tx.pick_files(
+            FileDialogOptions {
+                title: "Import snippets".into(),
+                filters: vec![(
+                    "Snippet import files".into(),
+                    vec!["json".into(), "code-snippets".into()],
+                )],
+                ..FileDialogOptions::default()
+            },
+            |s: &mut State, result, _: &mut Tx| {
+                let picked = match result {
+                    Ok(Some(files)) => files,
+                    Ok(None) => return,
+                    Err(error) => {
+                        s.status = format!("Import dialog failed: {error}");
+                        return;
+                    }
+                };
+                let mut input = Vec::new();
+                for file in picked {
+                    match file.read_bytes() {
+                        Ok(bytes) => input.push((file.name().to_string(), bytes)),
+                        Err(error) => {
+                            s.status = format!("Import read failed: {error}");
+                            return;
+                        }
+                    }
+                }
+                s.preview_snippet_import_data(input);
+            },
+        );
+    }
+
+    fn set_snippet_import_source(&mut self, source: SnippetImportSource) {
+        let Some(mut dialog) = self.snippet_import_dialog.take() else {
+            return;
+        };
+        dialog.source = source;
+        dialog.source_selected = true;
+        if !dialog.files.is_empty() {
+            let parsed = scripta_core::parse_snippet_import_files(source, &dialog.files);
+            dialog.preview = scripta_core::preview_snippet_import_result(&parsed);
+            dialog.parsed = Some(parsed);
+        }
+        self.snippet_import_dialog = Some(dialog);
+    }
+
+    fn preview_github_gist_import(&mut self) {
+        let url = self.snippet_import_gist_edit.text.trim().to_string();
+        if url.is_empty() {
+            return;
+        }
+        match scripta_core::fetch_github_gist_import(&url) {
+            Ok(parsed) => {
+                let Some(mut dialog) = self.snippet_import_dialog.take() else {
+                    return;
+                };
+                dialog.source = SnippetImportSource::GitHubGist;
+                dialog.source_selected = true;
+                dialog.files.clear();
+                dialog.preview = scripta_core::preview_snippet_import_result(&parsed);
+                dialog.parsed = Some(parsed);
+                self.snippet_import_dialog = Some(dialog);
+                self.status = "GitHub Gist import preview ready".into();
+            }
+            Err(error) => self.status = format!("GitHub Gist import failed: {error}"),
+        }
+    }
+
+    fn apply_snippet_import_dialog(&mut self) {
+        let Some(dialog) = self.snippet_import_dialog.take() else {
+            return;
+        };
+        let parsed = dialog.parsed.clone().unwrap_or_else(|| {
+            scripta_core::parse_snippet_import_files(dialog.source, &dialog.files)
+        });
+        match scripta_core::apply_snippet_import_result(&mut self.vault, dialog.source, parsed) {
+            Ok(summary) => {
+                if let Some(snippet) = summary.first_snippet {
+                    self.selected_folder = self
+                        .vault
+                        .snippet(snippet)
+                        .and_then(|snippet| snippet.folder_id);
+                    self.library_mode = LibraryMode::All;
+                    self.refresh_visible();
+                    self.select_snippet(snippet);
+                } else {
+                    self.refresh_visible();
+                }
+                self.status = format!(
+                    "Imported {} snippets{}{}",
+                    summary.snippets,
+                    if summary.tags == 0 {
+                        String::new()
+                    } else {
+                        format!(" and {} tags", summary.tags)
+                    },
+                    if summary.warnings.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" ({} warnings)", summary.warnings.len())
+                    }
+                );
+            }
+            Err(error) => self.status = format!("Snippet import failed: {error}"),
+        }
+    }
+
     fn close_http_import_dialog(&mut self) {
         self.http_import_dialog = None;
     }
@@ -7299,6 +7493,26 @@ log: {log}"
                 subtitle: "Import a bundled Bruno/OpenCollection file".into(),
                 target: target.clone(),
             }),
+            CommandPaletteTarget::ImportVSCodeSnippets => Some(CommandPaletteResult {
+                title: "Import VS Code snippets".into(),
+                subtitle: "Import .json or .code-snippets files".into(),
+                target: target.clone(),
+            }),
+            CommandPaletteTarget::ImportRaycastSnippets => Some(CommandPaletteResult {
+                title: "Import Raycast snippets".into(),
+                subtitle: "Import a Raycast snippet export".into(),
+                target: target.clone(),
+            }),
+            CommandPaletteTarget::ImportSnippetsLab => Some(CommandPaletteResult {
+                title: "Import SnippetsLab snippets".into(),
+                subtitle: "Import a SnippetsLab JSON export".into(),
+                target: target.clone(),
+            }),
+            CommandPaletteTarget::ImportGitHubGist => Some(CommandPaletteResult {
+                title: "Import GitHub Gist".into(),
+                subtitle: "Import a public Gist by URL".into(),
+                target: target.clone(),
+            }),
             CommandPaletteTarget::NewMathSheet => Some(CommandPaletteResult {
                 title: "New math sheet".into(),
                 subtitle: "Create a math notebook sheet".into(),
@@ -7524,6 +7738,10 @@ log: {log}"
             CommandPaletteTarget::ImportPostman,
             CommandPaletteTarget::ImportOpenApi,
             CommandPaletteTarget::ImportBruno,
+            CommandPaletteTarget::ImportVSCodeSnippets,
+            CommandPaletteTarget::ImportRaycastSnippets,
+            CommandPaletteTarget::ImportSnippetsLab,
+            CommandPaletteTarget::ImportGitHubGist,
             CommandPaletteTarget::NewMathSheet,
             CommandPaletteTarget::NewDrawing,
             CommandPaletteTarget::Preferences,
@@ -7896,6 +8114,26 @@ log: {log}"
             CommandPaletteTarget::ImportBruno => {
                 self.select_space(Space::Http);
                 self.import_http_bruno(tx);
+            }
+            CommandPaletteTarget::ImportVSCodeSnippets => {
+                self.select_space(Space::Code);
+                self.open_snippet_import_dialog();
+                self.set_snippet_import_source(SnippetImportSource::VSCode);
+            }
+            CommandPaletteTarget::ImportRaycastSnippets => {
+                self.select_space(Space::Code);
+                self.open_snippet_import_dialog();
+                self.set_snippet_import_source(SnippetImportSource::Raycast);
+            }
+            CommandPaletteTarget::ImportSnippetsLab => {
+                self.select_space(Space::Code);
+                self.open_snippet_import_dialog();
+                self.set_snippet_import_source(SnippetImportSource::SnippetsLab);
+            }
+            CommandPaletteTarget::ImportGitHubGist => {
+                self.select_space(Space::Code);
+                self.open_snippet_import_dialog();
+                self.status = "Paste a public GitHub Gist URL".into();
             }
             CommandPaletteTarget::NewMathSheet => {
                 self.select_space(Space::Math);
@@ -10079,7 +10317,7 @@ fn sidebar(s: &State) -> El {
                     "import-vault".into(),
                     &icons::UPLOAD,
                     "Import",
-                    |s: &mut State, _: &mut Tx| s.status = "Import is not ported yet".into(),
+                    |s: &mut State, _: &mut Tx| s.open_snippet_import_dialog(),
                 )),
         )
         .child(
@@ -23091,6 +23329,399 @@ fn http_history_dialog_overlay(s: &State, window_width: f32, window_height: f32)
     )
 }
 
+fn snippet_import_dialog_overlay(s: &State, window_width: f32, window_height: f32) -> Option<El> {
+    let dialog = s.snippet_import_dialog.as_ref()?;
+    let file_names = dialog
+        .files
+        .iter()
+        .map(|file| file.relative_path.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let mut body = col().key("snippet-import-dialog-body").w_full().gap(8.0);
+
+    let source_button = |source: SnippetImportSource, key: &'static str| {
+        let selected = dialog.source == source;
+        row()
+            .key(key)
+            .role("button")
+            .label(format!("Use {} import format", source.label()))
+            .focusable(true)
+            .h(27.0)
+            .px(10.0)
+            .center()
+            .radius(5.0)
+            .fill(if selected { MC.accent } else { MC.hover })
+            .hover(if selected { MC.accent } else { MC.border })
+            .on_press(move |s: &mut State, _: &mut Tx| s.set_snippet_import_source(source))
+            .child(text(source.label()).font(type_::LABEL).color(if selected {
+                rgb(255, 255, 255)
+            } else {
+                MC.text
+            }))
+    };
+    body = body.child(
+        row()
+            .key("snippet-import-sources")
+            .w_full()
+            .h(29.0)
+            .gap(6.0)
+            .child(source_button(
+                SnippetImportSource::VSCode,
+                "snippet-import-source-vscode",
+            ))
+            .child(source_button(
+                SnippetImportSource::Raycast,
+                "snippet-import-source-raycast",
+            ))
+            .child(source_button(
+                SnippetImportSource::SnippetsLab,
+                "snippet-import-source-snippetslab",
+            ))
+            .child(source_button(
+                SnippetImportSource::GitHubGist,
+                "snippet-import-source-gist",
+            )),
+    );
+
+    body = body.child(
+        row()
+            .key("snippet-import-dropzone")
+            .on_drop_files(|s: &mut State, files, _| s.import_snippet_dropped_files(files))
+            .w_full()
+            .h(58.0)
+            .px(10.0)
+            .center_y()
+            .gap(8.0)
+            .radius(5.0)
+            .fill(MC.editor)
+            .child(
+                col()
+                    .grow(1.0)
+                    .gap(2.0)
+                    .child(
+                        text("VS Code, Raycast, or SnippetsLab")
+                            .font(type_::BODY)
+                            .color(MC.text_strong),
+                    )
+                    .child(
+                        text("Choose or drop .json or .code-snippets files")
+                            .font(type_::LABEL)
+                            .color(MC.faint),
+                    ),
+            )
+            .child(
+                row()
+                    .key("snippet-import-choose-files")
+                    .role("button")
+                    .label("Choose snippet import files")
+                    .focusable(true)
+                    .h(28.0)
+                    .px(11.0)
+                    .center()
+                    .radius(5.0)
+                    .fill(MC.hover)
+                    .hover(MC.border)
+                    .on_press(|s: &mut State, tx: &mut Tx| s.import_snippet_documents(tx))
+                    .child(text("Choose files").font(type_::LABEL).color(MC.text)),
+            ),
+    );
+
+    body = body.child(
+        col()
+            .key("snippet-import-gist-section")
+            .w_full()
+            .gap(4.0)
+            .child(text("GitHub Gist URL").font(type_::LABEL).color(MC.faint))
+            .child(
+                row()
+                    .w_full()
+                    .h(30.0)
+                    .center_y()
+                    .gap(7.0)
+                    .child(
+                        text_input(&s.snippet_import_gist_edit, type_::LABEL)
+                            .key("snippet-import-gist-url")
+                            .label("GitHub Gist URL")
+                            .placeholder("https://gist.github.com/user/gist-id", MC.faint)
+                            .single_line()
+                            .grow(1.0)
+                            .h(27.0)
+                            .px(7.0)
+                            .fill(MC.editor)
+                            .radius(5.0)
+                            .color(MC.text)
+                            .on_edit(|s: &mut State| &mut s.snippet_import_gist_edit),
+                    )
+                    .child({
+                        let enabled = !s.snippet_import_gist_edit.text.trim().is_empty();
+                        row()
+                            .key("snippet-import-gist-preview")
+                            .role("button")
+                            .label("Preview GitHub Gist import")
+                            .focusable(true)
+                            .h(27.0)
+                            .px(10.0)
+                            .center()
+                            .radius(5.0)
+                            .fill(if enabled { MC.hover } else { MC.editor })
+                            .hover(if enabled { MC.border } else { MC.editor })
+                            .on_press(move |s: &mut State, _: &mut Tx| {
+                                if enabled {
+                                    s.preview_github_gist_import();
+                                }
+                            })
+                            .child(text("Preview").font(type_::LABEL).color(if enabled {
+                                MC.text
+                            } else {
+                                MC.faint
+                            }))
+                    }),
+            ),
+    );
+
+    if !dialog.files.is_empty() || dialog.parsed.is_some() {
+        body = body.child(
+            col()
+                .key("snippet-import-source-files")
+                .w_full()
+                .gap(2.0)
+                .child(
+                    text(if dialog.source == SnippetImportSource::GitHubGist {
+                        format!(
+                            "Source: GitHub Gist {}",
+                            s.snippet_import_gist_edit.text.trim()
+                        )
+                    } else {
+                        format!(
+                            "Source files: {}",
+                            if file_names.is_empty() {
+                                "none".into()
+                            } else {
+                                file_names
+                            }
+                        )
+                    })
+                    .font(type_::BODY)
+                    .color(MC.muted)
+                    .truncate(),
+                )
+                .child(
+                    text("Review the snippets before writing them into the vault.")
+                        .font(type_::LABEL)
+                        .color(MC.faint),
+                ),
+        );
+
+        let stat = |key: &'static str, label: &'static str, value: usize| {
+            col()
+                .key(key)
+                .grow(1.0)
+                .px(9.0)
+                .py(7.0)
+                .gap(1.0)
+                .radius(5.0)
+                .fill(MC.editor)
+                .child(text(label).font(type_::LABEL).color(MC.faint))
+                .child(
+                    text(value.to_string())
+                        .font(type_::TITLE)
+                        .color(MC.text_strong),
+                )
+        };
+        body = body.child(
+            row()
+                .key("snippet-import-summary")
+                .w_full()
+                .gap(7.0)
+                .child(stat(
+                    "snippet-import-summary-snippets",
+                    "Snippets",
+                    dialog.preview.snippets,
+                ))
+                .child(stat(
+                    "snippet-import-summary-folders",
+                    "Folders",
+                    dialog.preview.folders.len(),
+                ))
+                .child(stat(
+                    "snippet-import-summary-tags",
+                    "Tags",
+                    dialog.preview.tags.len(),
+                )),
+        );
+
+        body = body.child(text("Folders").font(type_::LABEL).color(MC.text_strong));
+        if dialog.preview.folders.is_empty() {
+            body = body.child(
+                text("Snippets will be imported into the source collection root.")
+                    .font(type_::BODY)
+                    .color(MC.faint),
+            );
+        }
+        for (index, (folder, count)) in dialog.preview.folders.iter().enumerate() {
+            body = body.child(
+                row()
+                    .key(format!("snippet-import-folder-{index}"))
+                    .w_full()
+                    .h(27.0)
+                    .px(8.0)
+                    .center_y()
+                    .radius(4.0)
+                    .fill(MC.editor)
+                    .child(
+                        text(folder.clone())
+                            .font(type_::BODY)
+                            .color(MC.text)
+                            .truncate()
+                            .grow(1.0),
+                    )
+                    .child(
+                        text(format!("{count} snippets"))
+                            .font(type_::LABEL)
+                            .color(MC.faint),
+                    ),
+            );
+        }
+
+        body = body.child(text("Tags").font(type_::LABEL).color(MC.text_strong));
+        body = body.child(
+            text(if dialog.preview.tags.is_empty() {
+                "No tags will be imported.".into()
+            } else {
+                dialog.preview.tags.join(", ")
+            })
+            .key("snippet-import-tags")
+            .font(type_::BODY)
+            .color(MC.muted)
+            .w_full(),
+        );
+
+        if !dialog.preview.warnings.is_empty() {
+            body = body.child(text("Warnings").font(type_::LABEL).color(MC.text_strong));
+            for (index, warning) in dialog.preview.warnings.iter().enumerate() {
+                body = body.child(
+                    text(format!("• {warning}"))
+                        .key(format!("snippet-import-warning-{index}"))
+                        .font(type_::LABEL)
+                        .color(rgb(185, 120, 30))
+                        .w_full(),
+                );
+            }
+        }
+    }
+
+    let dialog_ui = col()
+        .key("snippet-import-dialog")
+        .role("dialog")
+        .label("Import snippets")
+        .w(640.0)
+        .h(500.0)
+        .px(13.0)
+        .py(11.0)
+        .gap(9.0)
+        .radius(7.0)
+        .fill(MC.list)
+        .border(1.0, MC.border)
+        .on_press(|_: &mut State, _: &mut Tx| {})
+        .child(
+            row()
+                .key("snippet-import-dialog-title-row")
+                .w_full()
+                .h(29.0)
+                .center_y()
+                .child(
+                    text("Import")
+                        .font(type_::TITLE)
+                        .color(MC.text_strong)
+                        .grow(1.0),
+                )
+                .child(
+                    row()
+                        .key("snippet-import-close")
+                        .role("button")
+                        .label("Close import preview")
+                        .focusable(true)
+                        .w(26.0)
+                        .h(24.0)
+                        .center()
+                        .radius(4.0)
+                        .fill(MC.hover)
+                        .hover(MC.border)
+                        .on_press(|s: &mut State, _: &mut Tx| s.close_snippet_import_dialog())
+                        .child(text("×").font(type_::BODY).color(MC.text)),
+                ),
+        )
+        .child(
+            col()
+                .key("snippet-import-preview-scroll")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .scroll(ScrollSpec::default())
+                .child(body),
+        )
+        .child(
+            row()
+                .key("snippet-import-dialog-actions")
+                .w_full()
+                .h(32.0)
+                .center_y()
+                .gap(8.0)
+                .child(spacer())
+                .child(
+                    row()
+                        .key("snippet-import-cancel")
+                        .role("button")
+                        .label("Cancel import")
+                        .focusable(true)
+                        .h(29.0)
+                        .px(12.0)
+                        .center()
+                        .radius(5.0)
+                        .fill(MC.hover)
+                        .hover(MC.border)
+                        .on_press(|s: &mut State, _: &mut Tx| s.close_snippet_import_dialog())
+                        .child(text("Cancel").font(type_::LABEL).color(MC.text)),
+                )
+                .child({
+                    let importable = dialog.preview.snippets > 0;
+                    row()
+                        .key("snippet-import-apply")
+                        .role("button")
+                        .label("Apply snippet import")
+                        .focusable(true)
+                        .h(29.0)
+                        .px(12.0)
+                        .center()
+                        .radius(5.0)
+                        .fill(if importable { MC.accent } else { MC.hover })
+                        .hover(if importable { MC.accent } else { MC.hover })
+                        .on_press(move |s: &mut State, _: &mut Tx| {
+                            if importable {
+                                s.apply_snippet_import_dialog();
+                            }
+                        })
+                        .child(text("Import").font(type_::LABEL).color(if importable {
+                            rgb(255, 255, 255)
+                        } else {
+                            MC.faint
+                        }))
+                }),
+        );
+
+    Some(
+        row()
+            .key("snippet-import-backdrop")
+            .absolute(0.0, 0.0)
+            .w(window_width)
+            .h(window_height)
+            .fill(rgb(0, 0, 0).alpha(0.45))
+            .center()
+            .on_press(|s: &mut State, _: &mut Tx| s.close_snippet_import_dialog())
+            .child(dialog_ui),
+    )
+}
+
 fn http_import_dialog_overlay(s: &State, window_width: f32, window_height: f32) -> Option<El> {
     let dialog = s.http_import_dialog.as_ref()?;
     let file_names = dialog
@@ -24037,7 +24668,11 @@ fn command_palette_overlay(s: &State, window_width: f32, window_height: f32) -> 
             CommandPaletteTarget::NewHttpCollection => "▤",
             CommandPaletteTarget::ImportPostman
             | CommandPaletteTarget::ImportOpenApi
-            | CommandPaletteTarget::ImportBruno => "⇪",
+            | CommandPaletteTarget::ImportBruno
+            | CommandPaletteTarget::ImportVSCodeSnippets
+            | CommandPaletteTarget::ImportRaycastSnippets
+            | CommandPaletteTarget::ImportSnippetsLab
+            | CommandPaletteTarget::ImportGitHubGist => "⇪",
             CommandPaletteTarget::NewMathSheet => "∑",
             CommandPaletteTarget::OpenHttpSettings | CommandPaletteTarget::Preferences => "⚙",
             CommandPaletteTarget::OpenHttpEnvironments => "◎",
@@ -24322,6 +24957,9 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     let (window_width, window_height) = cx.window_size();
     if let Some(picker) = language_picker_overlay(s, window_height) {
         overlays.push(picker);
+    }
+    if let Some(import) = snippet_import_dialog_overlay(s, window_width, window_height) {
+        overlays.push(import);
     }
     if let Some(import) = http_import_dialog_overlay(s, window_width, window_height) {
         overlays.push(import);

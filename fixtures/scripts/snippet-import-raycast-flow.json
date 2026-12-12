@@ -1,0 +1,29 @@
+[
+  {
+    "t": 0.1,
+    "type": "tap",
+    "key": "import-vault"
+  },
+  {
+    "t": 0.45,
+    "drop_files": {
+      "paths": ["/home/ubuntu/repos/scripta/fixtures/snippets/raycast.json"],
+      "key": "snippet-import-dropzone"
+    }
+  },
+  {
+    "t": 1.2,
+    "type": "mark",
+    "name": "preview"
+  },
+  {
+    "t": 1.35,
+    "type": "tap",
+    "key": "snippet-import-apply"
+  },
+  {
+    "t": 1.9,
+    "type": "mark",
+    "name": "done"
+  }
+]

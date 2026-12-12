@@ -1,0 +1,34 @@
+[
+  {
+    "t": 0.1,
+    "type": "tap",
+    "key": "import-vault"
+  },
+  {
+    "t": 0.45,
+    "type": "tap",
+    "key": "snippet-import-choose-files"
+  },
+  {
+    "t": 0.8,
+    "type": "file-dialog",
+    "paths": [
+      "/home/ubuntu/repos/scripta/fixtures/snippets/vscode-rust.json"
+    ]
+  },
+  {
+    "t": 1.55,
+    "type": "mark",
+    "name": "preview"
+  },
+  {
+    "t": 1.7,
+    "type": "tap",
+    "key": "snippet-import-apply"
+  },
+  {
+    "t": 2.25,
+    "type": "mark",
+    "name": "done"
+  }
+]

@@ -19,6 +19,7 @@ mod notes;
 mod notes_export;
 mod notes_inspect;
 mod preferences;
+mod snippet_import;
 mod vault;
 
 pub use doctor::{
@@ -33,28 +34,27 @@ pub use drawings::{
 pub use error::{CoreError, Result};
 pub use http::{
     HttpAuth, HttpCollectionConfig, HttpCollectionResolution, HttpCollectionScope,
-    HttpCookieFields, HttpCookieRecord, HttpEnvironment, HttpFolder, HttpFolderPatch, HttpFormDataEntry,
-    HttpHistoryRecord, HttpHistoryRequestSnapshot, HttpHistorySnapshot, HttpKeyValue,
-    HttpRequest, HttpRequestPatch, HttpRequestQuery, HttpResponseSnapshot, HttpRuntimeAssertion,
-    HttpRuntimeEvaluation, HttpRuntimeExtraction,
-    HttpRuntimeResult, HttpVault, apply_http_collection, build_http_axios_preview,
-    build_http_curl_preview, build_http_fetch_preview, build_http_raw_preview,
-    build_http_websocket_connect_input, clear_http_cookies, delete_http_cookie_record,
-    evaluate_http_runtime, execute_http_request, execute_http_request_with_cookie_control,
-    execute_http_request_with_cookies, graphql_operation_names, graphql_response_state,
-    http_collection_variables, http_cookie_header_for_url, http_cookies_enabled,
-    interpolate_http_variables, list_http_cookie_records, merge_http_collection_runtime,
-    parse_http_cookie_fields, parse_http_request_markdown, read_http_runtime_rules, read_http_runtime_scripts,
-    save_http_cookie_record, serialize_http_cookie_fields, serialize_http_request_markdown, set_http_cookies_enabled,
-    write_http_runtime_rules, write_http_runtime_scripts,
+    HttpCookieFields, HttpCookieRecord, HttpEnvironment, HttpFolder, HttpFolderPatch,
+    HttpFormDataEntry, HttpHistoryRecord, HttpHistoryRequestSnapshot, HttpHistorySnapshot,
+    HttpKeyValue, HttpRequest, HttpRequestPatch, HttpRequestQuery, HttpResponseSnapshot,
+    HttpRuntimeAssertion, HttpRuntimeEvaluation, HttpRuntimeExtraction, HttpRuntimeResult,
+    HttpVault, apply_http_collection, build_http_axios_preview, build_http_curl_preview,
+    build_http_fetch_preview, build_http_raw_preview, build_http_websocket_connect_input,
+    clear_http_cookies, delete_http_cookie_record, evaluate_http_runtime, execute_http_request,
+    execute_http_request_with_cookie_control, execute_http_request_with_cookies,
+    graphql_operation_names, graphql_response_state, http_collection_variables,
+    http_cookie_header_for_url, http_cookies_enabled, interpolate_http_variables,
+    list_http_cookie_records, merge_http_collection_runtime, parse_http_cookie_fields,
+    parse_http_request_markdown, read_http_runtime_rules, read_http_runtime_scripts,
+    save_http_cookie_record, serialize_http_cookie_fields, serialize_http_request_markdown,
+    set_http_cookies_enabled, write_http_runtime_rules, write_http_runtime_scripts,
 };
 pub use http_import::{
     HttpImportEncoding, HttpImportFile, HttpImportKind, HttpImportPreview,
     HttpImportPreviewCollection, HttpImportPreviewEnvironment, HttpImportPreviewRequest,
     HttpImportSummary, apply_http_import, apply_http_import_files, detect_http_import_kind,
-    http_import_file_from_bytes, import_bruno_opencollection,
-    import_openapi_document, import_postman_collection, preview_http_import,
-    preview_http_import_files,
+    http_import_file_from_bytes, import_bruno_opencollection, import_openapi_document,
+    import_postman_collection, preview_http_import, preview_http_import_files,
 };
 pub use http_ws::{
     HttpWebSocketConnection, HttpWebSocketEvent, WS_MESSAGE_LIMIT, WS_PREVIEW_LIMIT,
@@ -76,4 +76,11 @@ pub use notes_export::{
 };
 pub use notes_inspect::{NoteAnnotation, NoteOutlineHeading, note_annotations, note_outline};
 pub use preferences::{AppPreferences, PreferencesStore};
+pub use snippet_import::{
+    SnippetImportContent, SnippetImportFile, SnippetImportParseResult, SnippetImportPreview,
+    SnippetImportSource, SnippetImportSummary, apply_snippet_import, apply_snippet_import_result,
+    detect_snippet_import_source, fetch_github_gist_import, parse_github_gist_response_json,
+    parse_raycast_snippet_files, parse_snippet_import_files, parse_snippetslab_files,
+    parse_vscode_snippet_files, preview_snippet_import, preview_snippet_import_result,
+};
 pub use vault::Vault;

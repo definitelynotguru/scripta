@@ -1764,7 +1764,10 @@ fn preferences_store_round_trips_atomically() {
     assert_eq!(reloaded.preferences().notes_last_tasks_cleanup_at, 42);
     assert!(reloaded.preferences().compact_list_mode);
     assert_eq!(reloaded.preferences().notes_editor_font_size, 18.0);
-    assert_eq!(reloaded.preferences().notes_editor_font_family, "Inter, sans-serif");
+    assert_eq!(
+        reloaded.preferences().notes_editor_font_family,
+        "Inter, sans-serif"
+    );
     assert_eq!(
         reloaded.preferences().notes_editor_code_font_family,
         "JetBrains Mono, monospace"
@@ -2058,10 +2061,7 @@ fn http_zip_import_expands_supported_entries_with_archive_names() {
         "postman-shop.zip",
         include_bytes!("../../../fixtures/http/postman-shop.zip"),
     );
-    assert_eq!(
-        zip_file.encoding,
-        scripta_core::HttpImportEncoding::Base64
-    );
+    assert_eq!(zip_file.encoding, scripta_core::HttpImportEncoding::Base64);
     let preview = scripta_core::preview_http_import_files(&[zip_file]).unwrap();
     assert!(
         preview
@@ -2083,7 +2083,6 @@ fn http_zip_import_expands_supported_entries_with_archive_names() {
     };
     assert!(scripta_core::preview_http_import_files(&[invalid]).is_err());
 }
-
 
 #[test]
 fn http_zip_import_expands_bruno_directory_collections_and_environments() {
@@ -2131,6 +2130,121 @@ fn http_zip_import_expands_bruno_directory_collections_and_environments() {
     assert_eq!(
         environment.variables.get("baseUrl"),
         Some(&"https://local.example.test".to_string())
+    );
+}
+
+#[test]
+fn snippet_imports_preserve_fragments_folders_tags_and_descriptions() {
+    let vscode = [scripta_core::SnippetImportFile {
+        name: "rust.json".into(),
+        relative_path: "rust.json".into(),
+        content: include_str!("../../../fixtures/snippets/vscode-rust.json").into(),
+    }];
+    let vscode_preview =
+        scripta_core::preview_snippet_import(scripta_core::SnippetImportSource::VSCode, &vscode);
+    assert_eq!(vscode_preview.snippets, 1);
+    assert_eq!(vscode_preview.tags, vec!["arc", "clone"]);
+
+    let temp = tempfile::tempdir().unwrap();
+    let mut vault = scripta_core::Vault::open(temp.path()).unwrap();
+    let summary = scripta_core::apply_snippet_import(
+        &mut vault,
+        scripta_core::SnippetImportSource::VSCode,
+        &vscode,
+    )
+    .unwrap();
+    assert_eq!(summary.snippets, 1);
+    let snippet = vault.snippet(summary.first_snippet.unwrap()).unwrap();
+    assert_eq!(snippet.name, "Clone Arc");
+    assert_eq!(snippet.description.as_deref(), Some("Clone an Arc value"));
+    assert_eq!(snippet.fragments[0].language, "rust");
+    assert_eq!(snippet.tags.len(), 2);
+    let root = vault
+        .folders()
+        .iter()
+        .find(|folder| folder.name == "VS Code")
+        .unwrap();
+    assert_eq!(snippet.folder_id, Some(root.id));
+
+    let raycast = [scripta_core::SnippetImportFile {
+        name: "raycast.json".into(),
+        relative_path: "raycast.json".into(),
+        content: include_str!("../../../fixtures/snippets/raycast.json").into(),
+    }];
+    let raycast_summary = scripta_core::apply_snippet_import(
+        &mut vault,
+        scripta_core::SnippetImportSource::Raycast,
+        &raycast,
+    )
+    .unwrap();
+    assert_eq!(raycast_summary.folders, 3);
+    let raycast_snippet = vault
+        .snippets()
+        .iter()
+        .find(|snippet| snippet.name == "Rust review prompt")
+        .unwrap();
+    let rust_folder = vault
+        .folders()
+        .iter()
+        .find(|folder| folder.name == "Rust" && folder.parent_id.is_some())
+        .unwrap();
+    assert_eq!(raycast_snippet.folder_id, Some(rust_folder.id));
+
+    let lab = [scripta_core::SnippetImportFile {
+        name: "snippetslab.json".into(),
+        relative_path: "snippetslab.json".into(),
+        content: include_str!("../../../fixtures/snippets/snippetslab.json").into(),
+    }];
+    let lab_preview =
+        scripta_core::preview_snippet_import(scripta_core::SnippetImportSource::SnippetsLab, &lab);
+    assert_eq!(lab_preview.snippets, 1);
+    assert_eq!(lab_preview.folders, vec![("Rust/Async".to_string(), 1)]);
+    let gist_result = scripta_core::parse_github_gist_response_json(
+        "https://gist.github.com/user/1234567890abcdef1234",
+        include_str!("../../../fixtures/snippets/gist-response.json"),
+    );
+    assert_eq!(gist_result.snippets.len(), 1);
+    assert_eq!(gist_result.snippets[0].contents.len(), 2);
+    assert_eq!(gist_result.snippets[0].name, "SQLite snippets");
+    let gist_summary = scripta_core::apply_snippet_import_result(
+        &mut vault,
+        scripta_core::SnippetImportSource::GitHubGist,
+        gist_result,
+    )
+    .unwrap();
+    assert_eq!(gist_summary.snippets, 1);
+    let sqlite = vault
+        .snippets()
+        .iter()
+        .find(|snippet| snippet.name == "SQLite snippets")
+        .unwrap();
+    assert_eq!(sqlite.fragments.len(), 2);
+    assert_eq!(sqlite.fragments[0].language, "sql");
+    assert_eq!(
+        sqlite.description.as_deref(),
+        Some("https://gist.github.com/user/1234567890abcdef1234")
+    );
+
+    let lab_summary = scripta_core::apply_snippet_import(
+        &mut vault,
+        scripta_core::SnippetImportSource::SnippetsLab,
+        &lab,
+    )
+    .unwrap();
+    assert_eq!(lab_summary.snippets, 1);
+    let spawn = vault
+        .snippets()
+        .iter()
+        .find(|snippet| snippet.name == "Spawn task")
+        .unwrap();
+    assert_eq!(spawn.fragments.len(), 1);
+    assert_eq!(spawn.fragments[0].label, "tokio");
+    assert_eq!(spawn.fragments[0].language, "plain_text");
+    assert!(
+        spawn
+            .description
+            .as_deref()
+            .is_some_and(|description| description.contains("Requires the tokio runtime"))
     );
 }
 
@@ -2985,28 +3099,44 @@ fn notes_content_sort_matches_masscode_fields_and_directions() {
             scripta_core::ContentSortField::Name,
             scripta_core::ContentSortOrder::Asc,
         ),
-        vec!["Alpha".to_string(), "Middle".to_string(), "Zulu".to_string()]
+        vec![
+            "Alpha".to_string(),
+            "Middle".to_string(),
+            "Zulu".to_string()
+        ]
     );
     assert_eq!(
         ordered(
             scripta_core::ContentSortField::CreatedAt,
             scripta_core::ContentSortOrder::Asc,
         ),
-        vec!["Alpha".to_string(), "Middle".to_string(), "Zulu".to_string()]
+        vec![
+            "Alpha".to_string(),
+            "Middle".to_string(),
+            "Zulu".to_string()
+        ]
     );
     assert_eq!(
         ordered(
             scripta_core::ContentSortField::UpdatedAt,
             scripta_core::ContentSortOrder::Desc,
         ),
-        vec!["Alpha".to_string(), "Middle".to_string(), "Zulu".to_string()]
+        vec![
+            "Alpha".to_string(),
+            "Middle".to_string(),
+            "Zulu".to_string()
+        ]
     );
     assert_eq!(
         ordered(
             scripta_core::ContentSortField::CreatedAt,
             scripta_core::ContentSortOrder::Desc,
         ),
-        vec!["Zulu".to_string(), "Middle".to_string(), "Alpha".to_string()]
+        vec![
+            "Zulu".to_string(),
+            "Middle".to_string(),
+            "Alpha".to_string()
+        ]
     );
 }
 
@@ -3020,31 +3150,29 @@ fn notes_property_filters_match_task_library_semantics() {
     let regular = notes.create_note("Regular", None, None).unwrap();
     let today_date = chrono::Local::now().date_naive();
     let upcoming_date = today_date + chrono::Duration::days(2);
-    let set_properties = |notes: &mut scripta_core::NotesVault,
-                          id: u64,
-                          status: &str,
-                          due: String| {
-        let properties = std::collections::BTreeMap::from([
-            (
-                "type".to_string(),
-                serde_yaml::Value::String("task".to_string()),
-            ),
-            (
-                "status".to_string(),
-                serde_yaml::Value::String(status.to_string()),
-            ),
-            ("due".to_string(), serde_yaml::Value::String(due)),
-        ]);
-        notes
-            .update_note(
-                id,
-                scripta_core::NotePatch {
-                    properties: Some(properties),
-                    ..scripta_core::NotePatch::default()
-                },
-            )
-            .unwrap();
-    };
+    let set_properties =
+        |notes: &mut scripta_core::NotesVault, id: u64, status: &str, due: String| {
+            let properties = std::collections::BTreeMap::from([
+                (
+                    "type".to_string(),
+                    serde_yaml::Value::String("task".to_string()),
+                ),
+                (
+                    "status".to_string(),
+                    serde_yaml::Value::String(status.to_string()),
+                ),
+                ("due".to_string(), serde_yaml::Value::String(due)),
+            ]);
+            notes
+                .update_note(
+                    id,
+                    scripta_core::NotePatch {
+                        properties: Some(properties),
+                        ..scripta_core::NotePatch::default()
+                    },
+                )
+                .unwrap();
+        };
     set_properties(&mut notes, today, "todo", today_date.to_string());
     set_properties(&mut notes, upcoming, "todo", upcoming_date.to_string());
     set_properties(&mut notes, done, "done", today_date.to_string());
@@ -3096,9 +3224,7 @@ fn notes_property_filters_match_task_library_semantics() {
         })
         .contains(&done)
     );
-    assert!(
-        ids(scripta_core::NoteQuery::default()).contains(&regular)
-    );
+    assert!(ids(scripta_core::NoteQuery::default()).contains(&regular));
 
     let numeric_due = notes.create_note("Numeric Due Task", None, None).unwrap();
     let numeric_due_ms = today_date
@@ -3184,7 +3310,12 @@ fn note_outline_and_annotations_match_masscode_inspector_semantics() {
             .iter()
             .map(|heading| (heading.title.as_str(), heading.level, heading.depth))
             .collect::<Vec<_>>(),
-        vec![("Root", 1, 0), ("Child", 3, 1), ("Next", 2, 1), ("Setext", 1, 0)]
+        vec![
+            ("Root", 1, 0),
+            ("Child", 3, 1),
+            ("Next", 2, 1),
+            ("Setext", 1, 0)
+        ]
     );
     assert_eq!(headings[1].end, headings[2].from);
     assert_eq!(headings[0].end, headings[3].from);
@@ -3283,5 +3414,8 @@ fn note_export_embeds_managed_assets_and_drawing_previews() {
         .windows(14)
         .filter(|window| *window == b"/Subtype/Image")
         .count();
-    assert!(image_objects >= 3, "expected embedded export images: {image_objects}");
+    assert!(
+        image_objects >= 3,
+        "expected embedded export images: {image_objects}"
+    );
 }
