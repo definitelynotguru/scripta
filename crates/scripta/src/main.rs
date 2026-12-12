@@ -1881,6 +1881,8 @@ struct State {
     update_manual: bool,
     update_next_check: f64,
     sponsor_index: usize,
+    cloud_next_check: f64,
+    cloud_last_busy: usize,
     license_store: Option<scripta_core::LicenseStore>,
     license_input: TextEdit,
     license_feedback: Option<String>,
@@ -2521,6 +2523,8 @@ impl State {
             update_manual: false,
             update_next_check: 5.0,
             sponsor_index: usize::MAX,
+            cloud_next_check: 2.0,
+            cloud_last_busy: 0,
             license_store: scripta_core::LicenseStore::open_default().ok(),
             license_input: TextEdit::default(),
             license_feedback: None,
@@ -12204,6 +12208,43 @@ fn snippet_context_menu(favorited: bool, in_trash: bool) -> PopupMenu {
 }
 
 fn snippet_row_content(snippet: &scripta_core::Snippet, location: &str, compact: bool) -> El {
+    if snippet.pending_cloud_download {
+        // massCode pendingCloudDownload rows: visible in the list but their
+        // content is not local yet — dimmed with a download state instead of
+        // fragment metadata
+        let mut row_content = row()
+            .w_full()
+            .center_y()
+            .gap(6.0)
+            .child(icon(&icons::CLOUD, 13.0).color(MC.accent))
+            .child(
+                text(snippet.name.clone())
+                    .font(type_::BODY)
+                    .color(MC.faint)
+                    .grow(1.0)
+                    .shrink()
+                    .truncate(),
+            )
+            .child(
+                text("Downloading…")
+                    .font(type_::LABEL)
+                    .color(MC.accent)
+                    .shrink(),
+            );
+        if !compact {
+            return col()
+                .w_full()
+                .gap(6.0)
+                .child(row_content)
+                .child(
+                    text("Waiting for the cloud provider to download this file")
+                        .font(type_::LABEL)
+                        .color(MC.faint),
+                );
+        }
+        row_content = row_content;
+        return row_content;
+    }
     if compact {
         return row()
             .w_full()
@@ -32117,6 +32158,25 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             } else if s.watch_fingerprint == 0 {
                 s.watch_fingerprint = fingerprint;
             }
+        }
+    }
+    if clock >= s.cloud_next_check {
+        s.cloud_next_check = clock + 1.0;
+        let materialized = s.vault.tick_cloud_downloads();
+        if !materialized.is_empty() {
+            // hydration produces no filesystem events on some providers, so
+            // completion itself drives the rescan, exactly like upstream's
+            // self-heal pass
+            if s.vault.reload().is_ok() {
+                s.refresh_visible();
+                s.semantic_reindex();
+                s.status = format!("{} cloud file(s) downloaded", materialized.len());
+            }
+        }
+        let status = s.vault.cloud_status();
+        let busy = status.downloading + status.queued;
+        if busy != s.cloud_last_busy {
+            s.cloud_last_busy = busy;
         }
     }
     if s.preferences.preferences().updates_auto_check && clock >= s.update_next_check {

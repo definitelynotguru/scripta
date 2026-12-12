@@ -53,7 +53,7 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 | Sorting | created/updated/name with ASC/DESC per content type | **partial**: created/updated/name cycling and ascending/descending toggle are persisted and reorder the virtual list; exact upstream menu/control placement and per-content-type independence missing |
 | Content counts | library counts endpoint behavior and trash/inbox/favorites semantics | **partial** in core queries, not full UI parity |
 | Import dialog | VS Code, Raycast, SnippetsLab, GitHub Gist import preview/apply | **partial**: file picker and drag/drop review/apply dialog, auto-detection, command-palette source entries, nested folders/tags/descriptions/multi-fragments, warnings, unique names, and public-Gist URL parsing/fetch path exist; exact localized warning taxonomy, live Gist proof, and upstream AI-import reporting hooks remain missing |
-| Cloud download state | placeholder/pending download rows and lazy content materialization | **missing** |
+| Cloud download state | placeholder/pending download rows and lazy content materialization | **done**: `pendingCloudDownload` rows render dimmed with a downloading state, content is never read on the scan path, hydration runs through the concurrent bounded queue with retries/cooldowns, and completion drives the self-heal rescan — verified end-to-end in both control and hydration runs using massCode's own simulation hatch |
 
 ### Snippet list
 
@@ -95,7 +95,7 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 | External changes | watcher-driven incremental reload and conflict handling | **partial**: polling watcher (1s cadence) reloads snippets/notes/HTTP vaults after external edits; no conflict UI, no OS-native fs events |
 | Vault doctor | duplicate ids, merge markers, invalid frontmatter scan/preview/apply safe fixes | **partial**: Storage settings scan previews duplicate ids, merge markers, invalid frontmatter, missing folder metadata, unregistered files, conflicted-copy warnings, and math/environment state issues while malformed files no longer prevent vault access; non-destructive safe repairs are implemented, but explicit duplicate-id winner decisions are implemented, but merge-conflict resolution UI, exact upstream status rows, cloud placeholders, notes asset migration, secret remapping, and result-row lifecycle are missing |
 | Multi-space vault | `code`, `notes`, `http`, `drawings`, `math` spaces coexist under one vault | **partial**: code, notes, and HTTP coexist in massCode-compatible flat space directories |
-| Cloud placeholders | iCloud/cloud placeholder detection and download orchestration | **missing** |
+| Cloud placeholders | iCloud/cloud placeholder detection and download orchestration | **done**: zero-block sparse signature detection with read-success exemption caches, child-process hydration readers killable on timeout (upstream's core constraint), stable-two-probe completion, 3x concurrency/attempt caps, retry delays and failure cooldowns matching upstream constants, plus the verbatim simulation hatch; macOS SF_DATALESS probing is platform-gated as upstream's own non-macOS path is |
 
 ## Notes space
 

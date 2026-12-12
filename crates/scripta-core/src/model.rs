@@ -41,6 +41,9 @@ pub struct Snippet {
     pub updated_at: u64,
     /// Path relative to the vault's `code` space.
     pub path: PathBuf,
+    /// massCode `pendingCloudDownload`: the backing file is a cloud
+    /// placeholder queued for hydration; runtime-only, never persisted.
+    pub pending_cloud_download: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

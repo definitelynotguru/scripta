@@ -194,6 +194,7 @@ pub fn parse_snippet_markdown(
             frontmatter.is_deleted.unwrap_or(0)
         },
         created_at: frontmatter.created_at.unwrap_or(now),
+        pending_cloud_download: false,
         updated_at: frontmatter.updated_at.unwrap_or(now),
         path,
     })

@@ -4481,3 +4481,86 @@ mod license_support {
         assert!(!store.is_active(), "tampered key must reset");
     }
 }
+
+mod cloud_support {
+    use std::fs;
+    use scripta_core::Vault;
+
+    // massCode's simulation escape hatch, ported verbatim: a hidden
+    // `.<name>.cloudstub` sidecar marks the file a placeholder, and deleting
+    // the sidecar simulates the provider completing the download.
+    struct SimulationGuard;
+    impl SimulationGuard {
+        fn enable() -> Self {
+            scripta_core::set_simulation_for_tests(true);
+            SimulationGuard
+        }
+    }
+    impl Drop for SimulationGuard {
+        fn drop(&mut self) {
+            scripta_core::set_simulation_for_tests(false);
+        }
+    }
+
+    fn write_snippet(dir: &std::path::Path, name: &str) -> std::path::PathBuf {
+        let path = dir.join(format!("{name}.md"));
+        fs::write(&path, "---
+name: Real content
+---
+## Fragment: one
+```js
+real()
+```
+").expect("write");
+        path
+    }
+
+    #[test]
+    fn placeholder_files_scan_pending_hydrate_and_exempt() {
+        let _guard = SimulationGuard::enable();
+        let temp = tempfile::tempdir().expect("tempdir");
+        let root = temp.path().join("vault");
+        let inbox = root.join("code/.masscode/inbox");
+        fs::create_dir_all(&inbox).expect("dirs");
+        let _file = write_snippet(&inbox, "Clouded");
+        fs::write(inbox.join(".Clouded.md.cloudstub"), "stub").expect("stub");
+
+        let mut vault = Vault::open(&root).expect("open");
+        let pending: Vec<_> = vault.snippets().iter().filter(|s| s.pending_cloud_download).collect();
+        assert_eq!(pending.len(), 1, "placeholder file must scan as a pending row");
+        assert_eq!(pending[0].name, "Clouded");
+        assert!(pending[0].fragments.is_empty(), "no content is read from a placeholder");
+        assert!(vault.cloud_status().queued + vault.cloud_status().downloading > 0, "hydration enqueued");
+
+        // simulate the provider completing the download
+        fs::remove_file(inbox.join(".Clouded.md.cloudstub")).expect("remove stub");
+        let mut materialized = Vec::new();
+        for _ in 0..50 {
+            materialized.extend(vault.tick_cloud_downloads());
+            if !materialized.is_empty() {
+                break;
+            }
+        }
+        assert!(!materialized.is_empty(), "queue must report completion");
+        assert!(materialized.iter().any(|path| path.ends_with("Clouded.md")));
+        probe_detects_and_exempts_inner();
+        vault.reload().expect("reload");
+        let hydrated = vault.snippets().iter().find(|s| !s.pending_cloud_download && s.path.ends_with("Clouded.md"));
+        let hydrated = hydrated.expect("hydrated snippet after rescan");
+        assert_eq!(hydrated.name, "Real content");
+        assert_eq!(hydrated.fragments.len(), 1, "real content parsed after hydration");
+    }
+
+    fn probe_detects_and_exempts_inner() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let file = temp.path().join("file.md");
+        fs::write(&file, "content").expect("write");
+        let mut probe = scripta_core::CloudProbe::new();
+        assert!(!probe.availability(&file).is_cloud_placeholder, "plain file is local");
+        fs::write(temp.path().join(".file.md.cloudstub"), "x").expect("stub");
+        assert!(probe.availability(&file).is_cloud_placeholder, "stub marks placeholder");
+        fs::remove_file(temp.path().join(".file.md.cloudstub")).expect("remove");
+        assert!(!probe.availability(&file).is_cloud_placeholder);
+        assert!(!probe.availability(&temp.path().join("missing.md")).exists);
+    }
+}

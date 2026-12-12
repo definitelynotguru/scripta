@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
 use walkdir::WalkDir;
 
+use crate::cloud::{CloudDownloadQueue, CloudProbe};
 use crate::error::{CoreError, Result};
 use crate::markdown::{
     FolderMetadataFile, parse_folder_metadata, parse_snippet_markdown, serialize_folder_metadata,
@@ -140,6 +141,8 @@ pub struct Vault {
     folders: Vec<Folder>,
     snippets: Vec<Snippet>,
     tags: Vec<Tag>,
+    cloud_probe: CloudProbe,
+    cloud_queue: CloudDownloadQueue,
 }
 
 impl Vault {
@@ -164,6 +167,8 @@ impl Vault {
             folders: Vec::new(),
             snippets: Vec::new(),
             tags: Vec::new(),
+            cloud_probe: CloudProbe::new(),
+            cloud_queue: CloudDownloadQueue::new(),
         };
         vault.reload()?;
         Ok(vault)
@@ -192,6 +197,19 @@ impl Vault {
     #[must_use]
     pub fn snippets(&self) -> &[Snippet] {
         &self.snippets
+    }
+
+    #[must_use]
+    pub fn cloud_status(&self) -> crate::cloud::CloudDownloadStatus {
+        self.cloud_queue.status()
+    }
+
+    /// Drive the hydration queue one step, returning paths whose downloads
+    /// completed since the last tick; callers rescan those. massCode relies
+    /// on this self-heal poll because iCloud materialization produces no
+    /// filesystem events a watcher could catch.
+    pub fn tick_cloud_downloads(&mut self) -> Vec<PathBuf> {
+        self.cloud_queue.tick()
     }
 
     #[must_use]
@@ -537,6 +555,7 @@ impl Vault {
             created_at: now,
             updated_at: now,
             path,
+            pending_cloud_download: false,
         };
         self.write_snippet_file(&snippet)?;
         self.snippets.push(snippet);
@@ -1128,8 +1147,40 @@ impl Vault {
                 .strip_prefix(&self.code_root)
                 .map_err(|error| CoreError::Parse(format!("bad snippet path: {error}")))?
                 .to_path_buf();
+            // massCode never reads an undownloaded cloud file on the scan
+            // path: the read would block on the network. Placeholder files
+            // surface as pending rows and hydrate through the download queue;
+            // completion triggers a rescan that picks the content up.
+            let availability = self.cloud_probe.availability(entry.path());
+            if availability.is_cloud_placeholder {
+                self.cloud_queue.enqueue(entry.path());
+                max_snippet_id += 1;
+                let file_stem = entry
+                    .path()
+                    .file_stem()
+                    .and_then(|stem| stem.to_str())
+                    .unwrap_or("Untitled")
+                    .to_string();
+                snippets.push(Snippet {
+                    id: max_snippet_id,
+                    name: file_stem,
+                    description: None,
+                    folder_id: None,
+                    tags: Vec::new(),
+                    fragments: Vec::new(),
+                    is_favorites: 0,
+                    is_deleted: 0,
+                    created_at: 0,
+                    updated_at: 0,
+                    path: relative,
+                    pending_cloud_download: true,
+                });
+                continue;
+            }
             let source = fs::read_to_string(entry.path())
                 .map_err(|error| CoreError::io(entry.path(), error))?;
+            // a successful read disproves a stale zero-block verdict upstream
+            self.cloud_probe.mark_readable(entry.path());
             let Ok(mut snippet) = parse_snippet_markdown(&source, &relative, 0) else {
                 continue;
             };
