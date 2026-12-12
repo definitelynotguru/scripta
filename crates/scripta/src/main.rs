@@ -6042,6 +6042,9 @@ runtime:
 
     fn select_tool(&mut self, index: usize) {
         self.tool_selected = index;
+        if index == 16 && self.tool_input.text.trim().is_empty() {
+            self.tool_input.replace_text(JSON_GENERATOR_DEFAULT_SCHEMA);
+        }
         self.run_tool();
     }
 
@@ -25315,7 +25318,8 @@ fn tools_space(s: &State) -> El {
         );
     }
     let tool_name = DEV_TOOLS.get(s.tool_selected).copied().unwrap_or("Tool");
-    let generator = matches!(s.tool_selected, 11 | 12 | 16);
+    let generator = matches!(s.tool_selected, 11 | 12 | 16 | 17);
+    let inputless_generator = matches!(s.tool_selected, 11 | 12 | 17);
     let secret_panel: El = if s.tool_selected == 10 {
         col()
             .key("tool-secret-panel")
@@ -25344,11 +25348,43 @@ fn tools_space(s: &State) -> El {
                     .on_input_change(|s: &mut State, _: &mut Tx| s.run_tool()),
             )
             .into()
+    } else if s.tool_selected == 18 {
+        col()
+            .key("tool-diff-right-panel")
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .gap(2.0)
+            .child(
+                row()
+                    .key("tool-diff-right-title")
+                    .h(24.0)
+                    .px(10.0)
+                    .center_y()
+                    .child(text("RIGHT JSON").font(type_::SECTION).color(MC.faint)),
+            )
+            .child(
+                text_input(&s.tool_secret_input, type_::BODY.mono())
+                    .key("tool-secret-input")
+                    .label("Right JSON input")
+                    .placeholder("Enter right JSON", MC.faint)
+                    .color(MC.text_strong)
+                    .w_full()
+                    .grow(1.0)
+                    .min_h(0.0)
+                    .px(10.0)
+                    .py(8.0)
+                    .fill(MC.editor)
+                    .return_inserts_newline(true)
+                    .on_edit(|s: &mut State| &mut s.tool_secret_input)
+                    .on_input_change(|s: &mut State, _: &mut Tx| s.run_tool()),
+            )
+            .into()
     } else {
         col().key("tool-secret-empty").h(0.0).into()
     };
 
-    let input_panel: El = if generator {
+    let input_panel: El = if inputless_generator {
         col().key("tool-input-empty").w(0.0).into()
     } else {
         col()
@@ -25363,13 +25399,17 @@ fn tools_space(s: &State) -> El {
                     .h(34.0)
                     .px(10.0)
                     .center_y()
-                    .child(text("INPUT").font(type_::SECTION).color(MC.faint)),
+                    .child(
+                        text(if s.tool_selected == 16 { "SCHEMA" } else { "INPUT" })
+                            .font(type_::SECTION)
+                            .color(MC.faint),
+                    ),
             )
             .child({
                 let editor = text_input(&s.tool_input, type_::BODY.mono())
                     .key("tool-input")
                     .label("Developer tool input")
-                    .placeholder("Enter input", MC.faint)
+                    .placeholder(if s.tool_selected == 16 { "Enter schema JSON" } else { "Enter input" }, MC.faint)
                     .color(MC.text_strong)
                     .w_full()
                     .px(10.0)
@@ -26092,7 +26132,9 @@ const DEV_TOOLS: &[&str] = &[
     "URL Parser",
     "URL Encoder",
     "Slugify",
+    "JSON Generator",
     "Lorem Ipsum Generator",
+    "JSON Diff",
 ];
 
 fn slugify_text(input: &str) -> String {
@@ -26273,6 +26315,232 @@ fn hmac_tool_output(input: &str, secret: &str) -> String {
     .join("\n\n")
 }
 
+const JSON_GENERATOR_DEFAULT_SCHEMA: &str = r#"{
+  "id": "string.uuid",
+  "firstName": "person.firstName",
+  "lastName": "person.lastName",
+  "email": "internet.email",
+  "_count": 3
+}"#;
+
+struct ToolJsonFaker(u64);
+
+impl ToolJsonFaker {
+    fn new() -> Self {
+        let uuid = uuid::Uuid::new_v4().as_u128();
+        Self((uuid as u64) ^ ((uuid >> 64) as u64) | 1)
+    }
+
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+
+    fn pick<'a>(&mut self, values: &'a [&'a str]) -> &'a str {
+        values[(self.next() as usize) % values.len()]
+    }
+
+    fn number(&mut self, max: u64) -> u64 {
+        self.next() % max
+    }
+
+    fn value(&mut self, kind: &str, row: usize) -> serde_json::Value {
+        const FIRST: &[&str] = &["Ava", "Liam", "Maya", "Noah", "Mina", "Oliver", "Sofia", "Ethan"];
+        const LAST: &[&str] = &["Smith", "Patel", "Kim", "Garcia", "Brown", "Müller", "Rossi", "Dubois"];
+        const WORDS: &[&str] = &["lorem", "ipsum", "dolor", "amet", "consectetur", "adipiscing", "integer", "sapien"];
+        const CITIES: &[&str] = &["Berlin", "Tokyo", "Paris", "New York", "Seoul", "London"];
+        const COUNTRIES: &[&str] = &["Germany", "Japan", "France", "United States", "Korea", "United Kingdom"];
+        const COMPANIES: &[&str] = &["Acme Corp", "Northwind", "Globex", "Initech", "Umbrella"];
+        const PRODUCTS: &[&str] = &["Notebook", "Keyboard", "Coffee Mug", "Desk Lamp", "Backpack"];
+        const DEPARTMENTS: &[&str] = &["Engineering", "Design", "Marketing", "Support", "Finance"];
+        let first = self.pick(FIRST);
+        let last = self.pick(LAST);
+        let word = self.pick(WORDS);
+        let string = |value: String| serde_json::Value::String(value);
+        match kind {
+            "custom.rowNumber" => serde_json::json!(row + 1),
+            "string.uuid" => string(uuid::Uuid::new_v4().to_string()),
+            "person.firstName" => string(first.into()),
+            "person.lastName" => string(last.into()),
+            "person.fullName" => string(format!("{first} {last}")),
+            "person.sex" => string(self.pick(&["female", "male"]).into()),
+            "person.jobTitle" => string(format!("{} Engineer", self.pick(DEPARTMENTS))),
+            "internet.email" => string(format!(
+                "{}.{}@example.com",
+                first.to_lowercase(),
+                last.to_lowercase().replace('ü', "u")
+            )),
+            "internet.username" => string(format!("{}{}", first.to_lowercase(), self.number(10_000))),
+            "internet.password" => string(uuid::Uuid::new_v4().simple().to_string()[..16].to_string()),
+            "internet.url" => string(format!("https://{}.example", self.pick(WORDS))),
+            "internet.ipv4" => string(format!(
+                "192.168.{}.{}",
+                self.number(255),
+                self.number(255)
+            )),
+            "internet.ipv6" => string(format!("2001:db8::{:x}", self.number(65_535))),
+            "internet.userAgent" => string("Mozilla/5.0 massCode JSON Generator".into()),
+            "location.city" => string(self.pick(CITIES).into()),
+            "location.country" => string(self.pick(COUNTRIES).into()),
+            "location.streetAddress" => string(format!("{} {} Street", self.number(999) + 1, self.pick(LAST))),
+            "location.zipCode" => string(format!("{:05}", self.number(100_000))),
+            "location.latitude" => serde_json::json!((self.number(1_800_000) as f64 / 10_000.0) - 90.0),
+            "location.longitude" => serde_json::json!((self.number(3_600_000) as f64 / 10_000.0) - 180.0),
+            "finance.amount" => serde_json::json!(self.number(100_000) as f64 / 100.0),
+            "finance.currencyCode" => string(self.pick(&["USD", "EUR", "GBP", "JPY", "KRW"]).into()),
+            "finance.creditCardNumber" => string(format!("4{:015}", self.number(999_999_999))),
+            "finance.iban" => string(format!("DE{:020}", self.number(999_999_999))),
+            "finance.bic" => string("DEUTDEFF".into()),
+            "commerce.productName" => string(self.pick(PRODUCTS).into()),
+            "commerce.price" => serde_json::json!((100 + self.number(20_000)) as f64 / 100.0),
+            "commerce.department" => string(self.pick(DEPARTMENTS).into()),
+            "company.name" => string(self.pick(COMPANIES).into()),
+            "company.catchPhrase" => string(format!("{} {} {}", word, self.pick(WORDS), self.pick(WORDS))),
+            "lorem.word" => string(word.into()),
+            "lorem.sentence" => string(format!("{} {} {} {}.", word, self.pick(WORDS), self.pick(WORDS), self.pick(WORDS))),
+            "lorem.paragraph" => string(format!(
+                "{} {} {} {}. {} {} {}.",
+                word, self.pick(WORDS), self.pick(WORDS), self.pick(WORDS), self.pick(WORDS), self.pick(WORDS), self.pick(WORDS)
+            )),
+            "date.past" | "date.future" | "date.recent" | "date.birthdate" => {
+                let now = chrono::Utc::now();
+                let days = self.number(if kind == "date.birthdate" { 20_000 } else { 365 }) as i64;
+                let date = if kind == "date.future" {
+                    now + chrono::Duration::days(days)
+                } else {
+                    now - chrono::Duration::days(days)
+                };
+                string(date.to_rfc3339())
+            }
+            "number.int" => serde_json::json!(self.number(100_000)),
+            "number.float" => serde_json::json!(self.number(1_000_000) as f64 / 1000.0),
+            "datatype.boolean" => serde_json::json!(self.number(2) == 1),
+            "phone.number" => string(format!("+1-555-{:03}-{:04}", self.number(999), self.number(10_000))),
+            "phone.imei" => string(format!("35{:013}", self.number(999_999_999))),
+            "image.avatar" => string(format!("https://cdn.jsdelivr.net/gh/faker-js/assets-person-portrait/{}.jpg", self.number(50))),
+            "image.url" => string(format!("https://picsum.photos/seed/{}/640/480", self.number(10_000))),
+            _ => serde_json::Value::Null,
+        }
+    }
+}
+
+fn json_generator_tool_output(input: &str) -> String {
+    let schema_text = if input.trim().is_empty() {
+        JSON_GENERATOR_DEFAULT_SCHEMA
+    } else {
+        input.trim()
+    };
+    let schema = match serde_json::from_str::<serde_json::Value>(schema_text) {
+        Ok(serde_json::Value::Object(schema)) => schema,
+        Ok(_) => return "schema must be a JSON object mapping field names to faker types".into(),
+        Err(error) => return format!("schema JSON error: {error}"),
+    };
+    let count = schema
+        .get("_count")
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or(10)
+        .clamp(1, 1000) as usize;
+    let fields = schema
+        .iter()
+        .filter(|(name, _)| *name != "_count")
+        .filter_map(|(name, kind)| kind.as_str().map(|kind| (name.clone(), kind.to_string())))
+        .collect::<Vec<_>>();
+    if fields.is_empty() {
+        return String::new();
+    }
+    let mut faker = ToolJsonFaker::new();
+    let rows = (0..count)
+        .map(|row| {
+            fields
+                .iter()
+                .map(|(name, kind)| (name.clone(), faker.value(kind, row)))
+                .collect::<serde_json::Map<String, serde_json::Value>>()
+        })
+        .collect::<Vec<_>>();
+    serde_json::to_string_pretty(&rows).unwrap_or_default()
+}
+
+fn json_diff_fragment(value: &serde_json::Value) -> String {
+    serde_json::to_string(value).unwrap_or_else(|_| "<unprintable>".into())
+}
+
+fn diff_json_values(
+    left: &serde_json::Value,
+    right: &serde_json::Value,
+    path: &str,
+    output: &mut Vec<String>,
+) {
+    if output.len() >= 200 {
+        return;
+    }
+    match (left, right) {
+        (serde_json::Value::Object(left), serde_json::Value::Object(right)) => {
+            for (key, left_value) in left {
+                let child_path = format!("{path}.{key}");
+                if let Some(right_value) = right.get(key) {
+                    diff_json_values(left_value, right_value, &child_path, output);
+                } else {
+                    output.push(format!("removed {child_path}: {}", json_diff_fragment(left_value)));
+                }
+            }
+            for (key, right_value) in right {
+                if !left.contains_key(key) {
+                    output.push(format!("added {path}.{key}: {}", json_diff_fragment(right_value)));
+                }
+            }
+        }
+        (serde_json::Value::Array(left), serde_json::Value::Array(right)) => {
+            let shared = left.len().min(right.len());
+            for index in 0..shared {
+                diff_json_values(
+                    &left[index],
+                    &right[index],
+                    &format!("{path}[{index}]"),
+                    output,
+                );
+            }
+            for (index, value) in left.iter().enumerate().skip(shared) {
+                output.push(format!("removed {path}[{index}]: {}", json_diff_fragment(value)));
+            }
+            for (index, value) in right.iter().enumerate().skip(shared) {
+                output.push(format!("added {path}[{index}]: {}", json_diff_fragment(value)));
+            }
+        }
+        _ if left != right => output.push(format!(
+            "modified {path}: {} → {}",
+            json_diff_fragment(left),
+            json_diff_fragment(right)
+        )),
+        _ => {}
+    }
+}
+
+fn json_diff_tool_output(left_input: &str, right_input: &str) -> String {
+    let left = serde_json::from_str::<serde_json::Value>(left_input);
+    let right = serde_json::from_str::<serde_json::Value>(right_input);
+    match (left, right) {
+        (Err(left_error), Err(right_error)) => {
+            format!("left JSON error: {left_error}\nright JSON error: {right_error}")
+        }
+        (Err(left_error), Ok(_)) => format!("left JSON error: {left_error}"),
+        (Ok(_), Err(right_error)) => format!("right JSON error: {right_error}"),
+        (Ok(left), Ok(right)) => {
+            let mut output = Vec::new();
+            diff_json_values(&left, &right, "$", &mut output);
+            if output.is_empty() {
+                "No differences".into()
+            } else {
+                if output.len() >= 200 {
+                    output.push("… diff truncated after 200 entries".into());
+                }
+                output.join("\n")
+            }
+        }
+    }
+}
+
 fn transform_tool(tool: usize, input: &str, secret: &str) -> String {
     use base64::Engine as _;
     match tool {
@@ -26404,7 +26672,9 @@ fn transform_tool(tool: usize, input: &str, secret: &str) -> String {
             format!("encoded:\n{encoded}\n\ndecoded:\n{decoded}")
         }
         15 => slugify_text(input),
-        16 => "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Integer nec odio. Praesent libero. Sed cursus ante dapibus diam.\n\nSed nisi. Nulla quis sem at nibh elementum imperdiet. Duis sagittis ipsum. Praesent mauris. Fusce nec tellus sed augue semper porta.".into(),
+        16 => json_generator_tool_output(input),
+        17 => "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Integer nec odio. Praesent libero. Sed cursus ante dapibus diam.\n\nSed nisi. Nulla quis sem at nibh elementum imperdiet. Duis sagittis ipsum. Praesent mauris. Fusce nec tellus sed augue semper porta.".into(),
+        18 => json_diff_tool_output(input, secret),
         _ => String::new(),
     }
 }

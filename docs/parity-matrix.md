@@ -155,12 +155,12 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 
 | Feature | massCode behavior | Rust + Rune status |
 | --- | --- | --- |
-| Tool shell | routed tools list, input/output editors, copy/generate actions | **partial**: 17 tool routes in upstream converter/crypto/web/generator order in a native two-pane workspace with copy/generate actions; route-specific options, grouped navigation headings, persistent input state, per-digest copy controls, and upstream visual detail missing |
+| Tool shell | routed tools list, input/output editors, copy/generate actions | **partial**: all 19 tool routes in upstream converter/crypto/web/generator/compare order in a native two-pane workspace with copy/generate actions; route-specific options, grouped navigation headings, persistent input state, per-digest copy controls, rich diff tree, and upstream visual detail missing |
 | Text tools | case, Unicode, ASCII/binary, line breaks, slugify, URL encoding | **partial**: implemented as live transformations, exact route options absent |
 | Encoding/data | Base64, JSON→YAML/TOML/XML | **partial**: implemented with error reporting; edge-case formatting parity unverified |
 | Crypto/generators | hash/HMAC/password/UUID | **partial**: hash covers upstream SHA-1/SHA-224/SHA-256/SHA-384/SHA-512/SHA-3/MD5/RIPEMD-160 outputs and HMAC covers the same digest set with a secret-key input; password and UUID exist; configurable generators and per-digest copy rows missing |
 | Inspectors | URL parser, color converter | **partial**: basic host/path/query and hex/RGB/HSL conversion implemented |
-| Advanced tools | JSON generator, lorem ipsum, rich JSON diff | **partial**: fixed lorem ipsum generation implemented; schema-driven JSON generation and rich diff missing |
+| Advanced tools | JSON generator, lorem ipsum, rich JSON diff | **partial**: fixed lorem ipsum generation, schema-driven JSON generation for upstream faker type paths, and recursive JSON diff implemented; upstream field-row editor, faker-data fidelity, count/type controls, rich interactive diff tree, and side-by-side editor layout missing |
 
 ## Preferences
 

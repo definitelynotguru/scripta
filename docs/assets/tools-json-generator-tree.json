@@ -1,0 +1,3602 @@
+{
+  "t": 2.4000000000000004,
+  "anim_t": 2.400000000000001,
+  "viewport": [
+    1180.0,
+    760.0
+  ],
+  "scale": 2.0,
+  "dark_system": true,
+  "reduced_motion": false,
+  "time_scale": 1.0,
+  "animating": false,
+  "elements": [
+    {
+      "path": "kit-root",
+      "role": "group",
+      "rect": [
+        0.0,
+        0.0,
+        1180.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "kit-root",
+      "baseline": 39.5
+    },
+    {
+      "path": "kit-root/app",
+      "role": "group",
+      "rect": [
+        0.0,
+        0.0,
+        1180.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#212121ff",
+      "key": "app",
+      "baseline": 39.5
+    },
+    {
+      "path": "kit-root/app/space-rail",
+      "role": "group",
+      "rect": [
+        0.0,
+        0.0,
+        72.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#212121ff",
+      "key": "space-rail",
+      "baseline": 39.5
+    },
+    {
+      "path": "kit-root/app/space-rail/space-code",
+      "role": "button",
+      "rect": [
+        0.0,
+        8.0,
+        42.0,
+        42.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 10.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "space-code",
+      "label": "Code snippets",
+      "help": "Code snippets",
+      "baseline": 39.5
+    },
+    {
+      "path": "kit-root/app/space-rail/space-code/#0",
+      "role": "icon",
+      "rect": [
+        10.5,
+        18.5,
+        21.0,
+        21.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/space-rail/space-notes",
+      "role": "button",
+      "rect": [
+        0.0,
+        52.0,
+        42.0,
+        42.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 10.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "space-notes",
+      "label": "Notes",
+      "help": "Notes",
+      "baseline": 83.5
+    },
+    {
+      "path": "kit-root/app/space-rail/space-notes/#0",
+      "role": "icon",
+      "rect": [
+        10.5,
+        62.5,
+        21.0,
+        21.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/space-rail/space-http",
+      "role": "button",
+      "rect": [
+        0.0,
+        96.0,
+        42.0,
+        42.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 10.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "space-http",
+      "label": "HTTP client",
+      "help": "HTTP client",
+      "baseline": 127.5
+    },
+    {
+      "path": "kit-root/app/space-rail/space-http/#0",
+      "role": "icon",
+      "rect": [
+        10.5,
+        106.5,
+        21.0,
+        21.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/space-rail/space-math",
+      "role": "button",
+      "rect": [
+        0.0,
+        140.0,
+        42.0,
+        42.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 10.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "space-math",
+      "label": "Math",
+      "help": "Math",
+      "baseline": 171.5
+    },
+    {
+      "path": "kit-root/app/space-rail/space-math/#0",
+      "role": "icon",
+      "rect": [
+        10.5,
+        150.5,
+        21.0,
+        21.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/space-rail/space-drawings",
+      "role": "button",
+      "rect": [
+        0.0,
+        184.0,
+        42.0,
+        42.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 10.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "space-drawings",
+      "label": "Drawings",
+      "help": "Drawings",
+      "baseline": 215.5
+    },
+    {
+      "path": "kit-root/app/space-rail/space-drawings/#0",
+      "role": "icon",
+      "rect": [
+        10.5,
+        194.5,
+        21.0,
+        21.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/space-rail/space-tools",
+      "role": "button",
+      "rect": [
+        0.0,
+        228.0,
+        42.0,
+        42.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 10.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#3c3c3cff",
+      "key": "space-tools",
+      "label": "Tools",
+      "help": "Tools",
+      "baseline": 259.5
+    },
+    {
+      "path": "kit-root/app/space-rail/space-tools/#0",
+      "role": "icon",
+      "rect": [
+        10.5,
+        238.5,
+        21.0,
+        21.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#e1e1e1ff"
+    },
+    {
+      "path": "kit-root/app/space-rail/#6",
+      "role": "group",
+      "rect": [
+        0.0,
+        272.0,
+        72.0,
+        436.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000"
+    },
+    {
+      "path": "kit-root/app/space-rail/open-preferences",
+      "role": "button",
+      "rect": [
+        0.0,
+        710.0,
+        42.0,
+        42.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 10.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "open-preferences",
+      "label": "Preferences",
+      "help": "Preferences",
+      "baseline": 741.5
+    },
+    {
+      "path": "kit-root/app/space-rail/open-preferences/#0",
+      "role": "icon",
+      "rect": [
+        10.5,
+        720.5,
+        21.0,
+        21.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/rail-divider",
+      "role": "group",
+      "rect": [
+        72.0,
+        0.0,
+        1.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#333333ff",
+      "key": "rail-divider"
+    },
+    {
+      "path": "kit-root/app/tools-space",
+      "role": "group",
+      "rect": [
+        73.0,
+        0.0,
+        1107.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "tools-space",
+      "baseline": 27.38
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar",
+      "role": "group",
+      "rect": [
+        73.0,
+        0.0,
+        200.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#212121ff",
+      "key": "tools-sidebar",
+      "baseline": 27.38
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/tools-sidebar-title",
+      "role": "group",
+      "rect": [
+        78.0,
+        8.0,
+        190.0,
+        30.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "tools-sidebar-title",
+      "baseline": 27.38
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/tools-sidebar-title/#0",
+      "role": "text",
+      "rect": [
+        86.0,
+        14.88,
+        174.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "DevTools",
+      "color": "#e1e1e1ff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        56.55,
+        16.25
+      ],
+      "baseline": 27.38
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1",
+      "role": "group",
+      "rect": [
+        78.0,
+        42.0,
+        190.0,
+        710.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "baseline": 62.5,
+      "clips": true
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows",
+      "role": "group",
+      "rect": [
+        78.0,
+        42.0,
+        190.0,
+        550.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "tool-rows",
+      "baseline": 62.5
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-0",
+      "role": "button",
+      "rect": [
+        78.0,
+        42.0,
+        190.0,
+        28.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "tool-0",
+      "label": "Open developer tool Case Converter",
+      "baseline": 62.5
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-0/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        49.5,
+        13.0,
+        13.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#696969ff"
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-0/#1",
+      "role": "text",
+      "rect": [
+        105.0,
+        47.88,
+        155.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Case Converter",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        96.01,
+        16.25
+      ],
+      "baseline": 60.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-1",
+      "role": "button",
+      "rect": [
+        78.0,
+        71.0,
+        190.0,
+        28.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "tool-1",
+      "label": "Open developer tool Text to Unicode",
+      "baseline": 91.5
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-1/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        78.5,
+        13.0,
+        13.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#696969ff"
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-1/#1",
+      "role": "text",
+      "rect": [
+        105.0,
+        76.88,
+        155.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Text to Unicode",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        96.77,
+        16.25
+      ],
+      "baseline": 89.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-2",
+      "role": "button",
+      "rect": [
+        78.0,
+        100.0,
+        190.0,
+        28.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "tool-2",
+      "label": "Open developer tool Text to ASCII/Binary",
+      "baseline": 120.5
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-2/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        107.5,
+        13.0,
+        13.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#696969ff"
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-2/#1",
+      "role": "text",
+      "rect": [
+        105.0,
+        105.88,
+        155.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Text to ASCII/Binary",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        123.02,
+        16.25
+      ],
+      "baseline": 118.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-3",
+      "role": "button",
+      "rect": [
+        78.0,
+        129.0,
+        190.0,
+        28.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "tool-3",
+      "label": "Open developer tool Line Break Normalizer",
+      "baseline": 149.5
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-3/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        136.5,
+        13.0,
+        13.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#696969ff"
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-3/#1",
+      "role": "text",
+      "rect": [
+        105.0,
+        134.88,
+        155.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Line Break Normalizer",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        135.53,
+        16.25
+      ],
+      "baseline": 147.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-4",
+      "role": "button",
+      "rect": [
+        78.0,
+        158.0,
+        190.0,
+        28.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "tool-4",
+      "label": "Open developer tool Base64 Converter",
+      "baseline": 178.5
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-4/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        165.5,
+        13.0,
+        13.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#696969ff"
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-4/#1",
+      "role": "text",
+      "rect": [
+        105.0,
+        163.88,
+        155.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Base64 Converter",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        111.48,
+        16.25
+      ],
+      "baseline": 176.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-5",
+      "role": "button",
+      "rect": [
+        78.0,
+        187.0,
+        190.0,
+        28.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "tool-5",
+      "label": "Open developer tool JSON to YAML",
+      "baseline": 207.5
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-5/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        194.5,
+        13.0,
+        13.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#696969ff"
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-5/#1",
+      "role": "text",
+      "rect": [
+        105.0,
+        192.88,
+        155.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "JSON to YAML",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        90.66,
+        16.25
+      ],
+      "baseline": 205.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-6",
+      "role": "button",
+      "rect": [
+        78.0,
+        216.0,
+        190.0,
+        28.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "tool-6",
+      "label": "Open developer tool JSON to TOML",
+      "baseline": 236.5
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-6/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        223.5,
+        13.0,
+        13.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#696969ff"
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-6/#1",
+      "role": "text",
+      "rect": [
+        105.0,
+        221.88,
+        155.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "JSON to TOML",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        91.77,
+        16.25
+      ],
+      "baseline": 234.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-7",
+      "role": "button",
+      "rect": [
+        78.0,
+        245.0,
+        190.0,
+        28.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "tool-7",
+      "label": "Open developer tool JSON to XML",
+      "baseline": 265.5
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-7/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        252.5,
+        13.0,
+        13.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#696969ff"
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-7/#1",
+      "role": "text",
+      "rect": [
+        105.0,
+        250.88,
+        155.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "JSON to XML",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        82.7,
+        16.25
+      ],
+      "baseline": 263.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-8",
+      "role": "button",
+      "rect": [
+        78.0,
+        274.0,
+        190.0,
+        28.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "tool-8",
+      "label": "Open developer tool Color Converter",
+      "baseline": 294.5
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-8/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        281.5,
+        13.0,
+        13.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#696969ff"
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-8/#1",
+      "role": "text",
+      "rect": [
+        105.0,
+        279.88,
+        155.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Color Converter",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        97.9,
+        16.25
+      ],
+      "baseline": 292.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-9",
+      "role": "button",
+      "rect": [
+        78.0,
+        303.0,
+        190.0,
+        28.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "tool-9",
+      "label": "Open developer tool Hash",
+      "baseline": 323.5
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-9/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        310.5,
+        13.0,
+        13.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#696969ff"
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-9/#1",
+      "role": "text",
+      "rect": [
+        105.0,
+        308.88,
+        155.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Hash",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        31.52,
+        16.25
+      ],
+      "baseline": 321.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-10",
+      "role": "button",
+      "rect": [
+        78.0,
+        332.0,
+        190.0,
+        28.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "tool-10",
+      "label": "Open developer tool HMAC",
+      "baseline": 352.5
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-10/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        339.5,
+        13.0,
+        13.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#696969ff"
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-10/#1",
+      "role": "text",
+      "rect": [
+        105.0,
+        337.88,
+        155.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "HMAC",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        39.43,
+        16.25
+      ],
+      "baseline": 350.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-11",
+      "role": "button",
+      "rect": [
+        78.0,
+        361.0,
+        190.0,
+        28.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "tool-11",
+      "label": "Open developer tool Password Generator",
+      "baseline": 381.5
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-11/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        368.5,
+        13.0,
+        13.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#696969ff"
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-11/#1",
+      "role": "text",
+      "rect": [
+        105.0,
+        366.88,
+        155.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Password Generator",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        125.37,
+        16.25
+      ],
+      "baseline": 379.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-12",
+      "role": "button",
+      "rect": [
+        78.0,
+        390.0,
+        190.0,
+        28.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "tool-12",
+      "label": "Open developer tool UUID Generator",
+      "baseline": 410.5
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-12/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        397.5,
+        13.0,
+        13.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#696969ff"
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-12/#1",
+      "role": "text",
+      "rect": [
+        105.0,
+        395.88,
+        155.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "UUID Generator",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        97.43,
+        16.25
+      ],
+      "baseline": 408.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-13",
+      "role": "button",
+      "rect": [
+        78.0,
+        419.0,
+        190.0,
+        28.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "tool-13",
+      "label": "Open developer tool URL Parser",
+      "baseline": 439.5
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-13/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        426.5,
+        13.0,
+        13.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#696969ff"
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-13/#1",
+      "role": "text",
+      "rect": [
+        105.0,
+        424.88,
+        155.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "URL Parser",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        68.88,
+        16.25
+      ],
+      "baseline": 437.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-14",
+      "role": "button",
+      "rect": [
+        78.0,
+        448.0,
+        190.0,
+        28.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "tool-14",
+      "label": "Open developer tool URL Encoder",
+      "baseline": 468.5
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-14/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        455.5,
+        13.0,
+        13.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#696969ff"
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-14/#1",
+      "role": "text",
+      "rect": [
+        105.0,
+        453.88,
+        155.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "URL Encoder",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        80.2,
+        16.25
+      ],
+      "baseline": 466.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-15",
+      "role": "button",
+      "rect": [
+        78.0,
+        477.0,
+        190.0,
+        28.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "tool-15",
+      "label": "Open developer tool Slugify",
+      "baseline": 497.5
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-15/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        484.5,
+        13.0,
+        13.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#696969ff"
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-15/#1",
+      "role": "text",
+      "rect": [
+        105.0,
+        482.88,
+        155.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Slugify",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        42.42,
+        16.25
+      ],
+      "baseline": 495.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-16",
+      "role": "button",
+      "rect": [
+        78.0,
+        506.0,
+        190.0,
+        28.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#3c3c3cff",
+      "key": "tool-16",
+      "label": "Open developer tool JSON Generator",
+      "baseline": 526.5
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-16/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        513.5,
+        13.0,
+        13.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#579dd3ff"
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-16/#1",
+      "role": "text",
+      "rect": [
+        105.0,
+        511.88,
+        155.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "JSON Generator",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        100.7,
+        16.25
+      ],
+      "baseline": 524.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-17",
+      "role": "button",
+      "rect": [
+        78.0,
+        535.0,
+        190.0,
+        28.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "tool-17",
+      "label": "Open developer tool Lorem Ipsum Generator",
+      "baseline": 555.5
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-17/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        542.5,
+        13.0,
+        13.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#696969ff"
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-17/#1",
+      "role": "text",
+      "rect": [
+        105.0,
+        540.88,
+        155.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Lorem Ipsum Generator",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        145.04,
+        16.25
+      ],
+      "baseline": 553.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-18",
+      "role": "button",
+      "rect": [
+        78.0,
+        564.0,
+        190.0,
+        28.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "tool-18",
+      "label": "Open developer tool JSON Diff",
+      "baseline": 584.5
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-18/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        571.5,
+        13.0,
+        13.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#696969ff"
+    },
+    {
+      "path": "kit-root/app/tools-space/tools-sidebar/#1/tool-rows/tool-18/#1",
+      "role": "text",
+      "rect": [
+        105.0,
+        569.88,
+        155.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "JSON Diff",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        60.8,
+        16.25
+      ],
+      "baseline": 582.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/tools-space/sidebar-resize",
+      "role": "separator",
+      "rect": [
+        273.0,
+        0.0,
+        7.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "sidebar-resize",
+      "label": "Resize sidebar",
+      "help": "Drag to resize; double-click for the default width",
+      "baseline": 760.0
+    },
+    {
+      "path": "kit-root/app/tools-space/sidebar-resize/#0",
+      "role": "group",
+      "rect": [
+        276.0,
+        0.0,
+        1.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#333333ff"
+    },
+    {
+      "path": "kit-root/app/tools-space/tool-main",
+      "role": "group",
+      "rect": [
+        280.0,
+        0.0,
+        900.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#212121ff",
+      "key": "tool-main",
+      "baseline": 25.38
+    },
+    {
+      "path": "kit-root/app/tools-space/tool-main/tool-titlebar",
+      "role": "group",
+      "rect": [
+        280.0,
+        0.0,
+        900.0,
+        42.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "tool-titlebar",
+      "baseline": 25.38
+    },
+    {
+      "path": "kit-root/app/tools-space/tool-main/tool-titlebar/#0",
+      "role": "text",
+      "rect": [
+        292.0,
+        12.88,
+        741.15,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "JSON Generator",
+      "color": "#e1e1e1ff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 600.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        102.24,
+        16.25
+      ],
+      "baseline": 25.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/tools-space/tool-main/tool-titlebar/tool-generate",
+      "role": "button",
+      "rect": [
+        1041.15,
+        8.0,
+        70.71,
+        26.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": true,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#579dd333",
+      "key": "tool-generate",
+      "label": "Generate",
+      "baseline": 25.0,
+      "hover": 1.0,
+      "cursor": "default"
+    },
+    {
+      "path": "kit-root/app/tools-space/tool-main/tool-titlebar/tool-generate/#0",
+      "role": "text",
+      "rect": [
+        1050.15,
+        13.5,
+        52.71,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Generate",
+      "color": "#579dd3ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        52.71,
+        15.0
+      ],
+      "baseline": 25.0
+    },
+    {
+      "path": "kit-root/app/tools-space/tool-main/tool-titlebar/tool-copy",
+      "role": "button",
+      "rect": [
+        1119.86,
+        8.0,
+        48.14,
+        26.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#333333ff",
+      "key": "tool-copy",
+      "label": "Copy tool output",
+      "baseline": 25.0
+    },
+    {
+      "path": "kit-root/app/tools-space/tool-main/tool-titlebar/tool-copy/#0",
+      "role": "text",
+      "rect": [
+        1128.86,
+        13.5,
+        30.14,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Copy",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        30.14,
+        15.0
+      ],
+      "baseline": 25.0
+    },
+    {
+      "path": "kit-root/app/tools-space/tool-main/#1",
+      "role": "group",
+      "rect": [
+        280.0,
+        42.0,
+        900.0,
+        718.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "baseline": 62.81
+    },
+    {
+      "path": "kit-root/app/tools-space/tool-main/#1/tool-input-panel",
+      "role": "group",
+      "rect": [
+        280.0,
+        42.0,
+        450.0,
+        718.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#212121ff",
+      "key": "tool-input-panel",
+      "baseline": 62.81
+    },
+    {
+      "path": "kit-root/app/tools-space/tool-main/#1/tool-input-panel/tool-input-title",
+      "role": "group",
+      "rect": [
+        280.0,
+        42.0,
+        450.0,
+        34.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "tool-input-title",
+      "baseline": 62.81
+    },
+    {
+      "path": "kit-root/app/tools-space/tool-main/#1/tool-input-panel/tool-input-title/#0",
+      "role": "text",
+      "rect": [
+        290.0,
+        51.81,
+        50.47,
+        14.38
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "SCHEMA",
+      "color": "#696969ff",
+      "textStyle": {
+        "size": 11.5,
+        "weight": 600.0,
+        "lineHeight": 14.38,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        50.47,
+        14.38
+      ],
+      "baseline": 62.81
+    },
+    {
+      "path": "kit-root/app/tools-space/tool-main/#1/tool-input-panel/tool-input",
+      "role": "textbox",
+      "rect": [
+        280.0,
+        76.0,
+        450.0,
+        684.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#212121ff",
+      "key": "tool-input",
+      "label": "Developer tool input",
+      "text": "{\n  \"id\": \"string.uuid\",\n  \"firstName\": \"person.firstName\",\n  \"lastName\": \"person.lastName\",\n  \"email\": \"internet.email\",\n  \"_count\": 3\n}",
+      "color": "#e1e1e1ff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "DejaVu Sans Mono"
+      },
+      "textSize": [
+        266.11,
+        113.75
+      ],
+      "baseline": 96.5
+    },
+    {
+      "path": "kit-root/app/tools-space/tool-main/#1/tool-input-panel/tool-secret-empty",
+      "role": "group",
+      "rect": [
+        280.0,
+        760.0,
+        450.0,
+        0.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "tool-secret-empty"
+    },
+    {
+      "path": "kit-root/app/tools-space/tool-main/#1/tool-output-panel",
+      "role": "group",
+      "rect": [
+        730.0,
+        42.0,
+        450.0,
+        718.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#212121ff",
+      "key": "tool-output-panel",
+      "baseline": 62.81
+    },
+    {
+      "path": "kit-root/app/tools-space/tool-main/#1/tool-output-panel/tool-output-title",
+      "role": "group",
+      "rect": [
+        730.0,
+        42.0,
+        450.0,
+        34.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "tool-output-title",
+      "baseline": 62.81
+    },
+    {
+      "path": "kit-root/app/tools-space/tool-main/#1/tool-output-panel/tool-output-title/#0",
+      "role": "text",
+      "rect": [
+        740.0,
+        51.81,
+        48.37,
+        14.38
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "OUTPUT",
+      "color": "#696969ff",
+      "textStyle": {
+        "size": 11.5,
+        "weight": 600.0,
+        "lineHeight": 14.38,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        48.37,
+        14.38
+      ],
+      "baseline": 62.81
+    },
+    {
+      "path": "kit-root/app/tools-space/tool-main/#1/tool-output-panel/tool-output",
+      "role": "textbox",
+      "rect": [
+        730.0,
+        76.0,
+        450.0,
+        684.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#212121ff",
+      "key": "tool-output",
+      "label": "Developer tool output",
+      "text": "[\n  {\n    \"id\": \"51009829-6885-40c9-8ce3-29bb4fa87b8e\",\n    \"firstName\": \"Maya\",\n    \"lastName\": \"Rossi\",\n    \"email\": \"mina.brown@example.com\"\n  },\n  {\n    \"id\": \"7af132f8-c5c2-44df-9669-a51e83239adb\",\n    \"firstName\": \"Liam\",\n    \"lastName\": \"Brown\",\n    \"email\": \"noah.brown@example.com\"\n  },\n  {\n    \"id\": \"f1bcceef-be3b-445d-a1d3-66c519a66717\",\n    \"firstName\": \"Ava\",\n    \"lastName\": \"Patel\",\n    \"email\": \"sofia.brown@example.com\"\n  }\n]",
+      "color": "#e1e1e1ff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "DejaVu Sans Mono"
+      },
+      "textSize": [
+        383.51,
+        325.0
+      ],
+      "baseline": 96.5
+    }
+  ],
+  "warnings": [],
+  "title": "Scripta",
+  "pointer": {
+    "at": [
+      1076.5,
+      21.0
+    ],
+    "cursor": "default"
+  },
+  "accessibility": {
+    "role": "window",
+    "name": "Scripta",
+    "bounds": [
+      0.0,
+      0.0,
+      1180.0,
+      760.0
+    ],
+    "children": [
+      {
+        "role": "group",
+        "key": "kit-root",
+        "bounds": [
+          0.0,
+          0.0,
+          1180.0,
+          760.0
+        ],
+        "children": [
+          {
+            "role": "group",
+            "key": "app",
+            "bounds": [
+              0.0,
+              0.0,
+              1180.0,
+              760.0
+            ],
+            "children": [
+              {
+                "role": "group",
+                "key": "space-rail",
+                "bounds": [
+                  0.0,
+                  0.0,
+                  72.0,
+                  760.0
+                ],
+                "children": [
+                  {
+                    "role": "button",
+                    "key": "space-code",
+                    "name": "Code snippets",
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      8.0,
+                      42.0,
+                      42.0
+                    ]
+                  },
+                  {
+                    "role": "button",
+                    "key": "space-notes",
+                    "name": "Notes",
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      52.0,
+                      42.0,
+                      42.0
+                    ]
+                  },
+                  {
+                    "role": "button",
+                    "key": "space-http",
+                    "name": "HTTP client",
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      96.0,
+                      42.0,
+                      42.0
+                    ]
+                  },
+                  {
+                    "role": "button",
+                    "key": "space-math",
+                    "name": "Math",
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      140.0,
+                      42.0,
+                      42.0
+                    ]
+                  },
+                  {
+                    "role": "button",
+                    "key": "space-drawings",
+                    "name": "Drawings",
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      184.0,
+                      42.0,
+                      42.0
+                    ]
+                  },
+                  {
+                    "role": "button",
+                    "key": "space-tools",
+                    "name": "Tools",
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      228.0,
+                      42.0,
+                      42.0
+                    ]
+                  },
+                  {
+                    "role": "button",
+                    "key": "open-preferences",
+                    "name": "Preferences",
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      710.0,
+                      42.0,
+                      42.0
+                    ]
+                  }
+                ]
+              },
+              {
+                "role": "group",
+                "key": "rail-divider",
+                "bounds": [
+                  72.0,
+                  0.0,
+                  1.0,
+                  760.0
+                ]
+              },
+              {
+                "role": "group",
+                "key": "tools-space",
+                "bounds": [
+                  73.0,
+                  0.0,
+                  1107.0,
+                  760.0
+                ],
+                "children": [
+                  {
+                    "role": "group",
+                    "key": "tools-sidebar",
+                    "bounds": [
+                      73.0,
+                      0.0,
+                      200.0,
+                      760.0
+                    ],
+                    "children": [
+                      {
+                        "role": "group",
+                        "key": "tools-sidebar-title",
+                        "bounds": [
+                          78.0,
+                          8.0,
+                          190.0,
+                          30.0
+                        ],
+                        "children": [
+                          {
+                            "role": "label",
+                            "name": "DevTools",
+                            "bounds": [
+                              86.0,
+                              14.9,
+                              174.0,
+                              16.3
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "role": "scroll-view",
+                        "states": [
+                          "clips"
+                        ],
+                        "actions": [
+                          "scroll-up",
+                          "scroll-down",
+                          "set-scroll-offset"
+                        ],
+                        "bounds": [
+                          78.0,
+                          42.0,
+                          190.0,
+                          710.0
+                        ],
+                        "scroll": [
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "children": [
+                          {
+                            "role": "group",
+                            "key": "tool-rows",
+                            "actions": [
+                              "scroll-into-view"
+                            ],
+                            "bounds": [
+                              78.0,
+                              42.0,
+                              190.0,
+                              550.0
+                            ],
+                            "children": [
+                              {
+                                "role": "button",
+                                "key": "tool-0",
+                                "name": "Open developer tool Case Converter",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  42.0,
+                                  190.0,
+                                  28.0
+                                ]
+                              },
+                              {
+                                "role": "button",
+                                "key": "tool-1",
+                                "name": "Open developer tool Text to Unicode",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  71.0,
+                                  190.0,
+                                  28.0
+                                ]
+                              },
+                              {
+                                "role": "button",
+                                "key": "tool-2",
+                                "name": "Open developer tool Text to ASCII/Binary",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  100.0,
+                                  190.0,
+                                  28.0
+                                ]
+                              },
+                              {
+                                "role": "button",
+                                "key": "tool-3",
+                                "name": "Open developer tool Line Break Normalizer",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  129.0,
+                                  190.0,
+                                  28.0
+                                ]
+                              },
+                              {
+                                "role": "button",
+                                "key": "tool-4",
+                                "name": "Open developer tool Base64 Converter",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  158.0,
+                                  190.0,
+                                  28.0
+                                ]
+                              },
+                              {
+                                "role": "button",
+                                "key": "tool-5",
+                                "name": "Open developer tool JSON to YAML",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  187.0,
+                                  190.0,
+                                  28.0
+                                ]
+                              },
+                              {
+                                "role": "button",
+                                "key": "tool-6",
+                                "name": "Open developer tool JSON to TOML",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  216.0,
+                                  190.0,
+                                  28.0
+                                ]
+                              },
+                              {
+                                "role": "button",
+                                "key": "tool-7",
+                                "name": "Open developer tool JSON to XML",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  245.0,
+                                  190.0,
+                                  28.0
+                                ]
+                              },
+                              {
+                                "role": "button",
+                                "key": "tool-8",
+                                "name": "Open developer tool Color Converter",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  274.0,
+                                  190.0,
+                                  28.0
+                                ]
+                              },
+                              {
+                                "role": "button",
+                                "key": "tool-9",
+                                "name": "Open developer tool Hash",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  303.0,
+                                  190.0,
+                                  28.0
+                                ]
+                              },
+                              {
+                                "role": "button",
+                                "key": "tool-10",
+                                "name": "Open developer tool HMAC",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  332.0,
+                                  190.0,
+                                  28.0
+                                ]
+                              },
+                              {
+                                "role": "button",
+                                "key": "tool-11",
+                                "name": "Open developer tool Password Generator",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  361.0,
+                                  190.0,
+                                  28.0
+                                ]
+                              },
+                              {
+                                "role": "button",
+                                "key": "tool-12",
+                                "name": "Open developer tool UUID Generator",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  390.0,
+                                  190.0,
+                                  28.0
+                                ]
+                              },
+                              {
+                                "role": "button",
+                                "key": "tool-13",
+                                "name": "Open developer tool URL Parser",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  419.0,
+                                  190.0,
+                                  28.0
+                                ]
+                              },
+                              {
+                                "role": "button",
+                                "key": "tool-14",
+                                "name": "Open developer tool URL Encoder",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  448.0,
+                                  190.0,
+                                  28.0
+                                ]
+                              },
+                              {
+                                "role": "button",
+                                "key": "tool-15",
+                                "name": "Open developer tool Slugify",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  477.0,
+                                  190.0,
+                                  28.0
+                                ]
+                              },
+                              {
+                                "role": "button",
+                                "key": "tool-16",
+                                "name": "Open developer tool JSON Generator",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  506.0,
+                                  190.0,
+                                  28.0
+                                ]
+                              },
+                              {
+                                "role": "button",
+                                "key": "tool-17",
+                                "name": "Open developer tool Lorem Ipsum Generator",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  535.0,
+                                  190.0,
+                                  28.0
+                                ]
+                              },
+                              {
+                                "role": "button",
+                                "key": "tool-18",
+                                "name": "Open developer tool JSON Diff",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  564.0,
+                                  190.0,
+                                  28.0
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "role": "splitter",
+                    "key": "sidebar-resize",
+                    "name": "Resize sidebar",
+                    "description": "Drag to resize; double-click for the default width",
+                    "bounds": [
+                      273.0,
+                      0.0,
+                      7.0,
+                      760.0
+                    ]
+                  },
+                  {
+                    "role": "group",
+                    "key": "tool-main",
+                    "bounds": [
+                      280.0,
+                      0.0,
+                      900.0,
+                      760.0
+                    ],
+                    "children": [
+                      {
+                        "role": "group",
+                        "key": "tool-titlebar",
+                        "bounds": [
+                          280.0,
+                          0.0,
+                          900.0,
+                          42.0
+                        ],
+                        "children": [
+                          {
+                            "role": "label",
+                            "name": "JSON Generator",
+                            "bounds": [
+                              292.0,
+                              12.9,
+                              741.2,
+                              16.3
+                            ]
+                          },
+                          {
+                            "role": "button",
+                            "key": "tool-generate",
+                            "name": "Generate",
+                            "states": [
+                              "focused"
+                            ],
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              1041.2,
+                              8.0,
+                              70.7,
+                              26.0
+                            ]
+                          },
+                          {
+                            "role": "button",
+                            "key": "tool-copy",
+                            "name": "Copy tool output",
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              1119.9,
+                              8.0,
+                              48.2,
+                              26.0
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "role": "group",
+                        "key": "tool-input-panel",
+                        "bounds": [
+                          280.0,
+                          42.0,
+                          450.0,
+                          718.0
+                        ],
+                        "children": [
+                          {
+                            "role": "group",
+                            "key": "tool-input-title",
+                            "bounds": [
+                              280.0,
+                              42.0,
+                              450.0,
+                              34.0
+                            ],
+                            "children": [
+                              {
+                                "role": "label",
+                                "name": "SCHEMA",
+                                "bounds": [
+                                  290.0,
+                                  51.8,
+                                  50.5,
+                                  14.4
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "role": "multiline-text-input",
+                            "key": "tool-input",
+                            "name": "Developer tool input",
+                            "value": "{\n  \"id\": \"string.uuid\",\n  \"firstName\": \"person.firstName\",\n  \"lastName\": \"person.lastName\",\n  \"email\": \"internet.email\",\n  \"_count\": 3\n}",
+                            "placeholder": "Enter schema JSON",
+                            "actions": [
+                              "click",
+                              "focus",
+                              "set-value",
+                              "replace-selected-text",
+                              "set-text-selection"
+                            ],
+                            "bounds": [
+                              280.0,
+                              76.0,
+                              450.0,
+                              684.0
+                            ],
+                            "selection": [
+                              7,
+                              1,
+                              7,
+                              1
+                            ]
+                          },
+                          {
+                            "role": "group",
+                            "key": "tool-secret-empty",
+                            "bounds": [
+                              280.0,
+                              760.0,
+                              450.0,
+                              0.0
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "role": "group",
+                        "key": "tool-output-panel",
+                        "bounds": [
+                          730.0,
+                          42.0,
+                          450.0,
+                          718.0
+                        ],
+                        "children": [
+                          {
+                            "role": "group",
+                            "key": "tool-output-title",
+                            "bounds": [
+                              730.0,
+                              42.0,
+                              450.0,
+                              34.0
+                            ],
+                            "children": [
+                              {
+                                "role": "label",
+                                "name": "OUTPUT",
+                                "bounds": [
+                                  740.0,
+                                  51.8,
+                                  48.4,
+                                  14.4
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "role": "multiline-text-input",
+                            "key": "tool-output",
+                            "name": "Developer tool output",
+                            "value": "[\n  {\n    \"id\": \"51009829-6885-40c9-8ce3-29bb4fa87b8e\",\n    \"firstName\": \"Maya\",\n    \"lastName\": \"Rossi\",\n    \"email\": \"mina.brown@example.com\"\n  },\n  {\n    \"id\": \"7af132f8-c5c2-44df-9669-a51e83239adb\",\n    \"firstName\": \"Liam\",\n    \"lastName\": \"Brown\",\n    \"email\": \"noah.brown@example.com\"\n  },\n  {\n    \"id\": \"f1bcceef-be3b-445d-a1d3-66c519a66717\",\n    \"firstName\": \"Ava\",\n    \"lastName\": \"Patel\",\n    \"email\": \"sofia.brown@example.com\"\n  }\n]",
+                            "states": [
+                              "read-only"
+                            ],
+                            "actions": [
+                              "click",
+                              "focus",
+                              "set-text-selection"
+                            ],
+                            "bounds": [
+                              730.0,
+                              76.0,
+                              450.0,
+                              684.0
+                            ],
+                            "selection": [
+                              20,
+                              1,
+                              20,
+                              1
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "role": "status",
+        "states": [
+          "live-polite"
+        ],
+        "bounds": [
+          0.0,
+          0.0,
+          1.0,
+          1.0
+        ]
+      }
+    ]
+  }
+}

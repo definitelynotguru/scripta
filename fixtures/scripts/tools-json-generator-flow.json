@@ -1,0 +1,6 @@
+[
+  {"t":0.1,"type":"tap","key":"space-tools"},
+  {"t":0.3,"type":"tap","key":"tool-16"},
+  {"t":0.8,"type":"tap","key":"tool-generate"},
+  {"t":1.35,"type":"mark","name":"done"}
+]
