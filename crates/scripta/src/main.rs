@@ -48,6 +48,8 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 const APP_ID: &str = "dev.scripta.app";
+const NOTE_LINK_PREVIEW_OPEN_WAKE: rune::WakeKey = rune::WakeKey::new(0x4e4c_485f_4f50_454e);
+const NOTE_LINK_PREVIEW_CLOSE_WAKE: rune::WakeKey = rune::WakeKey::new(0x4e4c_485f_434c_4f53);
 
 static IMAGE_PATTERN: LazyLock<regex::Regex> = LazyLock::new(|| {
     regex::Regex::new(r"!\[([^\]\n]*)\]\(([^)\s]+)(?:\s+[^)]*)?\)").expect("Markdown image regex")
@@ -1901,6 +1903,11 @@ struct State {
     note_link_picker_open: bool,
     note_link_picker_index: usize,
     note_link_hover: Option<(String, [f32; 4])>,
+    note_link_hover_target: Option<(String, [f32; 4])>,
+    note_link_hover_open_deadline: Option<f64>,
+    note_link_hover_close_deadline: Option<f64>,
+    note_link_hover_popup: bool,
+    note_link_primary_modifier: bool,
     note_inspector_open: bool,
     note_inspector_tab: String,
     note_annotation_filter: String,
@@ -2466,6 +2473,11 @@ impl State {
             note_link_picker_open: false,
             note_link_picker_index: 0,
             note_link_hover: None,
+            note_link_hover_target: None,
+            note_link_hover_open_deadline: None,
+            note_link_hover_close_deadline: None,
+            note_link_hover_popup: false,
+            note_link_primary_modifier: false,
             note_inspector_open: true,
             note_inspector_tab: "links".into(),
             note_annotation_filter: "all".into(),
@@ -2944,6 +2956,11 @@ impl State {
             self.note_properties_edit.replace_text("");
         }
         self.note_due_calendar_open = false;
+        self.note_link_hover = None;
+        self.note_link_hover_target = None;
+        self.note_link_hover_open_deadline = None;
+        self.note_link_hover_close_deadline = None;
+        self.note_link_hover_popup = false;
         self.sync_note_editor_blocks();
         self.note_annotation_filter = "all".into();
         self.note_dirty = false;
@@ -4356,6 +4373,31 @@ impl State {
             }
         }
         format!("{base} {}", index + 1)
+    }
+
+    fn schedule_note_link_preview_open(&mut self, clock: f64, tx: &mut Tx) {
+        self.note_link_hover_open_deadline = Some(clock + 0.3);
+        tx.wake_after_key(
+            NOTE_LINK_PREVIEW_OPEN_WAKE,
+            std::time::Duration::from_millis(300),
+        );
+    }
+
+    fn schedule_note_link_preview_close(&mut self, clock: f64, tx: &mut Tx) {
+        self.note_link_hover_close_deadline = Some(clock + 0.3);
+        tx.wake_after_key(
+            NOTE_LINK_PREVIEW_CLOSE_WAKE,
+            std::time::Duration::from_millis(300),
+        );
+    }
+
+    fn dismiss_note_link_preview(&mut self, tx: &mut Tx) {
+        self.note_link_hover = None;
+        self.note_link_hover_target = None;
+        self.note_link_hover_open_deadline = None;
+        self.note_link_hover_close_deadline = None;
+        tx.cancel_wake(NOTE_LINK_PREVIEW_OPEN_WAKE);
+        tx.cancel_wake(NOTE_LINK_PREVIEW_CLOSE_WAKE);
     }
 
     fn rewrite_planned_internal_link(
@@ -17295,6 +17337,15 @@ fn note_link_hover_overlay(s: &State, note_has_tags: bool) -> Option<El> {
             .key("note-link-hover-preview")
             .role("tooltip")
             .label(format!("Internal link preview {title}"))
+            .on_hover_change(|s: &mut State, hovered, tx: &mut Tx| {
+                s.note_link_hover_popup = hovered;
+                if hovered {
+                    s.note_link_hover_close_deadline = None;
+                    tx.cancel_wake(NOTE_LINK_PREVIEW_CLOSE_WAKE);
+                } else if s.note_link_hover.is_some() && s.note_link_hover_target.is_none() {
+                    s.schedule_note_link_preview_close(tx.clock(), tx);
+                }
+            })
             .absolute(x, y)
             .w(420.0)
             .max_h(200.0)
@@ -17999,9 +18050,27 @@ fn note_detail(s: &State) -> El {
                     })
                     .link_pill_key(link_key)
                     .selectable(true)
-                    .on_link_hover(|s: &mut State, url, rect, _: &mut Tx| {
-                        s.note_link_hover =
-                            url.zip(rect).map(|(url, rect)| (url.to_string(), rect));
+                    .on_link_hover(|s: &mut State, url, rect, tx: &mut Tx| {
+                        if let Some((url, rect)) = url.zip(rect) {
+                            let url = url.to_string();
+                            let can_open = note_link_hover_content(s, &url).is_some();
+                            s.note_link_hover_target = Some((url, rect));
+                            s.note_link_hover_close_deadline = None;
+                            tx.cancel_wake(NOTE_LINK_PREVIEW_CLOSE_WAKE);
+                            if can_open && s.note_link_primary_modifier {
+                                s.schedule_note_link_preview_open(tx.clock(), tx);
+                            } else {
+                                s.note_link_hover_open_deadline = None;
+                                tx.cancel_wake(NOTE_LINK_PREVIEW_OPEN_WAKE);
+                            }
+                        } else {
+                            s.note_link_hover_target = None;
+                            s.note_link_hover_open_deadline = None;
+                            tx.cancel_wake(NOTE_LINK_PREVIEW_OPEN_WAKE);
+                            if s.note_link_hover.is_some() && !s.note_link_hover_popup {
+                                s.schedule_note_link_preview_close(tx.clock(), tx);
+                            }
+                        }
                     })
                     .on_link_hover_key("notes-internal-links")
                     .on_link(|s: &mut State, url| s.open_internal_url(url))
@@ -28492,7 +28561,46 @@ fn seed_demo(s: &mut State) {
     s.status = "Demo vault seeded".into();
 }
 
+fn note_link_modifiers(s: &mut State, mods: rune::Mods, tx: &mut Tx) {
+    let primary = mods.cmd || mods.ctrl;
+    if primary == s.note_link_primary_modifier {
+        return;
+    }
+    s.note_link_primary_modifier = primary;
+    if primary {
+        let can_open = s
+            .note_link_hover_target
+            .as_ref()
+            .is_some_and(|(url, _)| note_link_hover_content(s, url).is_some());
+        if can_open {
+            s.schedule_note_link_preview_open(tx.clock(), tx);
+        }
+    } else {
+        s.dismiss_note_link_preview(tx);
+    }
+}
+
 fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
+    if let Some(deadline) = s.note_link_hover_open_deadline
+        && clock >= deadline
+    {
+        s.note_link_hover_open_deadline = None;
+        if s.note_link_primary_modifier
+            && let Some(target) = s.note_link_hover_target.clone()
+        {
+            s.note_link_hover = Some(target);
+            return true;
+        }
+    }
+    if let Some(deadline) = s.note_link_hover_close_deadline
+        && clock >= deadline
+    {
+        s.note_link_hover_close_deadline = None;
+        if s.note_link_hover_target.is_none() && !s.note_link_hover_popup {
+            s.note_link_hover = None;
+            return true;
+        }
+    }
     if s.http_devtools_open && s.http_devtools_tab == 1 {
         tx.wake_at(clock + 0.1);
         if s.poll_http_terminal() {
@@ -29019,6 +29127,7 @@ fn main() {
         on_key: Some(on_key),
         ..AppSpec::new("Scripta", (1180.0, 760.0), State::open, view)
     })
+    .on_modifiers(note_link_modifiers)
     .on_popup_menu(|s: &mut State, request, _: &mut Tx| {
         s.popup_menu = Some(request);
     })
