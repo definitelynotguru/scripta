@@ -1,0 +1,5 @@
+[
+  {"t":0.1,"type":"tap","key":"space-notes"},
+  {"t":0.4,"type":"tap","key":"note-edit-toggle"},
+  {"t":1.0,"type":"mark","name":"done"}
+]

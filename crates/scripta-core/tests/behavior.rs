@@ -1680,6 +1680,14 @@ fn preferences_store_round_trips_atomically() {
             preferences.tasks_auto_cleanup_completed = "7d".into();
             preferences.notes_last_tasks_cleanup_at = 42;
             preferences.compact_list_mode = true;
+            preferences.notes_editor_font_size = 18.0;
+            preferences.notes_editor_font_family = "Inter, sans-serif".into();
+            preferences.notes_editor_code_font_family = "JetBrains Mono, monospace".into();
+            preferences.notes_editor_line_height = 1.7;
+            preferences.notes_editor_limit_width = false;
+            preferences.notes_editor_wrap_tables = true;
+            preferences.notes_editor_line_numbers = true;
+            preferences.notes_editor_indent_size = 4;
         })
         .unwrap();
     let reloaded = scripta_core::PreferencesStore::open_at(&path).unwrap();
@@ -1691,6 +1699,17 @@ fn preferences_store_round_trips_atomically() {
     assert_eq!(reloaded.preferences().tasks_auto_cleanup_completed, "7d");
     assert_eq!(reloaded.preferences().notes_last_tasks_cleanup_at, 42);
     assert!(reloaded.preferences().compact_list_mode);
+    assert_eq!(reloaded.preferences().notes_editor_font_size, 18.0);
+    assert_eq!(reloaded.preferences().notes_editor_font_family, "Inter, sans-serif");
+    assert_eq!(
+        reloaded.preferences().notes_editor_code_font_family,
+        "JetBrains Mono, monospace"
+    );
+    assert_eq!(reloaded.preferences().notes_editor_line_height, 1.7);
+    assert!(!reloaded.preferences().notes_editor_limit_width);
+    assert!(reloaded.preferences().notes_editor_wrap_tables);
+    assert!(reloaded.preferences().notes_editor_line_numbers);
+    assert_eq!(reloaded.preferences().notes_editor_indent_size, 4);
     assert!(path.exists());
 }
 

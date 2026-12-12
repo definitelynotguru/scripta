@@ -128,7 +128,22 @@ These were initially suspected missing capabilities but turned out to be composi
 
 ## Upstream candidates
 
-None yet. Do not file an issue from speculation; each candidate must have a minimal reproduction, an explanation of why existing Rune APIs cannot express it, and the massCode feature blocked by it.
+Do not file an issue from speculation; each candidate must have a minimal reproduction or explicit API evidence, an explanation of why existing Rune APIs cannot express it, and the massCode feature blocked by it.
+
+### RU-010: Per-range font families inside editable `text_input`
+
+Status: filed upstream feature request [#6556](https://github.com/anomalyco/rune/issues/6556).
+
+massCode Notes has separate `fontFamily` and `codeFontFamily` settings. A faithful raw Markdown editor needs normal text in the configured body family while inline and fenced code ranges use the configured code family.
+
+Current Rune evidence:
+
+- `TextStyle::family` configures the whole input.
+- `Span` decorations can mark ranges as `mono`, but cannot select an arbitrary family.
+- `El::span_family` accepts arbitrary families, but its API documentation says it is ignored on `text_input`.
+- `Block::Code` provides the line-number gutter used by Scripta, but code blocks force monospace shaping for every line, so it cannot be combined with a proportional configured body font.
+
+Consequence: Scripta currently chooses the built-in gutter and accepts monospaced raw-editor text as a compromise. A minimal upstream feature request should ask for input-safe per-range family overrides, or a line-number gutter API that does not require reclassifying every paragraph as `Block::Code`.
 
 ## Performance observations that may become upstream reports
 

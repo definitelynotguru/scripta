@@ -40,6 +40,116 @@ use sha2::{Digest, Sha256};
 
 const APP_ID: &str = "dev.scripta.app";
 
+fn cached_font_family(family: &str) -> rune::tok::Family {
+    static CACHE: LazyLock<Mutex<BTreeMap<String, &'static str>>> =
+        LazyLock::new(|| Mutex::new(BTreeMap::new()));
+    let family = family.trim();
+    if family.is_empty() {
+        return rune::tok::Family::Sans;
+    }
+    let mut cache = CACHE.lock().expect("font family cache");
+    if let Some(cached) = cache.get(family) {
+        return rune::tok::Family::Named(cached);
+    }
+    let leaked: &'static str = Box::leak(family.to_string().into_boxed_str());
+    cache.insert(family.to_string(), leaked);
+    rune::tok::Family::Named(leaked)
+}
+
+fn notes_editor_text_style(preferences: &scripta_core::AppPreferences) -> rune::tok::TextStyle {
+    let size = preferences.notes_editor_font_size.max(1.0);
+    rune::tok::TextStyle::new(size, 400.0)
+        .family(cached_font_family(&preferences.notes_editor_font_family))
+        .lh((size * preferences.notes_editor_line_height.max(1.0)).max(size + 1.0))
+}
+
+fn markdown_editor_spans(content: &str, font_size: f32) -> Vec<Span> {
+    static INLINE_CODE: LazyLock<regex::Regex> =
+        LazyLock::new(|| regex::Regex::new(r"`([^`\n]+)`").expect("inline code regex"));
+    static BOLD: LazyLock<regex::Regex> =
+        LazyLock::new(|| regex::Regex::new(r"\*\*([^*\n]+)\*\*").expect("bold regex"));
+    static LINK: LazyLock<regex::Regex> =
+        LazyLock::new(|| regex::Regex::new(r"\[[^\]\n]+\]\([^\)\n]+\)").expect("link regex"));
+
+    let mut spans = Vec::new();
+    let mut in_fence = false;
+    let mut offset = 0;
+    for raw_line in content.split_inclusive('\n') {
+        let line = raw_line.strip_suffix('\n').unwrap_or(raw_line);
+        let start = offset;
+        let end = start + line.len();
+        let trimmed = line.trim_start();
+        let indent = line.len() - trimmed.len();
+        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
+            in_fence = !in_fence;
+            spans.push(
+                Span::new(start, end)
+                    .mono()
+                    .color(MC.faint)
+                    .bg(MC.hover.alpha(0.45), 2.0),
+            );
+        } else if in_fence {
+            spans.push(Span::new(start, end).mono().color(MC.text));
+        } else {
+            let heading_level = trimmed.chars().take_while(|ch| *ch == '#').count();
+            if (1..=6).contains(&heading_level)
+                && trimmed
+                    .chars()
+                    .nth(heading_level)
+                    .is_some_and(char::is_whitespace)
+            {
+                spans.push(
+                    Span::new(start, end)
+                        .bold()
+                        .size(font_size * (1.35 - heading_level as f32 * 0.05))
+                        .color(MC.text_strong),
+                );
+            }
+            if trimmed.starts_with('>') {
+                spans.push(Span::new(start, end).color(MC.muted).italic());
+                spans.push(
+                    Span::new(start + indent, start + indent + 1)
+                        .color(MC.accent)
+                        .bold(),
+                );
+            }
+            for marker in ["- [ ]", "- [x]", "- [X]", "- ", "* ", "+ "] {
+                if trimmed.starts_with(marker) {
+                    spans.push(
+                        Span::new(start + indent, start + indent + marker.len())
+                            .color(MC.accent)
+                            .bold(),
+                    );
+                    break;
+                }
+            }
+            for found in INLINE_CODE.find_iter(line) {
+                spans.push(
+                    Span::new(start + found.start(), start + found.end())
+                        .mono()
+                        .bg(MC.hover.alpha(0.65), 2.0),
+                );
+            }
+            for found in BOLD.find_iter(line) {
+                spans.push(
+                    Span::new(start + found.start(), start + found.end())
+                        .bold()
+                        .color(MC.text_strong),
+                );
+            }
+            for found in LINK.find_iter(line) {
+                spans.push(
+                    Span::new(start + found.start(), start + found.end())
+                        .color(MC.accent)
+                        .underline(MC.accent),
+                );
+            }
+        }
+        offset += raw_line.len();
+    }
+    spans
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 enum Space {
     Code,
@@ -621,6 +731,10 @@ struct State {
     vault_doctor_report: Option<scripta_core::VaultDoctorReport>,
     settings_http_timeout_edit: TextEdit,
     settings_http_redirects_edit: TextEdit,
+    settings_notes_font_size_edit: TextEdit,
+    settings_notes_font_family_edit: TextEdit,
+    settings_notes_code_font_family_edit: TextEdit,
+    settings_notes_indent_size_edit: TextEdit,
     math: scripta_core::MathNotebook,
     math_editor: TextEdit,
     math_name_edit: TextEdit,
@@ -953,6 +1067,18 @@ impl State {
             ),
             settings_http_redirects_edit: TextEdit::new(
                 preference_snapshot.http_max_redirects.to_string(),
+            ),
+            settings_notes_font_size_edit: TextEdit::new(
+                preference_snapshot.notes_editor_font_size.to_string(),
+            ),
+            settings_notes_font_family_edit: TextEdit::new(
+                preference_snapshot.notes_editor_font_family.clone(),
+            ),
+            settings_notes_code_font_family_edit: TextEdit::new(
+                preference_snapshot.notes_editor_code_font_family.clone(),
+            ),
+            settings_notes_indent_size_edit: TextEdit::new(
+                preference_snapshot.notes_editor_indent_size.to_string(),
             ),
             math,
             math_editor: TextEdit::new(""),
@@ -1448,6 +1574,8 @@ impl State {
             self.note_properties_edit.replace_text("");
             self.note_task_due_edit.replace_text("");
         }
+        self.sync_note_editor_blocks();
+        self.note_annotation_filter = "all".into();
         self.note_dirty = false;
         self.note_dirty_deadline = None;
     }
@@ -1840,6 +1968,7 @@ impl State {
     }
 
     fn mark_note_dirty(&mut self, tx: &mut Tx) {
+        self.sync_note_editor_blocks();
         self.note_dirty = true;
         let deadline = tx.clock() + 0.5;
         self.note_dirty_deadline = Some(deadline);
@@ -3457,6 +3586,85 @@ runtime:
         if let Err(error) = self.preferences.update(mutate) {
             self.status = format!("Preferences save failed: {error}");
         }
+    }
+
+    fn sync_note_editor_blocks(&mut self) {
+        let lines = 1 + self
+            .note_editor
+            .text
+            .bytes()
+            .filter(|byte| *byte == b'\n')
+            .count();
+        if self.note_editor.blocks().len() != lines
+            || self
+                .note_editor
+                .blocks()
+                .iter()
+                .any(|block| *block != Block::Code)
+        {
+            self.note_editor.set_blocks(vec![Block::Code; lines]);
+        }
+    }
+
+    fn save_notes_editor_settings(&mut self) {
+        let font_size = self
+            .settings_notes_font_size_edit
+            .text
+            .trim()
+            .parse::<f32>()
+            .ok()
+            .map(|value| value.max(1.0));
+        let indent_size = self
+            .settings_notes_indent_size_edit
+            .text
+            .trim()
+            .parse::<u32>()
+            .ok()
+            .map(|value| value.max(1));
+        let font_family = self.settings_notes_font_family_edit.text.trim().to_string();
+        let code_font_family = self
+            .settings_notes_code_font_family_edit
+            .text
+            .trim()
+            .to_string();
+        self.update_preferences(|preferences| {
+            if let Some(font_size) = font_size {
+                preferences.notes_editor_font_size = font_size;
+            }
+            if let Some(indent_size) = indent_size {
+                preferences.notes_editor_indent_size = indent_size;
+            }
+            if !font_family.is_empty() {
+                preferences.notes_editor_font_family = font_family;
+            }
+            if !code_font_family.is_empty() {
+                preferences.notes_editor_code_font_family = code_font_family;
+            }
+        });
+    }
+
+    fn set_notes_editor_line_height(&mut self, value: f32) {
+        self.update_preferences(|preferences| {
+            preferences.notes_editor_line_height = value;
+        });
+    }
+
+    fn toggle_notes_editor_limit_width(&mut self) {
+        self.update_preferences(|preferences| {
+            preferences.notes_editor_limit_width = !preferences.notes_editor_limit_width;
+        });
+    }
+
+    fn toggle_notes_editor_wrap_tables(&mut self) {
+        self.update_preferences(|preferences| {
+            preferences.notes_editor_wrap_tables = !preferences.notes_editor_wrap_tables;
+        });
+    }
+
+    fn toggle_notes_editor_line_numbers(&mut self) {
+        self.update_preferences(|preferences| {
+            preferences.notes_editor_line_numbers = !preferences.notes_editor_line_numbers;
+        });
     }
 
     fn toggle_compact_list_mode(&mut self) {
@@ -13783,23 +13991,77 @@ fn note_detail(s: &State) -> El {
     let body = if s.note_mindmap_open {
         note_mindmap(s, &note)
     } else if s.note_edit_mode {
-        let editor = text_input(&s.note_editor, type_::BODY.mono().lh(20.0))
-            .key("note-editor")
-            .label("Markdown note editor")
-            .color(MC.text)
-            .caret(MC.text_strong, MC.accent.alpha(0.25))
-            .w_full()
-            .grow(1.0)
-            .min_h(0.0)
-            .px(14.0)
-            .py(12.0)
-            .fill(MC.editor)
-            .return_inserts_newline(true)
-            .on_edit(|s: &mut State| &mut s.note_editor)
-            .on_input_change(|s: &mut State, tx: &mut Tx| {
+        let notes_editor_preferences = s.preferences.preferences();
+        let editor = text_input(
+            &s.note_editor,
+            notes_editor_text_style(notes_editor_preferences),
+        )
+        .key("note-editor")
+        .label("Markdown note editor")
+        .color(MC.text)
+        .caret(MC.text_strong, MC.accent.alpha(0.25))
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .px(14.0)
+        .py(12.0)
+        .fill(MC.editor)
+        .return_inserts_newline(true)
+        .spans(markdown_editor_spans(
+            &s.note_editor.text,
+            notes_editor_preferences.notes_editor_font_size,
+        ))
+        .rich_style(RichStyle {
+            code_bg: Color::TRANSPARENT,
+            code_block_bg: Color::TRANSPARENT,
+            ..RichStyle::default()
+        })
+        .code_block_style(
+            CodeBlockStyle::new()
+                .line_numbers(notes_editor_preferences.notes_editor_line_numbers)
+                .padding(0.0, 0.0)
+                .spacing(0.0)
+                .line_number_color(MC.faint)
+                .gutter_divider(Color::TRANSPARENT),
+        )
+        .on_edit(|s: &mut State| &mut s.note_editor)
+        .on_input_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
+            if ev.key != Key::Tab {
+                return false;
+            }
+            let indent_size = s.preferences.preferences().notes_editor_indent_size.max(1) as usize;
+            let (start, end) = s.note_editor.range();
+            if ev.mods.shift {
+                let line_start = s.note_editor.text[..start]
+                    .rfind('\n')
+                    .map_or(0, |index| index + 1);
+                let removable = s.note_editor.text[line_start..]
+                    .chars()
+                    .take(indent_size)
+                    .take_while(|ch| *ch == ' ')
+                    .count();
+                if removable > 0 {
+                    s.note_editor
+                        .set_selection(line_start, line_start + removable);
+                    s.note_editor.insert("");
+                    s.note_editor.set_selection(
+                        start.saturating_sub(removable),
+                        start.saturating_sub(removable),
+                    );
+                    s.mark_note_dirty(tx);
+                }
+            } else {
+                s.note_editor.set_selection(start, end);
+                s.note_editor.insert(&" ".repeat(indent_size));
                 s.mark_note_dirty(tx);
-                s.update_note_link_picker();
-            });
+            }
+            s.update_note_link_picker();
+            true
+        })
+        .on_input_change(|s: &mut State, tx: &mut Tx| {
+            s.mark_note_dirty(tx);
+            s.update_note_link_picker();
+        });
         if let Some(picker) = note_link_picker_overlay(s) {
             col()
                 .key("note-editor-with-link-picker")
@@ -19409,6 +19671,69 @@ fn vault_doctor_settings_panel(s: &State) -> El {
         .into()
 }
 
+fn settings_input_row(
+    key: &'static str,
+    title: &'static str,
+    description: &'static str,
+    edit: &TextEdit,
+    access: impl for<'a> Fn(&'a mut State) -> &'a mut TextEdit + Copy + 'static,
+    on_change: impl Fn(&mut State) + Copy + 'static,
+) -> El {
+    col()
+        .key(format!("{key}-row"))
+        .w_full()
+        .gap(4.0)
+        .child(text(title).font(type_::LABEL).color(MC.text))
+        .child(text(description).font(type_::LABEL).color(MC.faint))
+        .child(
+            text_input(edit, type_::BODY.mono())
+                .key(key)
+                .label(title)
+                .single_line()
+                .w(280.0)
+                .h(30.0)
+                .px(8.0)
+                .fill(MC.editor)
+                .border(1.0, MC.border)
+                .radius(4.0)
+                .color(MC.text)
+                .on_edit(move |s: &mut State| access(s))
+                .on_input_change(move |s: &mut State, _: &mut Tx| on_change(s)),
+        )
+}
+
+fn settings_toggle_row(
+    key: &'static str,
+    title: &'static str,
+    description: &'static str,
+    value: bool,
+    on_press: impl Fn(&mut State) + 'static,
+) -> El {
+    row()
+        .key(key)
+        .role("button")
+        .label(format!("Toggle {title}"))
+        .focusable(true)
+        .min_h(42.0)
+        .px(10.0)
+        .center_y()
+        .radius(5.0)
+        .fill(MC.list)
+        .hover(MC.hover)
+        .on_press(move |s: &mut State, _: &mut Tx| on_press(s))
+        .child(
+            col()
+                .grow(1.0)
+                .child(text(title).font(type_::BODY).color(MC.text))
+                .child(text(description).font(type_::LABEL).color(MC.faint)),
+        )
+        .child(
+            text(if value { "On" } else { "Off" })
+                .font(type_::LABEL)
+                .color(if value { MC.success } else { MC.muted }),
+        )
+}
+
 fn settings_space(s: &State) -> El {
     const SECTIONS: &[&str] = &["General", "HTTP", "Storage", "About", "Notes"];
     let mut section_rows = col().key("settings-sections").w_full().gap(1.0);
@@ -19687,6 +20012,106 @@ fn settings_space(s: &State) -> El {
             .w_full()
             .gap(10.0)
             .child(text("Notes").font(type_::TITLE).color(MC.text_strong))
+            .child(text("Notes editor").font(type_::SECTION).color(MC.faint))
+            .child(settings_input_row(
+                "settings-notes-font-size",
+                "Font size",
+                "Editor text size in points",
+                &s.settings_notes_font_size_edit,
+                |s: &mut State| &mut s.settings_notes_font_size_edit,
+                |s: &mut State| s.save_notes_editor_settings(),
+            ))
+            .child(settings_input_row(
+                "settings-notes-font-family",
+                "Font family",
+                "CSS-style family list for note text",
+                &s.settings_notes_font_family_edit,
+                |s: &mut State| &mut s.settings_notes_font_family_edit,
+                |s: &mut State| s.save_notes_editor_settings(),
+            ))
+            .child(settings_input_row(
+                "settings-notes-code-font-family",
+                "Code font family",
+                "CSS-style family list for code blocks",
+                &s.settings_notes_code_font_family_edit,
+                |s: &mut State| &mut s.settings_notes_code_font_family_edit,
+                |s: &mut State| s.save_notes_editor_settings(),
+            ))
+            .child(
+                row()
+                    .key("settings-notes-line-height-menu")
+                    .role("button")
+                    .label("Choose notes editor line height")
+                    .focusable(true)
+                    .min_h(42.0)
+                    .px(10.0)
+                    .center_y()
+                    .radius(5.0)
+                    .fill(MC.list)
+                    .hover(MC.hover)
+                    .on_press(|s: &mut State, tx: &mut Tx| {
+                        let current = s.preferences.preferences().notes_editor_line_height;
+                        let menu = PopupMenu::new()
+                            .item(PopupItem::new("lh-compact", "Compact (1.4)").checked((current - 1.4).abs() < 0.01))
+                            .item(PopupItem::new("lh-default", "Default (1.54)").checked((current - 1.54).abs() < 0.01))
+                            .item(PopupItem::new("lh-relaxed", "Relaxed (1.7)").checked((current - 1.7).abs() < 0.01));
+                        tx.popup_menu(
+                            menu,
+                            rune::PointerPress { x: 720.0, y: 300.0 },
+                            |s: &mut State, picked, _: &mut Tx| {
+                                let value = match picked.as_deref() {
+                                    Some("lh-compact") => Some(1.4),
+                                    Some("lh-default") => Some(1.54),
+                                    Some("lh-relaxed") => Some(1.7),
+                                    _ => None,
+                                };
+                                if let Some(value) = value {
+                                    s.set_notes_editor_line_height(value);
+                                }
+                            },
+                        );
+                    })
+                    .child(
+                        col()
+                            .grow(1.0)
+                            .child(text("Line height").font(type_::BODY).color(MC.text))
+                            .child(text("Spacing between lines").font(type_::LABEL).color(MC.faint)),
+                    )
+                    .child(
+                        text(format!("{:.2}", preferences.notes_editor_line_height))
+                            .font(type_::LABEL)
+                            .color(MC.success),
+                    ),
+            )
+            .child(settings_input_row(
+                "settings-notes-indent-size",
+                "Indent size",
+                "Spaces per indentation level",
+                &s.settings_notes_indent_size_edit,
+                |s: &mut State| &mut s.settings_notes_indent_size_edit,
+                |s: &mut State| s.save_notes_editor_settings(),
+            ))
+            .child(settings_toggle_row(
+                "settings-notes-limit-width",
+                "Limit editor width",
+                "Center long-form text in a readable column",
+                preferences.notes_editor_limit_width,
+                |s: &mut State| s.toggle_notes_editor_limit_width(),
+            ))
+            .child(settings_toggle_row(
+                "settings-notes-wrap-tables",
+                "Wrap tables",
+                "Wrap wide table content in the editor",
+                preferences.notes_editor_wrap_tables,
+                |s: &mut State| s.toggle_notes_editor_wrap_tables(),
+            ))
+            .child(settings_toggle_row(
+                "settings-notes-line-numbers",
+                "Line numbers",
+                "Show line numbers in the editor",
+                preferences.notes_editor_line_numbers,
+                |s: &mut State| s.toggle_notes_editor_line_numbers(),
+            ))
             .child(text("Tasks").font(type_::SECTION).color(MC.faint))
             .child(
                 row()

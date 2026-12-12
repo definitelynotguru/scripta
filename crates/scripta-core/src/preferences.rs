@@ -25,6 +25,14 @@ pub struct AppPreferences {
     pub tasks_auto_cleanup_completed: String,
     pub notes_last_tasks_cleanup_at: u64,
     pub compact_list_mode: bool,
+    pub notes_editor_font_size: f32,
+    pub notes_editor_font_family: String,
+    pub notes_editor_code_font_family: String,
+    pub notes_editor_line_height: f32,
+    pub notes_editor_limit_width: bool,
+    pub notes_editor_wrap_tables: bool,
+    pub notes_editor_line_numbers: bool,
+    pub notes_editor_indent_size: u32,
 }
 
 impl Default for AppPreferences {
@@ -45,6 +53,14 @@ impl Default for AppPreferences {
             tasks_auto_cleanup_completed: "never".into(),
             notes_last_tasks_cleanup_at: 0,
             compact_list_mode: false,
+            notes_editor_font_size: 14.0,
+            notes_editor_font_family: "system-ui, -apple-system, sans-serif".into(),
+            notes_editor_code_font_family: "SF Mono, Consolas, Menlo, Ubuntu Mono, monospace".into(),
+            notes_editor_line_height: 1.54,
+            notes_editor_limit_width: true,
+            notes_editor_wrap_tables: false,
+            notes_editor_line_numbers: false,
+            notes_editor_indent_size: 2,
         }
     }
 }
