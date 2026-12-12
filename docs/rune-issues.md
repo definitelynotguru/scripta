@@ -123,6 +123,7 @@ Confirmed positive findings while porting massCode:
 - `tx.copy(text)` is available for clipboard writes.
 - `SecretInput` supports hidden/revealed password-style values.
 - `canvas(Shape::stroke(...)).on_drag` supplies element-local drawing coordinates.
+- `ImageCache::file_scaled`, `svg`, `load_scaled`, and `load_mime` cover local/generated image embeds. Native `ImageCache::url` intentionally has no HTTP client; Scripta fetches remote bytes itself, then uses `load_scaled`/`load_mime`. This is documented upstream behavior rather than a bug.
 
 These were initially suspected missing capabilities but turned out to be composition/documentation work rather than upstream blockers.
 

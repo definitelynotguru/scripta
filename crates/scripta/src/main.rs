@@ -440,6 +440,167 @@ fn write_notes_asset_png(notes_root: &std::path::Path, png: &[u8]) -> Result<Str
     Err("could not allocate a unique notes asset name".into())
 }
 
+struct RemoteImageEntry {
+    in_flight: bool,
+    result: Option<Result<(Arc<[u8]>, String), String>>,
+    images: BTreeMap<u32, rune::Image>,
+}
+
+static REMOTE_IMAGES: LazyLock<Mutex<BTreeMap<String, RemoteImageEntry>>> =
+    LazyLock::new(|| Mutex::new(BTreeMap::new()));
+static REMOTE_IMAGE_WAKER: LazyLock<Mutex<Option<rune::Waker>>> =
+    LazyLock::new(|| Mutex::new(None));
+
+fn fetch_remote_image(url: &str) -> Result<(Arc<[u8]>, String), String> {
+    const MAX_REMOTE_IMAGE_BYTES: u64 = 16 * 1024 * 1024;
+
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(std::time::Duration::from_millis(15_000)))
+        .build()
+        .into();
+    let mut response = agent
+        .get(url)
+        .call()
+        .map_err(|error| format!("remote image request failed: {error}"))?;
+    let mime = response
+        .headers()
+        .iter()
+        .find(|(name, _)| name.as_str().eq_ignore_ascii_case("content-type"))
+        .and_then(|(_, value)| value.to_str().ok())
+        .unwrap_or("")
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let mut bytes = Vec::new();
+    response
+        .body_mut()
+        .with_config()
+        .reader()
+        .take(MAX_REMOTE_IMAGE_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| format!("remote image read failed: {error}"))?;
+    if bytes.len() as u64 > MAX_REMOTE_IMAGE_BYTES {
+        return Err("remote image exceeds 16 MiB".into());
+    }
+    Ok((bytes.into(), mime))
+}
+
+fn data_note_image(cache: &rune::ImageCache, source: &str, width: f32) -> Option<rune::Image> {
+    use base64::Engine as _;
+
+    thread_local! {
+        static IMAGES: RefCell<BTreeMap<String, rune::Image>> = RefCell::new(BTreeMap::new());
+    }
+    let rest = source.strip_prefix("data:")?;
+    let (metadata, data) = rest.split_once(',')?;
+    let mime = metadata
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    let base64_encoded = metadata
+        .split(';')
+        .skip(1)
+        .any(|part| part.eq_ignore_ascii_case("base64"));
+    let bytes = if base64_encoded {
+        base64::engine::general_purpose::STANDARD
+            .decode(data)
+            .ok()?
+    } else {
+        percent_decode_path(data).into_bytes()
+    };
+    if bytes.is_empty() {
+        return None;
+    }
+    let key = format!("{width:.1}\n{source}");
+    IMAGES.with(|images| {
+        let mut images = images.borrow_mut();
+        if let Some(image) = images.get(&key) {
+            return Some(image.clone());
+        }
+        let image = if mime == "image/svg+xml" {
+            cache.svg(bytes, width, 1.0)
+        } else {
+            cache.load_scaled(bytes, width, 1.0)
+        };
+        if images.len() >= 32 {
+            images.clear();
+        }
+        images.insert(key, image.clone());
+        Some(image)
+    })
+}
+
+fn remote_note_image(cache: &rune::ImageCache, source: &str, width: f32) -> Option<rune::Image> {
+    let Ok(remote_url) = url::Url::parse(source) else {
+        return None;
+    };
+    if !matches!(remote_url.scheme(), "http" | "https") {
+        return None;
+    }
+    let key = source.to_string();
+    let width_key = width.to_bits();
+    let mut should_fetch = false;
+    {
+        let mut entries = REMOTE_IMAGES.lock().expect("remote image cache");
+        if entries.len() >= 128 && !entries.contains_key(&key) {
+            entries.retain(|_, entry| entry.in_flight);
+        }
+        let entry = entries.entry(key.clone()).or_insert(RemoteImageEntry {
+            in_flight: false,
+            result: None,
+            images: BTreeMap::new(),
+        });
+        if let Some(image) = entry.images.get(&width_key) {
+            return Some(image.clone());
+        }
+        match &entry.result {
+            Some(Ok((bytes, mime))) => {
+                let image = if mime.eq_ignore_ascii_case("image/svg+xml") {
+                    cache.load_mime(bytes.clone(), mime, width, 1.0)
+                } else {
+                    cache.load_scaled(bytes.clone(), width, 1.0)
+                };
+                if entry.images.len() >= 8 {
+                    entry.images.clear();
+                }
+                entry.images.insert(width_key, image.clone());
+                return Some(image);
+            }
+            Some(Err(_)) => return None,
+            None if !entry.in_flight => {
+                entry.in_flight = true;
+                should_fetch = true;
+            }
+            None => {}
+        }
+    }
+    if should_fetch {
+        let url = source.to_string();
+        std::thread::spawn(move || {
+            let result = fetch_remote_image(&url);
+            {
+                let mut entries = REMOTE_IMAGES.lock().expect("remote image cache");
+                if let Some(entry) = entries.get_mut(&key) {
+                    entry.in_flight = false;
+                    entry.result = Some(result);
+                }
+            }
+            if let Some(waker) = REMOTE_IMAGE_WAKER
+                .lock()
+                .expect("remote image waker")
+                .as_ref()
+            {
+                waker();
+            }
+        });
+    }
+    None
+}
+
 fn markdown_drawing_preview_block_keys(source: &str) -> Vec<(usize, String)> {
     let mut keys = Vec::new();
     let mut offset = 0;
@@ -472,6 +633,12 @@ fn embedded_note_image_for_source(
     if let Some(encoded_id) = source.strip_prefix("masscode://drawing/") {
         let id = percent_decode_path(encoded_id);
         return drawing_embed_image(cache, drawings, &id, width);
+    }
+    if let Some(image) = data_note_image(cache, source, width) {
+        return Some(image);
+    }
+    if let Some(image) = remote_note_image(cache, source, width) {
+        return Some(image);
     }
     note_image_for_source(cache, notes_root, note_path, source, width)
 }
@@ -24002,6 +24169,7 @@ fn close_request(s: &mut State, _: &mut Tx) -> rune::CloseResponse {
 }
 
 fn setup(s: &mut State, waker: rune::Waker) {
+    *REMOTE_IMAGE_WAKER.lock().expect("remote image waker") = Some(waker.clone());
     s.image_cache = Some(Arc::new(rune::ImageCache::new(waker)));
 }
 
