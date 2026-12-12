@@ -807,3 +807,129 @@ pub fn apply_vault_doctor(root: &Path) -> VaultDoctorReport {
     repair_math_state(root);
     scan_vault_doctor(root)
 }
+
+fn replace_frontmatter_id(source: &str, id: u64) -> Option<String> {
+    let rest = if let Some(rest) = source.strip_prefix("---\r\n") {
+        rest
+    } else {
+        source.strip_prefix("---\n")?
+    };
+    let end = rest.find("\n---")?;
+    let frontmatter = &rest[..end];
+    let mut body = &rest[end + 4..];
+    if let Some(stripped) = body.strip_prefix("\r\n") {
+        body = stripped;
+    } else if let Some(stripped) = body.strip_prefix('\n') {
+        body = stripped;
+    }
+    let mut lines = frontmatter.lines().map(str::to_owned).collect::<Vec<_>>();
+    if let Some(line) = lines.iter_mut().find(|line| line.starts_with("id:")) {
+        *line = format!("id: {id}");
+    } else {
+        lines.insert(0, format!("id: {id}"));
+    }
+    Some(format!("---\n{}\n---\n{}", lines.join("\n"), body))
+}
+
+fn write_text_atomic(path: &Path, text: String) -> bool {
+    let temporary = path.with_extension("doctor-tmp");
+    if fs::write(&temporary, text).is_err() {
+        return false;
+    }
+    fs::rename(&temporary, path).is_ok()
+}
+
+fn next_markdown_entity_id(root: &Path, space: &str) -> u64 {
+    let mut next_id = 1_u64;
+    let space_root = root.join(space);
+    for path in markdown_files(&space_root) {
+        if let Ok(source) = fs::read_to_string(path) {
+            let (_, _, mapping) = read_frontmatter(&source);
+            if let Some(id) = yaml_id(&mapping, "id") {
+                next_id = next_id.max(id + 1);
+            }
+        }
+    }
+    let state_next = if space == "http" {
+        fs::read(space_root.join(".state.yaml"))
+            .ok()
+            .and_then(|bytes| serde_yaml::from_slice::<serde_yaml::Value>(&bytes).ok())
+            .and_then(|value| {
+                value
+                    .get("counters")
+                    .and_then(|counters| counters.get("requestId"))
+                    .and_then(serde_yaml::Value::as_u64)
+            })
+    } else {
+        fs::read(space_root.join(".masscode/state.json"))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+            .and_then(|value| {
+                let key = if space == "notes" {
+                    "noteId"
+                } else {
+                    "snippetId"
+                };
+                value
+                    .get("counters")
+                    .and_then(|counters| counters.get(key))
+                    .and_then(serde_json::Value::as_u64)
+            })
+    };
+    if let Some(counter) = state_next {
+        next_id = next_id.max(counter + 1);
+    }
+    next_id
+}
+
+/// Apply one explicit duplicate-id ownership decision and rescan.
+///
+/// `keep_path` keeps its id; every other file in the group is atomically
+/// rewritten with the next unused id. Fingerprints are checked before any
+/// write so files changed after the preview are never overwritten.
+#[must_use]
+pub fn apply_vault_doctor_duplicate_decision(
+    root: &Path,
+    group_id: &str,
+    keep_path: &str,
+) -> VaultDoctorReport {
+    let preview = scan_vault_doctor(root);
+    let Some(group) = preview
+        .conflict_groups
+        .iter()
+        .find(|group| group.reason == "duplicate-id" && group.id == group_id)
+    else {
+        return preview;
+    };
+    if !group.items.iter().any(|item| item.path == keep_path) {
+        return preview;
+    }
+    let unchanged = group.items.iter().all(|item| {
+        let current = fingerprint(Path::new(&item.fingerprint.path));
+        current.mtime_ms == item.fingerprint.mtime_ms && current.size == item.fingerprint.size
+    });
+    if !unchanged {
+        return preview;
+    }
+
+    let Some(space) = group.items.first().map(|item| item.space.clone()) else {
+        return preview;
+    };
+    let mut next_id = next_markdown_entity_id(root, &space);
+    for item in &group.items {
+        if item.path == keep_path {
+            continue;
+        }
+        let absolute_path = PathBuf::from(&item.fingerprint.path);
+        let Ok(source) = fs::read_to_string(&absolute_path) else {
+            continue;
+        };
+        let Some(replaced) = replace_frontmatter_id(&source, next_id) else {
+            continue;
+        };
+        if write_text_atomic(&absolute_path, replaced) {
+            next_id += 1;
+        }
+    }
+    apply_vault_doctor(root)
+}

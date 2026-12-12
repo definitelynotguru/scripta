@@ -22,7 +22,8 @@ mod vault;
 
 pub use doctor::{
     VaultDoctorConflictGroup, VaultDoctorFingerprint, VaultDoctorItem, VaultDoctorReport,
-    VaultDoctorSummary, VaultDoctorWarning, apply_vault_doctor, scan_vault_doctor,
+    VaultDoctorSummary, VaultDoctorWarning, apply_vault_doctor,
+    apply_vault_doctor_duplicate_decision, scan_vault_doctor,
 };
 pub use drawings::{
     DrawingRecord, DrawingStroke, DrawingsVault, drawing_strokes_svg, empty_drawing_content,

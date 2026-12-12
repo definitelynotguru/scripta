@@ -2832,6 +2832,18 @@ runtime:
         self.vault_doctor_report = Some(report);
     }
 
+    fn apply_vault_doctor_duplicate_decision(&mut self, group_id: String, keep_path: String) {
+        let report =
+            scripta_core::apply_vault_doctor_duplicate_decision(&self.root, &group_id, &keep_path);
+        let _ = self.vault.reload();
+        let _ = self.notes.reload();
+        let _ = self.http.reload();
+        self.refresh_visible();
+        self.refresh_note_visible();
+        self.status = format!("Kept {keep_path}; duplicate ids were reassigned");
+        self.vault_doctor_report = Some(report);
+    }
+
     fn save_settings_numbers(&mut self) {
         let timeout = self.settings_http_timeout_edit.text.trim().parse::<u64>();
         let redirects = self.settings_http_redirects_edit.text.trim().parse::<u32>();
@@ -17585,6 +17597,69 @@ fn vault_doctor_settings_panel(s: &State) -> El {
             ),
         );
     }
+    for (group_index, group) in report
+        .conflict_groups
+        .iter()
+        .filter(|group| group.reason == "duplicate-id")
+        .take(3)
+        .enumerate()
+    {
+        item_rows = item_rows.child(
+            row()
+                .key(format!("vault-doctor-duplicate-heading-{group_index}"))
+                .w_full()
+                .h(24.0)
+                .center_y()
+                .child(
+                    text("Duplicate id: choose which file keeps it")
+                        .font(type_::LABEL)
+                        .color(rgb(224, 166, 70)),
+                ),
+        );
+        for (item_index, item) in group.items.iter().take(4).enumerate() {
+            let group_id = group.id.clone();
+            let keep_path = item.path.clone();
+            item_rows = item_rows.child(
+                row()
+                    .key(format!(
+                        "vault-doctor-duplicate-choice-{group_index}-{item_index}"
+                    ))
+                    .w_full()
+                    .h(29.0)
+                    .px(7.0)
+                    .center_y()
+                    .gap(6.0)
+                    .fill(MC.hover.alpha(0.28))
+                    .child(
+                        text(item.path.clone())
+                            .font(type_::LABEL.mono())
+                            .color(MC.text)
+                            .grow(1.0)
+                            .truncate(),
+                    )
+                    .child(
+                        row()
+                            .key(format!("vault-doctor-keep-{group_index}-{item_index}"))
+                            .role("button")
+                            .label(format!("Keep {}", item.path))
+                            .focusable(true)
+                            .h(23.0)
+                            .px(8.0)
+                            .center()
+                            .radius(3.0)
+                            .fill(MC.selected)
+                            .hover(MC.accent.alpha(0.4))
+                            .on_press(move |s: &mut State, _: &mut Tx| {
+                                s.apply_vault_doctor_duplicate_decision(
+                                    group_id.clone(),
+                                    keep_path.clone(),
+                                );
+                            })
+                            .child(text("Keep").font(type_::LABEL).color(MC.text)),
+                    ),
+            );
+        }
+    }
     for (index, item) in report.items.iter().take(12).enumerate() {
         item_rows = item_rows.child(
             row()
@@ -17705,7 +17780,7 @@ fn vault_doctor_settings_panel(s: &State) -> El {
                 .child(item_rows),
         )
         .child(
-            text("Safe repairs can be applied here; merge-conflict and duplicate-id ownership decisions are not guessed.")
+            text("Choose duplicate-id winners explicitly; merge-conflict ownership is never guessed.")
                 .font(type_::LABEL)
                 .color(MC.faint),
         )

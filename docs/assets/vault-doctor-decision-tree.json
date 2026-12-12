@@ -1,0 +1,2736 @@
+{
+  "accessibility": {
+    "bounds": [
+      0.0,
+      0.0,
+      1180.0,
+      760.0
+    ],
+    "children": [
+      {
+        "bounds": [
+          0.0,
+          0.0,
+          1180.0,
+          760.0
+        ],
+        "children": [
+          {
+            "bounds": [
+              0.0,
+              0.0,
+              1180.0,
+              760.0
+            ],
+            "children": [
+              {
+                "bounds": [
+                  0.0,
+                  0.0,
+                  72.0,
+                  760.0
+                ],
+                "children": [
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      8.0,
+                      42.0,
+                      42.0
+                    ],
+                    "key": "space-code",
+                    "name": "Code snippets",
+                    "role": "button"
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      52.0,
+                      42.0,
+                      42.0
+                    ],
+                    "key": "space-notes",
+                    "name": "Notes",
+                    "role": "button"
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      96.0,
+                      42.0,
+                      42.0
+                    ],
+                    "key": "space-http",
+                    "name": "HTTP client",
+                    "role": "button"
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      140.0,
+                      42.0,
+                      42.0
+                    ],
+                    "key": "space-math",
+                    "name": "Math",
+                    "role": "button"
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      184.0,
+                      42.0,
+                      42.0
+                    ],
+                    "key": "space-drawings",
+                    "name": "Drawings",
+                    "role": "button"
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      228.0,
+                      42.0,
+                      42.0
+                    ],
+                    "key": "space-tools",
+                    "name": "Tools",
+                    "role": "button"
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      710.0,
+                      42.0,
+                      42.0
+                    ],
+                    "key": "open-preferences",
+                    "name": "Preferences",
+                    "role": "button"
+                  }
+                ],
+                "key": "space-rail",
+                "role": "group"
+              },
+              {
+                "bounds": [
+                  72.0,
+                  0.0,
+                  1.0,
+                  760.0
+                ],
+                "key": "rail-divider",
+                "role": "group"
+              },
+              {
+                "bounds": [
+                  73.0,
+                  0.0,
+                  1107.0,
+                  760.0
+                ],
+                "children": [
+                  {
+                    "bounds": [
+                      73.0,
+                      0.0,
+                      200.0,
+                      760.0
+                    ],
+                    "children": [
+                      {
+                        "bounds": [
+                          87.0,
+                          15.9,
+                          50.1,
+                          16.3
+                        ],
+                        "name": "Settings",
+                        "role": "label"
+                      },
+                      {
+                        "bounds": [
+                          79.0,
+                          45.0,
+                          188.0,
+                          123.0
+                        ],
+                        "children": [
+                          {
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              79.0,
+                              45.0,
+                              188.0,
+                              30.0
+                            ],
+                            "key": "settings-section-0",
+                            "name": "Open settings section General",
+                            "role": "button"
+                          },
+                          {
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              79.0,
+                              76.0,
+                              188.0,
+                              30.0
+                            ],
+                            "key": "settings-section-1",
+                            "name": "Open settings section HTTP",
+                            "role": "button"
+                          },
+                          {
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              79.0,
+                              107.0,
+                              188.0,
+                              30.0
+                            ],
+                            "key": "settings-section-2",
+                            "name": "Open settings section Storage",
+                            "role": "button"
+                          },
+                          {
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              79.0,
+                              138.0,
+                              188.0,
+                              30.0
+                            ],
+                            "key": "settings-section-3",
+                            "name": "Open settings section About",
+                            "role": "button"
+                          }
+                        ],
+                        "key": "settings-sections",
+                        "role": "group"
+                      }
+                    ],
+                    "key": "settings-sidebar",
+                    "role": "group"
+                  },
+                  {
+                    "bounds": [
+                      273.0,
+                      0.0,
+                      7.0,
+                      760.0
+                    ],
+                    "description": "Drag to resize; double-click for the default width",
+                    "key": "sidebar-resize",
+                    "name": "Resize sidebar",
+                    "role": "splitter"
+                  },
+                  {
+                    "bounds": [
+                      280.0,
+                      0.0,
+                      900.0,
+                      760.0
+                    ],
+                    "children": [
+                      {
+                        "bounds": [
+                          304.0,
+                          20.0,
+                          852.0,
+                          506.7
+                        ],
+                        "children": [
+                          {
+                            "bounds": [
+                              304.0,
+                              20.0,
+                              852.0,
+                              16.3
+                            ],
+                            "name": "Storage",
+                            "role": "label"
+                          },
+                          {
+                            "bounds": [
+                              304.0,
+                              46.3,
+                              852.0,
+                              15.0
+                            ],
+                            "name": "Markdown Vault location",
+                            "role": "label"
+                          },
+                          {
+                            "bounds": [
+                              304.0,
+                              71.3,
+                              852.0,
+                              16.3
+                            ],
+                            "name": "/tmp/scripta-doctor-decision-vault",
+                            "role": "label"
+                          },
+                          {
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              304.0,
+                              97.5,
+                              852.0,
+                              30.0
+                            ],
+                            "children": [
+                              {
+                                "bounds": [
+                                  690.1,
+                                  105.0,
+                                  79.8,
+                                  15.0
+                                ],
+                                "name": "Open location",
+                                "role": "label"
+                              }
+                            ],
+                            "key": "settings-open-vault",
+                            "name": "Open vault location",
+                            "role": "button"
+                          },
+                          {
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              304.0,
+                              137.5,
+                              852.0,
+                              30.0
+                            ],
+                            "children": [
+                              {
+                                "bounds": [
+                                  664.7,
+                                  145.0,
+                                  130.6,
+                                  15.0
+                                ],
+                                "name": "Scan with Vault Doctor",
+                                "role": "label"
+                              }
+                            ],
+                            "key": "settings-vault-doctor-scan",
+                            "name": "Scan vault integrity",
+                            "role": "button"
+                          },
+                          {
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              304.0,
+                              177.5,
+                              852.0,
+                              30.0
+                            ],
+                            "children": [
+                              {
+                                "bounds": [
+                                  677.9,
+                                  185.0,
+                                  104.3,
+                                  15.0
+                                ],
+                                "name": "Apply safe repairs",
+                                "role": "label"
+                              }
+                            ],
+                            "key": "settings-vault-doctor-apply",
+                            "name": "Apply safe Vault Doctor repairs",
+                            "role": "button",
+                            "states": [
+                              "focused"
+                            ]
+                          },
+                          {
+                            "bounds": [
+                              304.0,
+                              217.5,
+                              852.0,
+                              309.3
+                            ],
+                            "children": [
+                              {
+                                "bounds": [
+                                  313.0,
+                                  225.5,
+                                  834.0,
+                                  16.3
+                                ],
+                                "children": [
+                                  {
+                                    "bounds": [
+                                      313.0,
+                                      225.5,
+                                      565.6,
+                                      16.3
+                                    ],
+                                    "name": "Vault Doctor",
+                                    "role": "label"
+                                  },
+                                  {
+                                    "bounds": [
+                                      878.6,
+                                      226.1,
+                                      268.4,
+                                      15.0
+                                    ],
+                                    "name": "0 pending · 0 blocked · 0 conflicts · 0 warnings",
+                                    "role": "label"
+                                  }
+                                ],
+                                "key": "vault-doctor-summary",
+                                "role": "group"
+                              },
+                              {
+                                "actions": [
+                                  "scroll-up",
+                                  "scroll-down",
+                                  "set-scroll-offset"
+                                ],
+                                "bounds": [
+                                  313.0,
+                                  247.8,
+                                  834.0,
+                                  250.0
+                                ],
+                                "children": [
+                                  {
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      313.0,
+                                      247.8,
+                                      834.0,
+                                      36.0
+                                    ],
+                                    "children": [
+                                      {
+                                        "actions": [
+                                          "scroll-into-view"
+                                        ],
+                                        "bounds": [
+                                          313.0,
+                                          247.8,
+                                          834.0,
+                                          34.0
+                                        ],
+                                        "children": [
+                                          {
+                                            "actions": [
+                                              "scroll-into-view"
+                                            ],
+                                            "bounds": [
+                                              636.5,
+                                              256.6,
+                                              187.1,
+                                              16.3
+                                            ],
+                                            "name": "No vault integrity issues found",
+                                            "role": "label"
+                                          }
+                                        ],
+                                        "key": "vault-doctor-clean",
+                                        "role": "group"
+                                      }
+                                    ],
+                                    "key": "vault-doctor-item-rows",
+                                    "role": "group"
+                                  }
+                                ],
+                                "key": "vault-doctor-results-scroll",
+                                "role": "scroll-view",
+                                "scroll": [
+                                  0.0,
+                                  0.0,
+                                  0.0
+                                ],
+                                "states": [
+                                  "clips"
+                                ]
+                              },
+                              {
+                                "bounds": [
+                                  313.0,
+                                  503.8,
+                                  834.0,
+                                  15.0
+                                ],
+                                "name": "Safe repairs can be applied here; merge-conflict and duplicate-id ownership decisions are not guessed.",
+                                "role": "label"
+                              }
+                            ],
+                            "key": "vault-doctor-report",
+                            "role": "group"
+                          }
+                        ],
+                        "key": "settings-storage",
+                        "role": "group"
+                      }
+                    ],
+                    "key": "settings-content",
+                    "role": "group"
+                  }
+                ],
+                "key": "settings-space",
+                "role": "group"
+              }
+            ],
+            "key": "app",
+            "role": "group"
+          }
+        ],
+        "key": "kit-root",
+        "role": "group"
+      },
+      {
+        "bounds": [
+          0.0,
+          0.0,
+          1.0,
+          1.0
+        ],
+        "role": "status",
+        "states": [
+          "live-polite"
+        ]
+      }
+    ],
+    "name": "Scripta",
+    "role": "window"
+  },
+  "anim_t": 1.1500000000000008,
+  "animating": true,
+  "dark_system": true,
+  "elements": [
+    {
+      "backdropBlur": 0.0,
+      "baseline": 39.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "kit-root",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root",
+      "radius": 0.0,
+      "rect": [
+        0.0,
+        0.0,
+        1180.0,
+        760.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 39.5,
+      "blur": 0.0,
+      "fill": "#212121ff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "app",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app",
+      "radius": 0.0,
+      "rect": [
+        0.0,
+        0.0,
+        1180.0,
+        760.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 39.5,
+      "blur": 0.0,
+      "fill": "#212121ff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "space-rail",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/space-rail",
+      "radius": 0.0,
+      "rect": [
+        0.0,
+        0.0,
+        72.0,
+        760.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 39.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Code snippets",
+      "inert": false,
+      "key": "space-code",
+      "label": "Code snippets",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/space-rail/space-code",
+      "radius": 10.0,
+      "rect": [
+        0.0,
+        8.0,
+        42.0,
+        42.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/space-rail/space-code/#0",
+      "radius": 0.0,
+      "rect": [
+        10.5,
+        18.5,
+        21.0,
+        21.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 83.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Notes",
+      "inert": false,
+      "key": "space-notes",
+      "label": "Notes",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/space-rail/space-notes",
+      "radius": 10.0,
+      "rect": [
+        0.0,
+        52.0,
+        42.0,
+        42.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/space-rail/space-notes/#0",
+      "radius": 0.0,
+      "rect": [
+        10.5,
+        62.5,
+        21.0,
+        21.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 127.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "HTTP client",
+      "inert": false,
+      "key": "space-http",
+      "label": "HTTP client",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/space-rail/space-http",
+      "radius": 10.0,
+      "rect": [
+        0.0,
+        96.0,
+        42.0,
+        42.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/space-rail/space-http/#0",
+      "radius": 0.0,
+      "rect": [
+        10.5,
+        106.5,
+        21.0,
+        21.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 171.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Math",
+      "inert": false,
+      "key": "space-math",
+      "label": "Math",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/space-rail/space-math",
+      "radius": 10.0,
+      "rect": [
+        0.0,
+        140.0,
+        42.0,
+        42.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/space-rail/space-math/#0",
+      "radius": 0.0,
+      "rect": [
+        10.5,
+        150.5,
+        21.0,
+        21.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 215.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Drawings",
+      "inert": false,
+      "key": "space-drawings",
+      "label": "Drawings",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/space-rail/space-drawings",
+      "radius": 10.0,
+      "rect": [
+        0.0,
+        184.0,
+        42.0,
+        42.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/space-rail/space-drawings/#0",
+      "radius": 0.0,
+      "rect": [
+        10.5,
+        194.5,
+        21.0,
+        21.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 259.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Tools",
+      "inert": false,
+      "key": "space-tools",
+      "label": "Tools",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/space-rail/space-tools",
+      "radius": 10.0,
+      "rect": [
+        0.0,
+        228.0,
+        42.0,
+        42.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/space-rail/space-tools/#0",
+      "radius": 0.0,
+      "rect": [
+        10.5,
+        238.5,
+        21.0,
+        21.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/space-rail/#6",
+      "radius": 0.0,
+      "rect": [
+        0.0,
+        272.0,
+        72.0,
+        436.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 741.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Preferences",
+      "inert": false,
+      "key": "open-preferences",
+      "label": "Preferences",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/space-rail/open-preferences",
+      "radius": 10.0,
+      "rect": [
+        0.0,
+        710.0,
+        42.0,
+        42.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/space-rail/open-preferences/#0",
+      "radius": 0.0,
+      "rect": [
+        10.5,
+        720.5,
+        21.0,
+        21.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "fill": "#333333ff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "rail-divider",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/rail-divider",
+      "radius": 0.0,
+      "rect": [
+        72.0,
+        0.0,
+        1.0,
+        760.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 28.38,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "settings-space",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space",
+      "radius": 0.0,
+      "rect": [
+        73.0,
+        0.0,
+        1107.0,
+        760.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 28.38,
+      "blur": 0.0,
+      "fill": "#212121ff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "settings-sidebar",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-sidebar",
+      "radius": 0.0,
+      "rect": [
+        73.0,
+        0.0,
+        200.0,
+        760.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 28.38,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-sidebar/#0",
+      "radius": 0.0,
+      "rect": [
+        79.0,
+        8.0,
+        188.0,
+        32.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 28.38,
+      "blur": 0.0,
+      "color": "#e1e1e1ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-sidebar/#0/#0",
+      "radius": 0.0,
+      "rect": [
+        87.0,
+        15.88,
+        50.09,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Settings",
+      "textSize": [
+        50.09,
+        16.25
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 64.38,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "settings-sections",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-sidebar/settings-sections",
+      "radius": 0.0,
+      "rect": [
+        79.0,
+        45.0,
+        188.0,
+        123.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 64.38,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "settings-section-0",
+      "label": "Open settings section General",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-sidebar/settings-sections/settings-section-0",
+      "radius": 4.0,
+      "rect": [
+        79.0,
+        45.0,
+        188.0,
+        30.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 64.38,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-sidebar/settings-sections/settings-section-0/#0",
+      "radius": 0.0,
+      "rect": [
+        88.0,
+        51.88,
+        47.88,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "General",
+      "textSize": [
+        47.88,
+        16.25
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 95.38,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "settings-section-1",
+      "label": "Open settings section HTTP",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-sidebar/settings-sections/settings-section-1",
+      "radius": 4.0,
+      "rect": [
+        79.0,
+        76.0,
+        188.0,
+        30.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 95.38,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-sidebar/settings-sections/settings-section-1/#0",
+      "radius": 0.0,
+      "rect": [
+        88.0,
+        82.88,
+        34.75,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "HTTP",
+      "textSize": [
+        34.75,
+        16.25
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 126.38,
+      "blur": 0.0,
+      "fill": "#3c3c3cff",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "settings-section-2",
+      "label": "Open settings section Storage",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-sidebar/settings-sections/settings-section-2",
+      "radius": 4.0,
+      "rect": [
+        79.0,
+        107.0,
+        188.0,
+        30.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 126.38,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-sidebar/settings-sections/settings-section-2/#0",
+      "radius": 0.0,
+      "rect": [
+        88.0,
+        113.88,
+        48.01,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Storage",
+      "textSize": [
+        48.01,
+        16.25
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 157.38,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "settings-section-3",
+      "label": "Open settings section About",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-sidebar/settings-sections/settings-section-3",
+      "radius": 4.0,
+      "rect": [
+        79.0,
+        138.0,
+        188.0,
+        30.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 157.38,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-sidebar/settings-sections/settings-section-3/#0",
+      "radius": 0.0,
+      "rect": [
+        88.0,
+        144.88,
+        36.66,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "About",
+      "textSize": [
+        36.66,
+        16.25
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 760.0,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "help": "Drag to resize; double-click for the default width",
+      "inert": false,
+      "key": "sidebar-resize",
+      "label": "Resize sidebar",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/sidebar-resize",
+      "radius": 0.0,
+      "rect": [
+        273.0,
+        0.0,
+        7.0,
+        760.0
+      ],
+      "role": "separator",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "fill": "#333333ff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/sidebar-resize/#0",
+      "radius": 0.0,
+      "rect": [
+        276.0,
+        0.0,
+        1.0,
+        760.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 32.5,
+      "blur": 0.0,
+      "fill": "#212121ff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "settings-content",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-content",
+      "radius": 0.0,
+      "rect": [
+        280.0,
+        0.0,
+        900.0,
+        760.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 32.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "settings-storage",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-content/settings-storage",
+      "radius": 0.0,
+      "rect": [
+        304.0,
+        20.0,
+        852.0,
+        506.7
+      ],
+      "role": "group",
+      "scale": 1.0,
+      "target": [
+        304.0,
+        20.0,
+        852.0,
+        506.75
+      ]
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 32.5,
+      "blur": 0.0,
+      "color": "#e1e1e1ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-content/settings-storage/#0",
+      "radius": 0.0,
+      "rect": [
+        304.0,
+        20.0,
+        852.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Storage",
+      "textSize": [
+        49.16,
+        16.25
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 600.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 57.75,
+      "blur": 0.0,
+      "color": "#696969ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-content/settings-storage/#1",
+      "radius": 0.0,
+      "rect": [
+        304.0,
+        46.25,
+        852.0,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Markdown Vault location",
+      "textSize": [
+        141.95,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 83.75,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-content/settings-storage/#2",
+      "radius": 0.0,
+      "rect": [
+        304.0,
+        71.25,
+        852.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "/tmp/scripta-doctor-decision-vault",
+      "textSize": [
+        266.11,
+        16.25
+      ],
+      "textStyle": {
+        "family": "DejaVu Sans Mono",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 116.5,
+      "blur": 0.0,
+      "fill": "#333333ff",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "settings-open-vault",
+      "label": "Open vault location",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-content/settings-storage/settings-open-vault",
+      "radius": 4.0,
+      "rect": [
+        304.0,
+        97.5,
+        852.0,
+        30.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 116.5,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-content/settings-storage/settings-open-vault/#0",
+      "radius": 0.0,
+      "rect": [
+        690.11,
+        105.0,
+        79.79,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Open location",
+      "textSize": [
+        79.79,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 156.5,
+      "blur": 0.0,
+      "fill": "#333333ff",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "settings-vault-doctor-scan",
+      "label": "Scan vault integrity",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-content/settings-storage/settings-vault-doctor-scan",
+      "radius": 4.0,
+      "rect": [
+        304.0,
+        137.5,
+        852.0,
+        30.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 156.5,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-content/settings-storage/settings-vault-doctor-scan/#0",
+      "radius": 0.0,
+      "rect": [
+        664.71,
+        145.0,
+        130.59,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Scan with Vault Doctor",
+      "textSize": [
+        130.59,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 196.5,
+      "blur": 0.0,
+      "fill": "#333333ff",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": true,
+      "inert": false,
+      "key": "settings-vault-doctor-apply",
+      "label": "Apply safe Vault Doctor repairs",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-content/settings-storage/settings-vault-doctor-apply",
+      "radius": 4.0,
+      "rect": [
+        304.0,
+        177.5,
+        852.0,
+        30.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 196.5,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-content/settings-storage/settings-vault-doctor-apply/#0",
+      "radius": 0.0,
+      "rect": [
+        677.88,
+        185.0,
+        104.25,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Apply safe repairs",
+      "textSize": [
+        104.25,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 238.0,
+      "blur": 0.0,
+      "borderColor": "#333333ff",
+      "fill": "#2e2e2eff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "vault-doctor-report",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-content/settings-storage/vault-doctor-report",
+      "radius": 5.0,
+      "rect": [
+        304.0,
+        217.5,
+        852.0,
+        309.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 238.0,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "vault-doctor-summary",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-content/settings-storage/vault-doctor-report/vault-doctor-summary",
+      "radius": 0.0,
+      "rect": [
+        313.0,
+        225.5,
+        834.0,
+        16.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 238.0,
+      "blur": 0.0,
+      "color": "#e1e1e1ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-content/settings-storage/vault-doctor-report/vault-doctor-summary/#0",
+      "radius": 0.0,
+      "rect": [
+        313.0,
+        225.5,
+        565.59,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "target": [
+        313.0,
+        225.5,
+        565.54,
+        16.25
+      ],
+      "text": "Vault Doctor",
+      "textSize": [
+        75.97,
+        16.25
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 237.63,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-content/settings-storage/vault-doctor-report/vault-doctor-summary/#1",
+      "radius": 0.0,
+      "rect": [
+        878.59,
+        226.13,
+        268.41,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "target": [
+        878.54,
+        226.13,
+        268.46,
+        15.0
+      ],
+      "text": "0 pending · 0 blocked · 0 conflicts · 0 warnings",
+      "textSize": [
+        268.46,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 269.13,
+      "blur": 0.0,
+      "clips": true,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "vault-doctor-results-scroll",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-content/settings-storage/vault-doctor-report/vault-doctor-results-scroll",
+      "radius": 0.0,
+      "rect": [
+        313.0,
+        247.75,
+        834.0,
+        250.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 269.13,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "vault-doctor-item-rows",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-content/settings-storage/vault-doctor-report/vault-doctor-results-scroll/vault-doctor-item-rows",
+      "radius": 0.0,
+      "rect": [
+        313.0,
+        247.75,
+        834.0,
+        35.98
+      ],
+      "role": "group",
+      "scale": 1.0,
+      "target": [
+        313.0,
+        247.75,
+        834.0,
+        34.0
+      ]
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 269.13,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "vault-doctor-clean",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 0.9810000061988831,
+      "path": "kit-root/app/settings-space/settings-content/settings-storage/vault-doctor-report/vault-doctor-results-scroll/vault-doctor-item-rows/vault-doctor-clean",
+      "radius": 0.0,
+      "rect": [
+        313.0,
+        247.75,
+        834.0,
+        34.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 269.13,
+      "blur": 0.0,
+      "color": "#5bb872ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 0.9810000061988831,
+      "path": "kit-root/app/settings-space/settings-content/settings-storage/vault-doctor-report/vault-doctor-results-scroll/vault-doctor-item-rows/vault-doctor-clean/#0",
+      "radius": 0.0,
+      "rect": [
+        636.46,
+        256.63,
+        187.08,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "No vault integrity issues found",
+      "textSize": [
+        187.08,
+        16.25
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 515.25,
+      "blur": 0.0,
+      "color": "#696969ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-content/settings-storage/vault-doctor-report/#2",
+      "radius": 0.0,
+      "rect": [
+        313.0,
+        503.75,
+        834.0,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Safe repairs can be applied here; merge-conflict and duplicate-id ownership decisions are not guessed.",
+      "textSize": [
+        594.59,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "exiting": true,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": true,
+      "key": "vault-doctor-duplicate-heading-0",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 0.004999999888241291,
+      "path": "kit-root/app/settings-space/settings-content/settings-storage/vault-doctor-report/vault-doctor-results-scroll/vault-doctor-item-rows/vault-doctor-duplicate-heading-0",
+      "radius": 0.0,
+      "rect": [
+        313.0,
+        247.75,
+        834.0,
+        24.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 263.75,
+      "blur": 0.0,
+      "color": "#e0a646ff",
+      "exiting": true,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": true,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 0.004999999888241291,
+      "path": "kit-root/app/settings-space/settings-content/settings-storage/vault-doctor-report/vault-doctor-results-scroll/vault-doctor-item-rows/vault-doctor-duplicate-heading-0/#0",
+      "radius": 0.0,
+      "rect": [
+        313.0,
+        252.25,
+        223.2,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Duplicate id: choose which file keeps it",
+      "textSize": [
+        223.2,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "exiting": true,
+      "fill": "#33333347",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": true,
+      "key": "vault-doctor-duplicate-choice-0-0",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 0.004999999888241291,
+      "path": "kit-root/app/settings-space/settings-content/settings-storage/vault-doctor-report/vault-doctor-results-scroll/vault-doctor-item-rows/vault-doctor-duplicate-choice-0-0",
+      "radius": 0.0,
+      "rect": [
+        313.0,
+        272.75,
+        834.0,
+        29.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 291.25,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "exiting": true,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": true,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 0.004999999888241291,
+      "path": "kit-root/app/settings-space/settings-content/settings-storage/vault-doctor-report/vault-doctor-results-scroll/vault-doctor-item-rows/vault-doctor-duplicate-choice-0-0/#0",
+      "radius": 0.0,
+      "rect": [
+        320.0,
+        279.75,
+        768.7,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Dups/B.md",
+      "textSize": [
+        65.02,
+        15.0
+      ],
+      "textStyle": {
+        "family": "DejaVu Sans Mono",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      },
+      "truncate": true
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "exiting": true,
+      "fill": "#3c3c3cff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "hover": 1.0,
+      "inert": true,
+      "key": "vault-doctor-keep-0-0",
+      "label": "Keep Dups/B.md",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 0.004999999888241291,
+      "path": "kit-root/app/settings-space/settings-content/settings-storage/vault-doctor-report/vault-doctor-results-scroll/vault-doctor-item-rows/vault-doctor-duplicate-choice-0-0/vault-doctor-keep-0-0",
+      "radius": 3.0,
+      "rect": [
+        1094.7,
+        275.75,
+        45.3,
+        23.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 291.25,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "exiting": true,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": true,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 0.004999999888241291,
+      "path": "kit-root/app/settings-space/settings-content/settings-storage/vault-doctor-report/vault-doctor-results-scroll/vault-doctor-item-rows/vault-doctor-duplicate-choice-0-0/vault-doctor-keep-0-0/#0",
+      "radius": 0.0,
+      "rect": [
+        1102.7,
+        279.75,
+        29.3,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Keep",
+      "textSize": [
+        29.3,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "exiting": true,
+      "fill": "#33333347",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": true,
+      "key": "vault-doctor-duplicate-choice-0-1",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 0.004999999888241291,
+      "path": "kit-root/app/settings-space/settings-content/settings-storage/vault-doctor-report/vault-doctor-results-scroll/vault-doctor-item-rows/vault-doctor-duplicate-choice-0-1",
+      "radius": 0.0,
+      "rect": [
+        313.0,
+        302.75,
+        834.0,
+        29.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 321.25,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "exiting": true,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": true,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 0.004999999888241291,
+      "path": "kit-root/app/settings-space/settings-content/settings-storage/vault-doctor-report/vault-doctor-results-scroll/vault-doctor-item-rows/vault-doctor-duplicate-choice-0-1/#0",
+      "radius": 0.0,
+      "rect": [
+        320.0,
+        309.75,
+        768.7,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Dups/A.md",
+      "textSize": [
+        65.02,
+        15.0
+      ],
+      "textStyle": {
+        "family": "DejaVu Sans Mono",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      },
+      "truncate": true
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "exiting": true,
+      "fill": "#3c3c3cff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": true,
+      "key": "vault-doctor-keep-0-1",
+      "label": "Keep Dups/A.md",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 0.004999999888241291,
+      "path": "kit-root/app/settings-space/settings-content/settings-storage/vault-doctor-report/vault-doctor-results-scroll/vault-doctor-item-rows/vault-doctor-duplicate-choice-0-1/vault-doctor-keep-0-1",
+      "radius": 3.0,
+      "rect": [
+        1094.7,
+        305.75,
+        45.3,
+        23.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 321.25,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "exiting": true,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": true,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 0.004999999888241291,
+      "path": "kit-root/app/settings-space/settings-content/settings-storage/vault-doctor-report/vault-doctor-results-scroll/vault-doctor-item-rows/vault-doctor-duplicate-choice-0-1/vault-doctor-keep-0-1/#0",
+      "radius": 0.0,
+      "rect": [
+        1102.7,
+        309.75,
+        29.3,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Keep",
+      "textSize": [
+        29.3,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "exiting": true,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": true,
+      "key": "vault-doctor-item-0",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 0.004999999888241291,
+      "path": "kit-root/app/settings-space/settings-content/settings-storage/vault-doctor-report/vault-doctor-results-scroll/vault-doctor-item-rows/vault-doctor-item-0",
+      "radius": 0.0,
+      "rect": [
+        313.0,
+        332.75,
+        834.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 350.75,
+      "blur": 0.0,
+      "color": "#e0a646ff",
+      "exiting": true,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": true,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 0.004999999888241291,
+      "path": "kit-root/app/settings-space/settings-content/settings-storage/vault-doctor-report/vault-doctor-results-scroll/vault-doctor-item-rows/vault-doctor-item-0/#0",
+      "radius": 0.0,
+      "rect": [
+        320.0,
+        339.25,
+        62.0,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "decision",
+      "textSize": [
+        48.38,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 350.75,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "exiting": true,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": true,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 0.004999999888241291,
+      "path": "kit-root/app/settings-space/settings-content/settings-storage/vault-doctor-report/vault-doctor-results-scroll/vault-doctor-item-rows/vault-doctor-item-0/#1",
+      "radius": 0.0,
+      "rect": [
+        388.0,
+        339.25,
+        158.0,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "code · reassign-id",
+      "textSize": [
+        103.66,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      },
+      "truncate": true
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 350.75,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "exiting": true,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": true,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 0.004999999888241291,
+      "path": "kit-root/app/settings-space/settings-content/settings-storage/vault-doctor-report/vault-doctor-results-scroll/vault-doctor-item-rows/vault-doctor-item-0/#2",
+      "radius": 0.0,
+      "rect": [
+        552.0,
+        339.25,
+        588.0,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Dups/B.md",
+      "textSize": [
+        65.02,
+        15.0
+      ],
+      "textStyle": {
+        "family": "DejaVu Sans Mono",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      },
+      "truncate": true
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "exiting": true,
+      "fill": "#33333359",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": true,
+      "key": "vault-doctor-item-1",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 0.004999999888241291,
+      "path": "kit-root/app/settings-space/settings-content/settings-storage/vault-doctor-report/vault-doctor-results-scroll/vault-doctor-item-rows/vault-doctor-item-1",
+      "radius": 0.0,
+      "rect": [
+        313.0,
+        361.75,
+        834.0,
+        28.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 379.75,
+      "blur": 0.0,
+      "color": "#e0a646ff",
+      "exiting": true,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": true,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 0.004999999888241291,
+      "path": "kit-root/app/settings-space/settings-content/settings-storage/vault-doctor-report/vault-doctor-results-scroll/vault-doctor-item-rows/vault-doctor-item-1/#0",
+      "radius": 0.0,
+      "rect": [
+        320.0,
+        368.25,
+        62.0,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "decision",
+      "textSize": [
+        48.38,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 379.75,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "exiting": true,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": true,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 0.004999999888241291,
+      "path": "kit-root/app/settings-space/settings-content/settings-storage/vault-doctor-report/vault-doctor-results-scroll/vault-doctor-item-rows/vault-doctor-item-1/#1",
+      "radius": 0.0,
+      "rect": [
+        388.0,
+        368.25,
+        158.0,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "code · reassign-id",
+      "textSize": [
+        103.66,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      },
+      "truncate": true
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 379.75,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "exiting": true,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": true,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 0.004999999888241291,
+      "path": "kit-root/app/settings-space/settings-content/settings-storage/vault-doctor-report/vault-doctor-results-scroll/vault-doctor-item-rows/vault-doctor-item-1/#2",
+      "radius": 0.0,
+      "rect": [
+        552.0,
+        368.25,
+        588.0,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Dups/A.md",
+      "textSize": [
+        65.02,
+        15.0
+      ],
+      "textStyle": {
+        "family": "DejaVu Sans Mono",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      },
+      "truncate": true
+    }
+  ],
+  "pointer": {
+    "at": [
+      1117.35,
+      287.25
+    ],
+    "cursor": "default"
+  },
+  "reduced_motion": false,
+  "scale": 2.0,
+  "t": 1.15,
+  "time_scale": 1.0,
+  "title": "Scripta",
+  "viewport": [
+    1180.0,
+    760.0
+  ],
+  "warnings": []
+}

@@ -1,0 +1,7 @@
+[
+  {"t":0.1,"type":"tap","key":"open-preferences"},
+  {"t":0.3,"type":"tap","key":"settings-section-2"},
+  {"t":0.55,"type":"tap","key":"settings-vault-doctor-scan"},
+  {"t":0.8,"type":"tap","key":"vault-doctor-keep-0-0"},
+  {"t":1.15,"type":"mark","name":"done"}
+]

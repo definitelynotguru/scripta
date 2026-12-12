@@ -2498,3 +2498,40 @@ fn vault_doctor_applies_safe_repairs_without_touching_conflicts() {
         Some("sheet-one")
     );
 }
+
+#[test]
+fn vault_doctor_duplicate_decision_reassigns_non_kept_files() {
+    let temp = tempfile::tempdir().unwrap();
+    let code = temp.path().join("code/Dups");
+    fs::create_dir_all(&code).unwrap();
+    for name in ["First", "Second"] {
+        fs::write(
+            code.join(format!("{name}.md")),
+            format!("---\nid: 7\nname: {name}\n---\nbody {name}\n"),
+        )
+        .unwrap();
+    }
+    let preview = scripta_core::scan_vault_doctor(temp.path());
+    let group = preview
+        .conflict_groups
+        .iter()
+        .find(|group| group.reason == "duplicate-id")
+        .expect("duplicate group");
+    let report = scripta_core::apply_vault_doctor_duplicate_decision(
+        temp.path(),
+        &group.id,
+        "Dups/First.md",
+    );
+    assert!(
+        report
+            .conflict_groups
+            .iter()
+            .all(|group| group.reason != "duplicate-id")
+    );
+    let first = fs::read_to_string(code.join("First.md")).unwrap();
+    let second = fs::read_to_string(code.join("Second.md")).unwrap();
+    assert!(first.contains("id: 7\n"));
+    assert!(!second.contains("id: 7\n"));
+    assert!(second.contains("id: "));
+    assert!(second.contains("body Second\n"));
+}
