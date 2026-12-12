@@ -1,0 +1,8 @@
+[
+  {"t":0.12,"type":"tap","key":"space-notes"},
+  {"t":0.35,"type":"tap","key":"note-sort-menu"},
+  {"t":0.7,"type":"menu-pick","id":"sort-name"},
+  {"t":1.0,"type":"tap","key":"note-sort-menu"},
+  {"t":1.35,"type":"menu-pick","id":"order-asc"},
+  {"t":1.7,"type":"mark","name":"done"}
+]

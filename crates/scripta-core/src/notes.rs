@@ -15,7 +15,7 @@ use walkdir::WalkDir;
 
 use crate::error::{CoreError, Result};
 use crate::markdown::parse_folder_metadata;
-use crate::model::{Folder, FolderPatch, Id, Tag};
+use crate::model::{ContentSortField, ContentSortOrder, Folder, FolderPatch, Id, Tag};
 
 const NOTES_SPACE: &str = "notes";
 const META_DIR: &str = ".masscode";
@@ -66,6 +66,8 @@ pub struct NoteQuery {
     pub property_status_not: Option<String>,
     pub property_due: Option<String>,
     pub hide_completed_tasks: Option<u8>,
+    pub sort: Option<ContentSortField>,
+    pub order: Option<ContentSortOrder>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -780,11 +782,19 @@ impl NotesVault {
             })
             .cloned()
             .collect::<Vec<_>>();
+        let sort = query.sort.unwrap_or(ContentSortField::CreatedAt);
+        let order = query.order.unwrap_or(ContentSortOrder::Desc);
         result.sort_by(|left, right| {
-            right
-                .updated_at
-                .cmp(&left.updated_at)
-                .then(left.name.cmp(&right.name))
+            let ordering = match sort {
+                ContentSortField::CreatedAt => left.created_at.cmp(&right.created_at),
+                ContentSortField::UpdatedAt => left.updated_at.cmp(&right.updated_at),
+                ContentSortField::Name => left.name.to_lowercase().cmp(&right.name.to_lowercase()),
+            };
+            let ordering = match order {
+                ContentSortOrder::Asc => ordering,
+                ContentSortOrder::Desc => ordering.reverse(),
+            };
+            ordering.then(left.name.cmp(&right.name))
         });
         result
     }

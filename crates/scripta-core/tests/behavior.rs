@@ -2537,6 +2537,66 @@ fn vault_doctor_duplicate_decision_reassigns_non_kept_files() {
 }
 
 #[test]
+fn notes_content_sort_matches_masscode_fields_and_directions() {
+    let temp = tempfile::tempdir().unwrap();
+    let inbox = temp.path().join("notes/.masscode/inbox");
+    fs::create_dir_all(&inbox).unwrap();
+    for (id, name, created, updated) in [
+        (1, "Zulu", 30, 10),
+        (2, "Alpha", 10, 30),
+        (3, "Middle", 20, 20),
+    ] {
+        fs::write(
+            inbox.join(format!("{name}.md")),
+            format!(
+                "---\ncreatedAt: {created}\nfolderId: null\nid: {id}\nisDeleted: 0\nisFavorites: 0\nname: {name}\ntags: []\nupdatedAt: {updated}\n---\n\nBody\n"
+            ),
+        )
+        .unwrap();
+    }
+    let notes = scripta_core::NotesVault::open(temp.path()).unwrap();
+    let ordered = |sort, order| {
+        notes
+            .search(&scripta_core::NoteQuery {
+                sort: Some(sort),
+                order: Some(order),
+                ..scripta_core::NoteQuery::default()
+            })
+            .iter()
+            .map(|note| note.name.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        ordered(
+            scripta_core::ContentSortField::Name,
+            scripta_core::ContentSortOrder::Asc,
+        ),
+        vec!["Alpha".to_string(), "Middle".to_string(), "Zulu".to_string()]
+    );
+    assert_eq!(
+        ordered(
+            scripta_core::ContentSortField::CreatedAt,
+            scripta_core::ContentSortOrder::Asc,
+        ),
+        vec!["Alpha".to_string(), "Middle".to_string(), "Zulu".to_string()]
+    );
+    assert_eq!(
+        ordered(
+            scripta_core::ContentSortField::UpdatedAt,
+            scripta_core::ContentSortOrder::Desc,
+        ),
+        vec!["Alpha".to_string(), "Middle".to_string(), "Zulu".to_string()]
+    );
+    assert_eq!(
+        ordered(
+            scripta_core::ContentSortField::CreatedAt,
+            scripta_core::ContentSortOrder::Desc,
+        ),
+        vec!["Zulu".to_string(), "Middle".to_string(), "Alpha".to_string()]
+    );
+}
+
+#[test]
 fn notes_property_filters_match_task_library_semantics() {
     let temp = tempfile::tempdir().unwrap();
     let mut notes = scripta_core::NotesVault::open(temp.path()).unwrap();

@@ -164,6 +164,8 @@ struct PersistedUi {
     selected_note_tag: Option<Id>,
     note_create_task: bool,
     notes_hide_completed_tasks_in_folder: bool,
+    note_sort: Option<ContentSortField>,
+    note_order: Option<ContentSortOrder>,
     selected_http_request: Option<Id>,
     selected_http_folder: Option<Id>,
     selected_drawing: Option<String>,
@@ -179,7 +181,7 @@ enum ConfirmAction {
     DeleteFolder(Id),
     DeleteTag(Id),
     DeleteFragment(Id),
-    DeleteNote(Id),
+    DeleteNotes(Vec<Id>),
     DeleteNoteFolder(Id),
     CleanupCompletedTasks,
     EmptyNoteTrash,
@@ -615,12 +617,16 @@ struct State {
     note_editor: TextEdit,
     note_name_edit: TextEdit,
     selected_note: Option<Id>,
+    selected_note_ids: Vec<Id>,
+    last_selected_note_id: Option<Id>,
     selected_note_folder: Option<Id>,
     editing_note_folder: Option<Id>,
     selected_note_tag: Option<Id>,
     note_library_mode: NoteLibraryMode,
     note_create_task: bool,
     notes_hide_completed_tasks_in_folder: bool,
+    note_sort: ContentSortField,
+    note_order: ContentSortOrder,
     notes_view: NotesView,
     notes_graph_pan: [f32; 2],
     notes_graph_pan_start: [f32; 2],
@@ -940,12 +946,16 @@ impl State {
             note_editor: TextEdit::new(""),
             note_name_edit: TextEdit::new(""),
             selected_note: None,
+            selected_note_ids: Vec::new(),
+            last_selected_note_id: None,
             selected_note_folder: None,
             editing_note_folder: None,
             selected_note_tag: None,
             note_library_mode: NoteLibraryMode::Inbox,
             note_create_task: false,
             notes_hide_completed_tasks_in_folder: false,
+            note_sort: ContentSortField::CreatedAt,
+            note_order: ContentSortOrder::Desc,
             notes_view: NotesView::Workspace,
             notes_graph_pan: [0.0, 0.0],
             notes_graph_pan_start: [0.0, 0.0],
@@ -1057,6 +1067,8 @@ impl State {
         }
         state.note_create_task = persisted.note_create_task;
         state.notes_hide_completed_tasks_in_folder = persisted.notes_hide_completed_tasks_in_folder;
+        state.note_sort = persisted.note_sort.unwrap_or(ContentSortField::CreatedAt);
+        state.note_order = persisted.note_order.unwrap_or(ContentSortOrder::Desc);
         state.selected_note_folder = persisted
             .selected_note_folder
             .filter(|id| state.notes.folders().iter().any(|folder| folder.id == *id));
@@ -1066,6 +1078,8 @@ impl State {
         state.selected_note = persisted
             .selected_note
             .filter(|id| state.notes.notes().iter().any(|note| note.id == *id));
+        state.selected_note_ids = state.selected_note.into_iter().collect();
+        state.last_selected_note_id = state.selected_note;
         state.http_selected_folder = persisted
             .selected_http_folder
             .filter(|id| state.http.folders().iter().any(|folder| folder.id == *id));
@@ -1129,6 +1143,8 @@ impl State {
             selected_note_tag: self.selected_note_tag,
             note_create_task: self.note_create_task,
             notes_hide_completed_tasks_in_folder: self.notes_hide_completed_tasks_in_folder,
+            note_sort: Some(self.note_sort),
+            note_order: Some(self.note_order),
             selected_http_request: self.http_selected,
             selected_http_folder: self.http_selected_folder,
             selected_drawing: self.drawing_selected.clone(),
@@ -1290,6 +1306,8 @@ impl State {
             search: (!search.is_empty()).then_some(search),
             tag_id: self.selected_note_tag,
             is_deleted: Some(0),
+            sort: Some(self.note_sort),
+            order: Some(self.note_order),
             ..NoteQuery::default()
         };
         if self.selected_note_folder.is_some() {
@@ -1324,14 +1342,28 @@ impl State {
             }
         }
         self.note_visible = self.notes.search(&query);
+        self.selected_note_ids
+            .retain(|id| self.note_visible.iter().any(|note| note.id == *id));
         if self
             .selected_note
             .is_none_or(|id| !self.note_visible.iter().any(|note| note.id == id))
         {
             self.selected_note = self.note_visible.first().map(|note| note.id);
+            self.selected_note_ids = self.selected_note.into_iter().collect();
+            self.last_selected_note_id = self.selected_note;
             self.load_note_editor();
         }
         self.persist_ui();
+    }
+
+    fn set_note_sort_field(&mut self, sort: ContentSortField) {
+        self.note_sort = sort;
+        self.refresh_note_visible();
+    }
+
+    fn set_note_sort_order(&mut self, order: ContentSortOrder) {
+        self.note_order = order;
+        self.refresh_note_visible();
     }
 
     fn selected_note_obj(&self) -> Option<&Note> {
@@ -1387,9 +1419,92 @@ impl State {
             self.save_note_current();
         }
         self.selected_note = Some(id);
+        self.selected_note_ids = vec![id];
+        self.last_selected_note_id = Some(id);
         self.notes_view = NotesView::Workspace;
         self.load_note_editor();
         self.persist_ui();
+    }
+
+    fn select_note_click(&mut self, id: Id, tx: &mut Tx) {
+        if self.note_dirty {
+            self.save_note_current();
+        }
+        let mods = tx.mods();
+        if mods.shift {
+            let anchor = self
+                .last_selected_note_id
+                .or(self.selected_note)
+                .unwrap_or(id);
+            let start = self
+                .note_visible
+                .iter()
+                .position(|note| note.id == anchor)
+                .unwrap_or_default();
+            let end = self
+                .note_visible
+                .iter()
+                .position(|note| note.id == id)
+                .unwrap_or(start);
+            let (start, end) = if start <= end {
+                (start, end)
+            } else {
+                (end, start)
+            };
+            self.selected_note_ids = self.note_visible[start..=end]
+                .iter()
+                .map(|note| note.id)
+                .collect();
+        } else if mods.cmd {
+            if self.selected_note_ids.contains(&id) {
+                self.selected_note_ids.retain(|selected| *selected != id);
+            } else {
+                self.selected_note_ids.push(id);
+            }
+        } else {
+            self.selected_note_ids = vec![id];
+        }
+        self.last_selected_note_id = Some(id);
+        if self.selected_note_ids.is_empty() {
+            self.selected_note = None;
+            self.note_editor.replace_text("");
+            self.note_name_edit.replace_text("");
+            self.note_properties_edit.replace_text("");
+            self.note_task_due_edit.replace_text("");
+        } else {
+            self.selected_note = Some(id);
+            self.notes_view = NotesView::Workspace;
+            self.load_note_editor();
+        }
+        self.persist_ui();
+    }
+
+    fn note_action_target_ids(&self, fallback: Id) -> Vec<Id> {
+        if self.selected_note_ids.len() > 1 && self.selected_note_ids.contains(&fallback) {
+            self.selected_note_ids.clone()
+        } else {
+            vec![fallback]
+        }
+    }
+
+    fn move_note_selection(&mut self, delta: isize, tx: &mut Tx) {
+        if self.note_visible.is_empty() {
+            return;
+        }
+        let current = self
+            .selected_note
+            .and_then(|selected| {
+                self.note_visible
+                    .iter()
+                    .position(|note| note.id == selected)
+            })
+            .unwrap_or(0);
+        let next = current
+            .saturating_add_signed(delta)
+            .min(self.note_visible.len() - 1);
+        let id = self.note_visible[next].id;
+        self.select_note(id);
+        tx.scroll_into_view_in("note-rows", format!("note-{id}"));
     }
 
     fn select_note_library(&mut self, mode: NoteLibraryMode) {
@@ -1817,6 +1932,8 @@ impl State {
     fn empty_note_trash(&mut self) {
         match self.notes.empty_trash() {
             Ok(count) => {
+                self.selected_note_ids
+                    .retain(|id| self.notes.note(*id).is_some());
                 if self
                     .selected_note
                     .is_some_and(|id| self.notes.note(id).is_none())
@@ -1838,13 +1955,24 @@ impl State {
         let Some(note) = self.notes.note(id).cloned() else {
             return;
         };
-        if let Err(error) = self.notes.update_note(
-            id,
-            NotePatch {
-                is_favorites: Some(u8::from(note.is_favorites == 0)),
-                ..NotePatch::default()
-            },
-        ) {
+        self.set_note_favorite_for(&[id], note.is_favorites == 0);
+    }
+
+    fn set_note_favorite_for(&mut self, ids: &[Id], favorite: bool) {
+        let mut failed = None;
+        for id in ids {
+            if let Err(error) = self.notes.update_note(
+                *id,
+                NotePatch {
+                    is_favorites: Some(u8::from(favorite)),
+                    ..NotePatch::default()
+                },
+            ) {
+                failed = Some(error);
+                break;
+            }
+        }
+        if let Some(error) = failed {
             self.status = format!("Favorite failed: {error}");
         } else {
             self.refresh_note_visible();
@@ -1852,15 +1980,54 @@ impl State {
     }
 
     fn trash_or_restore_note(&mut self, id: Id, trash: bool) {
-        let result = if trash {
-            self.notes.trash_note(id)
-        } else {
-            self.notes.restore_note(id)
-        };
-        if let Err(error) = result {
+        self.trash_or_restore_notes(&[id], trash);
+    }
+
+    fn trash_or_restore_notes(&mut self, ids: &[Id], trash: bool) {
+        let mut failed = None;
+        for id in ids {
+            let result = if trash {
+                self.notes.trash_note(*id)
+            } else {
+                self.notes.restore_note(*id)
+            };
+            if let Err(error) = result {
+                failed = Some(error);
+                break;
+            }
+        }
+        if let Some(error) = failed {
             self.status = format!("Note move failed: {error}");
         } else {
-            if self.selected_note == Some(id) {
+            self.selected_note_ids
+                .retain(|selected| !ids.contains(selected));
+            if self
+                .selected_note
+                .is_some_and(|selected| ids.contains(&selected))
+            {
+                self.selected_note = None;
+            }
+            self.refresh_note_visible();
+        }
+    }
+
+    fn delete_notes_permanently(&mut self, ids: &[Id]) {
+        let mut failed = None;
+        for id in ids {
+            if let Err(error) = self.notes.delete_note_permanently(*id) {
+                failed = Some(error);
+                break;
+            }
+        }
+        if let Some(error) = failed {
+            self.status = format!("Delete note failed: {error}");
+        } else {
+            self.selected_note_ids
+                .retain(|selected| !ids.contains(selected));
+            if self
+                .selected_note
+                .is_some_and(|selected| ids.contains(&selected))
+            {
                 self.selected_note = None;
             }
             self.refresh_note_visible();
@@ -7300,11 +7467,14 @@ log: {log}"
                         .into(),
                 )
             }
-            ConfirmAction::DeleteNote(id) => {
-                let name = self
-                    .notes
-                    .note(*id)
-                    .map_or_else(|| "note".into(), |note| note.name.clone());
+            ConfirmAction::DeleteNotes(ids) => {
+                let name = if ids.len() == 1 {
+                    self.notes
+                        .note(ids[0])
+                        .map_or_else(|| "note".into(), |note| note.name.clone())
+                } else {
+                    format!("{} notes", ids.len())
+                };
                 (
                     format!("Delete \"{name}\" permanently?"),
                     "This action cannot be undone.".into(),
@@ -7372,16 +7542,7 @@ log: {log}"
             ConfirmAction::DeleteFolder(id) => self.delete_folder(id),
             ConfirmAction::DeleteTag(id) => self.delete_tag(id),
             ConfirmAction::DeleteFragment(_) => self.delete_selected_fragment(),
-            ConfirmAction::DeleteNote(id) => {
-                if let Err(error) = self.notes.delete_note_permanently(id) {
-                    self.status = format!("Delete note failed: {error}");
-                } else {
-                    if self.selected_note == Some(id) {
-                        self.selected_note = None;
-                    }
-                    self.refresh_note_visible();
-                }
-            }
+            ConfirmAction::DeleteNotes(ids) => self.delete_notes_permanently(&ids),
             ConfirmAction::DeleteNoteFolder(id) => self.delete_note_folder(id),
             ConfirmAction::CleanupCompletedTasks => self.cleanup_completed_tasks(),
             ConfirmAction::EmptyNoteTrash => self.empty_note_trash(),
@@ -10014,7 +10175,7 @@ fn note_context_menu(favorited: bool, in_trash: bool, is_task: bool) -> PopupMen
 
 fn note_row(s: &State, note: &Note) -> El {
     let id = note.id;
-    let selected = s.selected_note == Some(id);
+    let selected = s.selected_note_ids.contains(&id) || s.selected_note == Some(id);
     let note_content = note.content.clone();
     let note_favorited = note.is_favorites == 1;
     let note_in_trash = note.is_deleted == 1;
@@ -10136,20 +10297,57 @@ fn note_row(s: &State, note: &Note) -> El {
         })
         .hover(if selected { MC.selected } else { MC.hover })
         .press(MC.selected)
-        .on_drag_payload(move |_: &State| {
-            Some(DragPayload::tagged("masscode/notes", NoteDrag(vec![id])))
+        .on_drag_payload(move |s: &State| {
+            let ids = if s.selected_note_ids.len() > 1 && s.selected_note_ids.contains(&id) {
+                s.selected_note_ids.clone()
+            } else {
+                vec![id]
+            };
+            Some(DragPayload::tagged("masscode/notes", NoteDrag(ids)))
         })
         .drag_preview_label(note.name.clone())
-        .on_press(move |s: &mut State, _: &mut Tx| s.select_note(id))
+        .on_press(move |s: &mut State, tx: &mut Tx| s.select_note_click(id, tx))
+        .on_key(
+            move |s: &mut State, ev: &KeyEvent, tx: &mut Tx| match ev.key {
+                Key::Backspace | Key::Delete => {
+                    let ids = s.note_action_target_ids(id);
+                    if note_in_trash {
+                        s.confirm_action = Some(ConfirmAction::DeleteNotes(ids));
+                    } else {
+                        s.trash_or_restore_notes(&ids, true);
+                    }
+                    true
+                }
+                Key::Down => {
+                    s.move_note_selection(1, tx);
+                    true
+                }
+                Key::Up => {
+                    s.move_note_selection(-1, tx);
+                    true
+                }
+                _ => false,
+            },
+        )
         .on_secondary_press(move |s: &mut State, press, tx: &mut Tx| {
-            s.select_note(id);
+            if !s.selected_note_ids.contains(&id) {
+                s.select_note(id);
+            }
             let menu = note_context_menu(note_favorited, note_in_trash, note_is_task);
             let note_content = note_content.clone();
             tx.popup_menu(
                 menu,
                 press,
                 move |s: &mut State, picked, tx: &mut Tx| match picked {
-                    Some("favorite") => s.toggle_note_favorite(id),
+                    Some("favorite") => {
+                        let ids = s.note_action_target_ids(id);
+                        let favorite = !ids.iter().all(|target| {
+                            s.notes
+                                .note(*target)
+                                .is_some_and(|note| note.is_favorites == 1)
+                        });
+                        s.set_note_favorite_for(&ids, favorite);
+                    }
                     Some("convert") => {
                         s.convert_note_task(id, !note_is_task);
                     }
@@ -10165,9 +10363,18 @@ fn note_row(s: &State, note: &Note) -> El {
                     Some("export-html") => s.export_note(id, "html", tx),
                     Some("export-pdf") => s.export_note(id, "pdf", tx),
                     Some("duplicate") => s.duplicate_note(id),
-                    Some("trash") => s.trash_or_restore_note(id, true),
-                    Some("restore") => s.trash_or_restore_note(id, false),
-                    Some("delete") => s.confirm_action = Some(ConfirmAction::DeleteNote(id)),
+                    Some("trash") => {
+                        let ids = s.note_action_target_ids(id);
+                        s.trash_or_restore_notes(&ids, true);
+                    }
+                    Some("restore") => {
+                        let ids = s.note_action_target_ids(id);
+                        s.trash_or_restore_notes(&ids, false);
+                    }
+                    Some("delete") => {
+                        let ids = s.note_action_target_ids(id);
+                        s.confirm_action = Some(ConfirmAction::DeleteNotes(ids));
+                    }
                     _ => {}
                 },
             );
@@ -10223,6 +10430,66 @@ fn notes_list(s: &State) -> El {
                             s.note_search_deadline = Some(deadline);
                             tx.wake_at(deadline);
                         }),
+                )
+                .child(
+                    row()
+                        .key("note-sort-menu")
+                        .role("button")
+                        .label("Choose notes sorting")
+                        .help("Choose notes sorting")
+                        .focusable(true)
+                        .size(24.0, 24.0)
+                        .center()
+                        .radius(5.0)
+                        .hover(MC.hover)
+                        .press(MC.selected)
+                        .on_press(|s: &mut State, tx: &mut Tx| {
+                            let menu = PopupMenu::new()
+                                .item(
+                                    PopupItem::new("sort-created", "Created At")
+                                        .checked(s.note_sort == ContentSortField::CreatedAt),
+                                )
+                                .item(
+                                    PopupItem::new("sort-updated", "Updated At")
+                                        .checked(s.note_sort == ContentSortField::UpdatedAt),
+                                )
+                                .item(
+                                    PopupItem::new("sort-name", "Name")
+                                        .checked(s.note_sort == ContentSortField::Name),
+                                )
+                                .separator()
+                                .item(
+                                    PopupItem::new("order-asc", "Ascending")
+                                        .checked(s.note_order == ContentSortOrder::Asc),
+                                )
+                                .item(
+                                    PopupItem::new("order-desc", "Descending")
+                                        .checked(s.note_order == ContentSortOrder::Desc),
+                                );
+                            tx.popup_menu(
+                                menu,
+                                rune::PointerPress { x: 510.0, y: 38.0 },
+                                |s: &mut State, picked, _: &mut Tx| match picked.as_deref() {
+                                    Some("sort-created") => {
+                                        s.set_note_sort_field(ContentSortField::CreatedAt);
+                                    }
+                                    Some("sort-updated") => {
+                                        s.set_note_sort_field(ContentSortField::UpdatedAt);
+                                    }
+                                    Some("sort-name") => {
+                                        s.set_note_sort_field(ContentSortField::Name);
+                                    }
+                                    Some("order-asc") => {
+                                        s.set_note_sort_order(ContentSortOrder::Asc);
+                                    }
+                                    Some("order-desc") => {
+                                        s.set_note_sort_order(ContentSortOrder::Desc);
+                                    }
+                                    _ => {}
+                                },
+                            );
+                        })
+                        .child(icon(&icons::TEXT, 14.0).color(MC.muted)),
                 )
                 .child(small_icon_button(
                     "new-note".into(),
