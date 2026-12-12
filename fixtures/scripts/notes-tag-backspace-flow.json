@@ -1,0 +1,41 @@
+[
+  {
+    "type": "tap",
+    "key": "space-notes"
+  },
+  {
+    "t": 0.45,
+    "type": "tap",
+    "key": "note-2"
+  },
+  {
+    "t": 0.75,
+    "type": "tap",
+    "key": "note-tag-input"
+  },
+  {
+    "t": 0.95,
+    "type": "type",
+    "text": "reference"
+  },
+  {
+    "t": 1.35,
+    "type": "key",
+    "name": "Enter"
+  },
+  {
+    "t": 5.0,
+    "type": "key",
+    "name": "Backspace"
+  },
+  {
+    "t": 5.5,
+    "type": "key",
+    "name": "Backspace"
+  },
+  {
+    "t": 6.2,
+    "type": "mark",
+    "name": "removed"
+  }
+]

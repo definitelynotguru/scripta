@@ -1,0 +1,31 @@
+[
+  {
+    "type": "tap",
+    "key": "space-notes"
+  },
+  {
+    "t": 0.45,
+    "type": "tap",
+    "key": "note-2"
+  },
+  {
+    "t": 0.75,
+    "type": "tap",
+    "key": "note-tag-input"
+  },
+  {
+    "t": 0.95,
+    "type": "type",
+    "text": "ref"
+  },
+  {
+    "t": 5.0,
+    "type": "tap",
+    "key": "note-tag-suggestion-2"
+  },
+  {
+    "t": 6.0,
+    "type": "mark",
+    "name": "clicked"
+  }
+]

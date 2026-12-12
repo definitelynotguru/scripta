@@ -1843,6 +1843,11 @@ struct State {
     note_annotation_filter: String,
     note_properties_edit: TextEdit,
     note_tag_edit: TextEdit,
+    note_tag_suggestions_open: bool,
+    note_tag_suggestion_index: isize,
+    note_tag_close_deadline: Option<f64>,
+    note_tag_backspace_armed: bool,
+    note_tag_warning_index: Option<usize>,
     note_task_due_edit: TextEdit,
     note_dirty: bool,
     note_dirty_deadline: Option<f64>,
@@ -2362,6 +2367,11 @@ impl State {
             note_annotation_filter: "all".into(),
             note_properties_edit: TextEdit::new(""),
             note_tag_edit: TextEdit::new(""),
+            note_tag_suggestions_open: false,
+            note_tag_suggestion_index: -1,
+            note_tag_close_deadline: None,
+            note_tag_backspace_armed: false,
+            note_tag_warning_index: None,
             note_task_due_edit: TextEdit::new(""),
             note_dirty: false,
             note_dirty_deadline: None,
@@ -3137,6 +3147,111 @@ impl State {
         }
     }
 
+    fn note_tag_suggestions(&self, note_id: Id) -> Vec<(Id, String)> {
+        let query = self.note_tag_edit.text.trim().to_lowercase();
+        if query.is_empty() {
+            return Vec::new();
+        }
+        let Some(note) = self.notes.note(note_id) else {
+            return Vec::new();
+        };
+        self.notes
+            .tags()
+            .iter()
+            .filter(|tag| !note.tags.contains(&tag.id))
+            .filter(|tag| tag.name.to_lowercase().contains(&query))
+            .map(|tag| (tag.id, tag.name.clone()))
+            .collect()
+    }
+
+    fn move_note_tag_suggestion(&mut self, note_id: Id, delta: isize) {
+        let len = self.note_tag_suggestions(note_id).len() as isize;
+        if len == 0 {
+            self.note_tag_suggestion_index = -1;
+            return;
+        }
+        self.note_tag_suggestion_index = if delta > 0 {
+            (self.note_tag_suggestion_index + 1).rem_euclid(len)
+        } else if self.note_tag_suggestion_index <= 0 {
+            len - 1
+        } else {
+            self.note_tag_suggestion_index - 1
+        };
+    }
+
+    fn add_tag_to_note(&mut self, note_id: Id, tag_id: Id) {
+        let Some(note) = self.notes.note(note_id).cloned() else {
+            return;
+        };
+        if note.tags.contains(&tag_id) {
+            self.note_tag_edit.replace_text("");
+            self.note_tag_suggestions_open = false;
+            self.note_tag_suggestion_index = -1;
+            self.status = "Tag is already attached to this note".into();
+            return;
+        }
+        let mut tags = note.tags;
+        tags.push(tag_id);
+        match self.notes.update_note(
+            note_id,
+            NotePatch {
+                tags: Some(tags),
+                ..NotePatch::default()
+            },
+        ) {
+            Ok(()) => {
+                self.note_tag_edit.replace_text("");
+                self.note_tag_suggestions_open = false;
+                self.note_tag_suggestion_index = -1;
+                self.note_tag_close_deadline = None;
+                self.note_tag_backspace_armed = false;
+                self.note_tag_warning_index = None;
+                self.refresh_note_visible();
+                self.status = "Tag added to note".into();
+            }
+            Err(error) => self.status = format!("Add tag failed: {error}"),
+        }
+    }
+
+    fn choose_note_tag_suggestion(&mut self, note_id: Id) -> bool {
+        if self.note_tag_suggestion_index < 0 {
+            return false;
+        }
+        let index = self.note_tag_suggestion_index as usize;
+        let Some((tag_id, _)) = self
+            .note_tag_suggestions(note_id)
+            .get(index)
+            .map(|(id, _)| (*id, String::new()))
+        else {
+            return false;
+        };
+        self.add_tag_to_note(note_id, tag_id);
+        true
+    }
+
+    fn arm_or_remove_last_note_tag(&mut self, note_id: Id) -> bool {
+        if !self.note_tag_edit.text.is_empty() {
+            return false;
+        }
+        let Some(note) = self.notes.note(note_id).cloned() else {
+            return false;
+        };
+        if note.tags.is_empty() {
+            return false;
+        }
+        let last_index = note.tags.len() - 1;
+        if self.note_tag_backspace_armed && self.note_tag_warning_index == Some(last_index) {
+            let tag_id = note.tags[last_index];
+            self.note_tag_backspace_armed = false;
+            self.note_tag_warning_index = None;
+            self.remove_note_tag(note_id, tag_id);
+        } else {
+            self.note_tag_backspace_armed = true;
+            self.note_tag_warning_index = Some(last_index);
+        }
+        true
+    }
+
     fn submit_note_tag(&mut self, note_id: Id) {
         let name = self
             .note_tag_edit
@@ -3163,30 +3278,7 @@ impl State {
                 }
             },
         };
-        let Some(note) = self.notes.note(note_id).cloned() else {
-            return;
-        };
-        if note.tags.contains(&tag_id) {
-            self.note_tag_edit.replace_text("");
-            self.status = "Tag is already attached to this note".into();
-            return;
-        }
-        let mut tags = note.tags;
-        tags.push(tag_id);
-        match self.notes.update_note(
-            note_id,
-            NotePatch {
-                tags: Some(tags),
-                ..NotePatch::default()
-            },
-        ) {
-            Ok(()) => {
-                self.note_tag_edit.replace_text("");
-                self.refresh_note_visible();
-                self.status = "Tag added to note".into();
-            }
-            Err(error) => self.status = format!("Add tag failed: {error}"),
-        }
+        self.add_tag_to_note(note_id, tag_id);
     }
 
     fn toggle_notes_dashboard_widget(&mut self, widget: &'static str) {
@@ -17141,11 +17233,12 @@ fn note_detail(s: &State) -> El {
         .px(14.0)
         .center_y()
         .gap(7.0);
-    for tag_id in &note.tags {
+    for (tag_index, tag_id) in note.tags.iter().enumerate() {
         let Some(tag) = s.notes.tags().iter().find(|tag| tag.id == *tag_id) else {
             continue;
         };
         let tag_id = *tag_id;
+        let warning = s.note_tag_warning_index == Some(tag_index);
         tags_row = tags_row.child(
             row()
                 .key(format!("note-chip-{tag_id}"))
@@ -17160,6 +17253,7 @@ fn note_detail(s: &State) -> El {
                 .radius(4.0)
                 .fill(MC.hover)
                 .hover(MC.selected)
+                .border(if warning { 1.0 } else { 0.0 }, MC.accent)
                 .on_press(move |s: &mut State, _: &mut Tx| s.remove_note_tag(id, tag_id))
                 .child(text(tag.name.clone()).font(type_::LABEL).color(MC.text))
                 .child(text("×").font(type_::LABEL).color(MC.faint)),
@@ -17185,13 +17279,56 @@ fn note_detail(s: &State) -> El {
             .h(20.0)
             .fill(Color::TRANSPARENT)
             .on_edit(|s: &mut State| &mut s.note_tag_edit)
+            .on_input_change(move |s: &mut State, _: &mut Tx| {
+                s.note_tag_backspace_armed = false;
+                s.note_tag_warning_index = None;
+                s.note_tag_suggestion_index = -1;
+                s.note_tag_suggestions_open = !s.note_tag_edit.text.trim().is_empty();
+            })
+            .on_input_key(
+                move |s: &mut State, ev: &KeyEvent, _: &mut Tx| match ev.key {
+                    Key::Down if !s.note_tag_suggestions(id).is_empty() => {
+                        s.move_note_tag_suggestion(id, 1);
+                        true
+                    }
+                    Key::Up if !s.note_tag_suggestions(id).is_empty() => {
+                        s.move_note_tag_suggestion(id, -1);
+                        true
+                    }
+                    Key::Enter => s.choose_note_tag_suggestion(id),
+                    Key::Escape => {
+                        s.note_tag_edit.replace_text("");
+                        s.note_tag_suggestions_open = false;
+                        s.note_tag_suggestion_index = -1;
+                        s.note_tag_backspace_armed = false;
+                        s.note_tag_warning_index = None;
+                        true
+                    }
+                    Key::Backspace => s.arm_or_remove_last_note_tag(id),
+                    _ => {
+                        s.note_tag_backspace_armed = false;
+                        s.note_tag_warning_index = None;
+                        false
+                    }
+                },
+            )
+            .on_focus_change(|s: &mut State, focused, tx: &mut Tx| {
+                if focused {
+                    s.note_tag_suggestions_open = !s.note_tag_edit.text.trim().is_empty();
+                    s.note_tag_close_deadline = None;
+                } else if s.note_tag_suggestions_open {
+                    let deadline = tx.clock() + 0.2;
+                    s.note_tag_close_deadline = Some(deadline);
+                    tx.wake_at(deadline);
+                }
+            })
             .on_submit(move |s: &mut State, _: &mut Tx| s.submit_note_tag(id)),
     );
     detail = detail.child(tags_row);
     if note.properties.get("type").and_then(|value| value.as_str()) == Some("task") {
         detail = detail.child(note_task_metadata_bar(s, &note));
     }
-    detail
+    let detail = detail
         .child(divider_horizontal("note-header-divider"))
         .child(body_area)
         .child(
@@ -17260,7 +17397,12 @@ fn note_detail(s: &State) -> El {
                         .font(type_::LABEL)
                         .color(MC.faint),
                 ),
-        )
+        );
+    if let Some(suggestions) = note_tag_suggestions_overlay(s) {
+        detail.child(suggestions)
+    } else {
+        detail
+    }
 }
 
 fn laser_points(radius: f32) -> Vec<[f32; 2]> {
@@ -24439,6 +24581,57 @@ fn tag_suggestions_overlay(s: &State) -> Option<El> {
     )
 }
 
+fn note_tag_suggestions_overlay(s: &State) -> Option<El> {
+    if !s.note_tag_suggestions_open {
+        return None;
+    }
+    let note_id = s.selected_note?;
+    let suggestions = s.note_tag_suggestions(note_id);
+    if suggestions.is_empty() {
+        return None;
+    }
+    let mut rows = col().key("note-tag-suggestion-rows").w_full().gap(1.0);
+    for (index, (id, name)) in suggestions.iter().take(10).enumerate() {
+        let id = *id;
+        let selected = s.note_tag_suggestion_index == index as isize;
+        rows = rows.child(
+            row()
+                .key(format!("note-tag-suggestion-{id}"))
+                .role("button")
+                .label(format!("Add note tag {name}"))
+                .focusable(true)
+                .w_full()
+                .h(24.0)
+                .px(8.0)
+                .center_y()
+                .radius(3.0)
+                .fill(if selected { MC.selected } else { MC.list })
+                .hover(MC.hover)
+                .on_press(move |s: &mut State, tx: &mut Tx| {
+                    s.add_tag_to_note(note_id, id);
+                    tx.focus("note-tag-input", false);
+                })
+                .child(text(name.clone()).font(type_::BODY).color(MC.text)),
+        );
+    }
+    Some(
+        col()
+            .key("note-tag-suggestions")
+            .role("listbox")
+            .label("Note tag suggestions")
+            .absolute(14.0, 80.0)
+            .w(320.0)
+            .max_h(244.0)
+            .py(4.0)
+            .px(4.0)
+            .radius(6.0)
+            .fill(MC.list)
+            .border(1.0, MC.border)
+            .scroll(ScrollSpec::default())
+            .child(rows),
+    )
+}
+
 fn cookie_display_fields(
     record: &scripta_core::HttpCookieRecord,
 ) -> (String, String, String, String, String, bool, bool) {
@@ -26604,10 +26797,10 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
 
     static KIT: LazyLock<Kit> = LazyLock::new(|| Kit::neutral(true));
     let mut overlays = Vec::new();
+    let (window_width, window_height) = cx.window_size();
     if let Some(suggestions) = tag_suggestions_overlay(s) {
         overlays.push(suggestions);
     }
-    let (window_width, window_height) = cx.window_size();
     if let Some(node) = json_node_dialog_overlay(s, window_width, window_height) {
         overlays.push(node);
     }
@@ -27175,6 +27368,14 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     {
         s.tag_close_deadline = None;
         s.tag_suggestions_open = false;
+        return true;
+    }
+    if s.note_tag_close_deadline
+        .is_some_and(|deadline| clock >= deadline)
+    {
+        s.note_tag_close_deadline = None;
+        s.note_tag_suggestions_open = false;
+        s.note_tag_suggestion_index = -1;
         return true;
     }
     if s.search_deadline.is_some_and(|deadline| clock >= deadline) {
