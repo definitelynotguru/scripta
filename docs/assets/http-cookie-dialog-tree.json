@@ -2367,7 +2367,7 @@
     "name": "Scripta",
     "role": "window"
   },
-  "anim_t": 3.6999999999999917,
+  "anim_t": 5.4999999999999964,
   "animating": false,
   "dark_system": true,
   "elements": [
@@ -7452,6 +7452,7 @@
       "baseline": 399.0,
       "blur": 0.0,
       "borderColor": "#ffffff0e",
+      "clips": true,
       "fill": "#121314ff",
       "focusVisible": false,
       "focusable": false,
@@ -8912,7 +8913,7 @@
   },
   "reduced_motion": false,
   "scale": 2.0,
-  "t": 3.6999999999999997,
+  "t": 5.5,
   "time_scale": 1.0,
   "title": "Scripta",
   "viewport": [

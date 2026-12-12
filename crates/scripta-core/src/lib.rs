@@ -33,7 +33,7 @@ pub use drawings::{
 pub use error::{CoreError, Result};
 pub use http::{
     HttpAuth, HttpCollectionConfig, HttpCollectionResolution, HttpCollectionScope,
-    HttpCookieRecord, HttpEnvironment, HttpFolder, HttpFolderPatch, HttpFormDataEntry,
+    HttpCookieFields, HttpCookieRecord, HttpEnvironment, HttpFolder, HttpFolderPatch, HttpFormDataEntry,
     HttpHistoryRecord, HttpHistoryRequestSnapshot, HttpHistorySnapshot, HttpKeyValue,
     HttpRequest, HttpRequestPatch, HttpRequestQuery, HttpResponseSnapshot, HttpRuntimeAssertion,
     HttpRuntimeEvaluation, HttpRuntimeExtraction,
@@ -44,8 +44,8 @@ pub use http::{
     execute_http_request_with_cookies, graphql_operation_names, graphql_response_state,
     http_collection_variables, http_cookie_header_for_url, http_cookies_enabled,
     interpolate_http_variables, list_http_cookie_records, merge_http_collection_runtime,
-    parse_http_request_markdown, read_http_runtime_rules, read_http_runtime_scripts,
-    save_http_cookie_record, serialize_http_request_markdown, set_http_cookies_enabled,
+    parse_http_cookie_fields, parse_http_request_markdown, read_http_runtime_rules, read_http_runtime_scripts,
+    save_http_cookie_record, serialize_http_cookie_fields, serialize_http_request_markdown, set_http_cookies_enabled,
     write_http_runtime_rules, write_http_runtime_scripts,
 };
 pub use http_import::{

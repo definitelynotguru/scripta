@@ -2,11 +2,16 @@
   {"t":0.1,"type":"tap","key":"space-http"},
   {"t":0.4,"type":"tap","key":"http-devtools-cookies"},
   {"t":0.9,"type":"tap","key":"http-cookie-add"},
-  {"t":1.35,"type":"tap","key":"http-cookie-raw-editor"},
+  {"t":1.35,"type":"tap","key":"http-cookie-name-editor"},
   {"t":1.5,"type":"key","name":"a","cmd":true},
-  {"t":1.65,"type":"type","text":"session=edited; Path=/; Secure; HttpOnly","every":0.008},
-  {"t":2.35,"type":"tap","key":"http-cookie-save-raw"},
-  {"t":2.85,"type":"tap","key":"http-cookie-search"},
-  {"t":3.0,"type":"type","text":"session","every":0.02},
-  {"t":3.7,"type":"mark","name":"done"}
+  {"t":1.65,"type":"type","text":"session","every":0.01},
+  {"t":2.0,"type":"tap","key":"http-cookie-value-editor"},
+  {"t":2.15,"type":"key","name":"a","cmd":true},
+  {"t":2.3,"type":"type","text":"edited","every":0.01},
+  {"t":2.65,"type":"tap","key":"http-cookie-toggle-secure"},
+  {"t":2.9,"type":"tap","key":"http-cookie-toggle-httponly"},
+  {"t":3.2,"type":"tap","key":"http-cookie-save-raw"},
+  {"t":3.7,"type":"tap","key":"http-cookie-search"},
+  {"t":3.85,"type":"type","text":"session","every":0.02},
+  {"t":4.45,"type":"mark","name":"done"}
 ]

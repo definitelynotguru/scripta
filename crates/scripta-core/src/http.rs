@@ -996,6 +996,119 @@ fn execute_http_request_inner(
     }
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct HttpCookieFields {
+    pub name: String,
+    pub value: String,
+    pub domain: String,
+    pub path: String,
+    pub expires: String,
+    pub max_age: String,
+    pub secure: bool,
+    pub http_only: bool,
+    pub host_only: bool,
+    pub extra: Vec<String>,
+}
+
+/// Parse a raw `Set-Cookie` value into massCode's editable field model.
+///
+/// # Errors
+/// Returns invalid input when the first pair is not `name=value`.
+pub fn parse_http_cookie_fields(raw: &str, domain: &str) -> Result<HttpCookieFields> {
+    let mut parts = raw.split(';');
+    let pair = parts.next().unwrap_or_default();
+    let Some(separator) = pair.find('=') else {
+        return Err(CoreError::InvalidInput("invalid cookie"));
+    };
+    if separator == 0 {
+        return Err(CoreError::InvalidInput("invalid cookie"));
+    }
+    let mut fields = HttpCookieFields {
+        name: pair[..separator].trim().to_string(),
+        value: pair[separator + 1..].trim().to_string(),
+        domain: domain.to_string(),
+        path: "/".into(),
+        host_only: true,
+        ..HttpCookieFields::default()
+    };
+    for attribute in parts {
+        let (key, value) = attribute
+            .split_once('=')
+            .map_or((attribute.trim(), ""), |(key, value)| {
+                (key.trim(), value.trim())
+            });
+        match key.to_ascii_lowercase().as_str() {
+            "domain" => {
+                fields.domain = value.trim_start_matches('.').to_string();
+                fields.host_only = false;
+            }
+            "path" => fields.path = value.to_string(),
+            "expires" => fields.expires = value.to_string(),
+            "max-age" => fields.max_age = value.to_string(),
+            "secure" => fields.secure = true,
+            "httponly" => fields.http_only = true,
+            _ if !attribute.trim().is_empty() => fields.extra.push(attribute.trim().to_string()),
+            _ => {}
+        }
+    }
+    Ok(fields)
+}
+
+/// Serialize massCode's editable cookie field model into a `Set-Cookie` value.
+///
+/// # Errors
+/// Returns invalid input when a field cannot produce a safe cookie string.
+pub fn serialize_http_cookie_fields(fields: &HttpCookieFields) -> Result<String> {
+    let valid_name = !fields.name.trim().is_empty()
+        && !fields
+            .name
+            .chars()
+            .any(|character| character == '=' || character == ';' || character.is_whitespace());
+    let valid_value = !fields
+        .value
+        .chars()
+        .any(|character| character == ';' || character == '\r' || character == '\n');
+    let valid_domain = !fields.domain.trim().is_empty()
+        && !fields
+            .domain
+            .chars()
+            .any(|character| character == ';' || character == '\r' || character == '\n');
+    let valid_path = fields.path.starts_with('/')
+        && !fields
+            .path
+            .chars()
+            .any(|character| character == ';' || character == '\r' || character == '\n');
+    let valid_expiry = !fields
+        .expires
+        .chars()
+        .any(|character| character == ';' || character == '\r' || character == '\n')
+        && (fields.max_age.is_empty() || fields.max_age.parse::<i64>().is_ok());
+    if !(valid_name && valid_value && valid_domain && valid_path && valid_expiry) {
+        return Err(CoreError::InvalidInput("invalid cookie"));
+    }
+    let mut parts = vec![
+        format!("{}={}", fields.name.trim(), fields.value.trim()),
+        format!("Path={}", fields.path.trim()),
+    ];
+    if !fields.host_only {
+        parts.push(format!("Domain={}", fields.domain.trim()));
+    }
+    if !fields.expires.trim().is_empty() {
+        parts.push(format!("Expires={}", fields.expires.trim()));
+    }
+    if !fields.max_age.trim().is_empty() {
+        parts.push(format!("Max-Age={}", fields.max_age.trim()));
+    }
+    if fields.secure {
+        parts.push("Secure".into());
+    }
+    if fields.http_only {
+        parts.push("HttpOnly".into());
+    }
+    parts.extend(fields.extra.iter().cloned());
+    Ok(parts.join("; "))
+}
+
 /// One persisted cookie receipt used to rebuild a vault cookie jar.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct HttpCookieRecord {

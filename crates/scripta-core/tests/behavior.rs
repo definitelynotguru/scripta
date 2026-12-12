@@ -1888,6 +1888,37 @@ fn http_import_preview_summarizes_collections_environments_and_runtime() {
 }
 
 #[test]
+fn http_cookie_fields_round_trip_masscode_editable_semantics() {
+    let fields = scripta_core::parse_http_cookie_fields(
+        "session=abc; Path=/api; Domain=.Example.com; Expires=Wed, 01 Jan 2031 00:00:00 GMT; Secure; HttpOnly; SameSite=Lax",
+        "example.com",
+    )
+    .unwrap();
+    assert_eq!(fields.name, "session");
+    assert_eq!(fields.value, "abc");
+    assert_eq!(fields.domain, "Example.com");
+    assert_eq!(fields.path, "/api");
+    assert!(!fields.host_only);
+    assert!(fields.secure);
+    assert!(fields.http_only);
+    assert_eq!(fields.extra, vec!["SameSite=Lax"]);
+    assert_eq!(
+        scripta_core::serialize_http_cookie_fields(&fields).unwrap(),
+        "session=abc; Path=/api; Domain=Example.com; Expires=Wed, 01 Jan 2031 00:00:00 GMT; Secure; HttpOnly; SameSite=Lax"
+    );
+
+    let mut fields = scripta_core::parse_http_cookie_fields("a=b; Path=/", "example.com").unwrap();
+    assert!(fields.host_only);
+    fields.max_age = "3600".into();
+    assert_eq!(
+        scripta_core::serialize_http_cookie_fields(&fields).unwrap(),
+        "a=b; Path=/; Max-Age=3600"
+    );
+    fields.name = "bad name".into();
+    assert!(scripta_core::serialize_http_cookie_fields(&fields).is_err());
+}
+
+#[test]
 fn http_response_without_content_type_is_preserved_as_text() {
     use std::io::{Read, Write};
     use std::net::TcpListener;
