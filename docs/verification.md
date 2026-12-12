@@ -76,7 +76,7 @@ rune: animating frames 8 (cpu p50 59.354 p95 2746.731 ms), at-rest frames 11 (th
 
 ## Menubar proof
 
-`fixtures/scripts/menubar-flow.json` opens the File menu in the in-window menubar, activates New Snippet (the resulting editor shows a fresh fragment tab beyond the seeded set), then opens the View menu and activates Editor Only. `docs/assets/menubar.png` shows the open File menu with the Ctrl+N keycap and the disabled New Task item in the code space. The same item tree is what `App::menu_item` registration exposes to native menubars on platforms that have one.
+`fixtures/scripts/menubar-flow.json` opens the File menu in the in-window menubar, activates New Snippet (the resulting editor shows a fresh fragment tab beyond the seeded set), then opens the View menu and activates Editor Only. `docs/assets/menubar.png` shows the open File menu with the Ctrl+N keycap and the disabled New Task item in the code space.
 
 ## Deep link proof
 
