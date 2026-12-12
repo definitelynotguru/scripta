@@ -1,0 +1,5 @@
+[
+  {"t":0.15,"type":"tap","key":"cycle-sort-field"},
+  {"t":0.45,"type":"tap","key":"toggle-sort-order"},
+  {"t":0.8,"type":"mark","name":"done"}
+]

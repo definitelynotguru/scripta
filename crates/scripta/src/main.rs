@@ -1127,6 +1127,35 @@ impl State {
         self.persist_ui();
     }
 
+    fn cycle_sort_field(&mut self) {
+        self.sort = match self.sort {
+            ContentSortField::CreatedAt => ContentSortField::UpdatedAt,
+            ContentSortField::UpdatedAt => ContentSortField::Name,
+            ContentSortField::Name => ContentSortField::CreatedAt,
+        };
+        self.status = format!(
+            "Sorting by {}",
+            match self.sort {
+                ContentSortField::CreatedAt => "created date",
+                ContentSortField::UpdatedAt => "updated date",
+                ContentSortField::Name => "name",
+            }
+        );
+        self.refresh_visible();
+    }
+
+    fn toggle_sort_order(&mut self) {
+        self.order = match self.order {
+            ContentSortOrder::Asc => ContentSortOrder::Desc,
+            ContentSortOrder::Desc => ContentSortOrder::Asc,
+        };
+        self.status = match self.order {
+            ContentSortOrder::Asc => "Sort ascending".into(),
+            ContentSortOrder::Desc => "Sort descending".into(),
+        };
+        self.refresh_visible();
+    }
+
     fn select_library(&mut self, mode: LibraryMode) {
         self.library_mode = mode;
         self.selected_folder = None;
@@ -7412,6 +7441,18 @@ fn trash_sidebar_row(s: &State) -> El {
                 .shrink()
                 .truncate(),
         )
+        .child(
+            text(
+                s.vault
+                    .snippets()
+                    .iter()
+                    .filter(|snippet| snippet.is_deleted == 1)
+                    .count()
+                    .to_string(),
+            )
+            .font(type_::LABEL)
+            .color(MC.faint),
+        )
 }
 
 fn sidebar_heading(label: &'static str, action_key: &'static str) -> El {
@@ -7494,6 +7535,18 @@ fn tag_sidebar_row(s: &State, tag: &scripta_core::Tag) -> El {
                 .grow(1.0)
                 .shrink()
                 .truncate(),
+        )
+        .child(
+            text(
+                s.vault
+                    .snippets()
+                    .iter()
+                    .filter(|snippet| snippet.is_deleted == 0 && snippet.tags.contains(&id))
+                    .count()
+                    .to_string(),
+            )
+            .font(type_::LABEL)
+            .color(MC.faint),
         )
 }
 
@@ -7752,6 +7805,20 @@ fn sidebar(s: &State) -> El {
             .fill(Color::TRANSPARENT);
     }
 
+    let snippets = s.vault.snippets();
+    let inbox_count = snippets
+        .iter()
+        .filter(|snippet| snippet.is_deleted == 0 && snippet.folder_id.is_none())
+        .count();
+    let favorites_count = snippets
+        .iter()
+        .filter(|snippet| snippet.is_deleted == 0 && snippet.is_favorites == 1)
+        .count();
+    let all_count = snippets
+        .iter()
+        .filter(|snippet| snippet.is_deleted == 0)
+        .count();
+
     let library_rows = col()
         .key("library-rows")
         .w_full()
@@ -7771,30 +7838,49 @@ fn sidebar(s: &State) -> El {
             .accepts_payload(|_: &State, payload: &DragPayload| payload.is::<SnippetDrag>())
             .on_payload_drop_as(|s: &mut State, drag: &SnippetDrag, _, _: &mut Tx| {
                 s.move_snippets_to_folder(&drag.0, None);
-            }),
+            })
+            .child(
+                text(inbox_count.to_string())
+                    .font(type_::LABEL)
+                    .color(MC.faint),
+            ),
         )
-        .child(sidebar_row(
-            "library-favorites".into(),
-            &icons::STAR,
-            "Favorites".into(),
-            s.selected_folder.is_none()
-                && s.selected_tag.is_none()
-                && s.library_mode == LibraryMode::Favorites,
-            0.0,
-            MC.muted,
-            |s: &mut State, _: &mut Tx| s.select_library(LibraryMode::Favorites),
-        ))
-        .child(sidebar_row(
-            "library-all".into(),
-            &icons::LIBRARY,
-            "All Snippets".into(),
-            s.selected_folder.is_none()
-                && s.selected_tag.is_none()
-                && s.library_mode == LibraryMode::All,
-            0.0,
-            MC.muted,
-            |s: &mut State, _: &mut Tx| s.select_library(LibraryMode::All),
-        ))
+        .child(
+            sidebar_row(
+                "library-favorites".into(),
+                &icons::STAR,
+                "Favorites".into(),
+                s.selected_folder.is_none()
+                    && s.selected_tag.is_none()
+                    && s.library_mode == LibraryMode::Favorites,
+                0.0,
+                MC.muted,
+                |s: &mut State, _: &mut Tx| s.select_library(LibraryMode::Favorites),
+            )
+            .child(
+                text(favorites_count.to_string())
+                    .font(type_::LABEL)
+                    .color(MC.faint),
+            ),
+        )
+        .child(
+            sidebar_row(
+                "library-all".into(),
+                &icons::LIBRARY,
+                "All Snippets".into(),
+                s.selected_folder.is_none()
+                    && s.selected_tag.is_none()
+                    && s.library_mode == LibraryMode::All,
+                0.0,
+                MC.muted,
+                |s: &mut State, _: &mut Tx| s.select_library(LibraryMode::All),
+            )
+            .child(
+                text(all_count.to_string())
+                    .font(type_::LABEL)
+                    .color(MC.faint),
+            ),
+        )
         .child(trash_sidebar_row(s));
 
     let mut folder_col = col().key("folder-rows").w_full().gap(1.0);
@@ -8197,6 +8283,22 @@ fn snippet_list(s: &State) -> El {
                         },
                     )
                 })
+                .child(small_icon_button(
+                    "cycle-sort-field".into(),
+                    &icons::TEXT,
+                    "Cycle sort field",
+                    |s: &mut State, _: &mut Tx| s.cycle_sort_field(),
+                ))
+                .child(small_icon_button(
+                    "toggle-sort-order".into(),
+                    if s.order == ContentSortOrder::Asc {
+                        &icons::CHEVRON_UP
+                    } else {
+                        &icons::CHEVRON_DOWN
+                    },
+                    "Toggle sort order",
+                    |s: &mut State, _: &mut Tx| s.toggle_sort_order(),
+                ))
                 .child(small_icon_button(
                     "new-snippet".into(),
                     &icons::PLUS,

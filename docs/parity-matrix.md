@@ -30,7 +30,7 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 | Space rail | 54 px left rail with Code, Notes, HTTP, Math, Drawings, Tools; settings at bottom; active icon tile; cloud/semantic/support status affordances | **partial**: native left rail with all six spaces/settings and active tiles exists; exact width, cloud/semantic/support affordances missing |
 | Route preservation | Active space and notes subroute persist in `store.app`; restored on launch | **partial**: active space/workspace state persists through Scripta UI state; exact notes subroute restoration missing |
 | Layout modes | `all-panels`, `list-editor`, `editor-only`; panel widths/heights persisted | **missing** |
-| Resizable panels | Sidebar/list/editor drag handles with minimum widths and persisted dimensions | **partial**: drag/double-click reset exists; dimensions are not persisted |
+| Resizable panels | Sidebar/list/editor drag handles with minimum widths and persisted dimensions | **partial**: drag/double-click reset exists and dimensions persist across restarts |
 | Native menus | Electron application/context menus, edit roles, platform shortcuts | **missing** |
 | Deep links | `masscode://goto?snippetId=...` and related navigation | **missing** |
 | Tray/dock/window state | Window bounds, devtools state, dock badge sources | **missing** |
@@ -47,10 +47,10 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 
 | Feature | massCode behavior | Rust + Rune status |
 | --- | --- | --- |
-| Library rows | Inbox, Favorites, All Snippets, Trash with counts and icons | **partial**: all modes exist; counts are missing; trash emptying exists without confirmation parity |
+| Library rows | Inbox, Favorites, All Snippets, Trash with counts and icons | **partial**: all modes and live inbox/favorites/all/trash counts exist; trash emptying exists without confirmation parity |
 | Folder tree | nested folders, expansion state, custom icons/emoji/uploaded icons, drag/drop, context menus, create/rename/delete | **partial**: nested tree/expansion/create/rename/delete/default-language context actions exist; center-drop folder nesting plus before/after reordering move real directories/subtrees and normalize sibling order indexes; hover highlighting and delayed expansion exist; multi-folder drag, precise upstream drop chrome, and custom icons are missing |
-| Tags | tag rows, counts, selection, context operations | **partial**: selection and delete context action exist; counts are missing |
-| Sorting | created/updated/name with ASC/DESC per content type | **missing** |
+| Tags | tag rows, counts, selection, context operations | **partial**: selection, delete context action, and live nondeleted-snippet counts exist |
+| Sorting | created/updated/name with ASC/DESC per content type | **partial**: created/updated/name cycling and ascending/descending toggle are persisted and reorder the virtual list; exact upstream menu/control placement and per-content-type independence missing |
 | Content counts | library counts endpoint behavior and trash/inbox/favorites semantics | **partial** in core queries, not full UI parity |
 | Import dialog | VS Code/snippets import preview/apply | **missing** |
 | Cloud download state | placeholder/pending download rows and lazy content materialization | **missing** |

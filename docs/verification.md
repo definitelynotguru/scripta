@@ -58,6 +58,8 @@ Artifact: [rendered code-space PNG](assets/masscode-demo.png).
 
 The scene reproduces the massCode code-space shell: 72px space rail, resizable sidebar and snippet list, massCode-like folder/tag navigation, bordered 61px virtual snippet rows, fragment tabs, line-numbered syntax-highlighted editor, language/cursor footer, and reference demo chronology. First-frame cost includes startup, GPU initialization, font shaping, syntax highlighting and demo-vault seeding.
 
+`fixtures/scripts/snippet-sort-flow.json` cycles the snippet sort field to UpdatedAt and toggles ascending order; the semantic rows reorder as Gamma, Beta, Alpha and `.masscode/ui-state.json` persists `sort: UpdatedAt` plus `order: Asc` (`docs/assets/snippet-sort.png`). Library rows and tags now render live counts for inbox/favorites/all/trash/tag-filtered nondeleted snippets.
+
 Folder drag/drop is covered by `fixtures/scripts/drag-folder-flow.json`: dragging the TypeScript folder onto JavaScript moves the real directory to `code/JavaScript/TypeScript`, including its snippet files. Latest observed output:
 
 ```text
