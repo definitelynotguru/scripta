@@ -1,0 +1,27 @@
+[
+  {
+    "t": 0.1,
+    "type": "tap",
+    "key": "folder-1"
+  },
+  {
+    "t": 0.4,
+    "type": "tap",
+    "key": "snippet-16"
+  },
+  {
+    "t": 0.75,
+    "type": "tap",
+    "key": "toggle-json-visualizer"
+  },
+  {
+    "t": 1.1,
+    "type": "tap",
+    "key": "json-visualizer-node-1"
+  },
+  {
+    "t": 1.35,
+    "type": "mark",
+    "name": "done"
+  }
+]

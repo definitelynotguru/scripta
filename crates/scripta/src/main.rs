@@ -1884,6 +1884,10 @@ struct State {
     show_description: bool,
     language_picker_open: bool,
     language_picker_index: usize,
+    json_visualizer_open: bool,
+    json_visualizer_zoom: f32,
+    json_visualizer_pan: [f32; 2],
+    json_visualizer_pan_start: [f32; 2],
     content_search_open: bool,
     content_search_query: TextEdit,
     content_search_matches: Vec<(usize, usize)>,
@@ -2397,6 +2401,10 @@ impl State {
             show_description: preference_snapshot.show_snippet_descriptions,
             language_picker_open: false,
             language_picker_index: 0,
+            json_visualizer_open: false,
+            json_visualizer_zoom: 1.0,
+            json_visualizer_pan: [0.0, 0.0],
+            json_visualizer_pan_start: [0.0, 0.0],
             content_search_open: false,
             content_search_query: TextEdit::new(""),
             content_search_matches: Vec::new(),
@@ -8523,6 +8531,7 @@ log: {log}"
             let fragment = snippet.fragments.get(fragment_index);
             self.selected_fragment = fragment.map(|fragment| fragment.id);
             self.editing_fragment = None;
+            self.json_visualizer_open = false;
             self.replace_editor_text(fragment.map_or_default(|fragment| fragment.value.as_str()));
             self.name_edit.replace_text(snippet.name.clone());
             self.fragment_label_edit
@@ -9136,6 +9145,7 @@ log: {log}"
             })
             .unwrap_or(0);
         self.editing_fragment = None;
+        self.json_visualizer_open = false;
         let fragment_state = self.selected().and_then(|snippet| {
             snippet
                 .fragments
@@ -11400,6 +11410,28 @@ fn editor_header(s: &State, snippet: &Snippet) -> El {
                         s.status = "Screenshot preview is not ported yet".into()
                     },
                 ))
+                .child(
+                    if snippet
+                        .fragments
+                        .iter()
+                        .find(|fragment| s.selected_fragment == Some(fragment.id))
+                        .or_else(|| snippet.fragments.first())
+                        .is_some_and(|fragment| fragment.language == "json")
+                    {
+                        small_icon_button(
+                            "toggle-json-visualizer".into(),
+                            &icons::NETWORK,
+                            "JSON visualizer",
+                            |s: &mut State, _: &mut Tx| {
+                                s.json_visualizer_open = !s.json_visualizer_open;
+                                s.json_visualizer_pan = [0.0, 0.0];
+                                s.json_visualizer_zoom = 1.0;
+                            },
+                        )
+                    } else {
+                        row().key("json-visualizer-hidden").size(0.0, 0.0)
+                    },
+                )
                 .child(small_icon_button(
                     "editor-description".into(),
                     &icons::TEXT,
@@ -11590,6 +11622,395 @@ fn content_search_panel(s: &State) -> El {
         ))
 }
 
+#[derive(Clone, Debug)]
+struct JsonGraphNode {
+    label: String,
+    object: bool,
+    value: serde_json::Value,
+    children: Vec<usize>,
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+}
+
+fn json_display_value(value: &serde_json::Value) -> String {
+    match value {
+        serde_json::Value::Null => "null".into(),
+        serde_json::Value::Bool(value) => value.to_string(),
+        serde_json::Value::Number(value) => value.to_string(),
+        serde_json::Value::String(value) => format!("\"{value}\""),
+        serde_json::Value::Array(value) => format!("[{} items]", value.len()),
+        serde_json::Value::Object(value) => format!("{{{} keys}}", value.len()),
+    }
+}
+
+fn json_node_rows(value: &serde_json::Value) -> (Vec<(String, String)>, bool) {
+    let mut rows = Vec::new();
+    match value {
+        serde_json::Value::Object(object) => {
+            for (key, value) in object.iter().take(14) {
+                rows.push((key.clone(), json_display_value(value)));
+            }
+            (rows, object.len() > 14)
+        }
+        serde_json::Value::Array(array) => {
+            for (index, value) in array.iter().take(14).enumerate() {
+                rows.push((format!("[{index}]"), json_display_value(value)));
+            }
+            (rows, array.len() > 14)
+        }
+        _ => (rows, false),
+    }
+}
+
+fn json_node_metrics(value: &serde_json::Value) -> (f32, f32) {
+    let (rows, truncated) = json_node_rows(value);
+    let height = 43.0 + rows.len() as f32 * 17.0 + if truncated { 17.0 } else { 0.0 };
+    (250.0, height.max(58.0))
+}
+
+fn json_graph_nodes(value: &serde_json::Value) -> (Vec<JsonGraphNode>, Vec<(usize, usize)>) {
+    fn add_node(
+        value: &serde_json::Value,
+        label: String,
+        parent: Option<usize>,
+        nodes: &mut Vec<JsonGraphNode>,
+        edges: &mut Vec<(usize, usize)>,
+    ) -> usize {
+        let id = nodes.len();
+        let (width, height) = json_node_metrics(value);
+        nodes.push(JsonGraphNode {
+            label,
+            object: value.is_object(),
+            value: value.clone(),
+            children: Vec::new(),
+            x: 0.0,
+            y: 0.0,
+            width,
+            height,
+        });
+        if let Some(parent) = parent {
+            nodes[parent].children.push(id);
+            edges.push((parent, id));
+        }
+        match value {
+            serde_json::Value::Object(object) => {
+                for (key, child) in object {
+                    if child.is_object() || child.is_array() {
+                        add_node(child, key.clone(), Some(id), nodes, edges);
+                    }
+                }
+            }
+            serde_json::Value::Array(array) => {
+                for (index, child) in array.iter().enumerate() {
+                    if child.is_object() || child.is_array() {
+                        add_node(child, format!("[{index}]"), Some(id), nodes, edges);
+                    }
+                }
+            }
+            _ => {}
+        }
+        id
+    }
+
+    if !value.is_object() && !value.is_array() {
+        return (Vec::new(), Vec::new());
+    }
+    let mut nodes = Vec::new();
+    let mut edges = Vec::new();
+    add_node(value, "root".into(), None, &mut nodes, &mut edges);
+    (nodes, edges)
+}
+
+fn measure_json_node(nodes: &[JsonGraphNode], id: usize, spans: &mut Vec<f32>) -> f32 {
+    let node = &nodes[id];
+    let child_span = if node.children.is_empty() {
+        0.0
+    } else {
+        node.children
+            .iter()
+            .map(|child| measure_json_node(nodes, *child, spans))
+            .sum::<f32>()
+            + node.children.len().saturating_sub(1) as f32 * 18.0
+    };
+    let span = node.height.max(child_span);
+    spans[id] = span;
+    span
+}
+
+fn assign_json_node(nodes: &mut [JsonGraphNode], spans: &[f32], id: usize, depth: usize, top: f32) {
+    let node_height = nodes[id].height;
+    let children = nodes[id].children.clone();
+    let child_span = if children.is_empty() {
+        0.0
+    } else {
+        children.iter().map(|child| spans[*child]).sum::<f32>()
+            + children.len().saturating_sub(1) as f32 * 18.0
+    };
+    let span = spans[id];
+    let x = 28.0 + depth as f32 * 305.0;
+    let y = top + (span - node_height) / 2.0;
+    if let Some(node) = nodes.get_mut(id) {
+        node.x = x;
+        node.y = y;
+    }
+    let mut child_top = top + (span - child_span).max(0.0) / 2.0;
+    for child in children {
+        assign_json_node(nodes, spans, child, depth + 1, child_top);
+        child_top += spans[child] + 18.0;
+    }
+}
+
+fn layout_json_graph(nodes: &mut [JsonGraphNode]) {
+    if nodes.is_empty() {
+        return;
+    }
+    let mut spans = vec![0.0; nodes.len()];
+    measure_json_node(nodes, 0, &mut spans);
+    assign_json_node(nodes, &spans, 0, 0, 24.0);
+}
+
+fn json_graph_shape(
+    nodes: &[JsonGraphNode],
+    edges: &[(usize, usize)],
+    zoom: f32,
+    pan: [f32; 2],
+) -> Shape {
+    let mut shape = Shape::new();
+    for (source, target) in edges {
+        let Some(source) = nodes.get(*source) else {
+            continue;
+        };
+        let Some(target) = nodes.get(*target) else {
+            continue;
+        };
+        let start_x = (source.x + source.width) * zoom + pan[0];
+        let start_y = (source.y + source.height / 2.0) * zoom + pan[1];
+        let end_x = target.x * zoom + pan[0];
+        let end_y = (target.y + target.height / 2.0) * zoom + pan[1];
+        let mid_x = (start_x + end_x) / 2.0;
+        shape = shape
+            .line(
+                [start_x, start_y],
+                [mid_x, start_y],
+                1.4,
+                rune::LineCap::Round,
+                MC.faint.alpha(0.45),
+            )
+            .line(
+                [mid_x, start_y],
+                [mid_x, end_y],
+                1.4,
+                rune::LineCap::Round,
+                MC.faint.alpha(0.45),
+            )
+            .line(
+                [mid_x, end_y],
+                [end_x, end_y],
+                1.4,
+                rune::LineCap::Round,
+                MC.faint.alpha(0.45),
+            );
+    }
+    shape
+}
+
+fn json_graph_node_card(node: &JsonGraphNode, index: usize, zoom: f32, pan: [f32; 2]) -> El {
+    let accent = if node.object {
+        rgb(67, 127, 213)
+    } else {
+        rgb(45, 157, 110)
+    };
+    let kind = if node.object {
+        "Object".into()
+    } else {
+        let length = node.value.as_array().map_or(0, std::vec::Vec::len);
+        format!("Array [{length}]")
+    };
+    let (rows, truncated) = json_node_rows(&node.value);
+    let copy_value = node.value.clone();
+    let copy_label = node.label.clone();
+    let mut card = col()
+        .key(format!("json-visualizer-node-{index}"))
+        .role("button")
+        .label(format!("Inspect JSON node {}", node.label))
+        .focusable(true)
+        .absolute(node.x * zoom + pan[0], node.y * zoom + pan[1])
+        .w(node.width * zoom)
+        .h(node.height * zoom)
+        .px(9.0)
+        .py(7.0)
+        .gap(4.0)
+        .radius(7.0)
+        .fill(MC.list)
+        .border(1.5, accent)
+        .on_press(move |s: &mut State, tx: &mut Tx| {
+            match serde_json::to_string_pretty(&copy_value) {
+                Ok(json) => {
+                    tx.copy(json);
+                    s.status = format!("Copied JSON node \"{}\"", copy_label);
+                }
+                Err(error) => s.status = format!("JSON node copy failed: {error}"),
+            }
+        })
+        .child(
+            row()
+                .w_full()
+                .center_y()
+                .child(
+                    text(node.label.clone())
+                        .font(type_::BODY)
+                        .color(MC.text_strong)
+                        .truncate()
+                        .grow(1.0),
+                )
+                .child(
+                    row()
+                        .px(5.0)
+                        .py(1.0)
+                        .radius(3.0)
+                        .fill(MC.hover)
+                        .child(text(kind).font(type_::LABEL).color(MC.muted)),
+                ),
+        )
+        .child(row().w_full().h(1.0).fill(MC.border));
+    for (key, value) in rows {
+        card = card.child(
+            row()
+                .w_full()
+                .h(16.0)
+                .center_y()
+                .gap(5.0)
+                .child(
+                    text(format!("{key}:"))
+                        .font(type_::LABEL)
+                        .color(accent)
+                        .truncate(),
+                )
+                .child(
+                    text(value)
+                        .font(type_::LABEL.mono())
+                        .color(MC.muted)
+                        .truncate()
+                        .grow(1.0),
+                ),
+        );
+    }
+    if truncated {
+        card = card.child(text("…").font(type_::LABEL).color(MC.faint));
+    }
+    card
+}
+
+fn json_visualizer_view(s: &State) -> El {
+    const WIDTH: f32 = 760.0;
+    const HEIGHT: f32 = 610.0;
+
+    let parsed = serde_json::from_str::<serde_json::Value>(&s.editor.text);
+    let mut content = col()
+        .key("json-visualizer-content")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0);
+    match parsed {
+        Ok(value) => {
+            let (mut nodes, edges) = json_graph_nodes(&value);
+            layout_json_graph(&mut nodes);
+            if nodes.is_empty() {
+                content = content.center().child(
+                    text("Primitive JSON values do not create graph nodes")
+                        .font(type_::BODY)
+                        .color(MC.muted),
+                );
+            } else {
+                let shape = json_graph_shape(
+                    &nodes,
+                    &edges,
+                    s.json_visualizer_zoom,
+                    s.json_visualizer_pan,
+                );
+                let mut surface = col()
+                    .key("json-visualizer-surface")
+                    .w_full()
+                    .grow(1.0)
+                    .min_h(0.0)
+                    .fill(rgb(31, 32, 34))
+                    .clip_rounded(0.0)
+                    .child(
+                        canvas(shape)
+                            .key("json-visualizer-canvas")
+                            .label("JSON object graph")
+                            .absolute(0.0, 0.0)
+                            .w(WIDTH)
+                            .h(HEIGHT)
+                            .on_drag(|s: &mut State, drag: &mut Drag, tx: &mut Tx| {
+                                match drag.phase {
+                                    Phase::Down => {
+                                        s.json_visualizer_pan_start = s.json_visualizer_pan
+                                    }
+                                    Phase::Move => {
+                                        s.json_visualizer_pan = [
+                                            s.json_visualizer_pan_start[0] + drag.dx,
+                                            s.json_visualizer_pan_start[1] + drag.dy,
+                                        ];
+                                        tx.instant();
+                                    }
+                                    Phase::Up => {
+                                        if drag.cancelled() {
+                                            s.json_visualizer_pan = s.json_visualizer_pan_start;
+                                        } else {
+                                            s.json_visualizer_pan = [
+                                                s.json_visualizer_pan_start[0] + drag.dx,
+                                                s.json_visualizer_pan_start[1] + drag.dy,
+                                            ];
+                                        }
+                                    }
+                                }
+                            })
+                            .on_wheel(|s: &mut State, event, tx: &mut Tx| {
+                                let factor = if event.dy < 0.0 { 1.12 } else { 1.0 / 1.12 };
+                                s.json_visualizer_zoom =
+                                    (s.json_visualizer_zoom * factor).clamp(0.35, 3.0);
+                                tx.instant();
+                                true
+                            }),
+                    );
+                for (index, node) in nodes.iter().enumerate() {
+                    surface = surface.child(json_graph_node_card(
+                        node,
+                        index,
+                        s.json_visualizer_zoom,
+                        s.json_visualizer_pan,
+                    ));
+                }
+                content = content.child(surface).child(
+                    row()
+                        .key("json-visualizer-help")
+                        .absolute(8.0, 8.0)
+                        .px(7.0)
+                        .py(4.0)
+                        .radius(4.0)
+                        .fill(MC.editor.alpha(0.9))
+                        .child(
+                            text("Drag to pan · wheel to zoom · click a node to copy its JSON")
+                                .font(type_::LABEL)
+                                .color(MC.muted),
+                        ),
+                );
+            }
+        }
+        Err(error) => {
+            content = content.center().child(
+                text(format!("Invalid JSON: {error}"))
+                    .font(type_::BODY)
+                    .color(rgb(190, 90, 90)),
+            );
+        }
+    }
+    content
+}
+
 fn detail(s: &State) -> El {
     let Some(snippet) = s.selected().cloned() else {
         return col()
@@ -11691,7 +12112,12 @@ fn detail(s: &State) -> El {
     if s.content_search_open {
         detail = detail.child(content_search_panel(s));
     }
-    detail.child(editor).child(editor_footer(s, &snippet))
+    if s.json_visualizer_open && language == "json" {
+        detail.child(json_visualizer_view(s))
+    } else {
+        detail.child(editor)
+    }
+    .child(editor_footer(s, &snippet))
 }
 
 fn note_library_context_menu(can_undo_cleanup: bool) -> PopupMenu {
@@ -25972,6 +26398,27 @@ fn seed_demo(s: &mut State) {
         "notes",
         "markdown",
         "# Release notes\n\n## Added\n\n- Image assets can be dropped into Markdown fragments.\n",
+    );
+
+    seed_snippet(
+        s,
+        "JSON API Fixture",
+        Some(javascript),
+        Some(api),
+        "fixture",
+        "json",
+        r#"{
+  "service": "massCode",
+  "meta": {
+    "version": 6,
+    "spaces": ["code", "notes", "http"]
+  },
+  "items": [
+    { "name": "snippets", "count": 15 },
+    { "name": "notes", "count": 10 }
+  ]
+}
+"#,
     );
 
     let demo_time = |day: u32| {
