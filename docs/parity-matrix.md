@@ -170,16 +170,16 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 | Storage | vault location, cache reset, Vault Doctor scan/fix, sync state | **partial**: vault location display/open and Vault Doctor preview scan implemented; cache reset, merge-conflict resolution UI and manual sync-state controls missing |
 | Language | locale selection | **missing** |
 | Appearance | theme, light/dark themes, community themes, date format, dock badge | **partial**: snippet description visibility is persisted; themes/date formats/dock badge missing |
-| Editor | code font size/family/wrap/tab/highlight/match/prettier settings | **missing** |
+| Editor | code font size/family/wrap/tab/highlight/match/prettier settings | **partial**: persisted font size, font family, tab size, and word wrap exist and apply to the snippet editor; active-line highlighting, bracket matching, and Prettier settings/actions missing |
 | Notes editor | typography, width, tables, line numbers, indentation | **partial**: upstream defaults and persisted font size/font family/code font family/line height/limit width/wrap tables/line numbers/indent size preferences exist; raw editing applies font size, line height, configurable Tab/Shift+Tab indentation, optional line-number gutter, and Markdown syntax decorations; Live Preview applies body font family and width limiting; exact proportional-font-plus-raw-gutter composition, per-range configured code font, and upstream live-preview table wrapping/horizontal scrolling remain missing |
-| Math | locale/decimals/date format | **missing** |
+| Math | locale/decimals/date format | **partial**: persisted locale, decimal places, and date format exist with live previews and apply to math results; live rate settings missing |
 | HTTP | transport, history, wrapping, preview default, response focus, certificate validation | **partial**: persisted default timeout/max redirects/follow redirects/certificate verification/URL encoding apply to HTTP execution when requests do not override them; remaining panes/options missing |
 | AI | provider/model/key/settings/prompt history | **missing** |
 | Semantic search | embedding model/index management/status | **missing** |
 | API | local HTTP API port, MCP server enable/edit permissions, integrations token | **missing** |
 | Updates | auto update setting/version state | **missing** |
 | Supporter | license/donation state | **missing** |
-| About | version/links/credits | **missing** |
+| About | version/links/credits | **partial**: basic version/project/vault-format panel exists; upstream links/credits missing |
 
 ## API and integration surface
 

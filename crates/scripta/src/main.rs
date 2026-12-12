@@ -13,6 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{Hash, Hasher};
 use std::io::Read as _;
 use std::io::Write as _;
+use std::num::NonZeroU8;
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -143,6 +144,13 @@ fn notes_editor_text_style(preferences: &scripta_core::AppPreferences) -> rune::
     rune::tok::TextStyle::new(size, 400.0)
         .family(cached_font_family(&preferences.notes_editor_font_family))
         .lh((size * preferences.notes_editor_line_height.max(1.0)).max(size + 1.0))
+}
+
+fn code_editor_text_style(preferences: &scripta_core::AppPreferences) -> rune::tok::TextStyle {
+    let size = preferences.editor_font_size.max(1.0);
+    rune::tok::TextStyle::new(size, 400.0)
+        .family(cached_font_family(&preferences.editor_font_family))
+        .lh((size * 1.43).max(size + 1.0))
 }
 
 fn markdown_editor_spans(content: &str, font_size: f32) -> Vec<Span> {
@@ -1883,6 +1891,9 @@ struct State {
     vault_doctor_report: Option<scripta_core::VaultDoctorReport>,
     settings_http_timeout_edit: TextEdit,
     settings_http_redirects_edit: TextEdit,
+    settings_editor_font_size_edit: TextEdit,
+    settings_editor_font_family_edit: TextEdit,
+    settings_editor_tab_size_edit: TextEdit,
     settings_notes_font_size_edit: TextEdit,
     settings_notes_font_family_edit: TextEdit,
     settings_notes_code_font_family_edit: TextEdit,
@@ -2454,6 +2465,15 @@ impl State {
             ),
             settings_http_redirects_edit: TextEdit::new(
                 preference_snapshot.http_max_redirects.to_string(),
+            ),
+            settings_editor_font_size_edit: TextEdit::new(
+                preference_snapshot.editor_font_size.to_string(),
+            ),
+            settings_editor_font_family_edit: TextEdit::new(
+                preference_snapshot.editor_font_family.clone(),
+            ),
+            settings_editor_tab_size_edit: TextEdit::new(
+                preference_snapshot.editor_tab_size.to_string(),
             ),
             settings_notes_font_size_edit: TextEdit::new(
                 preference_snapshot.notes_editor_font_size.to_string(),
@@ -5508,6 +5528,41 @@ runtime:
         {
             self.note_editor.set_blocks(vec![block; lines]);
         }
+    }
+
+    fn save_editor_settings(&mut self) {
+        let font_size = self
+            .settings_editor_font_size_edit
+            .text
+            .trim()
+            .parse::<f32>()
+            .ok()
+            .map(|value| value.max(1.0));
+        let tab_size = self
+            .settings_editor_tab_size_edit
+            .text
+            .trim()
+            .parse::<u32>()
+            .ok()
+            .map(|value| value.clamp(1, 16));
+        let font_family = self.settings_editor_font_family_edit.text.trim().to_string();
+        self.update_preferences(|preferences| {
+            if let Some(font_size) = font_size {
+                preferences.editor_font_size = font_size;
+            }
+            if let Some(tab_size) = tab_size {
+                preferences.editor_tab_size = tab_size;
+            }
+            if !font_family.is_empty() {
+                preferences.editor_font_family = font_family;
+            }
+        });
+    }
+
+    fn toggle_editor_wrap(&mut self) {
+        self.update_preferences(|preferences| {
+            preferences.editor_wrap = !preferences.editor_wrap;
+        });
     }
 
     fn save_notes_editor_settings(&mut self) {
@@ -13282,7 +13337,7 @@ fn detail(s: &State) -> El {
     } else {
         Vec::new()
     };
-    let editor = text_input(&s.editor, type_::BODY.mono().lh(20.0))
+    let editor = text_input(&s.editor, code_editor_text_style(s.preferences.preferences()))
         .key("snippet-editor")
         .label("Snippet editor")
         .placeholder("", MC.faint)
@@ -13324,7 +13379,16 @@ fn detail(s: &State) -> El {
         })
         .on_drop_files(|s: &mut State, files, tx: &mut Tx| {
             s.drop_snippet_image_files(files, tx);
-        });
+        })
+        .mono_tab_columns(
+            NonZeroU8::new(s.preferences.preferences().editor_tab_size.clamp(1, 16) as u8)
+                .unwrap_or(NonZeroU8::MIN),
+        );
+    let editor = if s.preferences.preferences().editor_wrap {
+        editor.wrap()
+    } else {
+        editor
+    };
 
     let mut detail = col()
         .key("detail")
@@ -24553,7 +24617,7 @@ fn settings_menu_row(
 }
 
 fn settings_space(s: &State) -> El {
-    const SECTIONS: &[&str] = &["General", "HTTP", "Storage", "About", "Notes", "Math"];
+    const SECTIONS: &[&str] = &["General", "HTTP", "Storage", "About", "Notes", "Math", "Editor"];
     let mut section_rows = col().key("settings-sections").w_full().gap(1.0);
     for (index, name) in SECTIONS.iter().enumerate() {
         let active = s.settings_section == index;
@@ -25124,8 +25188,8 @@ fn settings_space(s: &State) -> El {
                 ("ru-RU", "Русский"),
                 ("es-ES", "Español"),
                 ("pt-BR", "Português (BR)"),
-                ("ja-JP", ""),
-                ("zh-CN", ""),
+                ("ja-JP", "日本語"),
+                ("zh-CN", "中文（简体）"),
                 ("ko-KR", "한국어"),
                 ("it-IT", "Italiano"),
                 ("pl-PL", "Polski"),
@@ -25233,6 +25297,44 @@ fn settings_space(s: &State) -> El {
                 )
                 .into()
         }
+        6 => col()
+            .key("settings-editor")
+            .w_full()
+            .gap(10.0)
+            .child(text("Editor").font(type_::TITLE).color(MC.text_strong))
+            .child(settings_input_row(
+                "settings-editor-font-size",
+                "Font size",
+                "Code editor font size in points",
+                &s.settings_editor_font_size_edit,
+                |s: &mut State| &mut s.settings_editor_font_size_edit,
+                |s: &mut State| s.save_editor_settings(),
+            ))
+            .child(settings_input_row(
+                "settings-editor-font-family",
+                "Font family",
+                "Comma-separated font family stack for code editing",
+                &s.settings_editor_font_family_edit,
+                |s: &mut State| &mut s.settings_editor_font_family_edit,
+                |s: &mut State| s.save_editor_settings(),
+            ))
+            .child(settings_input_row(
+                "settings-editor-tab-size",
+                "Tab size",
+                "Columns used to render tab characters",
+                &s.settings_editor_tab_size_edit,
+                |s: &mut State| &mut s.settings_editor_tab_size_edit,
+                |s: &mut State| s.save_editor_settings(),
+            ))
+            .child(settings_toggle_row(
+                "settings-editor-wrap",
+                "Word wrap",
+                "Wrap long code lines instead of horizontal overflow",
+                preferences.editor_wrap,
+                |s: &mut State| s.toggle_editor_wrap(),
+            ))
+            .child(text("Prettier formatting and active-line/bracket matching controls are not ported yet.").font(type_::LABEL).color(MC.faint))
+            .into(),
         _ => col()
             .key("settings-about")
             .w_full()
