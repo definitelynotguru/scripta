@@ -63,6 +63,14 @@ pub static CALCULATOR: Icon = stroke(
     "calculator",
     r#"<rect x="4" y="2" width="16" height="20" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 6H16M8 12H8.01M12 12H12.01M16 12H16.01M8 16H8.01M12 16H12.01M16 16H16.01M8 20H8.01M12 20H12.01M16 20H16.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>"#,
 );
+pub static RECTANGLE: Icon = stroke(
+    "rectangle",
+    r#"<rect x="4" y="6" width="16" height="12" rx="1" fill="none" stroke="currentColor" stroke-width="2"/>"#,
+);
+pub static CIRCLE: Icon = stroke(
+    "circle",
+    r#"<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/>"#,
+);
 pub static PEN_TOOL: Icon = stroke(
     "pen-tool",
     r#"<path d="M12 19L19 12L22 15L15 22L12 19Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M18 13L13 18M14 5L19 10M14 5L11 2L2 11L5 14M14 5L5 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,

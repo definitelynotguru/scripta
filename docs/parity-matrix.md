@@ -147,9 +147,9 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 | Feature | massCode behavior | Rust + Rune status |
 | --- | --- | --- |
 | Drawing list | create/select/delete drawings, sorting, active drawing persistence | **partial**: create/select/delete/duplicate/rename, name-sorted `.excalidraw` files, and active drawing persistence across restarts |
-| Canvas | Excalidraw scene editing, shapes, freehand, text, images, arrows, zoom/pan | **partial**: freehand strokes render/edit in a native Rune canvas; shapes/text/images/arrows/selection/zoom/pan missing |
-| Persistence | scene files in vault and viewport state in app store | **partial**: massCode-compatible `.excalidraw` JSON files persist freedraw elements; viewport state absent |
-| Export | PNG/SVG/clipboard and notes embedding/export integration | **partial**: freedraw scenes export through native save dialogs as bounded SVG and rasterized PNG; notes embed supported freedraw scenes in editor preview and standalone/static exports as drawing-preview SVG data images; clipboard export, exact Excalidraw object/theme rendering, and full scene export integration are missing |
+| Canvas | Excalidraw scene editing, shapes, freehand, text, images, arrows, zoom/pan | **partial**: freehand, rectangle, ellipse, line, and arrow tools render/edit in a native Rune canvas with Excalidraw-compatible element output and upstream number shortcuts for those tools; text/images/diamond/selection/eraser/zoom/pan missing |
+| Persistence | scene files in vault and viewport state in app store | **partial**: massCode-compatible `.excalidraw` JSON files persist freedraw, rectangle, ellipse, line, and arrow elements; viewport state absent |
+| Export | PNG/SVG/clipboard and notes embedding/export integration | **partial**: supported scenes export through native save dialogs as bounded SVG and rasterized PNG; notes embed supported scenes in editor preview and standalone/static exports as drawing-preview SVG data images; clipboard export, exact Excalidraw object/theme rendering, and full scene export integration are missing |
 
 ## DevTools space
 

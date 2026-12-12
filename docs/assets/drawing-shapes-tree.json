@@ -1,0 +1,1864 @@
+{
+  "t": 3.3000000000000003,
+  "anim_t": 3.3000000000000016,
+  "viewport": [
+    1180.0,
+    760.0
+  ],
+  "scale": 2.0,
+  "dark_system": true,
+  "reduced_motion": false,
+  "time_scale": 1.0,
+  "animating": false,
+  "elements": [
+    {
+      "path": "kit-root",
+      "role": "group",
+      "rect": [
+        0.0,
+        0.0,
+        1180.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "kit-root",
+      "baseline": 39.5
+    },
+    {
+      "path": "kit-root/app",
+      "role": "group",
+      "rect": [
+        0.0,
+        0.0,
+        1180.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#212121ff",
+      "key": "app",
+      "baseline": 39.5
+    },
+    {
+      "path": "kit-root/app/space-rail",
+      "role": "group",
+      "rect": [
+        0.0,
+        0.0,
+        72.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#212121ff",
+      "key": "space-rail",
+      "baseline": 39.5
+    },
+    {
+      "path": "kit-root/app/space-rail/space-code",
+      "role": "button",
+      "rect": [
+        0.0,
+        8.0,
+        42.0,
+        42.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 10.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "space-code",
+      "label": "Code snippets",
+      "help": "Code snippets",
+      "baseline": 39.5
+    },
+    {
+      "path": "kit-root/app/space-rail/space-code/#0",
+      "role": "icon",
+      "rect": [
+        10.5,
+        18.5,
+        21.0,
+        21.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/space-rail/space-notes",
+      "role": "button",
+      "rect": [
+        0.0,
+        52.0,
+        42.0,
+        42.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 10.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "space-notes",
+      "label": "Notes",
+      "help": "Notes",
+      "baseline": 83.5
+    },
+    {
+      "path": "kit-root/app/space-rail/space-notes/#0",
+      "role": "icon",
+      "rect": [
+        10.5,
+        62.5,
+        21.0,
+        21.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/space-rail/space-http",
+      "role": "button",
+      "rect": [
+        0.0,
+        96.0,
+        42.0,
+        42.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 10.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "space-http",
+      "label": "HTTP client",
+      "help": "HTTP client",
+      "baseline": 127.5
+    },
+    {
+      "path": "kit-root/app/space-rail/space-http/#0",
+      "role": "icon",
+      "rect": [
+        10.5,
+        106.5,
+        21.0,
+        21.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/space-rail/space-math",
+      "role": "button",
+      "rect": [
+        0.0,
+        140.0,
+        42.0,
+        42.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 10.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "space-math",
+      "label": "Math",
+      "help": "Math",
+      "baseline": 171.5
+    },
+    {
+      "path": "kit-root/app/space-rail/space-math/#0",
+      "role": "icon",
+      "rect": [
+        10.5,
+        150.5,
+        21.0,
+        21.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/space-rail/space-drawings",
+      "role": "button",
+      "rect": [
+        0.0,
+        184.0,
+        42.0,
+        42.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 10.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#3c3c3cff",
+      "key": "space-drawings",
+      "label": "Drawings",
+      "help": "Drawings",
+      "baseline": 215.5
+    },
+    {
+      "path": "kit-root/app/space-rail/space-drawings/#0",
+      "role": "icon",
+      "rect": [
+        10.5,
+        194.5,
+        21.0,
+        21.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#e1e1e1ff"
+    },
+    {
+      "path": "kit-root/app/space-rail/space-tools",
+      "role": "button",
+      "rect": [
+        0.0,
+        228.0,
+        42.0,
+        42.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 10.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "space-tools",
+      "label": "Tools",
+      "help": "Tools",
+      "baseline": 259.5
+    },
+    {
+      "path": "kit-root/app/space-rail/space-tools/#0",
+      "role": "icon",
+      "rect": [
+        10.5,
+        238.5,
+        21.0,
+        21.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/space-rail/#6",
+      "role": "group",
+      "rect": [
+        0.0,
+        272.0,
+        72.0,
+        436.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000"
+    },
+    {
+      "path": "kit-root/app/space-rail/open-preferences",
+      "role": "button",
+      "rect": [
+        0.0,
+        710.0,
+        42.0,
+        42.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 10.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "open-preferences",
+      "label": "Preferences",
+      "help": "Preferences",
+      "baseline": 741.5
+    },
+    {
+      "path": "kit-root/app/space-rail/open-preferences/#0",
+      "role": "icon",
+      "rect": [
+        10.5,
+        720.5,
+        21.0,
+        21.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/rail-divider",
+      "role": "group",
+      "rect": [
+        72.0,
+        0.0,
+        1.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#333333ff",
+      "key": "rail-divider"
+    },
+    {
+      "path": "kit-root/app/drawings-space",
+      "role": "group",
+      "rect": [
+        73.0,
+        0.0,
+        1107.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "drawings-space",
+      "baseline": 27.38
+    },
+    {
+      "path": "kit-root/app/drawings-space/drawings-sidebar",
+      "role": "group",
+      "rect": [
+        73.0,
+        0.0,
+        200.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#212121ff",
+      "key": "drawings-sidebar",
+      "baseline": 27.38
+    },
+    {
+      "path": "kit-root/app/drawings-space/drawings-sidebar/drawings-sidebar-title",
+      "role": "group",
+      "rect": [
+        78.0,
+        8.0,
+        190.0,
+        30.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "drawings-sidebar-title",
+      "baseline": 27.38
+    },
+    {
+      "path": "kit-root/app/drawings-space/drawings-sidebar/drawings-sidebar-title/#0",
+      "role": "text",
+      "rect": [
+        86.0,
+        14.88,
+        150.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Drawings",
+      "color": "#e1e1e1ff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        57.88,
+        16.25
+      ],
+      "baseline": 27.38
+    },
+    {
+      "path": "kit-root/app/drawings-space/drawings-sidebar/drawings-sidebar-title/new-drawing",
+      "role": "button",
+      "rect": [
+        236.0,
+        11.0,
+        24.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 5.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "new-drawing",
+      "label": "New drawing",
+      "help": "New drawing",
+      "baseline": 30.0
+    },
+    {
+      "path": "kit-root/app/drawings-space/drawings-sidebar/drawings-sidebar-title/new-drawing/#0",
+      "role": "icon",
+      "rect": [
+        241.0,
+        16.0,
+        14.0,
+        14.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/drawings-space/drawings-sidebar/#1",
+      "role": "group",
+      "rect": [
+        78.0,
+        42.0,
+        190.0,
+        710.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "baseline": 62.5,
+      "clips": true
+    },
+    {
+      "path": "kit-root/app/drawings-space/drawings-sidebar/#1/drawing-rows",
+      "role": "group",
+      "rect": [
+        78.0,
+        42.0,
+        190.0,
+        28.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "drawing-rows",
+      "baseline": 62.5
+    },
+    {
+      "path": "kit-root/app/drawings-space/drawings-sidebar/#1/drawing-rows/drawing-Untitled",
+      "role": "button",
+      "rect": [
+        78.0,
+        42.0,
+        190.0,
+        28.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#3c3c3cff",
+      "key": "drawing-Untitled",
+      "label": "Open drawing Untitled",
+      "baseline": 62.5
+    },
+    {
+      "path": "kit-root/app/drawings-space/drawings-sidebar/#1/drawing-rows/drawing-Untitled/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        49.5,
+        13.0,
+        13.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#579dd3ff"
+    },
+    {
+      "path": "kit-root/app/drawings-space/drawings-sidebar/#1/drawing-rows/drawing-Untitled/#1",
+      "role": "text",
+      "rect": [
+        105.0,
+        47.88,
+        155.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Untitled",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        47.7,
+        16.25
+      ],
+      "baseline": 60.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/drawings-space/sidebar-resize",
+      "role": "separator",
+      "rect": [
+        273.0,
+        0.0,
+        7.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "sidebar-resize",
+      "label": "Resize sidebar",
+      "help": "Drag to resize; double-click for the default width",
+      "baseline": 760.0
+    },
+    {
+      "path": "kit-root/app/drawings-space/sidebar-resize/#0",
+      "role": "group",
+      "rect": [
+        276.0,
+        0.0,
+        1.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#333333ff"
+    },
+    {
+      "path": "kit-root/app/drawings-space/drawing-main",
+      "role": "group",
+      "rect": [
+        280.0,
+        0.0,
+        900.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#212121ff",
+      "key": "drawing-main",
+      "baseline": 24.38
+    },
+    {
+      "path": "kit-root/app/drawings-space/drawing-main/drawing-titlebar",
+      "role": "group",
+      "rect": [
+        280.0,
+        0.0,
+        900.0,
+        40.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "drawing-titlebar",
+      "baseline": 24.38
+    },
+    {
+      "path": "kit-root/app/drawings-space/drawing-main/drawing-titlebar/#0",
+      "role": "text",
+      "rect": [
+        292.0,
+        11.88,
+        535.93,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Untitled",
+      "color": "#e1e1e1ff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 600.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        49.33,
+        16.25
+      ],
+      "baseline": 24.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/drawings-space/drawing-main/drawing-titlebar/drawing-tool-freedraw",
+      "role": "button",
+      "rect": [
+        835.93,
+        8.0,
+        26.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#333333ff",
+      "key": "drawing-tool-freedraw",
+      "label": "Use Draw drawing tool",
+      "help": "Draw",
+      "baseline": 26.5
+    },
+    {
+      "path": "kit-root/app/drawings-space/drawing-main/drawing-titlebar/drawing-tool-freedraw/#0",
+      "role": "icon",
+      "rect": [
+        842.43,
+        13.5,
+        13.0,
+        13.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#bebebeff"
+    },
+    {
+      "path": "kit-root/app/drawings-space/drawing-main/drawing-titlebar/drawing-tool-rectangle",
+      "role": "button",
+      "rect": [
+        869.93,
+        8.0,
+        26.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#333333ff",
+      "key": "drawing-tool-rectangle",
+      "label": "Use Rectangle drawing tool",
+      "help": "Rectangle",
+      "baseline": 26.5
+    },
+    {
+      "path": "kit-root/app/drawings-space/drawing-main/drawing-titlebar/drawing-tool-rectangle/#0",
+      "role": "icon",
+      "rect": [
+        876.43,
+        13.5,
+        13.0,
+        13.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#bebebeff"
+    },
+    {
+      "path": "kit-root/app/drawings-space/drawing-main/drawing-titlebar/drawing-tool-ellipse",
+      "role": "button",
+      "rect": [
+        903.93,
+        8.0,
+        26.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#333333ff",
+      "key": "drawing-tool-ellipse",
+      "label": "Use Ellipse drawing tool",
+      "help": "Ellipse",
+      "baseline": 26.5
+    },
+    {
+      "path": "kit-root/app/drawings-space/drawing-main/drawing-titlebar/drawing-tool-ellipse/#0",
+      "role": "icon",
+      "rect": [
+        910.43,
+        13.5,
+        13.0,
+        13.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#bebebeff"
+    },
+    {
+      "path": "kit-root/app/drawings-space/drawing-main/drawing-titlebar/drawing-tool-line",
+      "role": "button",
+      "rect": [
+        937.93,
+        8.0,
+        26.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#333333ff",
+      "key": "drawing-tool-line",
+      "label": "Use Line drawing tool",
+      "help": "Line",
+      "baseline": 26.5
+    },
+    {
+      "path": "kit-root/app/drawings-space/drawing-main/drawing-titlebar/drawing-tool-line/#0",
+      "role": "icon",
+      "rect": [
+        944.43,
+        13.5,
+        13.0,
+        13.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#bebebeff"
+    },
+    {
+      "path": "kit-root/app/drawings-space/drawing-main/drawing-titlebar/drawing-tool-arrow",
+      "role": "button",
+      "rect": [
+        971.93,
+        8.0,
+        26.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#3c3c3cff",
+      "key": "drawing-tool-arrow",
+      "label": "Use Arrow drawing tool",
+      "help": "Arrow",
+      "baseline": 26.5
+    },
+    {
+      "path": "kit-root/app/drawings-space/drawing-main/drawing-titlebar/drawing-tool-arrow/#0",
+      "role": "icon",
+      "rect": [
+        978.43,
+        13.5,
+        13.0,
+        13.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#bebebeff"
+    },
+    {
+      "path": "kit-root/app/drawings-space/drawing-main/drawing-titlebar/drawing-export-svg",
+      "role": "button",
+      "rect": [
+        1005.93,
+        8.0,
+        54.8,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#333333ff",
+      "key": "drawing-export-svg",
+      "label": "Save drawing as SVG",
+      "help": "Save drawing as SVG",
+      "baseline": 24.0
+    },
+    {
+      "path": "kit-root/app/drawings-space/drawing-main/drawing-titlebar/drawing-export-svg/#0",
+      "role": "text",
+      "rect": [
+        1012.93,
+        12.5,
+        24.8,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "SVG",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        24.8,
+        15.0
+      ],
+      "baseline": 24.0
+    },
+    {
+      "path": "kit-root/app/drawings-space/drawing-main/drawing-titlebar/drawing-export-svg/#1",
+      "role": "icon",
+      "rect": [
+        1041.73,
+        14.0,
+        12.0,
+        12.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/drawings-space/drawing-main/drawing-titlebar/drawing-export-png",
+      "role": "button",
+      "rect": [
+        1068.73,
+        8.0,
+        55.75,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#333333ff",
+      "key": "drawing-export-png",
+      "label": "Save drawing as PNG",
+      "help": "Save drawing as PNG",
+      "baseline": 24.0
+    },
+    {
+      "path": "kit-root/app/drawings-space/drawing-main/drawing-titlebar/drawing-export-png/#0",
+      "role": "text",
+      "rect": [
+        1075.73,
+        12.5,
+        25.75,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "PNG",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        25.75,
+        15.0
+      ],
+      "baseline": 24.0
+    },
+    {
+      "path": "kit-root/app/drawings-space/drawing-main/drawing-titlebar/drawing-export-png/#1",
+      "role": "icon",
+      "rect": [
+        1105.48,
+        14.0,
+        12.0,
+        12.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/drawings-space/drawing-main/drawing-titlebar/#8",
+      "role": "text",
+      "rect": [
+        1132.48,
+        12.5,
+        35.52,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Saved",
+      "color": "#5bb872ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        35.52,
+        15.0
+      ],
+      "baseline": 24.0
+    },
+    {
+      "path": "kit-root/app/drawings-space/drawing-main/drawing-canvas",
+      "role": "image",
+      "rect": [
+        280.0,
+        40.0,
+        900.0,
+        720.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": true,
+      "focused": true,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#ffffffff",
+      "key": "drawing-canvas",
+      "label": "Drawing canvas",
+      "cursor": "default"
+    }
+  ],
+  "warnings": [],
+  "title": "Scripta",
+  "pointer": {
+    "at": [
+      580.0,
+      385.0
+    ],
+    "cursor": "default"
+  },
+  "accessibility": {
+    "role": "window",
+    "name": "Scripta",
+    "bounds": [
+      0.0,
+      0.0,
+      1180.0,
+      760.0
+    ],
+    "children": [
+      {
+        "role": "group",
+        "key": "kit-root",
+        "bounds": [
+          0.0,
+          0.0,
+          1180.0,
+          760.0
+        ],
+        "children": [
+          {
+            "role": "group",
+            "key": "app",
+            "bounds": [
+              0.0,
+              0.0,
+              1180.0,
+              760.0
+            ],
+            "children": [
+              {
+                "role": "group",
+                "key": "space-rail",
+                "bounds": [
+                  0.0,
+                  0.0,
+                  72.0,
+                  760.0
+                ],
+                "children": [
+                  {
+                    "role": "button",
+                    "key": "space-code",
+                    "name": "Code snippets",
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      8.0,
+                      42.0,
+                      42.0
+                    ]
+                  },
+                  {
+                    "role": "button",
+                    "key": "space-notes",
+                    "name": "Notes",
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      52.0,
+                      42.0,
+                      42.0
+                    ]
+                  },
+                  {
+                    "role": "button",
+                    "key": "space-http",
+                    "name": "HTTP client",
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      96.0,
+                      42.0,
+                      42.0
+                    ]
+                  },
+                  {
+                    "role": "button",
+                    "key": "space-math",
+                    "name": "Math",
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      140.0,
+                      42.0,
+                      42.0
+                    ]
+                  },
+                  {
+                    "role": "button",
+                    "key": "space-drawings",
+                    "name": "Drawings",
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      184.0,
+                      42.0,
+                      42.0
+                    ]
+                  },
+                  {
+                    "role": "button",
+                    "key": "space-tools",
+                    "name": "Tools",
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      228.0,
+                      42.0,
+                      42.0
+                    ]
+                  },
+                  {
+                    "role": "button",
+                    "key": "open-preferences",
+                    "name": "Preferences",
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      710.0,
+                      42.0,
+                      42.0
+                    ]
+                  }
+                ]
+              },
+              {
+                "role": "group",
+                "key": "rail-divider",
+                "bounds": [
+                  72.0,
+                  0.0,
+                  1.0,
+                  760.0
+                ]
+              },
+              {
+                "role": "group",
+                "key": "drawings-space",
+                "bounds": [
+                  73.0,
+                  0.0,
+                  1107.0,
+                  760.0
+                ],
+                "children": [
+                  {
+                    "role": "group",
+                    "key": "drawings-sidebar",
+                    "bounds": [
+                      73.0,
+                      0.0,
+                      200.0,
+                      760.0
+                    ],
+                    "children": [
+                      {
+                        "role": "group",
+                        "key": "drawings-sidebar-title",
+                        "bounds": [
+                          78.0,
+                          8.0,
+                          190.0,
+                          30.0
+                        ],
+                        "children": [
+                          {
+                            "role": "label",
+                            "name": "Drawings",
+                            "bounds": [
+                              86.0,
+                              14.9,
+                              150.0,
+                              16.3
+                            ]
+                          },
+                          {
+                            "role": "button",
+                            "key": "new-drawing",
+                            "name": "New drawing",
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              236.0,
+                              11.0,
+                              24.0,
+                              24.0
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "role": "scroll-view",
+                        "states": [
+                          "clips"
+                        ],
+                        "actions": [
+                          "scroll-up",
+                          "scroll-down",
+                          "set-scroll-offset"
+                        ],
+                        "bounds": [
+                          78.0,
+                          42.0,
+                          190.0,
+                          710.0
+                        ],
+                        "scroll": [
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "children": [
+                          {
+                            "role": "group",
+                            "key": "drawing-rows",
+                            "actions": [
+                              "scroll-into-view"
+                            ],
+                            "bounds": [
+                              78.0,
+                              42.0,
+                              190.0,
+                              28.0
+                            ],
+                            "children": [
+                              {
+                                "role": "button",
+                                "key": "drawing-Untitled",
+                                "name": "Open drawing Untitled",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "context-menu",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  42.0,
+                                  190.0,
+                                  28.0
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "role": "splitter",
+                    "key": "sidebar-resize",
+                    "name": "Resize sidebar",
+                    "description": "Drag to resize; double-click for the default width",
+                    "bounds": [
+                      273.0,
+                      0.0,
+                      7.0,
+                      760.0
+                    ]
+                  },
+                  {
+                    "role": "group",
+                    "key": "drawing-main",
+                    "bounds": [
+                      280.0,
+                      0.0,
+                      900.0,
+                      760.0
+                    ],
+                    "children": [
+                      {
+                        "role": "group",
+                        "key": "drawing-titlebar",
+                        "bounds": [
+                          280.0,
+                          0.0,
+                          900.0,
+                          40.0
+                        ],
+                        "children": [
+                          {
+                            "role": "label",
+                            "name": "Untitled",
+                            "bounds": [
+                              292.0,
+                              11.9,
+                              535.9,
+                              16.3
+                            ]
+                          },
+                          {
+                            "role": "button",
+                            "key": "drawing-tool-freedraw",
+                            "name": "Use Draw drawing tool",
+                            "description": "Draw",
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              835.9,
+                              8.0,
+                              26.0,
+                              24.0
+                            ]
+                          },
+                          {
+                            "role": "button",
+                            "key": "drawing-tool-rectangle",
+                            "name": "Use Rectangle drawing tool",
+                            "description": "Rectangle",
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              869.9,
+                              8.0,
+                              26.0,
+                              24.0
+                            ]
+                          },
+                          {
+                            "role": "button",
+                            "key": "drawing-tool-ellipse",
+                            "name": "Use Ellipse drawing tool",
+                            "description": "Ellipse",
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              903.9,
+                              8.0,
+                              26.0,
+                              24.0
+                            ]
+                          },
+                          {
+                            "role": "button",
+                            "key": "drawing-tool-line",
+                            "name": "Use Line drawing tool",
+                            "description": "Line",
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              937.9,
+                              8.0,
+                              26.0,
+                              24.0
+                            ]
+                          },
+                          {
+                            "role": "button",
+                            "key": "drawing-tool-arrow",
+                            "name": "Use Arrow drawing tool",
+                            "description": "Arrow",
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              971.9,
+                              8.0,
+                              26.0,
+                              24.0
+                            ]
+                          },
+                          {
+                            "role": "button",
+                            "key": "drawing-export-svg",
+                            "name": "Save drawing as SVG",
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              1005.9,
+                              8.0,
+                              54.8,
+                              24.0
+                            ]
+                          },
+                          {
+                            "role": "button",
+                            "key": "drawing-export-png",
+                            "name": "Save drawing as PNG",
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              1068.8,
+                              8.0,
+                              55.8,
+                              24.0
+                            ]
+                          },
+                          {
+                            "role": "label",
+                            "name": "Saved",
+                            "bounds": [
+                              1132.5,
+                              12.5,
+                              35.5,
+                              15.0
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "role": "image",
+                        "key": "drawing-canvas",
+                        "name": "Drawing canvas",
+                        "states": [
+                          "focused"
+                        ],
+                        "actions": [
+                          "focus"
+                        ],
+                        "bounds": [
+                          280.0,
+                          40.0,
+                          900.0,
+                          720.0
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "role": "status",
+        "states": [
+          "live-polite"
+        ],
+        "bounds": [
+          0.0,
+          0.0,
+          1.0,
+          1.0
+        ]
+      }
+    ]
+  }
+}

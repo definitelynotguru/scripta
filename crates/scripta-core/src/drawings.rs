@@ -18,10 +18,80 @@ pub struct DrawingRecord {
     pub updated_at: u64,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DrawingElementKind {
+    #[default]
+    Freedraw,
+    Rectangle,
+    Ellipse,
+    Line,
+    Arrow,
+}
+
+impl DrawingElementKind {
+    fn from_excalidraw(value: &str) -> Option<Self> {
+        match value {
+            "freedraw" => Some(Self::Freedraw),
+            "rectangle" => Some(Self::Rectangle),
+            "ellipse" => Some(Self::Ellipse),
+            "line" => Some(Self::Line),
+            "arrow" => Some(Self::Arrow),
+            _ => None,
+        }
+    }
+
+    fn excalidraw_type(self) -> &'static str {
+        match self {
+            Self::Freedraw => "freedraw",
+            Self::Rectangle => "rectangle",
+            Self::Ellipse => "ellipse",
+            Self::Line => "line",
+            Self::Arrow => "arrow",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct DrawingStroke {
+    pub kind: DrawingElementKind,
     pub points: Vec<[f32; 2]>,
     pub color: String,
+}
+
+/// Build the absolute point outline for a draggable Excalidraw shape.
+#[must_use]
+pub fn drawing_shape_points(
+    kind: DrawingElementKind,
+    start: [f32; 2],
+    end: [f32; 2],
+) -> Vec<[f32; 2]> {
+    let min_x = start[0].min(end[0]);
+    let max_x = start[0].max(end[0]);
+    let min_y = start[1].min(end[1]);
+    let max_y = start[1].max(end[1]);
+    match kind {
+        DrawingElementKind::Rectangle => vec![
+            [min_x, min_y],
+            [max_x, min_y],
+            [max_x, max_y],
+            [min_x, max_y],
+            [min_x, min_y],
+        ],
+        DrawingElementKind::Ellipse => {
+            let cx = (min_x + max_x) / 2.0;
+            let cy = (min_y + max_y) / 2.0;
+            let rx = (max_x - min_x) / 2.0;
+            let ry = (max_y - min_y) / 2.0;
+            (0..=32)
+                .map(|step| {
+                    let angle = step as f32 / 32.0 * std::f32::consts::TAU;
+                    [cx + rx * angle.cos(), cy + ry * angle.sin()]
+                })
+                .collect()
+        }
+        DrawingElementKind::Line | DrawingElementKind::Arrow => vec![start, end],
+        DrawingElementKind::Freedraw => vec![start, end],
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -232,15 +302,20 @@ pub fn parse_drawing_strokes(content: &str) -> Vec<DrawingStroke> {
             elements
                 .iter()
                 .filter(|element| {
-                    matches!(
-                        element.get("type").and_then(serde_json::Value::as_str),
-                        Some("freedraw" | "line")
-                    ) && element
-                        .get("isDeleted")
-                        .and_then(serde_json::Value::as_bool)
-                        != Some(true)
+                    element
+                        .get("type")
+                        .and_then(serde_json::Value::as_str)
+                        .and_then(DrawingElementKind::from_excalidraw)
+                        .is_some()
+                        && element
+                            .get("isDeleted")
+                            .and_then(serde_json::Value::as_bool)
+                            != Some(true)
                 })
                 .filter_map(|element| {
+                    let kind = DrawingElementKind::from_excalidraw(
+                        element.get("type").and_then(serde_json::Value::as_str)?,
+                    )?;
                     let x = element
                         .get("x")
                         .and_then(serde_json::Value::as_f64)
@@ -249,19 +324,35 @@ pub fn parse_drawing_strokes(content: &str) -> Vec<DrawingStroke> {
                         .get("y")
                         .and_then(serde_json::Value::as_f64)
                         .unwrap_or(0.0) as f32;
-                    let points = element
-                        .get("points")
-                        .and_then(serde_json::Value::as_array)?
-                        .iter()
-                        .filter_map(|point| {
-                            let pair = point.as_array()?;
-                            Some([
-                                x + pair.first()?.as_f64()? as f32,
-                                y + pair.get(1)?.as_f64()? as f32,
-                            ])
-                        })
-                        .collect::<Vec<_>>();
+                    let points = if matches!(
+                        kind,
+                        DrawingElementKind::Rectangle | DrawingElementKind::Ellipse
+                    ) {
+                        let width = element
+                            .get("width")
+                            .and_then(serde_json::Value::as_f64)
+                            .unwrap_or(0.0) as f32;
+                        let height = element
+                            .get("height")
+                            .and_then(serde_json::Value::as_f64)
+                            .unwrap_or(0.0) as f32;
+                        drawing_shape_points(kind, [x, y], [x + width, y + height])
+                    } else {
+                        element
+                            .get("points")
+                            .and_then(serde_json::Value::as_array)?
+                            .iter()
+                            .filter_map(|point| {
+                                let pair = point.as_array()?;
+                                Some([
+                                    x + pair.first()?.as_f64()? as f32,
+                                    y + pair.get(1)?.as_f64()? as f32,
+                                ])
+                            })
+                            .collect::<Vec<_>>()
+                    };
                     (points.len() >= 2).then(|| DrawingStroke {
+                        kind,
                         points,
                         color: element
                             .get("strokeColor")
@@ -308,9 +399,9 @@ pub fn serialize_drawing_strokes(strokes: &[DrawingStroke]) -> String {
                 .iter()
                 .map(|point| serde_json::json!([point[0] - min_x, point[1] - min_y]))
                 .collect::<Vec<_>>();
-            serde_json::json!({
+            let mut element = serde_json::json!({
                 "id": format!("stroke-{index}"),
-                "type": "freedraw",
+                "type": stroke.kind.excalidraw_type(),
                 "x": min_x,
                 "y": min_y,
                 "width": max_x - min_x,
@@ -334,11 +425,39 @@ pub fn serialize_drawing_strokes(strokes: &[DrawingStroke]) -> String {
                 "updated": 1,
                 "link": null,
                 "locked": false,
-                "points": points,
                 "pressures": [],
                 "simulatePressure": false,
-                "lastCommittedPoint": null
-            })
+                "lastCommittedPoint": null,
+                "startArrowhead": null,
+                "endArrowhead": if stroke.kind == DrawingElementKind::Arrow { serde_json::Value::String("arrow".into()) } else { serde_json::Value::Null }
+            });
+            if !matches!(stroke.kind, DrawingElementKind::Rectangle | DrawingElementKind::Ellipse)
+                && let Some(object) = element.as_object_mut()
+            {
+                object.insert("points".into(), serde_json::Value::Array(points));
+            }
+            if stroke.kind != DrawingElementKind::Freedraw
+                && let Some(object) = element.as_object_mut()
+            {
+                object.remove("pressures");
+                object.remove("simulatePressure");
+            }
+            if matches!(
+                stroke.kind,
+                DrawingElementKind::Rectangle | DrawingElementKind::Ellipse
+            ) && let Some(object) = element.as_object_mut()
+            {
+                object.remove("lastCommittedPoint");
+            }
+            if !matches!(
+                stroke.kind,
+                DrawingElementKind::Line | DrawingElementKind::Arrow
+            ) && let Some(object) = element.as_object_mut()
+            {
+                object.remove("startArrowhead");
+                object.remove("endArrowhead");
+            }
+            element
         })
         .collect::<Vec<_>>();
     serde_json::to_string_pretty(&serde_json::json!({

@@ -1632,6 +1632,7 @@ fn drawings_vault_persists_excalidraw_freedraw_files() {
     let vault = scripta_core::DrawingsVault::open(temp.path()).unwrap();
     let drawing = vault.create(Some("Sketch")).unwrap();
     let strokes = vec![scripta_core::DrawingStroke {
+        kind: scripta_core::DrawingElementKind::Freedraw,
         points: vec![[10.0, 20.0], [40.0, 60.0], [80.0, 30.0]],
         color: "#ff7b72".into(),
     }];
@@ -3071,8 +3072,44 @@ fn http_cookie_editor_saves_and_replaces_raw_cookies() {
 }
 
 #[test]
+fn drawing_shapes_round_trip_excalidraw_element_types() {
+    let strokes = vec![
+        scripta_core::DrawingStroke {
+            kind: scripta_core::DrawingElementKind::Rectangle,
+            points: scripta_core::drawing_shape_points(
+                scripta_core::DrawingElementKind::Rectangle,
+                [20.0, 30.0],
+                [90.0, 80.0],
+            ),
+            color: "#aa3333".into(),
+        },
+        scripta_core::DrawingStroke {
+            kind: scripta_core::DrawingElementKind::Arrow,
+            points: vec![[10.0, 10.0], [120.0, 60.0]],
+            color: "#1f2328".into(),
+        },
+    ];
+    let serialized = scripta_core::serialize_drawing_strokes(&strokes);
+    let json: serde_json::Value = serde_json::from_str(&serialized).unwrap();
+    let elements = json["elements"].as_array().unwrap();
+    assert_eq!(elements[0]["type"], "rectangle");
+    assert!(elements[0].get("points").is_none());
+    assert!(elements[0].get("pressures").is_none());
+    assert_eq!(elements[0]["width"], 70.0);
+    assert_eq!(elements[0]["height"], 50.0);
+    assert_eq!(elements[1]["type"], "arrow");
+    assert_eq!(elements[1]["endArrowhead"], "arrow");
+    let parsed = scripta_core::parse_drawing_strokes(&serialized);
+    assert_eq!(parsed[0].kind, scripta_core::DrawingElementKind::Rectangle);
+    assert_eq!(parsed[1].kind, scripta_core::DrawingElementKind::Arrow);
+    assert!((parsed[0].points[2][0] - 90.0).abs() < 0.01);
+    assert_eq!(parsed[1].points[1], [120.0, 60.0]);
+}
+
+#[test]
 fn drawing_strokes_export_svg_bounds_and_geometry() {
     let svg = scripta_core::drawing_strokes_svg(&[scripta_core::DrawingStroke {
+        kind: scripta_core::DrawingElementKind::Freedraw,
         points: vec![[10.0, 20.0], [110.0, 80.0], [140.0, 30.0]],
         color: "#1f2328".into(),
     }]);

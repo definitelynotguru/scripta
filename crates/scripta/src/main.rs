@@ -1904,6 +1904,8 @@ struct State {
     editing_drawing: Option<String>,
     drawing_strokes: Vec<scripta_core::DrawingStroke>,
     drawing_current: Vec<[f32; 2]>,
+    drawing_tool: scripta_core::DrawingElementKind,
+    drawing_shape_start: Option<[f32; 2]>,
     drawing_dirty: bool,
     drawing_dirty_deadline: Option<f64>,
     tool_selected: usize,
@@ -2481,6 +2483,8 @@ impl State {
             editing_drawing: None,
             drawing_strokes: Vec::new(),
             drawing_current: Vec::new(),
+            drawing_tool: scripta_core::DrawingElementKind::Freedraw,
+            drawing_shape_start: None,
             drawing_dirty: false,
             drawing_dirty_deadline: None,
             tool_selected: 0,
@@ -5980,12 +5984,26 @@ runtime:
         if self.drawing_selected.is_none() {
             return;
         }
+        let shape_tool = !matches!(
+            self.drawing_tool,
+            scripta_core::DrawingElementKind::Freedraw
+        );
         match drag.phase {
             Phase::Down => {
+                self.drawing_shape_start = Some([drag.x, drag.y]);
                 self.drawing_current = vec![[drag.x, drag.y]];
             }
             Phase::Move => {
-                if self
+                if shape_tool {
+                    if let Some(start) = self.drawing_shape_start {
+                        self.drawing_current = scripta_core::drawing_shape_points(
+                            self.drawing_tool,
+                            start,
+                            [drag.x, drag.y],
+                        );
+                        tx.instant();
+                    }
+                } else if self
                     .drawing_current
                     .last()
                     .is_none_or(|point| (point[0] - drag.x).abs() + (point[1] - drag.y).abs() > 1.0)
@@ -5995,14 +6013,27 @@ runtime:
                 }
             }
             Phase::Up => {
-                if self.drawing_current.len() >= 2 {
+                let enough_shape = !shape_tool
+                    || self.drawing_shape_start.is_some_and(|start| {
+                        (start[0] - drag.x).abs() > 2.0 || (start[1] - drag.y).abs() > 2.0
+                    });
+                if self.drawing_current.len() >= 2 && enough_shape {
+                    if shape_tool && let Some(start) = self.drawing_shape_start {
+                        self.drawing_current = scripta_core::drawing_shape_points(
+                            self.drawing_tool,
+                            start,
+                            [drag.x, drag.y],
+                        );
+                    }
                     self.drawing_strokes.push(scripta_core::DrawingStroke {
+                        kind: self.drawing_tool,
                         points: self.drawing_current.clone(),
                         color: "#1f2328".into(),
                     });
                     self.mark_drawing_dirty(tx);
                 }
                 self.drawing_current.clear();
+                self.drawing_shape_start = None;
             }
         }
     }
@@ -23757,19 +23788,72 @@ fn http_space(s: &State) -> El {
         .into()
 }
 
-fn drawing_shape(strokes: &[scripta_core::DrawingStroke], current: &[[f32; 2]]) -> Shape {
+fn drawing_shape(
+    strokes: &[scripta_core::DrawingStroke],
+    current: &[[f32; 2]],
+    current_kind: scripta_core::DrawingElementKind,
+) -> Shape {
+    fn stroke_shape(shape: Shape, points: &[[f32; 2]], color: Color, arrow: bool) -> Shape {
+        let mut shape = shape.stroke(points.to_vec(), 2.0, color);
+        if arrow && points.len() >= 2 {
+            let end = points[points.len() - 1];
+            let previous = points[points.len() - 2];
+            let angle = (end[1] - previous[1]).atan2(end[0] - previous[0]);
+            for side in [-0.55_f32, 0.55] {
+                let head_angle = angle + std::f32::consts::PI + side;
+                let point = [
+                    end[0] + head_angle.cos() * 9.0,
+                    end[1] + head_angle.sin() * 9.0,
+                ];
+                shape = shape.line(end, point, 2.0, rune::LineCap::Round, color);
+            }
+        }
+        shape
+    }
+
     let mut shape = Shape::new();
     for stroke in strokes {
-        shape = shape.stroke(
-            stroke.points.clone(),
-            2.0,
-            hex_color(&stroke.color).unwrap_or(rgb(31, 35, 40)),
+        let color = hex_color(&stroke.color).unwrap_or(rgb(31, 35, 40));
+        shape = stroke_shape(
+            shape,
+            &stroke.points,
+            color,
+            stroke.kind == scripta_core::DrawingElementKind::Arrow,
         );
     }
     if current.len() >= 2 {
-        shape = shape.stroke(current.to_vec(), 2.0, rgb(31, 35, 40));
+        shape = stroke_shape(
+            shape,
+            current,
+            rgb(31, 35, 40),
+            current_kind == scripta_core::DrawingElementKind::Arrow,
+        );
     }
     shape
+}
+
+fn drawing_tool_button(
+    tool: scripta_core::DrawingElementKind,
+    active: bool,
+    key: &'static str,
+    label: &'static str,
+    tool_icon: &'static Icon,
+) -> El {
+    row()
+        .key(format!("drawing-tool-{key}"))
+        .role("button")
+        .label(format!("Use {label} drawing tool"))
+        .help(label)
+        .focusable(true)
+        .h(24.0)
+        .w(26.0)
+        .center()
+        .radius(4.0)
+        .fill(if active { MC.selected } else { MC.hover })
+        .hover(MC.selected)
+        .on_press(move |s: &mut State, _: &mut Tx| s.drawing_tool = tool)
+        .child(icon(tool_icon, 13.0).color(MC.text))
+        .into()
 }
 
 fn hex_color(value: &str) -> Option<Color> {
@@ -23874,15 +23958,35 @@ fn drawings_space(s: &State) -> El {
     let export_name = active_name.clone().unwrap_or_else(|| "drawing".into());
     let export_svg = scripta_core::drawing_strokes_svg(&s.drawing_strokes);
     let canvas_or_empty: El = if active_name.is_some() {
-        canvas(drawing_shape(&s.drawing_strokes, &s.drawing_current))
-            .key("drawing-canvas")
-            .label("Drawing canvas")
-            .w_full()
-            .grow(1.0)
-            .min_h(0.0)
-            .fill(Color::WHITE)
-            .on_drag(|s: &mut State, drag: &mut Drag, tx: &mut Tx| s.drawing_drag(drag, tx))
-            .into()
+        canvas(drawing_shape(
+            &s.drawing_strokes,
+            &s.drawing_current,
+            s.drawing_tool,
+        ))
+        .key("drawing-canvas")
+        .label("Drawing canvas")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .fill(Color::WHITE)
+        .focusable(true)
+        .on_key(|s: &mut State, ev: &KeyEvent, _: &mut Tx| {
+            let Key::Text(value) = &ev.key else {
+                return false;
+            };
+            let tool = match value.as_str() {
+                "2" => scripta_core::DrawingElementKind::Rectangle,
+                "4" => scripta_core::DrawingElementKind::Ellipse,
+                "5" => scripta_core::DrawingElementKind::Arrow,
+                "6" => scripta_core::DrawingElementKind::Line,
+                "7" => scripta_core::DrawingElementKind::Freedraw,
+                _ => return false,
+            };
+            s.drawing_tool = tool;
+            true
+        })
+        .on_drag(|s: &mut State, drag: &mut Drag, tx: &mut Tx| s.drawing_drag(drag, tx))
+        .into()
     } else {
         col()
             .key("drawing-empty")
@@ -23962,6 +24066,41 @@ fn drawings_space(s: &State) -> El {
                         .center_y()
                         .gap(8.0)
                         .child(drawing_title)
+                        .child(drawing_tool_button(
+                            scripta_core::DrawingElementKind::Freedraw,
+                            s.drawing_tool == scripta_core::DrawingElementKind::Freedraw,
+                            "freedraw",
+                            "Draw",
+                            &icons::PEN_TOOL,
+                        ))
+                        .child(drawing_tool_button(
+                            scripta_core::DrawingElementKind::Rectangle,
+                            s.drawing_tool == scripta_core::DrawingElementKind::Rectangle,
+                            "rectangle",
+                            "Rectangle",
+                            &icons::RECTANGLE,
+                        ))
+                        .child(drawing_tool_button(
+                            scripta_core::DrawingElementKind::Ellipse,
+                            s.drawing_tool == scripta_core::DrawingElementKind::Ellipse,
+                            "ellipse",
+                            "Ellipse",
+                            &icons::CIRCLE,
+                        ))
+                        .child(drawing_tool_button(
+                            scripta_core::DrawingElementKind::Line,
+                            s.drawing_tool == scripta_core::DrawingElementKind::Line,
+                            "line",
+                            "Line",
+                            &icons::MINUS,
+                        ))
+                        .child(drawing_tool_button(
+                            scripta_core::DrawingElementKind::Arrow,
+                            s.drawing_tool == scripta_core::DrawingElementKind::Arrow,
+                            "arrow",
+                            "Arrow",
+                            &icons::ARROW_RIGHT,
+                        ))
                         .child({
                             let svg = export_svg.clone();
                             let name = export_name.clone();
