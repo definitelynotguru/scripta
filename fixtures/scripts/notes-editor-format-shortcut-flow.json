@@ -1,0 +1,8 @@
+[
+  {"t":0.1,"type":"tap","key":"space-notes"},
+  {"t":0.5,"type":"tap","key":"note-editor"},
+  {"t":0.7,"type":"key","name":"End","cmd":true},
+  {"t":0.9,"type":"type","text":"\nmenuword"},
+  {"t":1.2,"type":"key","name":"b","cmd":true},
+  {"t":1.9,"type":"mark","name":"done"}
+]

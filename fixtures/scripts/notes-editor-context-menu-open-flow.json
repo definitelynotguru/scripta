@@ -1,0 +1,6 @@
+[
+  {"t":0.1,"type":"tap","key":"space-notes"},
+  {"t":0.7,"type":"secondary-click","x":650.0,"y":270.0},
+  {"t":1.1,"type":"move","key":"masscode-popup-menu-sub-0"},
+  {"t":1.6,"type":"mark","name":"done"}
+]

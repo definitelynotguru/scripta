@@ -16,6 +16,7 @@ mod http_ws;
 mod markdown;
 mod math;
 mod model;
+mod note_editor_commands;
 mod note_import;
 mod notes;
 mod notes_export;
@@ -67,6 +68,9 @@ pub use math::{MathLineResult, MathNotebook, MathSheet, evaluate_math_lines};
 pub use model::{
     ContentSortField, ContentSortOrder, Folder, FolderPatch, Fragment, FragmentPatch, Id,
     NewFragment, Snippet, SnippetPatch, SnippetQuery, Tag,
+};
+pub use note_editor_commands::{
+    NoteEditorCommandResult, note_editor_heading_level, run_note_editor_command,
 };
 pub use note_import::{
     NoteImportCandidate, NoteImportFile, NoteImportParseResult, NoteImportPreview,

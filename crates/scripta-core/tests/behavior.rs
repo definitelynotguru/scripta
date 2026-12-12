@@ -3876,3 +3876,74 @@ fn internal_backlinks_handle_rename_collisions_and_duplicate_resolution() {
     );
     assert!(rewritten.is_empty());
 }
+
+#[test]
+fn note_editor_inline_commands_wrap_unwrap_and_insert_links() {
+    use scripta_core::run_note_editor_command;
+
+    let result = run_note_editor_command("bold", "write docs", (6, 9)).unwrap();
+    assert_eq!(result.text, "write **doc**s");
+    assert_eq!(result.selection, (8, 11));
+
+    let result = run_note_editor_command("bold", "write **doc**s", (8, 11)).unwrap();
+    assert_eq!(result.text, "write docs");
+
+    let result = run_note_editor_command("link", "massCode", (0, 8)).unwrap();
+    assert_eq!(result.text, "[massCode]()");
+    assert_eq!(result.selection, (11, 11));
+
+    let result = run_note_editor_command("code", "", (0, 0)).unwrap();
+    assert_eq!(result.text, "``");
+    assert_eq!(result.selection, (1, 1));
+
+    let result = run_note_editor_command(
+        "clear-formatting",
+        "* bullet with **bold** and `code`",
+        (0, 34),
+    )
+    .unwrap();
+    assert_eq!(result.text, "* bullet with bold and code");
+}
+
+#[test]
+fn note_editor_line_commands_toggle_lists_headings_and_quotes() {
+    use scripta_core::run_note_editor_command;
+
+    let result = run_note_editor_command("bullet-list", "alpha\nbeta", (0, 10)).unwrap();
+    assert_eq!(result.text, "- alpha\n- beta");
+    let result =
+        run_note_editor_command("numbered-list", &result.text, (0, result.text.len())).unwrap();
+    assert_eq!(result.text, "1. alpha\n2. beta");
+    let result =
+        run_note_editor_command("task-list", &result.text, (0, result.text.len())).unwrap();
+    assert_eq!(result.text, "- [ ] alpha\n- [ ] beta");
+    let result =
+        run_note_editor_command("task-list", &result.text, (0, result.text.len())).unwrap();
+    assert_eq!(result.text, "alpha\nbeta");
+
+    let result = run_note_editor_command("heading-2", "Title", (0, 0)).unwrap();
+    assert_eq!(result.text, "## Title");
+    let result = run_note_editor_command("heading-2", &result.text, (0, 0)).unwrap();
+    assert_eq!(result.text, "Title");
+
+    let result = run_note_editor_command("quote", "alpha\nbeta", (0, 10)).unwrap();
+    assert_eq!(result.text, "> alpha\n> beta");
+    let result = run_note_editor_command("quote", &result.text, (0, result.text.len())).unwrap();
+    assert_eq!(result.text, "alpha\nbeta");
+}
+
+#[test]
+fn note_editor_insert_commands_match_masscode_snippets() {
+    use scripta_core::run_note_editor_command;
+
+    let result = run_note_editor_command("callout", "body", (4, 4)).unwrap();
+    assert_eq!(result.text, "body\n> [!NOTE] Title\n> ");
+    assert_eq!(result.selection, (result.text.len(), result.text.len()));
+
+    let result = run_note_editor_command("code-block", "", (0, 0)).unwrap();
+    assert_eq!(result.text, "```\n\n```");
+    assert_eq!(result.selection, (4, 4));
+
+    let result = run_note_editor_command("table", "", (0, 0)).unwrap();
+    assert!(result.text.starts_with("\n| Column | Column |"));
+}

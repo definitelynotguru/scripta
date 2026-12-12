@@ -42,7 +42,7 @@ use scripta_core::{
     find_internal_links, normalize_internal_link_lookup_key,
     promote_bare_backlinks_after_note_create, remap_collapsed_note_headings,
     resolve_internal_link_target, rewrite_backlinks_after_folder_update,
-    rewrite_backlinks_after_note_update, split_internal_link_target,
+    rewrite_backlinks_after_note_update, run_note_editor_command, split_internal_link_target,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -17704,6 +17704,105 @@ fn note_task_metadata_bar(_s: &State, note: &Note) -> El {
         .into()
 }
 
+fn menu_shortcut(shortcut: &str) -> rune::Shortcut {
+    shortcut.parse().expect("valid menu shortcut")
+}
+
+fn note_editor_context_menu(
+    s: &mut State,
+    ctx: &rune::FieldMenuContext,
+    _menu: PopupMenu,
+) -> PopupMenu {
+    let has_selection = ctx.selection().0 != ctx.selection().1;
+    let format = PopupMenu::new()
+        .item(PopupItem::new("bold", "Bold").key_equivalent(menu_shortcut("mod+b")))
+        .item(PopupItem::new("italic", "Italic").key_equivalent(menu_shortcut("mod+i")))
+        .item(
+            PopupItem::new("strikethrough", "Strikethrough")
+                .key_equivalent(menu_shortcut("mod+shift+s")),
+        )
+        .item(PopupItem::new("highlight", "Highlight").key_equivalent(menu_shortcut("mod+shift+h")))
+        .item(PopupItem::new("code", "Code").key_equivalent(menu_shortcut("mod+e")))
+        .item(PopupItem::new("link", "Link").key_equivalent(menu_shortcut("mod+k")))
+        .separator()
+        .item(PopupItem::new("clear-formatting", "Clear formatting").enabled(has_selection));
+
+    let heading_level = scripta_core::note_editor_heading_level(&s.note_editor.text, ctx.caret());
+    let mut paragraph = PopupMenu::new()
+        .item(PopupItem::new("bullet-list", "Bullet list"))
+        .item(PopupItem::new("numbered-list", "Numbered list"))
+        .item(PopupItem::new("task-list", "Task list"))
+        .separator();
+    for level in 1..=6usize {
+        paragraph = paragraph.item(
+            PopupItem::new(format!("heading-{level}"), format!("Heading {level}"))
+                .checked(heading_level == level),
+        );
+    }
+    paragraph = paragraph
+        .item(PopupItem::new("body", "Body").checked(heading_level == 0))
+        .separator()
+        .item(PopupItem::new("quote", "Quote"));
+
+    let insert = PopupMenu::new()
+        .item(PopupItem::new("table", "Table"))
+        .item(PopupItem::new("callout", "Callout"))
+        .item(PopupItem::new("horizontal-rule", "Horizontal rule"))
+        .separator()
+        .item(PopupItem::new("code-block", "Code block"));
+
+    PopupMenu::new()
+        .submenu("Format", format)
+        .submenu("Paragraph", paragraph)
+        .separator()
+        .submenu("Insert", insert)
+}
+
+fn apply_note_editor_command(
+    s: &mut State,
+    id: &str,
+    selection: (usize, usize),
+    tx: &mut Tx,
+) -> bool {
+    let Some(result) = run_note_editor_command(id, &s.note_editor.text, selection) else {
+        return false;
+    };
+    if result.changed && result.text != s.note_editor.text {
+        s.note_editor.replace_text_recorded(result.text);
+        s.note_editor
+            .set_selection(result.selection.0, result.selection.1);
+        s.mark_note_dirty(tx);
+        s.update_note_link_picker();
+    }
+    tx.focus("note-editor", false);
+    true
+}
+
+fn note_editor_menu_pick(s: &mut State, id: &str, ctx: &rune::FieldMenuContext, tx: &mut Tx) {
+    apply_note_editor_command(s, id, ctx.selection(), tx);
+}
+
+fn note_editor_format_shortcut(ev: &KeyEvent) -> Option<&'static str> {
+    if !ev.mods.cmd || ev.mods.alt {
+        return None;
+    }
+    let character = match &ev.key {
+        Key::Command(character) => Some(*character),
+        Key::Text(text) if text.chars().count() == 1 => text.chars().next(),
+        _ => None,
+    }?
+    .to_ascii_lowercase();
+    match (character, ev.mods.shift) {
+        ('b', false) => Some("bold"),
+        ('i', false) => Some("italic"),
+        ('s', true) => Some("strikethrough"),
+        ('h', true) => Some("highlight"),
+        ('e', false) => Some("code"),
+        ('k', false) => Some("link"),
+        _ => None,
+    }
+}
+
 fn note_detail(s: &State) -> El {
     let Some(note) = s.selected_note_obj().cloned() else {
         return col()
@@ -17884,6 +17983,10 @@ fn note_detail(s: &State) -> El {
             false
         })
         .on_input_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
+            if let Some(command) = note_editor_format_shortcut(ev) {
+                let selection = s.note_editor.range();
+                return apply_note_editor_command(s, command, selection, tx);
+            }
             if ev.key != Key::Tab {
                 return false;
             }
@@ -17919,7 +18022,8 @@ fn note_detail(s: &State) -> El {
         .on_input_change(|s: &mut State, tx: &mut Tx| {
             s.mark_note_dirty(tx);
             s.update_note_link_picker();
-        });
+        })
+        .field_menu(note_editor_context_menu, note_editor_menu_pick);
         let editor = if s.note_editor_mode == NotesEditorMode::LivePreview {
             let caret = if s.note_editor.focused {
                 s.note_editor.range().0
