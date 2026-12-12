@@ -1842,6 +1842,7 @@ struct State {
     note_inspector_tab: String,
     note_annotation_filter: String,
     note_properties_edit: TextEdit,
+    note_tag_edit: TextEdit,
     note_task_due_edit: TextEdit,
     note_dirty: bool,
     note_dirty_deadline: Option<f64>,
@@ -2353,6 +2354,7 @@ impl State {
             note_inspector_tab: "links".into(),
             note_annotation_filter: "all".into(),
             note_properties_edit: TextEdit::new(""),
+            note_tag_edit: TextEdit::new(""),
             note_task_due_edit: TextEdit::new(""),
             note_dirty: false,
             note_dirty_deadline: None,
@@ -3118,6 +3120,58 @@ impl State {
             self.status = format!("Remove tag failed: {error}");
         } else {
             self.refresh_note_visible();
+        }
+    }
+
+    fn submit_note_tag(&mut self, note_id: Id) {
+        let name = self
+            .note_tag_edit
+            .text
+            .trim()
+            .trim_start_matches('#')
+            .to_string();
+        if name.is_empty() {
+            return;
+        }
+        let existing = self
+            .notes
+            .tags()
+            .iter()
+            .find(|tag| tag.name.eq_ignore_ascii_case(&name))
+            .map(|tag| tag.id);
+        let tag_id = match existing {
+            Some(id) => id,
+            None => match self.notes.create_tag(&name) {
+                Ok(id) => id,
+                Err(error) => {
+                    self.status = format!("Create note tag failed: {error}");
+                    return;
+                }
+            },
+        };
+        let Some(note) = self.notes.note(note_id).cloned() else {
+            return;
+        };
+        if note.tags.contains(&tag_id) {
+            self.note_tag_edit.replace_text("");
+            self.status = "Tag is already attached to this note".into();
+            return;
+        }
+        let mut tags = note.tags;
+        tags.push(tag_id);
+        match self.notes.update_note(
+            note_id,
+            NotePatch {
+                tags: Some(tags),
+                ..NotePatch::default()
+            },
+        ) {
+            Ok(()) => {
+                self.note_tag_edit.replace_text("");
+                self.refresh_note_visible();
+                self.status = "Tag added to note".into();
+            }
+            Err(error) => self.status = format!("Add tag failed: {error}"),
         }
     }
 
@@ -16572,39 +16626,59 @@ fn note_detail(s: &State) -> El {
         .h_full()
         .fill(MC.editor)
         .child(header);
-    if !note.tags.is_empty() {
-        let mut tags_row = row()
-            .key("note-tags-row")
-            .h(32.0)
-            .px(14.0)
-            .center_y()
-            .gap(7.0);
-        for tag_id in &note.tags {
-            let Some(tag) = s.notes.tags().iter().find(|tag| tag.id == *tag_id) else {
-                continue;
-            };
-            let tag_id = *tag_id;
-            tags_row = tags_row.child(
-                row()
-                    .key(format!("note-chip-{tag_id}"))
-                    .role("button")
-                    .label(format!("Remove tag {}", tag.name))
-                    .help("Remove tag")
-                    .focusable(true)
-                    .h(20.0)
-                    .px(7.0)
-                    .center_y()
-                    .gap(4.0)
-                    .radius(4.0)
-                    .fill(MC.hover)
-                    .hover(MC.selected)
-                    .on_press(move |s: &mut State, _: &mut Tx| s.remove_note_tag(id, tag_id))
-                    .child(text(tag.name.clone()).font(type_::LABEL).color(MC.text))
-                    .child(text("×").font(type_::LABEL).color(MC.faint)),
-            );
-        }
-        detail = detail.child(tags_row);
+    let mut tags_row = row()
+        .key("note-tags-row")
+        .h(32.0)
+        .px(14.0)
+        .center_y()
+        .gap(7.0);
+    for tag_id in &note.tags {
+        let Some(tag) = s.notes.tags().iter().find(|tag| tag.id == *tag_id) else {
+            continue;
+        };
+        let tag_id = *tag_id;
+        tags_row = tags_row.child(
+            row()
+                .key(format!("note-chip-{tag_id}"))
+                .role("button")
+                .label(format!("Remove tag {}", tag.name))
+                .help("Remove tag")
+                .focusable(true)
+                .h(20.0)
+                .px(7.0)
+                .center_y()
+                .gap(4.0)
+                .radius(4.0)
+                .fill(MC.hover)
+                .hover(MC.selected)
+                .on_press(move |s: &mut State, _: &mut Tx| s.remove_note_tag(id, tag_id))
+                .child(text(tag.name.clone()).font(type_::LABEL).color(MC.text))
+                .child(text("×").font(type_::LABEL).color(MC.faint)),
+        );
     }
+    tags_row = tags_row.child(
+        text_input(&s.note_tag_edit, type_::LABEL)
+            .key("note-tag-input")
+            .label("Add note tag")
+            .placeholder(
+                if note.tags.is_empty() {
+                    "Add tag..."
+                } else {
+                    ""
+                },
+                MC.faint,
+            )
+            .single_line()
+            .color(MC.text)
+            .w(0.0)
+            .grow(1.0)
+            .min_w(80.0)
+            .h(20.0)
+            .fill(Color::TRANSPARENT)
+            .on_edit(|s: &mut State| &mut s.note_tag_edit)
+            .on_submit(move |s: &mut State, _: &mut Tx| s.submit_note_tag(id)),
+    );
+    detail = detail.child(tags_row);
     if note.properties.get("type").and_then(|value| value.as_str()) == Some("task") {
         detail = detail.child(note_task_metadata_bar(s, &note));
     }

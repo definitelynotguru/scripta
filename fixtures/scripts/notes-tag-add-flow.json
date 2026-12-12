@@ -1,0 +1,27 @@
+[
+  {
+    "t": 0.1,
+    "type": "tap",
+    "key": "space-notes"
+  },
+  {
+    "t": 0.45,
+    "type": "tap",
+    "key": "note-tag-input"
+  },
+  {
+    "t": 0.7,
+    "type": "paste",
+    "text": "release"
+  },
+  {
+    "t": 0.95,
+    "type": "key",
+    "name": "Enter"
+  },
+  {
+    "t": 1.45,
+    "type": "mark",
+    "name": "done"
+  }
+]
