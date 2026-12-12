@@ -1,0 +1,7 @@
+[
+ {"t":0.1,"type":"tap","key":"space-notes"},
+ {"t":0.4,"hold":"ctrl+cmd"},
+ {"t":0.5,"type":"tap","x":650,"y":405},
+ {"t":0.7,"hold":""},
+ {"t":1.2,"type":"mark","name":"done"}
+]

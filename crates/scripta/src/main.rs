@@ -144,10 +144,197 @@ fn markdown_editor_spans(content: &str, font_size: f32) -> Vec<Span> {
                         .underline(MC.accent),
                 );
             }
+            for link in find_internal_links(line) {
+                spans.push(
+                    Span::new(start + link.from, start + link.to)
+                        .color(MC.accent)
+                        .underline(MC.accent),
+                );
+            }
         }
         offset += raw_line.len();
     }
     spans
+}
+
+fn markdown_line_bounds(content: &str, offset: usize) -> (usize, usize) {
+    let bytes = content.as_bytes();
+    let offset = offset.min(bytes.len());
+    let start = (0..offset)
+        .rev()
+        .find(|index| bytes[*index] == b'\n')
+        .map_or(0, |index| index + 1);
+    let end = (offset..bytes.len())
+        .find(|index| bytes[*index] == b'\n')
+        .unwrap_or(bytes.len());
+    (start, end)
+}
+
+fn markdown_live_line_active(content: &str, caret: usize, offset: usize) -> bool {
+    caret != usize::MAX
+        && markdown_line_bounds(content, caret) == markdown_line_bounds(content, offset)
+}
+
+fn markdown_task_marker_at(content: &str, offset: usize) -> Option<(usize, bool)> {
+    let mut line_start = 0;
+    for raw_line in content.split_inclusive('\n') {
+        let line = raw_line.strip_suffix('\n').unwrap_or(raw_line);
+        let trimmed = line.trim_start();
+        let indent = line.len() - trimmed.len();
+        for (marker, checked) in [
+            ("- [ ] ", false),
+            ("- [x] ", true),
+            ("- [X] ", true),
+            ("- [~] ", false),
+            ("- [ ]", false),
+            ("- [x]", true),
+            ("- [X]", true),
+            ("- [~]", false),
+        ] {
+            if trimmed.starts_with(marker) {
+                let from = line_start + indent;
+                let to = from + marker.len();
+                if (from..=to).contains(&offset) {
+                    return Some((from + 3, checked));
+                }
+            }
+        }
+        line_start += raw_line.len();
+    }
+    None
+}
+
+fn markdown_external_url_at(content: &str, offset: usize) -> Option<String> {
+    static MARKDOWN_URL: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(r"\[[^\]\n]+\]\((https?://[^\s)]+|mailto:[^\s)]+)\)")
+            .expect("markdown url regex")
+    });
+    static PLAIN_URL: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(r"(?:https?|mailto):[^\s<>\)\]]+").expect("plain url regex")
+    });
+    for found in MARKDOWN_URL.captures_iter(content) {
+        let whole = found.get(0)?;
+        if (whole.start()..=whole.end()).contains(&offset) {
+            return found.get(1).map(|url| url.as_str().to_string());
+        }
+    }
+    for found in PLAIN_URL.find_iter(content) {
+        if (found.start()..=found.end()).contains(&offset) {
+            return Some(found.as_str().to_string());
+        }
+    }
+    None
+}
+
+fn markdown_live_preview_projection(
+    content: &str,
+    caret: usize,
+) -> (
+    Vec<std::ops::Range<usize>>,
+    Vec<(std::ops::Range<usize>, String)>,
+) {
+    static INLINE_CODE: LazyLock<regex::Regex> =
+        LazyLock::new(|| regex::Regex::new(r"`([^`\n]+)`").expect("inline code regex"));
+    static BOLD: LazyLock<regex::Regex> =
+        LazyLock::new(|| regex::Regex::new(r"\*\*([^*\n]+)\*\*").expect("bold regex"));
+    static LINK: LazyLock<regex::Regex> =
+        LazyLock::new(|| regex::Regex::new(r"\[[^\]\n]+\]\([^\)\n]+\)").expect("link regex"));
+
+    let mut concealed = Vec::new();
+    let mut replacements = Vec::new();
+    let mut in_fence = false;
+    let mut offset = 0;
+    for raw_line in content.split_inclusive('\n') {
+        let line = raw_line.strip_suffix('\n').unwrap_or(raw_line);
+        let start = offset;
+        let line_end = start + line.len();
+        let raw_end = start + raw_line.len();
+        let active = caret >= start && caret <= line_end;
+        let trimmed = line.trim_start();
+        let indent = line.len() - trimmed.len();
+        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
+            in_fence = !in_fence;
+            if !active {
+                concealed.push(start..raw_end);
+            }
+        } else if in_fence {
+            // Fenced content stays visible; only the fence markers are hidden.
+        } else if !active {
+            let heading_level = trimmed.chars().take_while(|ch| *ch == '#').count();
+            if (1..=6).contains(&heading_level)
+                && trimmed
+                    .chars()
+                    .nth(heading_level)
+                    .is_some_and(char::is_whitespace)
+            {
+                concealed.push(start + indent..start + indent + heading_level + 1);
+            }
+            if trimmed.starts_with('>') {
+                let marker_len = 1 + usize::from(trimmed.chars().nth(1) == Some(' '));
+                concealed.push(start + indent..start + indent + marker_len);
+            }
+            for (marker, replacement) in [
+                ("- [ ] ", "☐ "),
+                ("- [x] ", "☑ "),
+                ("- [X] ", "☑ "),
+                ("- [~] ", "◐ "),
+                ("- [ ]", "☐"),
+                ("- [x]", "☑"),
+                ("- [X]", "☑"),
+                ("- [~]", "◐"),
+            ] {
+                if trimmed.starts_with(marker) {
+                    replacements.push((
+                        start + indent..start + indent + marker.len(),
+                        replacement.to_string(),
+                    ));
+                    break;
+                }
+            }
+            for marker in ["- ", "* ", "+ "] {
+                if trimmed.starts_with(marker)
+                    && !trimmed.starts_with("- [")
+                    && !trimmed.starts_with("* [")
+                    && !trimmed.starts_with("+ [")
+                {
+                    replacements.push((start + indent..start + indent + 2, "• ".to_string()));
+                    break;
+                }
+            }
+            for found in INLINE_CODE.find_iter(line) {
+                if found.len() > 2 {
+                    concealed.push(start + found.start()..start + found.start() + 1);
+                    concealed.push(start + found.end() - 1..start + found.end());
+                }
+            }
+            for found in BOLD.find_iter(line) {
+                if found.len() > 4 {
+                    concealed.push(start + found.start()..start + found.start() + 2);
+                    concealed.push(start + found.end() - 2..start + found.end());
+                }
+            }
+            for found in LINK.find_iter(line) {
+                let text = found.as_str();
+                if let Some(label_close) = text.find("](") {
+                    concealed.push(start + found.start()..start + found.start() + 1);
+                    concealed.push(start + found.start() + label_close..start + found.end());
+                }
+            }
+            for link in find_internal_links(line) {
+                let label = link.alias.clone().unwrap_or_else(|| {
+                    let (basename, _) = split_internal_link_target(&link.target);
+                    if basename.is_empty() {
+                        link.target.clone()
+                    } else {
+                        basename.to_string()
+                    }
+                });
+                replacements.push((start + link.from..start + link.to, label));
+            }
+        }
+        offset += raw_line.len();
+    }
+    (concealed, replacements)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -186,6 +373,29 @@ enum NotesView {
     Workspace,
     Dashboard,
     Graph,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum NotesEditorMode {
+    Raw,
+    #[default]
+    LivePreview,
+    Preview,
+}
+
+impl NotesEditorMode {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Raw => "Raw",
+            Self::LivePreview => "Live Preview",
+            Self::Preview => "Preview",
+        }
+    }
+
+    fn editable(self) -> bool {
+        !matches!(self, Self::Preview)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -276,6 +486,7 @@ struct PersistedUi {
     notes_hide_completed_tasks_in_folder: bool,
     note_inspector_open: Option<bool>,
     note_inspector_tab: Option<String>,
+    note_editor_mode: Option<NotesEditorMode>,
     note_sort: Option<ContentSortField>,
     note_order: Option<ContentSortOrder>,
     selected_http_request: Option<Id>,
@@ -776,7 +987,7 @@ struct State {
     notes_graph_zoom: f32,
     notes_graph_hover: Option<Id>,
     notes_dashboard_settings_open: bool,
-    note_edit_mode: bool,
+    note_editor_mode: NotesEditorMode,
     note_mindmap_open: bool,
     note_mindmap_zoom: f32,
     note_presentation_open: bool,
@@ -1121,7 +1332,7 @@ impl State {
             notes_graph_zoom: 1.0,
             notes_graph_hover: None,
             notes_dashboard_settings_open: false,
-            note_edit_mode: false,
+            note_editor_mode: persisted.note_editor_mode.unwrap_or_default(),
             note_mindmap_open: false,
             note_mindmap_zoom: 1.0,
             note_presentation_open: false,
@@ -1311,6 +1522,7 @@ impl State {
             notes_hide_completed_tasks_in_folder: self.notes_hide_completed_tasks_in_folder,
             note_inspector_open: Some(self.note_inspector_open),
             note_inspector_tab: Some(self.note_inspector_tab.clone()),
+            note_editor_mode: Some(self.note_editor_mode),
             note_sort: Some(self.note_sort),
             note_order: Some(self.note_order),
             selected_http_request: self.http_selected,
@@ -1529,8 +1741,14 @@ impl State {
         self.persist_ui();
     }
 
+    fn set_note_editor_mode(&mut self, mode: NotesEditorMode) {
+        self.note_editor_mode = mode;
+        self.sync_note_editor_blocks();
+        self.persist_ui();
+    }
+
     fn reveal_note_editor_position(&mut self, position: usize, tx: &mut Tx) {
-        self.note_edit_mode = true;
+        self.note_editor_mode = NotesEditorMode::LivePreview;
         self.note_mindmap_open = false;
         self.note_presentation_open = false;
         let position = position.min(self.note_editor.text.len());
@@ -1976,7 +2194,7 @@ impl State {
     }
 
     fn update_note_link_picker(&mut self) {
-        if !self.note_edit_mode || self.active_space != Space::Notes {
+        if !self.note_editor_mode.editable() || self.active_space != Space::Notes {
             self.note_link_picker_open = false;
             return;
         }
@@ -2039,7 +2257,7 @@ impl State {
                 }
                 self.refresh_note_visible();
                 self.select_note(id);
-                self.note_edit_mode = true;
+                self.note_editor_mode = NotesEditorMode::LivePreview;
                 self.status = "Note created".into();
             }
             Err(error) => self.status = format!("Create note failed: {error}"),
@@ -2085,7 +2303,7 @@ impl State {
                 }
                 self.refresh_note_visible();
                 self.select_note(id);
-                self.note_edit_mode = true;
+                self.note_editor_mode = NotesEditorMode::LivePreview;
                 self.status = "Task created".into();
             }
             Err(error) => self.status = format!("Create task failed: {error}"),
@@ -2745,6 +2963,33 @@ impl State {
             }
         }
         self.status = format!("Created planned {kind_name} {name}");
+    }
+
+    fn open_internal_url(&mut self, url: &str) {
+        if let Some(planned) = url.strip_prefix("masscode-planned:") {
+            if let Some((kind, encoded)) = planned.split_once(':') {
+                self.activate_planned_internal_link(kind, encoded);
+            }
+        } else if url.starts_with("masscode-note:missing:") {
+            self.status = "Internal link target does not exist".into();
+        } else if let Some(id) = url
+            .strip_prefix("masscode-snippet:")
+            .and_then(|id| id.parse::<Id>().ok())
+        {
+            self.active_space = Space::Code;
+            self.select_snippet(id);
+        } else if let Some(id) = url
+            .strip_prefix("masscode-http:")
+            .and_then(|id| id.parse::<Id>().ok())
+        {
+            self.active_space = Space::Http;
+            self.select_http_request(id);
+        } else if let Some(id) = url
+            .strip_prefix("masscode-note:")
+            .and_then(|id| id.parse::<Id>().ok())
+        {
+            self.select_note(id);
+        }
     }
 
     fn selected_http_request(&self) -> Option<&HttpRequest> {
@@ -3595,14 +3840,19 @@ runtime:
             .bytes()
             .filter(|byte| *byte == b'\n')
             .count();
+        let block = if self.note_editor_mode == NotesEditorMode::Raw {
+            Block::Code
+        } else {
+            Block::Paragraph
+        };
         if self.note_editor.blocks().len() != lines
             || self
                 .note_editor
                 .blocks()
                 .iter()
-                .any(|block| *block != Block::Code)
+                .any(|existing| *existing != block)
         {
-            self.note_editor.set_blocks(vec![Block::Code; lines]);
+            self.note_editor.set_blocks(vec![block; lines]);
         }
     }
 
@@ -6565,7 +6815,7 @@ log: {log}"
                     Ok(id) => {
                         self.refresh_note_visible();
                         self.select_note(id);
-                        self.note_edit_mode = true;
+                        self.note_editor_mode = NotesEditorMode::LivePreview;
                         self.status = format!("Created {title}");
                     }
                     Err(error) => self.status = format!("Create note failed: {error}"),
@@ -11542,10 +11792,57 @@ fn internal_link_lookup_items(s: &State) -> Vec<InternalLinkLookupItem> {
     items
 }
 
-fn note_link_transform(s: &State) -> (InputTransform, String) {
+fn internal_link_markdown_replacement(
+    link: &InternalLinkMatch,
+    items: &[InternalLinkLookupItem],
+    linker_folder_path: &str,
+) -> String {
     static TYPED_TARGET: LazyLock<regex::Regex> = LazyLock::new(|| {
         regex::Regex::new(r"^(snippet|note|http-request):(\d+)$").expect("typed link regex")
     });
+    let label = link.alias.clone().unwrap_or_else(|| link.target.clone());
+    if let Some(kind) = link
+        .target
+        .strip_prefix("masscode:planned:")
+        .filter(|kind| matches!(*kind, "note" | "snippet" | "http-request"))
+    {
+        format!(
+            "[{label}](masscode-planned:{kind}:{})",
+            encode_note_link_text(&label)
+        )
+    } else if let Some(typed) = TYPED_TARGET.captures(&link.target) {
+        let kind = typed.get(1).map_or("", |kind| kind.as_str());
+        let id = typed.get(2).map_or("", |id| id.as_str());
+        let scheme = match kind {
+            "snippet" => "masscode-snippet",
+            "http-request" => "masscode-http",
+            _ => "masscode-note",
+        };
+        format!("[{label}]({scheme}:{id})")
+    } else if let Some((kind, id)) =
+        resolve_internal_link_target(&link.target, items, linker_folder_path)
+    {
+        let scheme = match kind {
+            InternalLinkTargetKind::Snippet => "masscode-snippet",
+            InternalLinkTargetKind::HttpRequest => "masscode-http",
+            InternalLinkTargetKind::Note => "masscode-note",
+        };
+        format!("[{label}]({scheme}:{id})")
+    } else {
+        let (basename, _) = split_internal_link_target(&link.target);
+        let missing_label = if link.alias.is_some() {
+            label.as_str()
+        } else {
+            basename
+        };
+        format!(
+            "[{label}](masscode-note:missing:{})",
+            encode_note_link_text(missing_label)
+        )
+    }
+}
+
+fn note_link_transform(s: &State) -> (InputTransform, String) {
     let items = internal_link_lookup_items(s);
     let linker_folder_path = s
         .selected_note_obj()
@@ -11557,46 +11854,8 @@ fn note_link_transform(s: &State) -> (InputTransform, String) {
         find_internal_links(source)
             .into_iter()
             .map(|link| {
-                let label = link.alias.clone().unwrap_or_else(|| link.target.clone());
-                let replacement = if let Some(kind) = link
-                    .target
-                    .strip_prefix("masscode:planned:")
-                    .filter(|kind| matches!(*kind, "note" | "snippet" | "http-request"))
-                {
-                    format!(
-                        "[{label}](masscode-planned:{kind}:{})",
-                        encode_note_link_text(&label)
-                    )
-                } else if let Some(typed) = TYPED_TARGET.captures(&link.target) {
-                    let kind = typed.get(1).map_or("", |kind| kind.as_str());
-                    let id = typed.get(2).map_or("", |id| id.as_str());
-                    let scheme = match kind {
-                        "snippet" => "masscode-snippet",
-                        "http-request" => "masscode-http",
-                        _ => "masscode-note",
-                    };
-                    format!("[{label}]({scheme}:{id})")
-                } else if let Some((kind, id)) =
-                    resolve_internal_link_target(&link.target, &items, &linker_folder_path)
-                {
-                    let scheme = match kind {
-                        InternalLinkTargetKind::Snippet => "masscode-snippet",
-                        InternalLinkTargetKind::HttpRequest => "masscode-http",
-                        InternalLinkTargetKind::Note => "masscode-note",
-                    };
-                    format!("[{label}]({scheme}:{id})")
-                } else {
-                    let (basename, _) = split_internal_link_target(&link.target);
-                    let missing_label = if link.alias.is_some() {
-                        label.as_str()
-                    } else {
-                        basename
-                    };
-                    format!(
-                        "[{label}](masscode-note:missing:{})",
-                        encode_note_link_text(missing_label)
-                    )
-                };
+                let replacement =
+                    internal_link_markdown_replacement(&link, &items, &linker_folder_path);
                 InputEdit::new(link.from..link.to, replacement)
             })
             .collect()
@@ -13909,7 +14168,6 @@ fn note_detail(s: &State) -> El {
     };
     let id = note.id;
     let in_trash = note.is_deleted == 1;
-    let mode_label = if s.note_edit_mode { "Preview" } else { "Edit" };
     let header = row()
         .key("note-header")
         .h(52.0)
@@ -13960,21 +14218,6 @@ fn note_detail(s: &State) -> El {
             "Toggle note inspector",
             |s: &mut State, _: &mut Tx| s.note_inspector_open = !s.note_inspector_open,
         ))
-        .child(
-            row()
-                .key("note-edit-toggle")
-                .role("button")
-                .label(mode_label)
-                .focusable(true)
-                .h(26.0)
-                .px(9.0)
-                .center()
-                .radius(5.0)
-                .fill(MC.hover)
-                .hover(MC.selected)
-                .on_press(|s: &mut State, _: &mut Tx| s.note_edit_mode = !s.note_edit_mode)
-                .child(text(mode_label).font(type_::LABEL).color(MC.text)),
-        )
         .child(small_icon_button(
             "note-trash".into(),
             &icons::TRASH,
@@ -13990,7 +14233,7 @@ fn note_detail(s: &State) -> El {
     let (link_transform, link_key) = note_link_transform(s);
     let body = if s.note_mindmap_open {
         note_mindmap(s, &note)
-    } else if s.note_edit_mode {
+    } else if s.note_editor_mode.editable() {
         let notes_editor_preferences = s.preferences.preferences();
         let editor = text_input(
             &s.note_editor,
@@ -14018,13 +14261,68 @@ fn note_detail(s: &State) -> El {
         })
         .code_block_style(
             CodeBlockStyle::new()
-                .line_numbers(notes_editor_preferences.notes_editor_line_numbers)
+                .line_numbers(
+                    s.note_editor_mode == NotesEditorMode::Raw
+                        && notes_editor_preferences.notes_editor_line_numbers,
+                )
                 .padding(0.0, 0.0)
                 .spacing(0.0)
                 .line_number_color(MC.faint)
                 .gutter_divider(Color::TRANSPARENT),
         )
         .on_edit(|s: &mut State| &mut s.note_editor)
+        .on_input_press(|s: &mut State, press: &rune::InputPress, tx: &mut Tx| {
+            if s.note_editor_mode != NotesEditorMode::LivePreview {
+                return false;
+            }
+            let Some(offset) = press.glyph_offset().or_else(|| press.offset()) else {
+                return false;
+            };
+            let caret = if s.note_editor.focused {
+                s.note_editor.range().0
+            } else {
+                usize::MAX
+            };
+            if markdown_live_line_active(&s.note_editor.text, caret, offset) {
+                return false;
+            }
+            if !press.mods().cmd
+                && let Some((marker, checked)) =
+                    markdown_task_marker_at(&s.note_editor.text, offset)
+            {
+                s.note_editor.set_selection(marker, marker + 1);
+                s.note_editor.insert(if checked { " " } else { "x" });
+                s.mark_note_dirty(tx);
+                return true;
+            }
+            if press.mods().cmd {
+                if let Some(url) = markdown_external_url_at(&s.note_editor.text, offset) {
+                    if let Err(error) = tx.open_url(&url) {
+                        s.status = format!("Could not open link: {error}");
+                    }
+                    return true;
+                }
+                if let Some(link) = find_internal_links(&s.note_editor.text)
+                    .into_iter()
+                    .find(|link| (link.from..=link.to).contains(&offset))
+                {
+                    let items = internal_link_lookup_items(s);
+                    let linker_folder_path = s
+                        .selected_note_obj()
+                        .map(|note| note_folder_path(&s.notes, note.folder_id))
+                        .unwrap_or_default();
+                    let replacement =
+                        internal_link_markdown_replacement(&link, &items, &linker_folder_path);
+                    if let Some(url_start) = replacement.rfind("](") {
+                        let url = replacement[url_start + 2..replacement.len().saturating_sub(1)]
+                            .to_string();
+                        s.open_internal_url(&url);
+                    }
+                    return true;
+                }
+            }
+            false
+        })
         .on_input_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
             if ev.key != Key::Tab {
                 return false;
@@ -14062,6 +14360,25 @@ fn note_detail(s: &State) -> El {
             s.mark_note_dirty(tx);
             s.update_note_link_picker();
         });
+        let editor = if s.note_editor_mode == NotesEditorMode::LivePreview {
+            let caret = if s.note_editor.focused {
+                s.note_editor.range().0
+            } else {
+                usize::MAX
+            };
+            let (concealed, replacements) =
+                markdown_live_preview_projection(&s.note_editor.text, caret);
+            editor.conceal(concealed).replace_ranges(replacements)
+        } else {
+            editor
+        };
+        let editor = if s.note_editor_mode == NotesEditorMode::LivePreview
+            && notes_editor_preferences.notes_editor_limit_width
+        {
+            editor.max_w(700.0).self_center()
+        } else {
+            editor
+        };
         if let Some(picker) = note_link_picker_overlay(s) {
             col()
                 .key("note-editor-with-link-picker")
@@ -14119,32 +14436,7 @@ fn note_detail(s: &State) -> El {
                                     url.zip(rect).map(|(url, rect)| (url.to_string(), rect));
                             })
                             .on_link_hover_key("notes-internal-links")
-                            .on_link(|s: &mut State, url| {
-                                if let Some(planned) = url.strip_prefix("masscode-planned:") {
-                                    if let Some((kind, encoded)) = planned.split_once(':') {
-                                        s.activate_planned_internal_link(kind, encoded);
-                                    }
-                                } else if url.starts_with("masscode-note:missing:") {
-                                    s.status = "Internal link target does not exist".into();
-                                } else if let Some(id) = url
-                                    .strip_prefix("masscode-snippet:")
-                                    .and_then(|id| id.parse::<Id>().ok())
-                                {
-                                    s.active_space = Space::Code;
-                                    s.select_snippet(id);
-                                } else if let Some(id) = url
-                                    .strip_prefix("masscode-http:")
-                                    .and_then(|id| id.parse::<Id>().ok())
-                                {
-                                    s.active_space = Space::Http;
-                                    s.select_http_request(id);
-                                } else if let Some(id) = url
-                                    .strip_prefix("masscode-note:")
-                                    .and_then(|id| id.parse::<Id>().ok())
-                                {
-                                    s.select_note(id);
-                                }
-                            })
+                            .on_link(|s: &mut State, url| s.open_internal_url(url))
                             .on_task(|s: &mut State, _: &str, offset: usize, checked: bool| {
                                 let marker = offset + 1;
                                 if marker < s.note_editor.text.len() {
@@ -14237,11 +14529,71 @@ fn note_detail(s: &State) -> El {
         .child(divider_horizontal("note-header-divider"))
         .child(body_area)
         .child(
-            row().key("note-footer").h(28.0).px(14.0).center_y().child(
-                text(format!("Words {words}, Symbols {symbols}"))
-                    .font(type_::LABEL)
-                    .color(MC.faint),
-            ),
+            row()
+                .key("note-footer")
+                .h(28.0)
+                .px(14.0)
+                .center_y()
+                .gap(8.0)
+                .child(
+                    row()
+                        .key("note-editor-mode-menu")
+                        .role("button")
+                        .label(format!("Notes editor mode: {}", s.note_editor_mode.label()))
+                        .focusable(true)
+                        .h(22.0)
+                        .px(6.0)
+                        .center_y()
+                        .gap(4.0)
+                        .radius(4.0)
+                        .fill(Color::TRANSPARENT)
+                        .hover(MC.hover)
+                        .on_press(|s: &mut State, tx: &mut Tx| {
+                            let current = s.note_editor_mode;
+                            let menu = PopupMenu::new()
+                                .item(
+                                    PopupItem::new("mode-raw", "Raw")
+                                        .checked(current == NotesEditorMode::Raw),
+                                )
+                                .item(
+                                    PopupItem::new("mode-live-preview", "Live Preview")
+                                        .checked(current == NotesEditorMode::LivePreview),
+                                )
+                                .item(
+                                    PopupItem::new("mode-preview", "Preview")
+                                        .checked(current == NotesEditorMode::Preview),
+                                );
+                            tx.popup_menu(
+                                menu,
+                                rune::PointerPress { x: 790.0, y: 700.0 },
+                                |s: &mut State, picked, _: &mut Tx| {
+                                    let mode = match picked.as_deref() {
+                                        Some("mode-raw") => Some(NotesEditorMode::Raw),
+                                        Some("mode-live-preview") => {
+                                            Some(NotesEditorMode::LivePreview)
+                                        }
+                                        Some("mode-preview") => Some(NotesEditorMode::Preview),
+                                        _ => None,
+                                    };
+                                    if let Some(mode) = mode {
+                                        s.set_note_editor_mode(mode);
+                                    }
+                                },
+                            );
+                        })
+                        .child(
+                            text(s.note_editor_mode.label())
+                                .font(type_::LABEL)
+                                .color(MC.faint),
+                        )
+                        .child(text("⌄").font(type_::LABEL).color(MC.faint)),
+                )
+                .child(spacer().w(0.0))
+                .child(
+                    text(format!("Words {words}, Symbols {symbols}"))
+                        .font(type_::LABEL)
+                        .color(MC.faint),
+                ),
         )
 }
 

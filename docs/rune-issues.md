@@ -54,7 +54,7 @@ Current investigation:
 - `El::spans` explicitly supports painting syntax/highlight byte ranges over `text_input` without mutating `TextEdit`.
 - `rune-kit-core` has diff editing code demonstrating a syntax-colored `text_input`.
 
-Conclusion: not an upstream issue yet. The likely app-side work is composing these APIs into a massCode code-editor component. Missing pieces only become upstream candidates after a focused prototype proves they cannot be expressed.
+Conclusion: mostly app-side composition, not an upstream issue. Scripta now composes `Block::Code`, `El::spans`, concealment, replacements, and line-number styling into its snippet/notes editors. The remaining specific input font-family/gutter conflict is tracked as RU-010.
 
 ### RU-003: Application-level resizable split-panel primitive
 

@@ -9,7 +9,6 @@
   {"t":1.95,"type":"tap","key":"settings-notes-limit-width"},
   {"t":2.2,"type":"tap","key":"settings-notes-line-numbers"},
   {"t":2.5,"type":"tap","key":"space-notes"},
-  {"t":2.8,"type":"tap","key":"note-edit-toggle"},
   {"t":3.1,"type":"tap","key":"note-editor"},
   {"t":3.35,"type":"key","name":"Tab"},
   {"t":4.4,"type":"mark","name":"done"}

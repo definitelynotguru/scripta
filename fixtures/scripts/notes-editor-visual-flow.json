@@ -1,5 +1,6 @@
 [
   {"t":0.1,"type":"tap","key":"space-notes"},
-  {"t":0.4,"type":"tap","key":"note-edit-toggle"},
-  {"t":1.0,"type":"mark","name":"done"}
+  {"t":0.4,"type":"tap","key":"note-editor-mode-menu"},
+  {"t":0.7,"type":"menu-pick","id":"mode-raw"},
+  {"t":1.2,"type":"mark","name":"done"}
 ]
