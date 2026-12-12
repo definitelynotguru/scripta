@@ -18,6 +18,7 @@ use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 
+use base64::Engine as _;
 use chrono::{Datelike, Local, NaiveDate, TimeZone};
 use rune::tok::type_;
 use rune::{
@@ -8584,6 +8585,59 @@ log: {log}"
         }
     }
 
+    fn drop_snippet_image_files(&mut self, paths: &[PathBuf], tx: &mut Tx) {
+        let Some(snippet) = self.selected().cloned() else {
+            return;
+        };
+        let language = snippet
+            .fragments
+            .iter()
+            .find(|fragment| self.selected_fragment == Some(fragment.id))
+            .or_else(|| snippet.fragments.first())
+            .map_or("", |fragment| fragment.language.as_str());
+        if language != "markdown" {
+            return;
+        }
+        let Some(path) = paths.first() else {
+            return;
+        };
+        let extension = path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        if !matches!(
+            extension.as_str(),
+            "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg" | "avif" | "bmp"
+        ) {
+            return;
+        }
+        let bytes = match std::fs::read(path) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                self.status = format!("Image insert failed: {error}");
+                return;
+            }
+        };
+        let original_name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "image".into());
+        match write_shared_asset(self.vault.root(), &bytes, &format!(".{extension}")) {
+            Ok(relative) => {
+                self.editor
+                    .insert(&format!("![{original_name}](./{relative})"));
+                self.dirty = true;
+                self.save_retry_attempts = 0;
+                let deadline = tx.clock() + 0.5;
+                self.dirty_deadline = Some(deadline);
+                tx.wake_at(deadline);
+                self.status = "Inserted image asset".into();
+            }
+            Err(error) => self.status = format!("Image insert failed: {error}"),
+        }
+    }
+
     fn save_current(&mut self) {
         if !self.dirty {
             return;
@@ -11621,6 +11675,9 @@ fn detail(s: &State) -> El {
             if s.content_search_open {
                 s.refresh_content_search(false);
             }
+        })
+        .on_drop_files(|s: &mut State, files, tx: &mut Tx| {
+            s.drop_snippet_image_files(files, tx);
         });
 
     let mut detail = col()
@@ -12828,6 +12885,29 @@ fn encode_link_part(value: &str) -> String {
         .replace('\\', "\\\\")
         .replace('|', "\\|")
         .replace(']', "\\]")
+}
+
+fn write_shared_asset(
+    vault_root: &std::path::Path,
+    bytes: &[u8],
+    extension: &str,
+) -> Result<String, String> {
+    let assets = vault_root.join("assets");
+    std::fs::create_dir_all(&assets)
+        .map_err(|error| format!("could not create assets directory: {error}"))?;
+    for _ in 0..100 {
+        let random = uuid::Uuid::new_v4();
+        let id = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&random.as_bytes()[..12]);
+        let file_name = format!("{id}{extension}");
+        let destination = assets.join(&file_name);
+        if destination.exists() {
+            continue;
+        }
+        std::fs::write(&destination, bytes)
+            .map_err(|error| format!("could not write shared asset: {error}"))?;
+        return Ok(format!("assets/{file_name}"));
+    }
+    Err("could not allocate a unique shared asset name".into())
 }
 
 fn note_link_insert_text(item: &NoteLinkPickerItem, items: &[NoteLinkPickerItem]) -> String {
@@ -25742,7 +25822,8 @@ fn seed_demo(s: &mut State) {
         .create_folder("TypeScript", None)
         .expect("demo folder");
     s.vault.create_folder("Python", None).expect("demo folder");
-    s.vault
+    let css_html = s
+        .vault
         .create_folder("CSS & HTML", None)
         .expect("demo folder");
     s.vault.create_folder("Go", None).expect("demo folder");
@@ -25881,6 +25962,16 @@ fn seed_demo(s: &mut State) {
         "debounce",
         "javascript",
         "function debounce(fn, delay) {\n  let timer\n  return (...args) => {\n    clearTimeout(timer)\n    timer = setTimeout(() => fn(...args), delay)\n  }\n}",
+    );
+
+    seed_snippet(
+        s,
+        "Markdown Release Notes",
+        Some(css_html),
+        None,
+        "notes",
+        "markdown",
+        "# Release notes\n\n## Added\n\n- Image assets can be dropped into Markdown fragments.\n",
     );
 
     let demo_time = |day: u32| {

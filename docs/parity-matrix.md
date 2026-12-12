@@ -79,7 +79,7 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 | Markdown preview | split/resizable rendered preview for markdown fragments | **missing** |
 | Code image | configurable rendered code image export/copy | **missing** |
 | JSON visualizer | object/array graph visualization with node layout/dialog info | **missing** |
-| Image drop | drop image into markdown fragment, copy asset into vault, insert Markdown link | **missing** |
+| Image drop | drop image into markdown fragment, copy asset into vault, insert Markdown link | **partial**: dropping a PNG/JPEG/GIF/WebP/SVG/AVIF/BMP file onto a Markdown fragment copies it into the vault root `assets/` with a random URL-safe id and inserts massCode-compatible `![name](./assets/id.ext)` Markdown at the caret; MIME-sniffing exactness, multi-file behavior, and cloud-placeholder handling are approximate |
 | Editor footer | language, cursor line/column, selection and formatting controls | **partial**: searchable full language picker and cursor position exist; selection/formatting controls are missing |
 | Formatting | Prettier-powered formatting where supported | **missing** |
 | AI integration | composer/context/diff/edit review/actions | **missing** |

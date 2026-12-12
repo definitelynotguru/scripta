@@ -1,0 +1,24 @@
+[
+  {
+    "t": 0.1,
+    "type": "tap",
+    "key": "folder-4"
+  },
+  {
+    "t": 0.45,
+    "type": "tap",
+    "key": "snippet-15"
+  },
+  {
+    "t": 0.75,
+    "drop_files": {
+      "paths": ["/home/ubuntu/repos/scripta/fixtures/markdown/paste-source.png"],
+      "key": "snippet-editor"
+    }
+  },
+  {
+    "t": 1.65,
+    "type": "mark",
+    "name": "done"
+  }
+]
