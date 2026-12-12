@@ -1677,6 +1677,8 @@ fn preferences_store_round_trips_atomically() {
             preferences.http_follow_redirects = false;
             preferences.show_snippet_descriptions = true;
             preferences.notes_dashboard_graph_preview = false;
+            preferences.tasks_auto_cleanup_completed = "7d".into();
+            preferences.notes_last_tasks_cleanup_at = 42;
         })
         .unwrap();
     let reloaded = scripta_core::PreferencesStore::open_at(&path).unwrap();
@@ -1685,6 +1687,8 @@ fn preferences_store_round_trips_atomically() {
     assert!(!reloaded.preferences().http_follow_redirects);
     assert!(reloaded.preferences().show_snippet_descriptions);
     assert!(!reloaded.preferences().notes_dashboard_graph_preview);
+    assert_eq!(reloaded.preferences().tasks_auto_cleanup_completed, "7d");
+    assert_eq!(reloaded.preferences().notes_last_tasks_cleanup_at, 42);
     assert!(path.exists());
 }
 

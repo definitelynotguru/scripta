@@ -474,6 +474,30 @@ struct CommandPaletteHistory {
     usage: BTreeMap<String, u32>,
 }
 
+#[derive(Clone, Debug)]
+struct TaskCleanupReceiptEntry {
+    id: Id,
+    folder_id: Option<Id>,
+    undone: bool,
+}
+
+fn app_now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}
+
+fn tasks_auto_cleanup_interval_ms(value: &str) -> Option<u64> {
+    const DAY_MS: u64 = 24 * 60 * 60 * 1000;
+    match value {
+        "1d" => Some(DAY_MS),
+        "7d" => Some(7 * DAY_MS),
+        "30d" => Some(30 * DAY_MS),
+        _ => None,
+    }
+}
+
 struct State {
     root: PathBuf,
     vault: Vault,
@@ -627,6 +651,8 @@ struct State {
     notes_hide_completed_tasks_in_folder: bool,
     note_sort: ContentSortField,
     note_order: ContentSortOrder,
+    task_cleanup_receipt: Vec<TaskCleanupReceiptEntry>,
+    next_task_cleanup_check: f64,
     notes_view: NotesView,
     notes_graph_pan: [f32; 2],
     notes_graph_pan_start: [f32; 2],
@@ -956,6 +982,8 @@ impl State {
             notes_hide_completed_tasks_in_folder: false,
             note_sort: ContentSortField::CreatedAt,
             note_order: ContentSortOrder::Desc,
+            task_cleanup_receipt: Vec::new(),
+            next_task_cleanup_check: 0.0,
             notes_view: NotesView::Workspace,
             notes_graph_pan: [0.0, 0.0],
             notes_graph_pan_start: [0.0, 0.0],
@@ -1916,8 +1944,34 @@ impl State {
     }
 
     fn cleanup_completed_tasks(&mut self) {
+        let entries = self
+            .notes
+            .notes()
+            .iter()
+            .filter(|note| {
+                note.is_deleted == 0
+                    && note.properties.get("type").and_then(|value| value.as_str()) == Some("task")
+                    && note
+                        .properties
+                        .get("status")
+                        .and_then(|value| value.as_str())
+                        == Some("done")
+            })
+            .map(|note| TaskCleanupReceiptEntry {
+                id: note.id,
+                folder_id: note.folder_id,
+                undone: false,
+            })
+            .collect::<Vec<_>>();
         match self.notes.cleanup_completed_tasks() {
             Ok(count) => {
+                self.task_cleanup_receipt = entries;
+                let now = app_now_ms();
+                if let Err(error) = self.preferences.update(|preferences| {
+                    preferences.notes_last_tasks_cleanup_at = now;
+                }) {
+                    self.status = format!("Cleanup timestamp save failed: {error}");
+                }
                 self.refresh_note_visible();
                 self.status = if count == 1 {
                     "Moved 1 completed task to trash".into()
@@ -1927,6 +1981,116 @@ impl State {
             }
             Err(error) => self.status = format!("Task cleanup failed: {error}"),
         }
+    }
+
+    fn run_tasks_auto_cleanup_if_due(&mut self) -> bool {
+        let preferences = self.preferences.preferences();
+        let Some(interval) =
+            tasks_auto_cleanup_interval_ms(&preferences.tasks_auto_cleanup_completed)
+        else {
+            return false;
+        };
+        let now = app_now_ms();
+        if now.saturating_sub(preferences.notes_last_tasks_cleanup_at) < interval {
+            return false;
+        }
+        let mut cleanup_failed = None;
+        let count = match self.notes.cleanup_completed_tasks() {
+            Ok(count) => count,
+            Err(error) => {
+                cleanup_failed = Some(error);
+                0
+            }
+        };
+        let mut timestamp_failed = None;
+        if let Err(error) = self.preferences.update(|preferences| {
+            preferences.notes_last_tasks_cleanup_at = now;
+        }) {
+            timestamp_failed = Some(error);
+        }
+        if let Some(ref error) = cleanup_failed {
+            self.status = format!("Auto task cleanup failed: {error}");
+        } else if let Some(ref error) = timestamp_failed {
+            self.status = format!("Auto cleanup timestamp save failed: {error}");
+        } else if count > 0 {
+            self.status = if count == 1 {
+                "Auto cleanup moved 1 completed task to trash".into()
+            } else {
+                format!("Auto cleanup moved {count} completed tasks to trash")
+            };
+        }
+        if count > 0 || cleanup_failed.is_some() || timestamp_failed.is_some() {
+            self.refresh_note_visible();
+            return true;
+        }
+        false
+    }
+
+    fn undo_task_cleanup(&mut self) {
+        if self.task_cleanup_receipt.is_empty() {
+            self.status = "No task cleanup to undo".into();
+            return;
+        }
+        let entries = self.task_cleanup_receipt.clone();
+        let mut restored = 0usize;
+        let mut conflicts = 0usize;
+        for entry in entries {
+            if entry.undone {
+                continue;
+            }
+            let valid = self.notes.note(entry.id).is_some_and(|note| {
+                note.is_deleted == 1
+                    && note.folder_id.is_none()
+                    && entry.folder_id.is_none_or(|folder| {
+                        self.notes
+                            .folders()
+                            .iter()
+                            .any(|candidate| candidate.id == folder)
+                    })
+                    && !self.notes.notes().iter().any(|other| {
+                        other.id != entry.id
+                            && other.is_deleted == 0
+                            && other.folder_id == entry.folder_id
+                            && other.name.eq_ignore_ascii_case(&note.name)
+                    })
+            });
+            if !valid {
+                conflicts += 1;
+                continue;
+            }
+            let result = self.notes.restore_note(entry.id).and_then(|()| {
+                if let Some(folder) = entry.folder_id {
+                    self.notes.update_note(
+                        entry.id,
+                        NotePatch {
+                            folder_id: Some(Some(folder)),
+                            ..NotePatch::default()
+                        },
+                    )
+                } else {
+                    Ok(())
+                }
+            });
+            if result.is_ok() {
+                restored += 1;
+                if let Some(receipt) = self
+                    .task_cleanup_receipt
+                    .iter_mut()
+                    .find(|receipt| receipt.id == entry.id)
+                {
+                    receipt.undone = true;
+                }
+            } else {
+                conflicts += 1;
+            }
+        }
+        self.task_cleanup_receipt.retain(|entry| !entry.undone);
+        self.refresh_note_visible();
+        self.status = if conflicts == 0 {
+            format!("Restored {restored} cleaned-up tasks")
+        } else {
+            format!("Restored {restored} cleaned-up tasks; {conflicts} conflicts")
+        };
     }
 
     fn empty_note_trash(&mut self) {
@@ -9512,12 +9676,13 @@ fn detail(s: &State) -> El {
     detail.child(editor).child(editor_footer(s, &snippet))
 }
 
-fn note_library_context_menu() -> PopupMenu {
+fn note_library_context_menu(can_undo_cleanup: bool) -> PopupMenu {
     PopupMenu::new()
         .item(PopupItem::new(
             "cleanup-completed",
             "Clean Up Completed Tasks",
         ))
+        .item(PopupItem::new("undo-cleanup", "Undo Last Cleanup").enabled(can_undo_cleanup))
         .separator()
         .item(PopupItem::new("empty-trash", "Empty Trash"))
 }
@@ -9527,6 +9692,7 @@ fn note_library_context_pick(s: &mut State, picked: Option<&str>) {
         Some("cleanup-completed") => {
             s.confirm_action = Some(ConfirmAction::CleanupCompletedTasks);
         }
+        Some("undo-cleanup") => s.undo_task_cleanup(),
         Some("empty-trash") => {
             s.confirm_action = Some(ConfirmAction::EmptyNoteTrash);
         }
@@ -9611,9 +9777,9 @@ fn note_library_rows(s: &State) -> El {
                 MC.muted,
                 |s: &mut State, _: &mut Tx| s.select_note_library(NoteLibraryMode::Tasks),
             )
-            .on_secondary_press(|_: &mut State, press, tx: &mut Tx| {
+            .on_secondary_press(|s: &mut State, press, tx: &mut Tx| {
                 tx.popup_menu(
-                    note_library_context_menu(),
+                    note_library_context_menu(!s.task_cleanup_receipt.is_empty()),
                     press,
                     |s: &mut State, picked, _: &mut Tx| note_library_context_pick(s, picked),
                 );
@@ -9696,9 +9862,9 @@ fn note_library_rows(s: &State) -> El {
                 MC.muted,
                 |s: &mut State, _: &mut Tx| s.select_note_library(NoteLibraryMode::Trash),
             )
-            .on_secondary_press(|_: &mut State, press, tx: &mut Tx| {
+            .on_secondary_press(|s: &mut State, press, tx: &mut Tx| {
                 tx.popup_menu(
-                    note_library_context_menu(),
+                    note_library_context_menu(!s.task_cleanup_receipt.is_empty()),
                     press,
                     |s: &mut State, picked, _: &mut Tx| note_library_context_pick(s, picked),
                 );
@@ -18911,7 +19077,7 @@ fn vault_doctor_settings_panel(s: &State) -> El {
 }
 
 fn settings_space(s: &State) -> El {
-    const SECTIONS: &[&str] = &["General", "HTTP", "Storage", "About"];
+    const SECTIONS: &[&str] = &["General", "HTTP", "Storage", "About", "Notes"];
     let mut section_rows = col().key("settings-sections").w_full().gap(1.0);
     for (index, name) in SECTIONS.iter().enumerate() {
         let active = s.settings_section == index;
@@ -19156,6 +19322,91 @@ fn settings_space(s: &State) -> El {
                     .child(text("Apply safe repairs").font(type_::LABEL).color(MC.text)),
             )
             .child(vault_doctor_settings_panel(s))
+            .into(),
+        4 => col()
+            .key("settings-notes")
+            .w_full()
+            .gap(10.0)
+            .child(text("Notes").font(type_::TITLE).color(MC.text_strong))
+            .child(text("Tasks").font(type_::SECTION).color(MC.faint))
+            .child(
+                row()
+                    .key("settings-task-auto-cleanup-menu")
+                    .role("button")
+                    .label("Choose automatic completed-task cleanup interval")
+                    .focusable(true)
+                    .h(42.0)
+                    .px(10.0)
+                    .center_y()
+                    .radius(5.0)
+                    .fill(MC.list)
+                    .hover(MC.hover)
+                    .on_press(|s: &mut State, tx: &mut Tx| {
+                        let current = s.preferences.preferences().tasks_auto_cleanup_completed.clone();
+                        let menu = PopupMenu::new()
+                            .item(PopupItem::new("auto-never", "Never").checked(current == "never"))
+                            .item(PopupItem::new("auto-1d", "Every day").checked(current == "1d"))
+                            .item(PopupItem::new("auto-7d", "Every 7 days").checked(current == "7d"))
+                            .item(PopupItem::new("auto-30d", "Every 30 days").checked(current == "30d"));
+                        tx.popup_menu(
+                            menu,
+                            rune::PointerPress { x: 720.0, y: 130.0 },
+                            |s: &mut State, picked, _: &mut Tx| {
+                                let value = match picked.as_deref() {
+                                    Some("auto-never") => Some("never"),
+                                    Some("auto-1d") => Some("1d"),
+                                    Some("auto-7d") => Some("7d"),
+                                    Some("auto-30d") => Some("30d"),
+                                    _ => None,
+                                };
+                                if let Some(value) = value {
+                                    s.update_preferences(|preferences| {
+                                        preferences.tasks_auto_cleanup_completed = value.into();
+                                    });
+                                }
+                            },
+                        );
+                    })
+                    .child(
+                        col()
+                            .grow(1.0)
+                            .child(text("Auto-clean completed").font(type_::BODY).color(MC.text))
+                            .child(text("Move completed tasks to trash on a schedule. They stay in trash until you empty it.").font(type_::LABEL).color(MC.faint)),
+                    )
+                    .child(
+                        text(match preferences.tasks_auto_cleanup_completed.as_str() {
+                            "1d" => "Every day",
+                            "7d" => "Every 7 days",
+                            "30d" => "Every 30 days",
+                            _ => "Never",
+                        })
+                        .font(type_::LABEL)
+                        .color(MC.success),
+                    ),
+            )
+            .child(
+                row()
+                    .key("settings-task-cleanup-now")
+                    .role("button")
+                    .label("Move completed tasks to trash now")
+                    .focusable(true)
+                    .h(42.0)
+                    .px(10.0)
+                    .center_y()
+                    .radius(5.0)
+                    .fill(MC.list)
+                    .hover(MC.hover)
+                    .on_press(|s: &mut State, _: &mut Tx| {
+                        s.confirm_action = Some(ConfirmAction::CleanupCompletedTasks);
+                    })
+                    .child(
+                        col()
+                            .grow(1.0)
+                            .child(text("Clean up now").font(type_::BODY).color(MC.text))
+                            .child(text("Move all completed tasks to trash right now.").font(type_::LABEL).color(MC.faint)),
+                    )
+                    .child(text("Move completed to trash").font(type_::LABEL).color(MC.danger)),
+            )
             .into(),
         _ => col()
             .key("settings-about")
@@ -21418,6 +21669,24 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         if s.poll_http_terminal() {
             return true;
         }
+    }
+    if tasks_auto_cleanup_interval_ms(&s.preferences.preferences().tasks_auto_cleanup_completed)
+        .is_some()
+    {
+        if s.next_task_cleanup_check == 0.0 {
+            s.next_task_cleanup_check = clock;
+        }
+        if clock >= s.next_task_cleanup_check {
+            s.next_task_cleanup_check = clock + 3600.0;
+            tx.wake_at(s.next_task_cleanup_check);
+            if s.run_tasks_auto_cleanup_if_due() {
+                return true;
+            }
+        } else {
+            tx.wake_at(s.next_task_cleanup_check);
+        }
+    } else {
+        s.next_task_cleanup_check = 0.0;
     }
     if s.command_palette_open && s.command_palette_focus_pending {
         s.command_palette_focus_pending = false;

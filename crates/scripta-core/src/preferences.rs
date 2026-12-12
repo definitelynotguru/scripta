@@ -22,6 +22,8 @@ pub struct AppPreferences {
     pub notes_dashboard_activity_heatmap: bool,
     pub notes_dashboard_recent: bool,
     pub notes_dashboard_top_linked: bool,
+    pub tasks_auto_cleanup_completed: String,
+    pub notes_last_tasks_cleanup_at: u64,
 }
 
 impl Default for AppPreferences {
@@ -39,6 +41,8 @@ impl Default for AppPreferences {
             notes_dashboard_activity_heatmap: true,
             notes_dashboard_recent: true,
             notes_dashboard_top_linked: true,
+            tasks_auto_cleanup_completed: "never".into(),
+            notes_last_tasks_cleanup_at: 0,
         }
     }
 }

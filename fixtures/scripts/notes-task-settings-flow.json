@@ -1,0 +1,9 @@
+[
+  {"t":0.1,"type":"tap","key":"open-preferences"},
+  {"t":0.35,"type":"tap","key":"settings-section-4"},
+  {"t":0.65,"type":"tap","key":"settings-task-auto-cleanup-menu"},
+  {"t":0.95,"type":"menu-pick","id":"auto-7d"},
+  {"t":1.3,"type":"tap","key":"settings-task-cleanup-now"},
+  {"t":1.6,"type":"tap","key":"confirm-delete"},
+  {"t":1.95,"type":"mark","name":"done"}
+]
