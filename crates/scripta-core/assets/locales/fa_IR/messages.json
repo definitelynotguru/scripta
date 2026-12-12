@@ -1,0 +1,37 @@
+{
+  "confirm": {
+    "delete": "آیا مطمئن هستید که می‌خواهید \"{{name}}\" را حذف کنید؟",
+    "deletePermanently": "آیا مطمئن هستید که می‌خواهید \"{{name}}\" را به طور دائم حذف کنید؟",
+    "deleteConfirmMultipleSnippets": "آیا مطمئن هستید که می‌خواهید {{count}} snippet انتخاب شده را به طور دائم حذف کنید؟",
+    "emptyTrash": "آیا مطمئن هستید که می‌خواهید تمام snippets موجود در سطل زباله را به طور دائم حذف کنید؟"
+  },
+  "success": {
+    "copied": "در کلیپ‌بورد کپی شد",
+    "vaultLoaded": "Vault successfully loaded."
+  },
+  "warning": {
+    "noUndo": "شما نمی‌توانید این عمل را برگردانید.",
+    "allSnippetsMoveToTrash": "تمام snippets در این پوشه به سطل زباله منتقل خواهند شد.",
+    "deleteTag": "این کار باعث حذف برچسب از تمام snippets خواهد شد.",
+    "createDb": "لطفاً پوشه دیگری را انتخاب کنید",
+    "htmlCssPreview": "برای دیدن نتیجه، یک قطعه HTML اضافه کنید. برای استایل‌دهی CSS و برای تعامل JavaScript اضافه کنید.",
+    "codeBlockRenderer": [
+      "هنگام استفاده از Codemirror، زبان تنظیم شده برای بلوک کد باید با یکی از مقادیر",
+      "languages"
+    ]
+  },
+  "error": {
+  },
+  "description": {
+    "storageVault": "Choose the vault directory. To sync between devices, select a folder in iCloud Drive, Google Drive or Dropbox.",
+    "language": "To apply language changes, you need to reload the app."
+  },
+  "special": {
+    "unsponsored": "بدون حامی مالی"
+  },
+  "release": {},
+  "update": {
+    "available": "نسخه {{newVersion}} برای دانلود در دسترس است.\nنسخه شما {{oldVersion}} است.",
+    "noAvailable": "در حال حاضر به‌روزرسانی در دسترس نیست."
+  }
+}

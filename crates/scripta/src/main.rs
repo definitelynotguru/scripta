@@ -25288,6 +25288,13 @@ fn settings_toggle_row(
         )
 }
 
+fn locale_display_name(value: &str) -> &'static str {
+    scripta_core::locale_data::LOCALE_OPTIONS
+        .iter()
+        .find(|(id, _)| *id == value)
+        .map_or("System", |(_, name)| *name)
+}
+
 fn settings_menu_row(
     key: &'static str,
     title: &'static str,
@@ -25452,6 +25459,20 @@ fn settings_space(s: &State) -> El {
                             .color(if preferences.updates_auto_check { MC.success } else { MC.muted }),
                     ),
             )
+            .child(settings_menu_row(
+                "settings-language",
+                "Language",
+                "Interface language; System follows the OS locale",
+                locale_display_name(&preferences.localization_locale),
+                scripta_core::locale_data::LOCALE_OPTIONS,
+                |s: &mut State, value, _: &mut Tx| {
+                    let value = value.to_string();
+                    s.update_preferences(|preferences| {
+                        preferences.localization_locale = value;
+                    });
+                },
+            ))
+            .child(text("Menus and massCode-cataloged strings translate live in 18 languages; workspace-specific labels are still being localized.").font(type_::LABEL).color(MC.faint))
             .into(),
         1 => col()
             .key("settings-http")
@@ -32377,71 +32398,90 @@ fn start_update_check(s: &mut State, manual: bool) {
     }
 }
 
+/// Translate a massCode catalog key in the active locale: the stored
+/// `localization.locale` preference, falling back to the system language,
+/// then per-key to en_US inside the catalogs themselves.
+fn tr(s: &State, key: &str) -> String {
+    let stored = s.preferences.preferences().localization_locale.clone();
+    let resolved = if stored.is_empty() {
+        scripta_core::resolve_locale(scripta_core::system_locale().as_deref())
+    } else {
+        scripta_core::resolve_locale(Some(&stored))
+    };
+    scripta_core::translate(resolved, key)
+}
+
 fn app_menu_items(s: &State) -> Vec<MenuItem<State>> {
     let primary = match s.active_space {
-        Space::Code => "New Snippet",
-        Space::Notes => "New Note",
-        Space::Http => "New Request",
-        Space::Drawings => "New Drawing",
-        _ => "New",
+        Space::Code => tr(s, "ui.action.new.snippet"),
+        Space::Notes => tr(s, "ui.action.new.note"),
+        Space::Http => tr(s, "ui.commandPalette.actions.newHttpRequest"),
+        Space::Drawings => tr(s, "ui.action.new.note"),
+        _ => tr(s, "menu.file.new"),
     };
     let layout = s.active_layout_mode();
     let in_notes = s.active_space == Space::Notes;
+    let m_file = tr(s, "menu.file.label");
+    let m_edit = tr(s, "menu.edit.label");
+    let m_view = tr(s, "menu.view.label");
+    let m_editor = tr(s, "menu.editor.label");
+    let m_window = tr(s, "menu.window.label");
+    let m_help = tr(s, "menu.help.label");
     vec![
-        menu_entry("About Scripta", menu_about, "Scripta", None, None),
-        menu_entry("Preferences…", menu_preferences, "Scripta", Some("mod+comma"), None),
-        menu_entry("Check for Updates…", menu_check_for_updates, "Scripta", None, None),
+        menu_entry(&tr(s, "menu.app.about"), menu_about, "Scripta", None, None),
+        menu_entry(&tr(s, "menu.app.preferences"), menu_preferences, "Scripta", Some("mod+comma"), None),
+        menu_entry(&tr(s, "menu.app.update"), menu_check_for_updates, "Scripta", None, None),
         MenuItem::separator().menu("Scripta"),
-        menu_entry("Quit Scripta", menu_quit, "Scripta", Some("mod+q"), None),
-        menu_entry(primary, menu_new_primary, "File", Some("mod+n"), None),
-        menu_entry("New Fragment", menu_new_fragment, "File", None, None)
+        menu_entry(&tr(s, "menu.app.quit"), menu_quit, "Scripta", Some("mod+q"), None),
+        menu_entry(&primary, menu_new_primary, &m_file, Some("mod+n"), None),
+        menu_entry(&tr(s, "ui.action.new.fragment"), menu_new_fragment, &m_file, None, None)
             .enabled(s.active_space == Space::Code && s.selected_snippet.is_some()),
-        menu_entry("New Task", menu_new_task, "File", None, None)
+        menu_entry(&tr(s, "ui.action.new.task"), menu_new_task, &m_file, None, None)
             .enabled(in_notes),
-        menu_entry("Find…", menu_find, "Edit", Some("mod+f"), None),
-        menu_entry("Primary Sidebar", menu_toggle_sidebar, "View", Some("mod+b"), None),
-        menu_entry("All Panels", menu_layout_all, "View", None, Some(layout == LayoutMode::AllPanels)),
-        menu_entry("List + Editor", menu_layout_list_editor, "View", None, Some(layout == LayoutMode::ListEditor)),
-        menu_entry("Editor Only", menu_layout_editor_only, "View", None, Some(layout == LayoutMode::EditorOnly)),
-        MenuItem::submenu("Sort By", vec![
-            menu_entry("Date Modified", menu_sort_modified, "View", None, Some((if s.active_space == Space::Notes { s.note_sort } else { s.sort }) == ContentSortField::UpdatedAt)),
-            menu_entry("Date Created", menu_sort_created, "View", None, Some((if s.active_space == Space::Notes { s.note_sort } else { s.sort }) == ContentSortField::CreatedAt)),
-            menu_entry("Name", menu_sort_name, "View", None, Some((if s.active_space == Space::Notes { s.note_sort } else { s.sort }) == ContentSortField::Name)),
-            MenuItem::separator().menu("View"),
-            menu_entry("Ascending", menu_order_asc, "View", None, Some((if s.active_space == Space::Notes { s.note_order } else { s.order }) == ContentSortOrder::Asc)),
-            menu_entry("Descending", menu_order_desc, "View", None, Some((if s.active_space == Space::Notes { s.note_order } else { s.order }) == ContentSortOrder::Desc)),
-        ]).menu("View"),
-        MenuItem::separator().menu("View"),
-        menu_entry("Compact Mode", menu_toggle_compact, "View", None, Some(s.preferences.preferences().compact_list_mode)),
-        menu_entry("Hide Completed Tasks", menu_toggle_hide_completed, "View", None, Some(s.notes_hide_completed_tasks_in_folder)),
-        menu_entry("Copy Content", menu_copy_snippet, "Editor", None, None)
+        menu_entry(&tr(s, "menu.edit.find"), menu_find, &m_edit, Some("mod+f"), None),
+        menu_entry(&tr(s, "menu.view.primarySidebar"), menu_toggle_sidebar, &m_view, Some("mod+b"), None),
+        menu_entry(&tr(s, "menu.view.layout.allPanels"), menu_layout_all, &m_view, None, Some(layout == LayoutMode::AllPanels)),
+        menu_entry(&tr(s, "menu.view.layout.listEditor"), menu_layout_list_editor, &m_view, None, Some(layout == LayoutMode::ListEditor)),
+        menu_entry(&tr(s, "menu.view.layout.editorOnly"), menu_layout_editor_only, &m_view, None, Some(layout == LayoutMode::EditorOnly)),
+        MenuItem::submenu(tr(s, "menu.view.sortBy.label"), vec![
+            menu_entry(&tr(s, "menu.view.sortBy.dateModified"), menu_sort_modified, &m_view, None, Some((if s.active_space == Space::Notes { s.note_sort } else { s.sort }) == ContentSortField::UpdatedAt)),
+            menu_entry(&tr(s, "menu.view.sortBy.dateCreated"), menu_sort_created, &m_view, None, Some((if s.active_space == Space::Notes { s.note_sort } else { s.sort }) == ContentSortField::CreatedAt)),
+            menu_entry(&tr(s, "menu.view.sortBy.name"), menu_sort_name, &m_view, None, Some((if s.active_space == Space::Notes { s.note_sort } else { s.sort }) == ContentSortField::Name)),
+            MenuItem::separator().menu(&m_view),
+            menu_entry(&tr(s, "menu.view.sortOrder.ascending"), menu_order_asc, &m_view, None, Some((if s.active_space == Space::Notes { s.note_order } else { s.order }) == ContentSortOrder::Asc)),
+            menu_entry(&tr(s, "menu.view.sortOrder.descending"), menu_order_desc, &m_view, None, Some((if s.active_space == Space::Notes { s.note_order } else { s.order }) == ContentSortOrder::Desc)),
+        ]).menu(&m_view),
+        MenuItem::separator().menu(&m_view),
+        menu_entry(&tr(s, "menu.view.compactMode"), menu_toggle_compact, &m_view, None, Some(s.preferences.preferences().compact_list_mode)),
+        menu_entry(&tr(s, "menu.view.hideCompletedTasks"), menu_toggle_hide_completed, &m_view, None, Some(s.notes_hide_completed_tasks_in_folder)),
+        menu_entry(&tr(s, "menu.editor.copySnippet"), menu_copy_snippet, &m_editor, None, None)
             .enabled((s.active_space == Space::Code && s.selected_snippet.is_some()) || (s.active_space == Space::Notes && s.selected_note.is_some())),
-        menu_entry("Send Request", menu_send_request, "Editor", None, None)
+        menu_entry(&tr(s, "menu.editor.sendRequest"), menu_send_request, &m_editor, None, None)
             .enabled(s.active_space == Space::Http),
-        MenuItem::separator().menu("Editor"),
-        menu_entry("Raw Mode", menu_editor_raw, "Editor", None, Some(in_notes && s.note_editor_mode == NotesEditorMode::Raw))
+        MenuItem::separator().menu(&m_editor),
+        menu_entry(&tr(s, "menu.editor.modeRaw"), menu_editor_raw, &m_editor, None, Some(in_notes && s.note_editor_mode == NotesEditorMode::Raw))
             .enabled(in_notes),
-        menu_entry("Live Preview Mode", menu_editor_live, "Editor", None, Some(in_notes && s.note_editor_mode == NotesEditorMode::LivePreview))
+        menu_entry(&tr(s, "menu.editor.modeLivePreview"), menu_editor_live, &m_editor, None, Some(in_notes && s.note_editor_mode == NotesEditorMode::LivePreview))
             .enabled(in_notes),
-        menu_entry("Preview Mode", menu_editor_preview, "Editor", None, Some(in_notes && s.note_editor_mode == NotesEditorMode::Preview))
+        menu_entry(&tr(s, "menu.editor.modePreview"), menu_editor_preview, &m_editor, None, Some(in_notes && s.note_editor_mode == NotesEditorMode::Preview))
             .enabled(in_notes),
-        MenuItem::separator().menu("Editor"),
-        menu_entry("Code Preview", menu_toggle_code_preview, "Editor", None, Some(s.code_preview_open))
+        MenuItem::separator().menu(&m_editor),
+        menu_entry(&tr(s, "menu.editor.previewCode"), menu_toggle_code_preview, &m_editor, None, Some(s.code_preview_open))
             .enabled(s.active_space == Space::Code),
-        menu_entry("JSON Visualizer", menu_toggle_json_visualizer, "Editor", None, Some(s.json_visualizer_open))
+        menu_entry(&tr(s, "menu.editor.previewJson"), menu_toggle_json_visualizer, &m_editor, None, Some(s.json_visualizer_open))
             .enabled(s.active_space == Space::Code),
-        MenuItem::separator().menu("Editor"),
-        menu_entry("Increase Font Size", menu_font_increase, "Editor", None, None),
-        menu_entry("Decrease Font Size", menu_font_decrease, "Editor", None, None),
-        menu_entry("Reset Font Size", menu_font_reset, "Editor", None, None),
-        menu_entry("Minimize", menu_minimize, "Window", Some("mod+m"), None),
-        menu_entry("Documentation", menu_help_documentation, "Help", None, None),
-        menu_entry("View in GitHub", menu_help_github, "Help", None, None),
-        menu_entry("Report Issue", menu_help_report, "Help", None, None),
-        MenuItem::separator().menu("Help"),
-        menu_entry("Donate via OpenCollective", menu_donate_open_collective, "Help", None, None),
-        menu_entry("Donate via Gumroad", menu_donate_gumroad, "Help", None, None),
-        menu_entry("Donate via PayPal", menu_donate_paypal, "Help", None, None),
+        MenuItem::separator().menu(&m_editor),
+        menu_entry(&tr(s, "menu.editor.fontSizeIncrease"), menu_font_increase, &m_editor, None, None),
+        menu_entry(&tr(s, "menu.editor.fontSizeDecrease"), menu_font_decrease, &m_editor, None, None),
+        menu_entry(&tr(s, "menu.editor.fontSizeReset"), menu_font_reset, &m_editor, None, None),
+        menu_entry(&tr(s, "menu.window.minimize"), menu_minimize, &m_window, Some("mod+m"), None),
+        menu_entry(&tr(s, "menu.help.documentation"), menu_help_documentation, &m_help, None, None),
+        menu_entry(&tr(s, "menu.help.viewInGitHub"), menu_help_github, &m_help, None, None),
+        menu_entry(&tr(s, "menu.help.reportIssue"), menu_help_report, &m_help, None, None),
+        MenuItem::separator().menu(&m_help),
+        menu_entry(&tr(s, "menu.help.donate.openCollective"), menu_donate_open_collective, &m_help, None, None),
+        menu_entry(&tr(s, "menu.help.donate.gumroad"), menu_donate_gumroad, &m_help, None, None),
+        menu_entry(&tr(s, "menu.help.donate.payPal"), menu_donate_paypal, &m_help, None, None),
     ]
 }
 

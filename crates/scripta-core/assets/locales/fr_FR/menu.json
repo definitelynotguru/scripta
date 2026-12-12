@@ -1,0 +1,92 @@
+{
+  "app": {
+    "label": "massCode",
+    "preferences": "Préférences",
+    "devtools": "Outils de développement",
+    "update": "Rechercher des mises à jour...",
+    "quit": "Quitter massCode",
+    "about": "À propos de massCode",
+    "hide": "Masquer massCode",
+    "mathNotebook": "Cahier de maths"
+  },
+  "help": {
+    "label": "Aide",
+    "website": "Site Web",
+    "documentation": "Documentation",
+    "viewInGitHub": "Voir sur GitHub",
+    "changeLog": "Journal des modifications",
+    "reportIssue": "Signaler un problème",
+    "giveStar": "Donner une étoile",
+    "extension": {
+      "vscode": "Extension VS Code",
+      "raycast": "Extension Raycast",
+      "alfred": "Extension Alfred"
+    },
+    "donate": {
+      "openCollective": "Faire un don sur Open Collective",
+      "payPal": "Faire un don via PayPal",
+      "gumroad": "Faire un don via Gumroad (Visa, Mastercard, etc.)"
+    },
+    "twitter": "X",
+    "devTools": "Basculer les outils de développement"
+  },
+  "view": {
+    "label": "Affichage",
+    "showSidebar": "Afficher/masquer la barre latérale",
+    "sortBy": {
+      "label": "Trier les extraits par",
+      "dateModified": "Date de modification",
+      "dateCreated": "Date de création",
+      "name": "Nom"
+    },
+    "compactMode": "Mode compact",
+    "layout": {
+      "label": "Mise en page",
+      "allPanels": "Tous les panneaux",
+      "listEditor": "liste + Editeur",
+      "editorOnly": "Editeur seulement"
+    }
+  },
+  "edit": {
+    "label": "Édition",
+    "find": "Rechercher"
+  },
+  "editor": {
+    "label": "Éditeur",
+    "copy": "Copier les extraits dans le presse-papiers",
+    "format": "Formater",
+    "previewCode": "Aperçu du code",
+    "previewScreenshot": "Aperçu de la capture d'écran",
+    "previewJson": "Aperçu JSON",
+    "fontSizeIncrease": "Augmenter la taille de la police",
+    "fontSizeDecrease": "Diminuer la taille de la police",
+    "fontSizeReset": "Réinitialiser la taille de la police",
+    "mode": "Mode",
+    "modeRaw": "Brut",
+    "modeLivePreview": "Avant première en direct",
+    "modePreview": "Avant première"
+  },
+  "markdown": {
+    "label": "Markdown",
+    "preview": "Aperçu",
+    "previewMarkdown": "Aperçu Markdown",
+    "presentationMode": "Mode présentation",
+    "previewMindmap": "Aperçu de la carte mentale"
+  },
+  "history": {
+    "label": "Historique",
+    "back": "Retour",
+    "forward": "Suivant"
+  },
+  "devtools": {
+    "label": "Outils de développement"
+  },
+  "window": {
+    "label": "Fenêtre",
+    "minimize": "Minimiser"
+  },
+  "file": {
+    "label": "Fichier",
+    "new": "Nouveau"
+  }
+}

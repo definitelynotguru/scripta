@@ -4352,3 +4352,42 @@ mod semantic_support {
         assert_eq!(miss, 0.0);
     }
 }
+
+
+mod i18n_support {
+    use scripta_core::{resolve_locale, translate};
+
+    #[test]
+    fn translates_catalog_keys_per_locale() {
+        assert_eq!(translate("de_DE", "menu.edit.label"), "Bearbeiten");
+        assert_eq!(translate("en_US", "menu.edit.label"), "Edit");
+    }
+
+    #[test]
+    fn falls_back_per_key_to_english_like_masscode() {
+        // massCode's own de_DE catalog leaves file.label untranslated; the
+        // fallback chain must surface the English string rather than the key.
+        assert_eq!(translate("de_DE", "menu.file.label"), "File");
+    }
+
+    #[test]
+    fn substitutes_the_scripta_brand() {
+        let quit = translate("en_US", "menu.app.quit");
+        assert!(quit.contains("Scripta"), "got {quit}");
+        assert!(!quit.contains("massCode"));
+    }
+
+    #[test]
+    fn unknown_keys_surface_as_the_key() {
+        assert_eq!(translate("de_DE", "menu.no.such.key"), "menu.no.such.key");
+    }
+
+    #[test]
+    fn resolve_locale_accepts_exact_prefix_and_falls_back() {
+        assert_eq!(resolve_locale(Some("de_DE")), "de_DE");
+        assert_eq!(resolve_locale(Some("de-AT")), "de_DE");
+        assert_eq!(resolve_locale(Some("fr")), "fr_FR");
+        assert_eq!(resolve_locale(Some("xx_YY")), "en_US");
+        assert_eq!(resolve_locale(None), "en_US");
+    }
+}

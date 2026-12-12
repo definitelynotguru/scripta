@@ -1,0 +1,37 @@
+{
+  "confirm": {
+    "delete": "Opravdu chcete smazat \"{{name}}\"?",
+    "deletePermanently": "Opravdu chcete trvale smazat \"{{name}}\"?",
+    "deleteConfirmMultipleSnippets": "Opravdu chcete trvale smazat {{count}} vybraných snippetů?",
+    "emptyTrash": "Opravdu chcete trvale smazat všechny snippety v Koši?"
+  },
+  "success": {
+    "copied": "Zkopírováno do schránky",
+    "vaultLoaded": "Vault successfully loaded."
+  },
+  "warning": {
+    "noUndo": "Tuto akci nelze vrátit zpět.",
+    "allSnippetsMoveToTrash": "Všechny snippety v této složce budou přesunuty do koše.",
+    "deleteTag": "Toto také způsobí odstranění tohoto tagu ze všech snippetů.",
+    "createDb": "Prosím vyberte jinou složku",
+    "htmlCssPreview": "Přidejte HTML fragment pro zobrazení výsledku. Přidejte CSS pro stylování a JavaScript pro interaktivitu.",
+    "codeBlockRenderer": [
+      "Při použití Codemirror musí jazyk nastavený pro blok kódu odpovídat jedné z hodnot",
+      "languages"
+    ]
+  },
+  "error": {
+  },
+  "description": {
+    "storageVault": "Choose the vault directory. To sync between devices, select a folder in iCloud Drive, Google Drive or Dropbox.",
+    "language": "Pro aplikaci změny jazyka je nutné aplikaci znovu načíst."
+  },
+  "special": {
+    "unsponsored": "Bez sponzorů"
+  },
+  "release": {},
+  "update": {
+    "available": "Verze {{newVersion}} je nyní k dispozici ke stažení.\nVaše verze je {{oldVersion}}.",
+    "noAvailable": "V současné době nejsou k dispozici žádné aktualizace."
+  }
+}

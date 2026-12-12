@@ -1,0 +1,37 @@
+{
+  "confirm": {
+    "delete": "Êtes-vous sûr de vouloir supprimer \"{{name}}\" ?",
+    "deletePermanently": "Êtes-vous sûr de vouloir supprimer définitivement \"{{name}}\" ?",
+    "deleteConfirmMultipleSnippets": "Êtes-vous sûr de vouloir supprimer définitivement les {{count}} snippets sélectionnés ?",
+    "emptyTrash": "Êtes-vous sûr de vouloir supprimer définitivement tous les snippets de la Corbeille ?"
+  },
+  "success": {
+    "copied": "Copié dans le presse-papiers",
+    "vaultLoaded": "Vault successfully loaded."
+  },
+  "warning": {
+    "noUndo": "Vous ne pouvez pas annuler cette action.",
+    "allSnippetsMoveToTrash": "Tous les snippets de ce dossier seront déplacés dans la corbeille.",
+    "deleteTag": "Cela supprimera également cette étiquette de tous les snippets.",
+    "createDb": "Veuillez sélectionner un autre dossier",
+    "htmlCssPreview": "Ajoutez un fragment HTML pour voir le résultat. Ajoutez du CSS pour le style et JavaScript pour l'interactivité.",
+    "codeBlockRenderer": [
+      "Lors de l'utilisation de Codemirror, le langage à définir pour le bloc de code doit correspondre à l'une des valeurs des",
+      "languages"
+    ]
+  },
+  "error": {
+  },
+  "description": {
+    "storageVault": "Choisissez le répertoire du coffre-fort. Pour synchroniser entre les appareils, sélectionnez un dossier dans iCloud Drive, Google Drive ou Dropbox.",
+    "language": "Pour appliquer les changements de langue, vous devez relancer l'application."
+  },
+  "special": {
+    "unsponsored": "Non sponsorisé"
+  },
+  "release": {},
+  "update": {
+    "available": "La version {{newVersion}} est maintenant disponible au téléchargement.\nVotre version est {{oldVersion}}.",
+    "noAvailable": "Il n'y a actuellement aucune mise à jour disponible."
+  }
+ }

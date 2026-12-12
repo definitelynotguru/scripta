@@ -47,6 +47,8 @@ pub struct AppPreferences {
     pub theme: String,
     pub updates_auto_check: bool,
     pub semantic_search_enabled: bool,
+    /// massCode `localization.locale`; empty means follow the system language.
+    pub localization_locale: String,
     pub api_integrations_token_hash: Option<String>,
     pub api_integrations_token_preview: Option<String>,
     pub math_locale: String,
@@ -95,6 +97,7 @@ impl Default for AppPreferences {
             theme: "auto".into(),
             updates_auto_check: true,
             semantic_search_enabled: false,
+            localization_locale: String::new(),
             api_integrations_token_hash: None,
             api_integrations_token_preview: None,
             math_locale: "en-US".into(),

@@ -1,0 +1,37 @@
+{
+  "confirm": {
+    "delete": "Tem certeza que deseja excluir \"{{name}}\"?",
+    "deletePermanently": "Tem certeza que deseja excluir permanentemente \"{{name}}\"?",
+    "deleteConfirmMultipleSnippets": "Tem certeza que deseja excluir permanentemente {{count}} snippets selecionados?",
+    "emptyTrash": "Tem certeza que deseja excluir permanentemente todos os snippets na Lixeira?"
+  },
+  "success": {
+    "copied": "Copiado para a área de transferência",
+    "vaultLoaded": "Vault successfully loaded."
+  },
+  "warning": {
+    "noUndo": "Você não pode desfazer esta ação.",
+    "allSnippetsMoveToTrash": "Todos os snippets nesta pasta serão movidos para a lixeira.",
+    "deleteTag": "Isso também fará com que todas as tags sejam removidas dos snippets.",
+    "createDb": "Por favor, selecione outra pasta",
+    "htmlCssPreview": "Adicione um fragmento HTML para ver o resultado. Adicione CSS para estilização e JavaScript para interatividade.",
+    "codeBlockRenderer": [
+      "Ao usar Codemirror, a linguagem a ser definida para o bloco de código deve corresponder a um dos valores das",
+      "languages"
+    ]
+  },
+  "error": {
+  },
+  "description": {
+    "storageVault": "Choose the vault directory. To sync between devices, select a folder in iCloud Drive, Google Drive or Dropbox.",
+    "language": "To apply language changes, you need to reload the app."
+  },
+  "special": {
+    "unsponsored": "Sem patrocínio"
+  },
+  "release": {},
+  "update": {
+    "available": "A versão {{newVersion}} está disponível para download.\nSua versão é {{oldVersion}}.",
+    "noAvailable": "Não há atualizações disponíveis no momento."
+  }
+}

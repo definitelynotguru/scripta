@@ -1,0 +1,37 @@
+{
+  "confirm": {
+    "delete": "Ви впевнені, що хочете видалити \"{{name}}\"?",
+    "deletePermanently": "Ви впевнені, що хочете назавжди видалити \"{{name}}\"?",
+    "deleteConfirmMultipleSnippets": "Ви впевнені, що хочете назавжди видалити {{count}} вибраних сніпетів?",
+    "emptyTrash": "Ви впевнені, що хочете назавжди видалити всі сніпети у Кошику?"
+  },
+  "success": {
+    "copied": "Скопійовано в буфер обміну",
+    "vaultLoaded": "Vault successfully loaded."
+  },
+  "warning": {
+    "noUndo": "Ви не зможете скасувати цю дію.",
+    "allSnippetsMoveToTrash": "Всі сніпети в цій папці будуть переміщені до кошика.",
+    "deleteTag": "Це також призведе до видалення цього тегу з усіх сніпетів.",
+    "createDb": "Будь ласка, виберіть іншу папку",
+    "htmlCssPreview": "Додайте HTML-фрагмент, щоб побачити результат. Додайте CSS для стилізації та JavaScript для інтерактивності.",
+    "codeBlockRenderer": [
+      "При використанні Codemirror мова для блоку коду повинна відповідати одному зі значень",
+      "languages"
+    ]
+  },
+  "error": {
+  },
+  "description": {
+    "storageVault": "Choose the vault directory. To sync between devices, select a folder in iCloud Drive, Google Drive or Dropbox.",
+    "language": "To apply language changes, you need to reload the app."
+  },
+  "special": {
+    "unsponsored": "Без спонсора"
+  },
+  "release": {},
+  "update": {
+    "available": "Версія {{newVersion}} доступна для завантаження.\nВаша версія {{oldVersion}}.",
+    "noAvailable": "На даний момент оновлень немає."
+  }
+}

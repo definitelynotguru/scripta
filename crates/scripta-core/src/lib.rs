@@ -24,6 +24,8 @@ mod notes_export;
 mod notes_graph;
 mod notes_inspect;
 mod preferences;
+mod i18n;
+pub mod locale_data;
 mod semantic;
 mod snippet_import;
 mod vault;
@@ -113,6 +115,7 @@ pub use notes_inspect::{
 };
 pub use preferences::{AppPreferences, PreferencesStore};
 pub use semantic::{CorpusEntry, Embedder, FastEmbedder, SemanticIndex, keyword_score};
+pub use i18n::{locale_names, resolve_locale, system_locale, translate};
 
 /// Install the aws-lc-rs rustls crypto provider once per process. With both
 /// `ring` and `aws-lc-rs` in the dependency tree (ureq 2.x via hf-hub uses

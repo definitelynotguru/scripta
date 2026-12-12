@@ -1,0 +1,37 @@
+{
+  "confirm": {
+    "delete": "\"{{name}}\" öğesini silmek istediğinizden emin misiniz?",
+    "deletePermanently": "\"{{name}}\" öğesini kalıcı olarak silmek istediğinizden emin misiniz?",
+    "deleteConfirmMultipleSnippets": "{{count}} seçili snippet'i kalıcı olarak silmek istediğinizden emin misiniz?",
+    "emptyTrash": "Çöp Kutusu'ndaki tüm snippet'leri kalıcı olarak silmek istediğinizden emin misiniz?"
+  },
+  "success": {
+    "copied": "Panoya kopyalandı",
+    "vaultLoaded": "Vault successfully loaded."
+  },
+  "warning": {
+    "noUndo": "Bu işlemi geri alamazsınız.",
+    "allSnippetsMoveToTrash": "Bu klasördeki tüm snippet'ler çöp kutusuna taşınacak.",
+    "deleteTag": "Bu, tüm snippet'lerden bu etiketin kaldırılmasına neden olacaktır.",
+    "createDb": "Lütfen başka bir klasör seçin",
+    "htmlCssPreview": "Sonucu görmek için HTML parçası ekleyin. Stil için CSS ve etkileşim için JavaScript ekleyin.",
+    "codeBlockRenderer": [
+      "Codemirror kullanırken, kod bloğu için ayarlanacak dilin",
+      "languages"
+    ]
+  },
+  "error": {
+  },
+  "description": {
+    "storageVault": "Choose the vault directory. To sync between devices, select a folder in iCloud Drive, Google Drive or Dropbox.",
+    "language": "To apply language changes, you need to reload the app."
+  },
+  "special": {
+    "unsponsored": "Sponsorsuz"
+  },
+  "release": {},
+  "update": {
+    "available": "{{newVersion}} sürümü artık indirilebilir.\nSizin sürümünüz {{oldVersion}}.",
+    "noAvailable": "Şu anda mevcut güncelleme yok."
+  }
+}
