@@ -9,7 +9,7 @@
   "dark_system": true,
   "reduced_motion": false,
   "time_scale": 1.0,
-  "animating": false,
+  "animating": true,
   "elements": [
     {
       "path": "kit-root",
@@ -5416,8 +5416,7 @@
       "key": "json-visualizer-node-1",
       "label": "Inspect JSON node meta",
       "borderColor": "#437fd5ff",
-      "baseline": 152.38,
-      "cursor": "default"
+      "baseline": 152.38
     },
     {
       "path": "kit-root/app/code-space/detail/json-visualizer-content/json-visualizer-surface/json-visualizer-node-1/#0",
@@ -7578,6 +7577,290 @@
         15.0
       ],
       "baseline": 753.0
+    },
+    {
+      "path": "kit-root/json-node-backdrop",
+      "role": "button",
+      "rect": [
+        0.0,
+        0.0,
+        1180.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000059",
+      "key": "json-node-backdrop",
+      "baseline": 243.38,
+      "moving": true,
+      "cursor": "default"
+    },
+    {
+      "path": "kit-root/json-node-backdrop/json-node-dialog",
+      "role": "dialog",
+      "rect": [
+        310.0,
+        215.0,
+        560.0,
+        330.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 7.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#2e2e2eff",
+      "key": "json-node-dialog",
+      "label": "JSON node meta",
+      "borderColor": "#333333ff",
+      "baseline": 243.38,
+      "moving": true
+    },
+    {
+      "path": "kit-root/json-node-backdrop/json-node-dialog/#0",
+      "role": "group",
+      "rect": [
+        322.0,
+        225.0,
+        536.0,
+        28.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "baseline": 243.38,
+      "moving": true
+    },
+    {
+      "path": "kit-root/json-node-backdrop/json-node-dialog/#0/#0",
+      "role": "text",
+      "rect": [
+        322.0,
+        230.88,
+        461.86,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Node content: meta",
+      "color": "#e1e1e1ff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 600.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        123.93,
+        16.25
+      ],
+      "baseline": 243.38,
+      "truncate": true,
+      "moving": true
+    },
+    {
+      "path": "kit-root/json-node-backdrop/json-node-dialog/#0/json-node-copy",
+      "role": "button",
+      "rect": [
+        783.86,
+        226.5,
+        48.14,
+        25.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#333333ff",
+      "key": "json-node-copy",
+      "label": "Copy JSON node content",
+      "baseline": 243.0,
+      "moving": true
+    },
+    {
+      "path": "kit-root/json-node-backdrop/json-node-dialog/#0/json-node-copy/#0",
+      "role": "text",
+      "rect": [
+        792.86,
+        231.5,
+        30.14,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Copy",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        30.14,
+        15.0
+      ],
+      "baseline": 243.0,
+      "moving": true
+    },
+    {
+      "path": "kit-root/json-node-backdrop/json-node-dialog/#0/json-node-close",
+      "role": "button",
+      "rect": [
+        832.0,
+        227.0,
+        26.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#333333ff",
+      "key": "json-node-close",
+      "label": "Close JSON node dialog",
+      "baseline": 243.38,
+      "moving": true
+    },
+    {
+      "path": "kit-root/json-node-backdrop/json-node-dialog/#0/json-node-close/#0",
+      "role": "text",
+      "rect": [
+        840.7,
+        230.88,
+        8.6,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "×",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        8.6,
+        16.25
+      ],
+      "baseline": 243.38,
+      "moving": true
+    },
+    {
+      "path": "kit-root/json-node-backdrop/json-node-dialog/json-node-dialog-content",
+      "role": "textbox",
+      "rect": [
+        322.0,
+        261.0,
+        536.0,
+        274.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#212121ff",
+      "key": "json-node-dialog-content",
+      "label": "JSON node content",
+      "text": "{\n  \"version\": 6,\n  \"spaces\": [\n    \"code\",\n    \"notes\",\n    \"http\"\n  ]\n}",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "DejaVu Sans Mono"
+      },
+      "textSize": [
+        117.41,
+        130.0
+      ],
+      "baseline": 280.5,
+      "moving": true
     }
   ],
   "warnings": [],
@@ -9764,6 +10047,115 @@
                           }
                         ]
                       }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "button",
+            "key": "json-node-backdrop",
+            "actions": [
+              "click"
+            ],
+            "bounds": [
+              0.0,
+              0.0,
+              1180.0,
+              760.0
+            ],
+            "children": [
+              {
+                "role": "dialog",
+                "key": "json-node-dialog",
+                "name": "JSON node meta",
+                "actions": [
+                  "click"
+                ],
+                "bounds": [
+                  310.0,
+                  215.0,
+                  560.0,
+                  330.0
+                ],
+                "children": [
+                  {
+                    "role": "label",
+                    "name": "Node content: meta",
+                    "bounds": [
+                      322.0,
+                      230.9,
+                      461.9,
+                      16.3
+                    ]
+                  },
+                  {
+                    "role": "button",
+                    "key": "json-node-copy",
+                    "name": "Copy JSON node content",
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      783.9,
+                      226.5,
+                      48.2,
+                      25.0
+                    ]
+                  },
+                  {
+                    "role": "button",
+                    "key": "json-node-close",
+                    "name": "Close JSON node dialog",
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      832.0,
+                      227.0,
+                      26.0,
+                      24.0
+                    ],
+                    "children": [
+                      {
+                        "role": "label",
+                        "name": "×",
+                        "bounds": [
+                          840.7,
+                          230.9,
+                          8.6,
+                          16.3
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "role": "multiline-text-input",
+                    "key": "json-node-dialog-content",
+                    "name": "JSON node content",
+                    "value": "{\n  \"version\": 6,\n  \"spaces\": [\n    \"code\",\n    \"notes\",\n    \"http\"\n  ]\n}",
+                    "states": [
+                      "read-only"
+                    ],
+                    "actions": [
+                      "click",
+                      "focus",
+                      "set-text-selection"
+                    ],
+                    "bounds": [
+                      322.0,
+                      261.0,
+                      536.0,
+                      274.0
+                    ],
+                    "selection": [
+                      8,
+                      1,
+                      8,
+                      1
                     ]
                   }
                 ]

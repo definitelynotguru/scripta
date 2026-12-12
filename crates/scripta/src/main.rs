@@ -1889,6 +1889,8 @@ struct State {
     json_visualizer_zoom: f32,
     json_visualizer_pan: [f32; 2],
     json_visualizer_pan_start: [f32; 2],
+    json_node_dialog: Option<String>,
+    json_node_dialog_edit: TextEdit,
     content_search_open: bool,
     content_search_query: TextEdit,
     content_search_matches: Vec<(usize, usize)>,
@@ -2407,6 +2409,8 @@ impl State {
             json_visualizer_zoom: 1.0,
             json_visualizer_pan: [0.0, 0.0],
             json_visualizer_pan_start: [0.0, 0.0],
+            json_node_dialog: None,
+            json_node_dialog_edit: TextEdit::new(""),
             content_search_open: false,
             content_search_query: TextEdit::new(""),
             content_search_matches: Vec::new(),
@@ -11899,13 +11903,13 @@ fn json_graph_node_card(node: &JsonGraphNode, index: usize, zoom: f32, pan: [f32
         .radius(7.0)
         .fill(MC.list)
         .border(1.5, accent)
-        .on_press(move |s: &mut State, tx: &mut Tx| {
+        .on_press(move |s: &mut State, _: &mut Tx| {
             match serde_json::to_string_pretty(&copy_value) {
                 Ok(json) => {
-                    tx.copy(json);
-                    s.status = format!("Copied JSON node \"{}\"", copy_label);
+                    s.json_node_dialog_edit.replace_text(json);
+                    s.json_node_dialog = Some(copy_label.clone());
                 }
-                Err(error) => s.status = format!("JSON node copy failed: {error}"),
+                Err(error) => s.status = format!("JSON node inspect failed: {error}"),
             }
         })
         .child(
@@ -12047,7 +12051,7 @@ fn json_visualizer_view(s: &State) -> El {
                         .radius(4.0)
                         .fill(MC.editor.alpha(0.9))
                         .child(
-                            text("Drag to pan · wheel to zoom · click a node to copy its JSON")
+                            text("Drag to pan · wheel to zoom · click a node to inspect its JSON")
                                 .font(type_::LABEL)
                                 .color(MC.muted),
                         ),
@@ -23772,6 +23776,96 @@ fn language_picker_overlay(s: &State, window_height: f32) -> Option<El> {
     )
 }
 
+fn json_node_dialog_overlay(s: &State, window_width: f32, window_height: f32) -> Option<El> {
+    let label = s.json_node_dialog.as_ref()?;
+    let spans = syntax_spans(&s.json_node_dialog_edit.text, "json");
+    let editor = text_input(&s.json_node_dialog_edit, type_::BODY.mono())
+        .key("json-node-dialog-content")
+        .label("JSON node content")
+        .color(MC.text)
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .px(9.0)
+        .py(7.0)
+        .fill(MC.editor)
+        .read_only(true)
+        .return_inserts_newline(true)
+        .spans(spans)
+        .on_edit(|s: &mut State| &mut s.json_node_dialog_edit);
+    let dialog = col()
+        .key("json-node-dialog")
+        .role("dialog")
+        .label(format!("JSON node {label}"))
+        .w(560.0)
+        .h(330.0)
+        .px(12.0)
+        .py(10.0)
+        .gap(8.0)
+        .radius(7.0)
+        .fill(MC.list)
+        .border(1.0, MC.border)
+        .on_press(|_: &mut State, _: &mut Tx| {})
+        .child(
+            row()
+                .w_full()
+                .h(28.0)
+                .center_y()
+                .child(
+                    text(format!("Node content: {label}"))
+                        .font(type_::TITLE)
+                        .color(MC.text_strong)
+                        .truncate()
+                        .grow(1.0),
+                )
+                .child(
+                    row()
+                        .key("json-node-copy")
+                        .role("button")
+                        .label("Copy JSON node content")
+                        .focusable(true)
+                        .h(25.0)
+                        .px(9.0)
+                        .center()
+                        .radius(4.0)
+                        .fill(MC.hover)
+                        .hover(MC.border)
+                        .on_press(|s: &mut State, tx: &mut Tx| {
+                            tx.copy(s.json_node_dialog_edit.text.clone());
+                            s.status = "JSON node content copied".into();
+                        })
+                        .child(text("Copy").font(type_::LABEL).color(MC.text)),
+                )
+                .child(
+                    row()
+                        .key("json-node-close")
+                        .role("button")
+                        .label("Close JSON node dialog")
+                        .focusable(true)
+                        .w(26.0)
+                        .h(24.0)
+                        .center()
+                        .radius(4.0)
+                        .fill(MC.hover)
+                        .hover(MC.border)
+                        .on_press(|s: &mut State, _: &mut Tx| s.json_node_dialog = None)
+                        .child(text("×").font(type_::BODY).color(MC.text)),
+                ),
+        )
+        .child(editor);
+    Some(
+        row()
+            .key("json-node-backdrop")
+            .absolute(0.0, 0.0)
+            .w(window_width)
+            .h(window_height)
+            .fill(rgb(0, 0, 0).alpha(0.35))
+            .center()
+            .on_press(|s: &mut State, _: &mut Tx| s.json_node_dialog = None)
+            .child(dialog),
+    )
+}
+
 fn tag_suggestions_overlay(s: &State) -> Option<El> {
     if !s.tag_suggestions_open {
         return None;
@@ -26009,6 +26103,9 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         overlays.push(suggestions);
     }
     let (window_width, window_height) = cx.window_size();
+    if let Some(node) = json_node_dialog_overlay(s, window_width, window_height) {
+        overlays.push(node);
+    }
     if let Some(picker) = language_picker_overlay(s, window_height) {
         overlays.push(picker);
     }
