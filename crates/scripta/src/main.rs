@@ -407,6 +407,9 @@ enum CommandPaletteTarget {
     NewSnippet,
     NewNote,
     NewHttpRequest,
+    NewSnippetWithTitle(String),
+    NewNoteWithTitle(String),
+    NewHttpRequestWithTitle(String),
     NewHttpCollection,
     ImportPostman,
     ImportOpenApi,
@@ -4883,6 +4886,21 @@ log: {log}"
                 subtitle: "Create an HTTP request".into(),
                 target: target.clone(),
             }),
+            CommandPaletteTarget::NewSnippetWithTitle(title) => Some(CommandPaletteResult {
+                title: format!("Create snippet \"{title}\""),
+                subtitle: "Create in Code".into(),
+                target: target.clone(),
+            }),
+            CommandPaletteTarget::NewNoteWithTitle(title) => Some(CommandPaletteResult {
+                title: format!("Create note \"{title}\""),
+                subtitle: "Create in Notes".into(),
+                target: target.clone(),
+            }),
+            CommandPaletteTarget::NewHttpRequestWithTitle(title) => Some(CommandPaletteResult {
+                title: format!("Create HTTP request \"{title}\""),
+                subtitle: "Create in HTTP".into(),
+                target: target.clone(),
+            }),
             CommandPaletteTarget::NewHttpCollection => Some(CommandPaletteResult {
                 title: "New HTTP collection".into(),
                 subtitle: "Create a collection for requests and folders".into(),
@@ -4922,7 +4940,8 @@ log: {log}"
     }
 
     fn command_palette_results(&self) -> Vec<CommandPaletteResult> {
-        let raw_query = self.command_palette_query.text.trim().to_lowercase();
+        let display_query = self.command_palette_query.text.trim().to_string();
+        let raw_query = display_query.to_lowercase();
         let command_mode = raw_query.starts_with('>');
         let query = if command_mode {
             raw_query.trim_start_matches('>').trim().to_string()
@@ -5090,6 +5109,39 @@ log: {log}"
                 &mut scored,
             );
         }
+        if !command_mode && !query.is_empty() {
+            let title_query = display_query.chars().take(80).collect::<String>();
+            for (index, (title, subtitle, target)) in [
+                (
+                    format!("Create snippet \"{title_query}\""),
+                    "Create in Code".to_string(),
+                    CommandPaletteTarget::NewSnippetWithTitle(title_query.clone()),
+                ),
+                (
+                    format!("Create note \"{title_query}\""),
+                    "Create in Notes".to_string(),
+                    CommandPaletteTarget::NewNoteWithTitle(title_query.clone()),
+                ),
+                (
+                    format!("Create HTTP request \"{title_query}\""),
+                    "Create in HTTP".to_string(),
+                    CommandPaletteTarget::NewHttpRequestWithTitle(title_query.clone()),
+                ),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                scored.push((
+                    30 + index,
+                    CommandPaletteResult {
+                        title,
+                        subtitle,
+                        target,
+                    },
+                ));
+            }
+        }
+
         scored.sort_by(|(left_score, left), (right_score, right)| {
             left_score
                 .cmp(right_score)
@@ -5187,6 +5239,53 @@ log: {log}"
             CommandPaletteTarget::NewHttpRequest => {
                 self.select_space(Space::Http);
                 self.new_http_request();
+            }
+            CommandPaletteTarget::NewSnippetWithTitle(title) => {
+                self.select_space(Space::Code);
+                self.new_snippet();
+                if let Some(id) = self.selected_snippet {
+                    match self.vault.update_snippet(
+                        id,
+                        SnippetPatch {
+                            name: Some(title.clone()),
+                            ..SnippetPatch::default()
+                        },
+                    ) {
+                        Ok(()) => {
+                            self.refresh_visible();
+                            self.selected_snippet = Some(id);
+                            self.selected_snippets = vec![id];
+                            self.load_editor_from_selection();
+                            self.status = format!("Created {title}");
+                        }
+                        Err(error) => self.status = format!("Create snippet failed: {error}"),
+                    }
+                }
+            }
+            CommandPaletteTarget::NewNoteWithTitle(title) => {
+                self.select_space(Space::Notes);
+                match self
+                    .notes
+                    .create_note(&title, self.selected_note_folder, None)
+                {
+                    Ok(id) => {
+                        self.refresh_note_visible();
+                        self.select_note(id);
+                        self.note_edit_mode = true;
+                        self.status = format!("Created {title}");
+                    }
+                    Err(error) => self.status = format!("Create note failed: {error}"),
+                }
+            }
+            CommandPaletteTarget::NewHttpRequestWithTitle(title) => {
+                self.select_space(Space::Http);
+                match self.http.create_request(&title, self.http_selected_folder) {
+                    Ok(id) => {
+                        self.select_http_request(id);
+                        self.status = format!("Created {title}");
+                    }
+                    Err(error) => self.status = format!("Create request failed: {error}"),
+                }
             }
             CommandPaletteTarget::NewHttpCollection => {
                 self.select_space(Space::Http);
@@ -18696,9 +18795,15 @@ fn command_palette_overlay(s: &State, window_width: f32, window_height: f32) -> 
     }
     for (index, result) in results.iter().enumerate() {
         let glyph = match result.target {
-            CommandPaletteTarget::Snippet(_) | CommandPaletteTarget::NewSnippet => "</>",
-            CommandPaletteTarget::Note(_) | CommandPaletteTarget::NewNote => "≡",
-            CommandPaletteTarget::HttpRequest(_) | CommandPaletteTarget::NewHttpRequest => "↗",
+            CommandPaletteTarget::Snippet(_)
+            | CommandPaletteTarget::NewSnippet
+            | CommandPaletteTarget::NewSnippetWithTitle(_) => "</>",
+            CommandPaletteTarget::Note(_)
+            | CommandPaletteTarget::NewNote
+            | CommandPaletteTarget::NewNoteWithTitle(_) => "≡",
+            CommandPaletteTarget::HttpRequest(_)
+            | CommandPaletteTarget::NewHttpRequest
+            | CommandPaletteTarget::NewHttpRequestWithTitle(_) => "↗",
             CommandPaletteTarget::Drawing(_) | CommandPaletteTarget::NewDrawing => "✎",
             CommandPaletteTarget::Tool(_) => "▦",
             CommandPaletteTarget::Space(_) => "→",
