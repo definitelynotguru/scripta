@@ -1,6 +1,27 @@
 [
-  {"t":0.1,"type":"tap","key":"space-http"},
-  {"t":0.35,"type":"tap","key":"import-http-postman"},
-  {"t":0.55,"type":"file-dialog","path":"/home/ubuntu/repos/scripta/fixtures/http/postman-shop.json"},
-  {"t":1.1,"type":"mark","name":"done"}
+  {
+    "t": 0.1,
+    "type": "tap",
+    "key": "space-http"
+  },
+  {
+    "t": 0.35,
+    "type": "tap",
+    "key": "import-http-postman"
+  },
+  {
+    "t": 0.55,
+    "type": "file-dialog",
+    "path": "/home/ubuntu/repos/scripta/fixtures/http/postman-shop.json"
+  },
+  {
+    "t": 0.95,
+    "type": "tap",
+    "key": "http-import-apply"
+  },
+  {
+    "t": 1.5,
+    "type": "mark",
+    "name": "done"
+  }
 ]

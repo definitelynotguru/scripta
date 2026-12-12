@@ -1852,6 +1852,42 @@ fn bruno_opencollection_import_preserves_hierarchy_requests_and_runtime() {
 }
 
 #[test]
+fn http_import_preview_summarizes_collections_environments_and_runtime() {
+    let preview = scripta_core::preview_http_import(
+        scripta_core::HttpImportKind::Bruno,
+        include_str!("../../../fixtures/http/bruno-opencollection.yml"),
+    )
+    .unwrap();
+
+    assert_eq!(preview.collections.len(), 1);
+    let collection = &preview.collections[0];
+    assert_eq!(collection.name, "Bruno Shop");
+    assert_eq!(collection.requests, 2);
+    assert!(collection.folders >= 1);
+    assert!(
+        collection
+            .runtime
+            .iter()
+            .any(|request| request.name == "Get User"
+                && request.assertions == 2
+                && request.scripts == "blocked")
+    );
+    assert!(
+        preview
+            .environments
+            .iter()
+            .any(|environment| environment.name == "Bruno Shop Variables"
+                && environment.variables == 1)
+    );
+    assert!(
+        preview
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("require adaptation"))
+    );
+}
+
+#[test]
 fn http_response_without_content_type_is_preserved_as_text() {
     use std::io::{Read, Write};
     use std::net::TcpListener;

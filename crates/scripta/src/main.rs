@@ -30,10 +30,11 @@ use rune_highlights::{Highlighter, Lang};
 use rune_kit::{InputEdit, InputTransform, Kit, Markdown, MarkdownStyle, Menu};
 use scripta_core::{
     ContentSortField, ContentSortOrder, FolderPatch, FragmentPatch, HttpAuth, HttpHistorySnapshot,
-    HttpKeyValue, HttpRequest, HttpRequestPatch, HttpResponseSnapshot, HttpRuntimeEvaluation,
-    HttpVault, Id, NewFragment, Note, NotePatch, NoteQuery, NotesVault, Snippet, SnippetPatch,
-    SnippetQuery, Vault, evaluate_http_runtime, evaluate_math_lines,
-    execute_http_request_with_cookie_control, export_notes_folder_site_with_previews,
+    HttpImportKind, HttpImportPreview, HttpKeyValue, HttpRequest, HttpRequestPatch,
+    HttpResponseSnapshot, HttpRuntimeEvaluation, HttpVault, Id, NewFragment, Note, NotePatch,
+    NoteQuery, NotesVault, Snippet, SnippetPatch, SnippetQuery, Vault, evaluate_http_runtime,
+    evaluate_math_lines, execute_http_request_with_cookie_control,
+    export_notes_folder_site_with_previews,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -1563,6 +1564,14 @@ enum CommandPaletteTarget {
 }
 
 #[derive(Clone, Debug)]
+struct HttpImportDialogState {
+    kind: HttpImportKind,
+    file_name: String,
+    source: String,
+    preview: HttpImportPreview,
+}
+
+#[derive(Clone, Debug)]
 struct CommandPaletteResult {
     title: String,
     subtitle: String,
@@ -1696,6 +1705,7 @@ struct State {
     http_cookie_edit_index: Option<usize>,
     http_cookie_raw_edit: TextEdit,
     http_cookie_error: Option<String>,
+    http_import_dialog: Option<HttpImportDialogState>,
     command_palette_open: bool,
     command_palette_query: TextEdit,
     command_palette_index: usize,
@@ -1931,6 +1941,14 @@ fn http_wrapped_editor(input: El, wrap_lines: bool) -> El {
     }
 }
 
+fn http_import_kind_label(kind: HttpImportKind) -> &'static str {
+    match kind {
+        HttpImportKind::Postman => "Postman",
+        HttpImportKind::OpenApi => "OpenAPI",
+        HttpImportKind::Bruno => "Bruno",
+    }
+}
+
 impl State {
     fn open() -> Self {
         let root = std::env::var_os("MASSCODE_VAULT")
@@ -2078,6 +2096,7 @@ impl State {
             http_cookie_edit_index: None,
             http_cookie_raw_edit: TextEdit::new(""),
             http_cookie_error: None,
+            http_import_dialog: None,
             command_palette_open: false,
             command_palette_query: TextEdit::new(""),
             command_palette_index: 0,
@@ -5236,73 +5255,31 @@ runtime:
         self.tool_output.replace_text(output);
     }
 
-    fn import_http_postman(&mut self, tx: &mut Tx) {
+    fn import_http_document(&mut self, kind: HttpImportKind, tx: &mut Tx) {
+        let (title, filter_label, extensions) = match kind {
+            HttpImportKind::Postman => (
+                "Import Postman collection",
+                "Postman collection",
+                vec!["json".into()],
+            ),
+            HttpImportKind::OpenApi => (
+                "Import OpenAPI document",
+                "OpenAPI document",
+                vec!["json".into(), "yaml".into(), "yml".into()],
+            ),
+            HttpImportKind::Bruno => (
+                "Import Bruno/OpenCollection document",
+                "Bruno/OpenCollection",
+                vec!["yaml".into(), "yml".into()],
+            ),
+        };
         tx.pick_file(
             FileDialogOptions {
-                title: "Import Postman collection".into(),
-                filters: vec![("Postman collection".into(), vec!["json".into()])],
+                title: title.into(),
+                filters: vec![(filter_label.into(), extensions)],
                 ..FileDialogOptions::default()
             },
-            |s: &mut State, result, _: &mut Tx| {
-                let file = match result {
-                    Ok(Some(file)) => file,
-                    Ok(None) => return,
-                    Err(error) => {
-                        s.status = format!("Import dialog failed: {error}");
-                        return;
-                    }
-                };
-                let bytes = match file.read_bytes() {
-                    Ok(bytes) => bytes,
-                    Err(error) => {
-                        s.status = format!("Import read failed: {error}");
-                        return;
-                    }
-                };
-                let source = match String::from_utf8(bytes) {
-                    Ok(source) => source,
-                    Err(_) => {
-                        s.status = "Import failed: file is not valid UTF-8 JSON".into();
-                        return;
-                    }
-                };
-                match scripta_core::import_postman_collection(&mut s.http, &source) {
-                    Ok(summary) => {
-                        if let Some(root) = summary.root_folder {
-                            s.http_selected_folder = Some(root);
-                            s.http_folder_panel_open = true;
-                            s.load_http_collection_editor();
-                        }
-                        s.http_selected = summary.first_request;
-                        s.load_http_editor();
-                        s.status = format!(
-                            "Imported {} requests in {} collections{}",
-                            summary.requests,
-                            summary.folders,
-                            if summary.warnings.is_empty() {
-                                String::new()
-                            } else {
-                                format!(" ({} warnings)", summary.warnings.len())
-                            }
-                        );
-                    }
-                    Err(error) => s.status = format!("Postman import failed: {error}"),
-                }
-            },
-        );
-    }
-
-    fn import_http_openapi(&mut self, tx: &mut Tx) {
-        tx.pick_file(
-            FileDialogOptions {
-                title: "Import OpenAPI document".into(),
-                filters: vec![(
-                    "OpenAPI document".into(),
-                    vec!["json".into(), "yaml".into(), "yml".into()],
-                )],
-                ..FileDialogOptions::default()
-            },
-            |s: &mut State, result, _: &mut Tx| {
+            move |s: &mut State, result, _: &mut Tx| {
                 let file = match result {
                     Ok(Some(file)) => file,
                     Ok(None) => return,
@@ -5325,30 +5302,70 @@ runtime:
                         return;
                     }
                 };
-                match scripta_core::import_openapi_document(&mut s.http, &source) {
-                    Ok(summary) => {
-                        if let Some(root) = summary.root_folder {
-                            s.http_selected_folder = Some(root);
-                            s.http_folder_panel_open = true;
-                            s.load_http_collection_editor();
-                        }
-                        s.http_selected = summary.first_request;
-                        s.load_http_editor();
-                        s.status = format!(
-                            "Imported {} OpenAPI operations in {} collections{}",
-                            summary.requests,
-                            summary.folders,
-                            if summary.warnings.is_empty() {
-                                String::new()
-                            } else {
-                                format!(" ({} warnings)", summary.warnings.len())
-                            }
-                        );
+                match scripta_core::preview_http_import(kind, &source) {
+                    Ok(preview) => {
+                        s.http_import_dialog = Some(HttpImportDialogState {
+                            kind,
+                            file_name: file.name().to_string(),
+                            source,
+                            preview,
+                        });
+                        s.status = "Import preview ready".into();
                     }
-                    Err(error) => s.status = format!("OpenAPI import failed: {error}"),
+                    Err(error) => {
+                        s.status =
+                            format!("{} import failed: {error}", http_import_kind_label(kind))
+                    }
                 }
             },
         );
+    }
+
+    fn import_http_postman(&mut self, tx: &mut Tx) {
+        self.import_http_document(HttpImportKind::Postman, tx);
+    }
+
+    fn import_http_openapi(&mut self, tx: &mut Tx) {
+        self.import_http_document(HttpImportKind::OpenApi, tx);
+    }
+
+    fn close_http_import_dialog(&mut self) {
+        self.http_import_dialog = None;
+    }
+
+    fn apply_http_import_dialog(&mut self) {
+        let Some(dialog) = self.http_import_dialog.take() else {
+            return;
+        };
+        match scripta_core::apply_http_import(&mut self.http, dialog.kind, &dialog.source) {
+            Ok(summary) => {
+                if let Some(root) = summary.root_folder {
+                    self.http_selected_folder = Some(root);
+                    self.http_folder_panel_open = true;
+                    self.load_http_collection_editor();
+                }
+                self.http_selected = summary.first_request;
+                self.load_http_editor();
+                let label = http_import_kind_label(dialog.kind);
+                self.status = format!(
+                    "Imported {} {} requests in {} collections{}",
+                    summary.requests,
+                    label,
+                    summary.folders,
+                    if summary.warnings.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" ({} warnings)", summary.warnings.len())
+                    }
+                );
+            }
+            Err(error) => {
+                self.status = format!(
+                    "{} import failed: {error}",
+                    http_import_kind_label(dialog.kind)
+                );
+            }
+        }
     }
 
     fn visit_http_run_requests(
@@ -5603,62 +5620,7 @@ runtime:
     }
 
     fn import_http_bruno(&mut self, tx: &mut Tx) {
-        tx.pick_file(
-            FileDialogOptions {
-                title: "Import Bruno/OpenCollection document".into(),
-                filters: vec![(
-                    "Bruno/OpenCollection".into(),
-                    vec!["yaml".into(), "yml".into()],
-                )],
-                ..FileDialogOptions::default()
-            },
-            |s: &mut State, result, _: &mut Tx| {
-                let file = match result {
-                    Ok(Some(file)) => file,
-                    Ok(None) => return,
-                    Err(error) => {
-                        s.status = format!("Import dialog failed: {error}");
-                        return;
-                    }
-                };
-                let bytes = match file.read_bytes() {
-                    Ok(bytes) => bytes,
-                    Err(error) => {
-                        s.status = format!("Import read failed: {error}");
-                        return;
-                    }
-                };
-                let source = match String::from_utf8(bytes) {
-                    Ok(source) => source,
-                    Err(_) => {
-                        s.status = "Import failed: file is not valid UTF-8".into();
-                        return;
-                    }
-                };
-                match scripta_core::import_bruno_opencollection(&mut s.http, &source) {
-                    Ok(summary) => {
-                        if let Some(root) = summary.root_folder {
-                            s.http_selected_folder = Some(root);
-                            s.http_folder_panel_open = true;
-                            s.load_http_collection_editor();
-                        }
-                        s.http_selected = summary.first_request;
-                        s.load_http_editor();
-                        s.status = format!(
-                            "Imported {} Bruno requests in {} collections{}",
-                            summary.requests,
-                            summary.folders,
-                            if summary.warnings.is_empty() {
-                                String::new()
-                            } else {
-                                format!(" ({} warnings)", summary.warnings.len())
-                            }
-                        );
-                    }
-                    Err(error) => s.status = format!("Bruno import failed: {error}"),
-                }
-            },
-        );
+        self.import_http_document(HttpImportKind::Bruno, tx);
     }
 
     fn load_http_environment_editor(&mut self) {
@@ -22984,6 +22946,329 @@ fn http_history_dialog_overlay(s: &State, window_width: f32, window_height: f32)
     )
 }
 
+fn http_import_dialog_overlay(s: &State, window_width: f32, window_height: f32) -> Option<El> {
+    let dialog = s.http_import_dialog.as_ref()?;
+    let kind_label = http_import_kind_label(dialog.kind);
+    let mut body = col().key("http-import-dialog-body").w_full().gap(8.0);
+
+    body = body.child(
+        col()
+            .key("http-import-source")
+            .w_full()
+            .gap(2.0)
+            .child(
+                text(format!("Source file: {}", dialog.file_name))
+                    .font(type_::BODY)
+                    .color(MC.muted)
+                    .truncate(),
+            )
+            .child(
+                text("Review the collections and environments before writing them into the vault.")
+                    .font(type_::LABEL)
+                    .color(MC.faint),
+            ),
+    );
+
+    let total_requests = dialog
+        .preview
+        .collections
+        .iter()
+        .map(|collection| collection.requests)
+        .sum::<usize>();
+    let stat = |key: &'static str, label: &'static str, value: usize| {
+        col()
+            .key(key)
+            .grow(1.0)
+            .px(9.0)
+            .py(7.0)
+            .gap(1.0)
+            .radius(5.0)
+            .fill(MC.editor)
+            .child(text(label).font(type_::LABEL).color(MC.faint))
+            .child(
+                text(value.to_string())
+                    .font(type_::TITLE)
+                    .color(MC.text_strong),
+            )
+    };
+    body = body.child(
+        row()
+            .key("http-import-summary")
+            .w_full()
+            .gap(7.0)
+            .child(stat(
+                "http-import-summary-collections",
+                "Collections",
+                dialog.preview.collections.len(),
+            ))
+            .child(stat(
+                "http-import-summary-requests",
+                "Requests",
+                total_requests,
+            ))
+            .child(stat(
+                "http-import-summary-environments",
+                "Environments",
+                dialog.preview.environments.len(),
+            )),
+    );
+
+    body = body.child(text("Collections").font(type_::LABEL).color(MC.text_strong));
+    if dialog.preview.collections.is_empty() {
+        body = body.child(
+            text("No collections will be imported.")
+                .font(type_::BODY)
+                .color(MC.faint),
+        );
+    }
+    for (index, collection) in dialog.preview.collections.iter().enumerate() {
+        body = body.child(
+            col()
+                .key(format!("http-import-collection-{index}"))
+                .w_full()
+                .px(9.0)
+                .py(7.0)
+                .gap(4.0)
+                .radius(5.0)
+                .fill(MC.editor)
+                .child(
+                    row()
+                        .w_full()
+                        .center_y()
+                        .child(
+                            text(collection.name.clone())
+                                .font(type_::BODY)
+                                .color(MC.text_strong)
+                                .truncate()
+                                .grow(1.0),
+                        )
+                        .child(
+                            text(format!(
+                                "{} folders · {} requests",
+                                collection.folders, collection.requests
+                            ))
+                            .font(type_::LABEL)
+                            .color(MC.faint),
+                        ),
+                ),
+        );
+    }
+
+    body = body.child(
+        text("Environments")
+            .font(type_::LABEL)
+            .color(MC.text_strong),
+    );
+    if dialog.preview.environments.is_empty() {
+        body = body.child(
+            text("No environments will be imported.")
+                .font(type_::BODY)
+                .color(MC.faint),
+        );
+    }
+    for (index, environment) in dialog.preview.environments.iter().enumerate() {
+        body = body.child(
+            row()
+                .key(format!("http-import-environment-{index}"))
+                .w_full()
+                .h(28.0)
+                .px(8.0)
+                .center_y()
+                .radius(4.0)
+                .fill(MC.editor)
+                .child(
+                    text(environment.name.clone())
+                        .font(type_::BODY)
+                        .color(MC.text)
+                        .truncate()
+                        .grow(1.0),
+                )
+                .child(
+                    text(format!("{} variables", environment.variables))
+                        .font(type_::LABEL)
+                        .color(MC.faint),
+                ),
+        );
+    }
+
+    if !dialog.preview.environments.is_empty() {
+        body = body.child(
+            text("Environment values are imported as plain text. Review secrets before sharing the vault.")
+                .font(type_::LABEL)
+                .color(MC.faint),
+        );
+    }
+
+    let runtime_rows = dialog
+        .preview
+        .collections
+        .iter()
+        .flat_map(|collection| {
+            collection
+                .runtime
+                .iter()
+                .map(move |request| (collection.name.clone(), request))
+        })
+        .collect::<Vec<_>>();
+    if !runtime_rows.is_empty() {
+        body = body.child(
+            text("Runtime review")
+                .font(type_::LABEL)
+                .color(MC.text_strong),
+        );
+        for (index, (collection, request)) in runtime_rows.iter().enumerate() {
+            body = body.child(
+                col()
+                    .key(format!("http-import-runtime-{index}"))
+                    .w_full()
+                    .px(8.0)
+                    .py(6.0)
+                    .gap(1.0)
+                    .radius(4.0)
+                    .fill(MC.editor)
+                    .child(
+                        text(format!("{collection} / {}", request.name))
+                            .font(type_::LABEL)
+                            .color(MC.text)
+                            .truncate(),
+                    )
+                    .child(
+                        text(format!(
+                            "Assertions: {} · scripts: {}",
+                            request.assertions, request.scripts
+                        ))
+                        .font(type_::LABEL)
+                        .color(if request.scripts == "blocked" {
+                            rgb(185, 120, 30)
+                        } else {
+                            MC.faint
+                        }),
+                    ),
+            );
+        }
+        body = body.child(
+            text("Imported scripts stay untrusted until you explicitly trust each request.")
+                .font(type_::LABEL)
+                .color(MC.faint),
+        );
+    }
+
+    if !dialog.preview.warnings.is_empty() {
+        body = body.child(text("Warnings").font(type_::LABEL).color(MC.text_strong));
+        for (index, warning) in dialog.preview.warnings.iter().enumerate() {
+            body = body.child(
+                text(format!("• {warning}"))
+                    .key(format!("http-import-warning-{index}"))
+                    .font(type_::LABEL)
+                    .color(rgb(185, 120, 30))
+                    .w_full(),
+            );
+        }
+    }
+
+    let dialog_ui = col()
+        .key("http-import-dialog")
+        .role("dialog")
+        .label(format!("Import {kind_label}"))
+        .w(700.0)
+        .h(520.0)
+        .px(13.0)
+        .py(11.0)
+        .gap(9.0)
+        .radius(7.0)
+        .fill(MC.list)
+        .border(1.0, MC.border)
+        .on_press(|_: &mut State, _: &mut Tx| {})
+        .child(
+            row()
+                .key("http-import-dialog-title-row")
+                .w_full()
+                .h(29.0)
+                .center_y()
+                .child(
+                    text(format!("Import {kind_label}"))
+                        .font(type_::TITLE)
+                        .color(MC.text_strong)
+                        .grow(1.0),
+                )
+                .child(
+                    row()
+                        .key("http-import-close")
+                        .role("button")
+                        .label("Close import preview")
+                        .focusable(true)
+                        .w(26.0)
+                        .h(24.0)
+                        .center()
+                        .radius(4.0)
+                        .fill(MC.hover)
+                        .hover(MC.border)
+                        .on_press(|s: &mut State, _: &mut Tx| s.close_http_import_dialog())
+                        .child(text("×").font(type_::BODY).color(MC.text)),
+                ),
+        )
+        .child(
+            col()
+                .key("http-import-preview-scroll")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .scroll(ScrollSpec::default())
+                .child(body),
+        )
+        .child(
+            row()
+                .key("http-import-dialog-actions")
+                .w_full()
+                .h(32.0)
+                .center_y()
+                .gap(8.0)
+                .child(spacer())
+                .child(
+                    row()
+                        .key("http-import-cancel")
+                        .role("button")
+                        .label("Cancel import")
+                        .focusable(true)
+                        .h(29.0)
+                        .px(12.0)
+                        .center()
+                        .radius(5.0)
+                        .fill(MC.hover)
+                        .hover(MC.border)
+                        .on_press(|s: &mut State, _: &mut Tx| s.close_http_import_dialog())
+                        .child(text("Cancel").font(type_::LABEL).color(MC.text)),
+                )
+                .child(
+                    row()
+                        .key("http-import-apply")
+                        .role("button")
+                        .label("Apply import")
+                        .focusable(true)
+                        .h(29.0)
+                        .px(12.0)
+                        .center()
+                        .radius(5.0)
+                        .fill(MC.accent)
+                        .hover(MC.accent)
+                        .on_press(|s: &mut State, _: &mut Tx| s.apply_http_import_dialog())
+                        .child(text("Import").font(type_::LABEL).color(rgb(255, 255, 255))),
+                ),
+        );
+
+    Some(
+        row()
+            .key("http-import-backdrop")
+            .absolute(0.0, 0.0)
+            .w(window_width)
+            .h(window_height)
+            .fill(rgb(0, 0, 0).alpha(0.45))
+            .center()
+            .on_press(|s: &mut State, _: &mut Tx| s.close_http_import_dialog())
+            .child(dialog_ui),
+    )
+}
+
 fn http_cookie_dialog_overlay(s: &State, window_width: f32, window_height: f32) -> Option<El> {
     if !s.http_cookie_dialog_open {
         return None;
@@ -23651,6 +23936,9 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     let (window_width, window_height) = cx.window_size();
     if let Some(picker) = language_picker_overlay(s, window_height) {
         overlays.push(picker);
+    }
+    if let Some(import) = http_import_dialog_overlay(s, window_width, window_height) {
+        overlays.push(import);
     }
     if let Some(cookies) = http_cookie_dialog_overlay(s, window_width, window_height) {
         overlays.push(cookies);

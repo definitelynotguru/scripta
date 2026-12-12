@@ -2,6 +2,8 @@
 //! Collection v2.1 JSON while preserving massCode's Markdown Vault layout.
 
 use serde_json::Value;
+use std::collections::BTreeSet;
+use std::fs;
 
 use crate::error::{CoreError, Result};
 use crate::http::{
@@ -16,6 +18,153 @@ pub struct HttpImportSummary {
     pub folders: usize,
     pub requests: usize,
     pub warnings: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HttpImportKind {
+    Postman,
+    OpenApi,
+    Bruno,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct HttpImportPreviewRequest {
+    pub collection: String,
+    pub name: String,
+    pub assertions: usize,
+    pub scripts: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct HttpImportPreviewCollection {
+    pub name: String,
+    pub folders: usize,
+    pub requests: usize,
+    pub runtime: Vec<HttpImportPreviewRequest>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct HttpImportPreviewEnvironment {
+    pub name: String,
+    pub variables: usize,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct HttpImportPreview {
+    pub collections: Vec<HttpImportPreviewCollection>,
+    pub environments: Vec<HttpImportPreviewEnvironment>,
+    pub warnings: Vec<String>,
+}
+
+/// Apply one supported import document to a vault.
+///
+/// # Errors
+/// Returns parser or vault persistence errors from the selected importer.
+pub fn apply_http_import(
+    vault: &mut HttpVault,
+    kind: HttpImportKind,
+    source: &str,
+) -> Result<HttpImportSummary> {
+    match kind {
+        HttpImportKind::Postman => import_postman_collection(vault, source),
+        HttpImportKind::OpenApi => import_openapi_document(vault, source),
+        HttpImportKind::Bruno => import_bruno_opencollection(vault, source),
+    }
+}
+
+fn preview_folder_descendants(
+    folders: &[crate::http::HttpFolder],
+    root: Id,
+) -> BTreeSet<Id> {
+    let mut descendants = BTreeSet::from([root]);
+    let mut index = 0;
+    let mut ordered = vec![root];
+    while index < ordered.len() {
+        let current = ordered[index];
+        for folder in folders.iter().filter(|folder| folder.parent_id == Some(current)) {
+            if descendants.insert(folder.id) {
+                ordered.push(folder.id);
+            }
+        }
+        index += 1;
+    }
+    descendants
+}
+
+/// Parse an import document in a temporary vault and return massCode-shaped
+/// collection/environment counts without writing to the user's vault.
+///
+/// # Errors
+/// Returns parser or temporary-vault errors from the selected importer.
+pub fn preview_http_import(kind: HttpImportKind, source: &str) -> Result<HttpImportPreview> {
+    let root = std::env::temp_dir().join(format!(
+        "scripta-import-preview-{}",
+        uuid::Uuid::new_v4()
+    ));
+    fs::create_dir_all(&root).map_err(|error| CoreError::io(&root, error))?;
+    let result = (|| {
+        let mut vault = HttpVault::open(&root)?;
+        let summary = apply_http_import(&mut vault, kind, source)?;
+        let folders = vault.folders();
+        let requests = vault.requests();
+        let mut collections = Vec::new();
+        for root_folder in folders.iter().filter(|folder| folder.parent_id.is_none()) {
+            let descendants = preview_folder_descendants(folders, root_folder.id);
+            let collection_requests = requests
+                .iter()
+                .filter(|request| {
+                    request
+                        .folder_id
+                        .is_some_and(|folder| descendants.contains(&folder))
+                })
+                .collect::<Vec<_>>();
+            let runtime = collection_requests
+                .iter()
+                .filter(|request| request.runtime.is_some())
+                .map(|request| {
+                    let (_, assertions) =
+                        crate::http::read_http_runtime_rules(request.runtime.as_ref());
+                    let (pre_request, post_response) =
+                        crate::http::read_http_runtime_scripts(request.runtime.as_ref());
+                    let scripts = if pre_request.contains("IMPORT_REQUIRES_ADAPTATION")
+                        || post_response.contains("IMPORT_REQUIRES_ADAPTATION")
+                    {
+                        "blocked"
+                    } else if pre_request.trim().is_empty() && post_response.trim().is_empty() {
+                        "none"
+                    } else {
+                        "translated"
+                    };
+                    HttpImportPreviewRequest {
+                        collection: root_folder.name.clone(),
+                        name: request.name.clone(),
+                        assertions: assertions.len(),
+                        scripts: scripts.into(),
+                    }
+                })
+                .collect::<Vec<_>>();
+            collections.push(HttpImportPreviewCollection {
+                name: root_folder.name.clone(),
+                folders: descendants.len().saturating_sub(1),
+                requests: collection_requests.len(),
+                runtime,
+            });
+        }
+        Ok(HttpImportPreview {
+            collections,
+            environments: vault
+                .environments()
+                .iter()
+                .map(|environment| HttpImportPreviewEnvironment {
+                    name: environment.name.clone(),
+                    variables: environment.variables.len(),
+                })
+                .collect(),
+            warnings: summary.warnings,
+        })
+    })();
+    let _ = fs::remove_dir_all(&root);
+    result
 }
 
 fn object(value: Option<&Value>) -> Option<&serde_json::Map<String, Value>> {
