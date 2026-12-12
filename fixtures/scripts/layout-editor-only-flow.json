@@ -1,0 +1,7 @@
+[
+  {"t":0.1,"type":"key","name":"k","cmd":true},
+  {"t":0.3,"type":"tap","key":"command-palette-search"},
+  {"t":0.42,"type":"paste","text":">layout editor only"},
+  {"t":0.7,"type":"key","name":"Enter"},
+  {"t":1.0,"type":"mark","name":"done"}
+]

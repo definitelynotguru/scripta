@@ -1,0 +1,2297 @@
+{
+  "accessibility": {
+    "bounds": [
+      0.0,
+      0.0,
+      1180.0,
+      760.0
+    ],
+    "children": [
+      {
+        "bounds": [
+          0.0,
+          0.0,
+          1180.0,
+          760.0
+        ],
+        "children": [
+          {
+            "bounds": [
+              0.0,
+              0.0,
+              1180.0,
+              760.0
+            ],
+            "children": [
+              {
+                "bounds": [
+                  0.0,
+                  0.0,
+                  72.0,
+                  760.0
+                ],
+                "children": [
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      8.0,
+                      42.0,
+                      42.0
+                    ],
+                    "key": "space-code",
+                    "name": "Code snippets",
+                    "role": "button"
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      52.0,
+                      42.0,
+                      42.0
+                    ],
+                    "key": "space-notes",
+                    "name": "Notes",
+                    "role": "button"
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      96.0,
+                      42.0,
+                      42.0
+                    ],
+                    "key": "space-http",
+                    "name": "HTTP client",
+                    "role": "button"
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      140.0,
+                      42.0,
+                      42.0
+                    ],
+                    "key": "space-math",
+                    "name": "Math",
+                    "role": "button"
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      184.0,
+                      42.0,
+                      42.0
+                    ],
+                    "key": "space-drawings",
+                    "name": "Drawings",
+                    "role": "button"
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      228.0,
+                      42.0,
+                      42.0
+                    ],
+                    "key": "space-tools",
+                    "name": "Tools",
+                    "role": "button"
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      710.0,
+                      42.0,
+                      42.0
+                    ],
+                    "key": "open-preferences",
+                    "name": "Preferences",
+                    "role": "button"
+                  }
+                ],
+                "key": "space-rail",
+                "role": "group"
+              },
+              {
+                "bounds": [
+                  72.0,
+                  0.0,
+                  1.0,
+                  760.0
+                ],
+                "key": "rail-divider",
+                "role": "group"
+              },
+              {
+                "bounds": [
+                  73.0,
+                  0.0,
+                  1107.0,
+                  760.0
+                ],
+                "children": [
+                  {
+                    "bounds": [
+                      78.2,
+                      0.0,
+                      1101.8,
+                      760.0
+                    ],
+                    "children": [
+                      {
+                        "bounds": [
+                          78.2,
+                          0.0,
+                          1101.8,
+                          100.0
+                        ],
+                        "children": [
+                          {
+                            "actions": [
+                              "click",
+                              "focus",
+                              "set-value",
+                              "replace-selected-text",
+                              "set-text-selection"
+                            ],
+                            "bounds": [
+                              90.2,
+                              5.0,
+                              340.0,
+                              26.0
+                            ],
+                            "key": "snippet-name",
+                            "name": "Snippet name",
+                            "placeholder": "Untitled snippet",
+                            "role": "text-input",
+                            "selection": [
+                              1,
+                              13,
+                              1,
+                              13
+                            ],
+                            "value": "Plugin System"
+                          },
+                          {
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              1060.0,
+                              6.0,
+                              24.0,
+                              24.0
+                            ],
+                            "key": "editor-image",
+                            "name": "Screenshot preview",
+                            "role": "button"
+                          },
+                          {
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              1088.0,
+                              6.0,
+                              24.0,
+                              24.0
+                            ],
+                            "key": "editor-description",
+                            "name": "Add description",
+                            "role": "button"
+                          },
+                          {
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              1116.0,
+                              6.0,
+                              24.0,
+                              24.0
+                            ],
+                            "key": "toggle-sidebar",
+                            "name": "Hide sidebar",
+                            "role": "button"
+                          },
+                          {
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              1144.0,
+                              6.0,
+                              24.0,
+                              24.0
+                            ],
+                            "key": "toggle-secondary",
+                            "name": "Secondary sidebar",
+                            "role": "button"
+                          },
+                          {
+                            "bounds": [
+                              78.2,
+                              36.0,
+                              1101.8,
+                              1.0
+                            ],
+                            "key": "editor-title-divider",
+                            "role": "group"
+                          },
+                          {
+                            "bounds": [
+                              86.2,
+                              41.0,
+                              86.1,
+                              24.0
+                            ],
+                            "children": [
+                              {
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "context-menu"
+                                ],
+                                "bounds": [
+                                  86.2,
+                                  41.0,
+                                  60.1,
+                                  24.0
+                                ],
+                                "key": "fragment-tab-6",
+                                "name": "pattern",
+                                "role": "tab"
+                              },
+                              {
+                                "actions": [
+                                  "click",
+                                  "focus"
+                                ],
+                                "bounds": [
+                                  148.3,
+                                  41.0,
+                                  24.0,
+                                  24.0
+                                ],
+                                "key": "add-fragment",
+                                "name": "Add fragment",
+                                "role": "button"
+                              }
+                            ],
+                            "key": "fragment-tabs",
+                            "role": "group"
+                          },
+                          {
+                            "bounds": [
+                              1168.8,
+                              45.5,
+                              3.2,
+                              15.0
+                            ],
+                            "name": "",
+                            "role": "label"
+                          },
+                          {
+                            "bounds": [
+                              78.2,
+                              69.0,
+                              1101.8,
+                              1.0
+                            ],
+                            "key": "editor-tabs-divider",
+                            "role": "group"
+                          },
+                          {
+                            "bounds": [
+                              78.2,
+                              70.0,
+                              1101.8,
+                              0.0
+                            ],
+                            "key": "editor-description-empty",
+                            "role": "group"
+                          },
+                          {
+                            "bounds": [
+                              78.2,
+                              70.0,
+                              1101.8,
+                              30.0
+                            ],
+                            "children": [
+                              {
+                                "bounds": [
+                                  88.2,
+                                  76.0,
+                                  69.4,
+                                  18.0
+                                ],
+                                "children": [
+                                  {
+                                    "bounds": [
+                                      88.2,
+                                      76.0,
+                                      69.4,
+                                      18.0
+                                    ],
+                                    "children": [
+                                      {
+                                        "bounds": [
+                                          94.2,
+                                          77.5,
+                                          41.4,
+                                          15.0
+                                        ],
+                                        "name": "pattern",
+                                        "role": "label"
+                                      },
+                                      {
+                                        "actions": [
+                                          "click",
+                                          "focus"
+                                        ],
+                                        "bounds": [
+                                          139.6,
+                                          79.0,
+                                          12.0,
+                                          12.0
+                                        ],
+                                        "key": "remove-tag-5",
+                                        "name": "Remove tag pattern",
+                                        "role": "button"
+                                      }
+                                    ],
+                                    "key": "snippet-tag-5",
+                                    "role": "group"
+                                  }
+                                ],
+                                "key": "snippet-tag-chips",
+                                "role": "group"
+                              },
+                              {
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "set-value",
+                                  "replace-selected-text",
+                                  "set-text-selection"
+                                ],
+                                "bounds": [
+                                  161.6,
+                                  75.0,
+                                  1008.4,
+                                  20.0
+                                ],
+                                "key": "snippet-tags-input",
+                                "name": "Add tag",
+                                "role": "text-input",
+                                "value": ""
+                              }
+                            ],
+                            "key": "editor-tags",
+                            "role": "group"
+                          }
+                        ],
+                        "key": "editor-header",
+                        "role": "group"
+                      },
+                      {
+                        "actions": [
+                          "click",
+                          "focus",
+                          "set-value",
+                          "replace-selected-text",
+                          "set-text-selection"
+                        ],
+                        "bounds": [
+                          78.2,
+                          100.0,
+                          1101.8,
+                          637.0
+                        ],
+                        "key": "snippet-editor",
+                        "name": "Snippet editor",
+                        "role": "multiline-text-input",
+                        "selection": [
+                          42,
+                          1,
+                          42,
+                          1
+                        ],
+                        "value": "interface PluginContext {\n  config: Record<string, unknown>\n  hooks: HookRegistry\n  logger: Logger\n}\n\ninterface Plugin {\n  name: string\n  version: string\n  setup(ctx: PluginContext): void | Promise<void>\n  teardown?(): void | Promise<void>\n}\n\ntype HookCallback = (...args: any[]) => any | Promise<any>\n\nclass HookRegistry {\n  private hooks = new Map<string, HookCallback[]>()\n\n  register(name: string, callback: HookCallback) {\n    if (!this.hooks.has(name)) {\n      this.hooks.set(name, [])\n    }\n    this.hooks.get(name)!.push(callback)\n  }\n\n  async call<T = void>(name: string, ...args: any[]): Promise<T[]> {\n    const callbacks = this.hooks.get(name) ?? []\n    const results: T[] = []\n    for (const cb of callbacks) {\n      results.push(await cb(...args))\n    }\n    return results\n  }\n\n  async waterfall<T>(name: string, initial: T): Promise<T> {\n    let value = initial\n    for (const cb of this.hooks.get(name) ?? []) {\n      value = await cb(value)\n    }\n    return value\n  }\n}"
+                      },
+                      {
+                        "bounds": [
+                          78.2,
+                          737.0,
+                          1101.8,
+                          23.0
+                        ],
+                        "children": [
+                          {
+                            "bounds": [
+                              78.2,
+                              737.0,
+                              1101.8,
+                              1.0
+                            ],
+                            "key": "editor-footer-divider",
+                            "role": "group"
+                          },
+                          {
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              90.2,
+                              739.0,
+                              70.4,
+                              20.0
+                            ],
+                            "key": "language-picker",
+                            "name": "Select language, current TypeScript",
+                            "role": "button",
+                            "states": [
+                              "focused"
+                            ]
+                          },
+                          {
+                            "bounds": [
+                              1099.2,
+                              741.5,
+                              68.9,
+                              15.0
+                            ],
+                            "name": "Ln 42, Col 2",
+                            "role": "label"
+                          }
+                        ],
+                        "key": "editor-footer",
+                        "role": "group"
+                      }
+                    ],
+                    "key": "detail",
+                    "role": "group"
+                  }
+                ],
+                "key": "code-space",
+                "role": "group"
+              }
+            ],
+            "key": "app",
+            "role": "group"
+          }
+        ],
+        "key": "kit-root",
+        "role": "group"
+      },
+      {
+        "bounds": [
+          0.0,
+          0.0,
+          1.0,
+          1.0
+        ],
+        "role": "status",
+        "states": [
+          "live-polite"
+        ]
+      }
+    ],
+    "name": "Scripta",
+    "role": "window"
+  },
+  "anim_t": 1.0000000000000013,
+  "animating": true,
+  "dark_system": true,
+  "elements": [
+    {
+      "backdropBlur": 0.0,
+      "baseline": 39.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "kit-root",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root",
+      "radius": 0.0,
+      "rect": [
+        0.0,
+        0.0,
+        1180.0,
+        760.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 39.5,
+      "blur": 0.0,
+      "fill": "#212121ff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "app",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app",
+      "radius": 0.0,
+      "rect": [
+        0.0,
+        0.0,
+        1180.0,
+        760.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 39.5,
+      "blur": 0.0,
+      "fill": "#212121ff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "space-rail",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/space-rail",
+      "radius": 0.0,
+      "rect": [
+        0.0,
+        0.0,
+        72.0,
+        760.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 39.5,
+      "blur": 0.0,
+      "fill": "#3c3c3cff",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Code snippets",
+      "inert": false,
+      "key": "space-code",
+      "label": "Code snippets",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/space-rail/space-code",
+      "radius": 10.0,
+      "rect": [
+        0.0,
+        8.0,
+        42.0,
+        42.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#e1e1e1ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/space-rail/space-code/#0",
+      "radius": 0.0,
+      "rect": [
+        10.5,
+        18.5,
+        21.0,
+        21.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 83.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Notes",
+      "inert": false,
+      "key": "space-notes",
+      "label": "Notes",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/space-rail/space-notes",
+      "radius": 10.0,
+      "rect": [
+        0.0,
+        52.0,
+        42.0,
+        42.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/space-rail/space-notes/#0",
+      "radius": 0.0,
+      "rect": [
+        10.5,
+        62.5,
+        21.0,
+        21.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 127.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "HTTP client",
+      "inert": false,
+      "key": "space-http",
+      "label": "HTTP client",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/space-rail/space-http",
+      "radius": 10.0,
+      "rect": [
+        0.0,
+        96.0,
+        42.0,
+        42.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/space-rail/space-http/#0",
+      "radius": 0.0,
+      "rect": [
+        10.5,
+        106.5,
+        21.0,
+        21.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 171.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Math",
+      "inert": false,
+      "key": "space-math",
+      "label": "Math",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/space-rail/space-math",
+      "radius": 10.0,
+      "rect": [
+        0.0,
+        140.0,
+        42.0,
+        42.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/space-rail/space-math/#0",
+      "radius": 0.0,
+      "rect": [
+        10.5,
+        150.5,
+        21.0,
+        21.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 215.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Drawings",
+      "inert": false,
+      "key": "space-drawings",
+      "label": "Drawings",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/space-rail/space-drawings",
+      "radius": 10.0,
+      "rect": [
+        0.0,
+        184.0,
+        42.0,
+        42.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/space-rail/space-drawings/#0",
+      "radius": 0.0,
+      "rect": [
+        10.5,
+        194.5,
+        21.0,
+        21.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 259.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Tools",
+      "inert": false,
+      "key": "space-tools",
+      "label": "Tools",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/space-rail/space-tools",
+      "radius": 10.0,
+      "rect": [
+        0.0,
+        228.0,
+        42.0,
+        42.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/space-rail/space-tools/#0",
+      "radius": 0.0,
+      "rect": [
+        10.5,
+        238.5,
+        21.0,
+        21.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/space-rail/#6",
+      "radius": 0.0,
+      "rect": [
+        0.0,
+        272.0,
+        72.0,
+        436.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 741.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Preferences",
+      "inert": false,
+      "key": "open-preferences",
+      "label": "Preferences",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/space-rail/open-preferences",
+      "radius": 10.0,
+      "rect": [
+        0.0,
+        710.0,
+        42.0,
+        42.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/space-rail/open-preferences/#0",
+      "radius": 0.0,
+      "rect": [
+        10.5,
+        720.5,
+        21.0,
+        21.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "fill": "#333333ff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "rail-divider",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/rail-divider",
+      "radius": 0.0,
+      "rect": [
+        72.0,
+        0.0,
+        1.0,
+        760.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 17.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "code-space",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space",
+      "radius": 0.0,
+      "rect": [
+        73.0,
+        0.0,
+        1107.0,
+        760.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 17.5,
+      "blur": 0.0,
+      "fill": "#212121ff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "detail",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail",
+      "radius": 0.0,
+      "rect": [
+        78.16,
+        0.0,
+        1101.84,
+        760.0
+      ],
+      "role": "group",
+      "scale": 1.0,
+      "target": [
+        73.0,
+        0.0,
+        1107.0,
+        760.0
+      ]
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 17.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "editor-header",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header",
+      "radius": 0.0,
+      "rect": [
+        78.16,
+        0.0,
+        1101.84,
+        100.0
+      ],
+      "role": "group",
+      "scale": 1.0,
+      "target": [
+        73.0,
+        0.0,
+        1107.0,
+        100.0
+      ]
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 17.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header/#0",
+      "radius": 0.0,
+      "rect": [
+        78.16,
+        0.0,
+        1101.84,
+        36.0
+      ],
+      "role": "group",
+      "scale": 1.0,
+      "target": [
+        73.0,
+        0.0,
+        1107.0,
+        36.0
+      ]
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 17.5,
+      "blur": 0.0,
+      "color": "#e1e1e1ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "snippet-name",
+      "label": "Snippet name",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header/#0/snippet-name",
+      "radius": 0.0,
+      "rect": [
+        90.16,
+        5.0,
+        340.0,
+        26.0
+      ],
+      "role": "textbox",
+      "scale": 1.0,
+      "target": [
+        85.0,
+        5.0,
+        340.0,
+        26.0
+      ],
+      "text": "Plugin System",
+      "textSize": [
+        87.2,
+        16.25
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header/#0/#1",
+      "radius": 0.0,
+      "rect": [
+        434.16,
+        18.0,
+        621.84,
+        0.0
+      ],
+      "role": "group",
+      "scale": 1.0,
+      "target": [
+        429.0,
+        18.0,
+        627.0,
+        0.0
+      ]
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 25.0,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Screenshot preview",
+      "inert": false,
+      "key": "editor-image",
+      "label": "Screenshot preview",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header/#0/editor-image",
+      "radius": 5.0,
+      "rect": [
+        1060.0,
+        6.0,
+        24.0,
+        24.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header/#0/editor-image/#0",
+      "radius": 0.0,
+      "rect": [
+        1065.0,
+        11.0,
+        14.0,
+        14.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 25.0,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Add description",
+      "inert": false,
+      "key": "editor-description",
+      "label": "Add description",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header/#0/editor-description",
+      "radius": 5.0,
+      "rect": [
+        1088.0,
+        6.0,
+        24.0,
+        24.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header/#0/editor-description/#0",
+      "radius": 0.0,
+      "rect": [
+        1093.0,
+        11.0,
+        14.0,
+        14.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 25.0,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Hide sidebar",
+      "inert": false,
+      "key": "toggle-sidebar",
+      "label": "Hide sidebar",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header/#0/toggle-sidebar",
+      "radius": 5.0,
+      "rect": [
+        1116.0,
+        6.0,
+        24.0,
+        24.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header/#0/toggle-sidebar/#0",
+      "radius": 0.0,
+      "rect": [
+        1121.0,
+        11.0,
+        14.0,
+        14.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 25.0,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Secondary sidebar",
+      "inert": false,
+      "key": "toggle-secondary",
+      "label": "Secondary sidebar",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header/#0/toggle-secondary",
+      "radius": 5.0,
+      "rect": [
+        1144.0,
+        6.0,
+        24.0,
+        24.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header/#0/toggle-secondary/#0",
+      "radius": 0.0,
+      "rect": [
+        1149.0,
+        11.0,
+        14.0,
+        14.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "fill": "#333333ff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "editor-title-divider",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header/editor-title-divider",
+      "radius": 0.0,
+      "rect": [
+        78.16,
+        36.0,
+        1101.84,
+        1.0
+      ],
+      "role": "group",
+      "scale": 1.0,
+      "target": [
+        73.0,
+        36.0,
+        1107.0,
+        1.0
+      ]
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 57.38,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header/#2",
+      "radius": 0.0,
+      "rect": [
+        78.16,
+        37.0,
+        1101.84,
+        32.0
+      ],
+      "role": "group",
+      "scale": 1.0,
+      "target": [
+        73.0,
+        37.0,
+        1107.0,
+        32.0
+      ]
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 57.38,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "fragment-tabs",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header/#2/fragment-tabs",
+      "radius": 0.0,
+      "rect": [
+        86.16,
+        41.0,
+        86.13,
+        24.0
+      ],
+      "role": "group",
+      "scale": 1.0,
+      "target": [
+        81.0,
+        41.0,
+        86.13,
+        24.0
+      ]
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 57.38,
+      "blur": 0.0,
+      "fill": "#333333ff",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "fragment-tab-6",
+      "label": "pattern",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header/#2/fragment-tabs/fragment-tab-6",
+      "radius": 5.0,
+      "rect": [
+        86.16,
+        41.0,
+        60.13,
+        24.0
+      ],
+      "role": "tab",
+      "scale": 1.0,
+      "target": [
+        81.0,
+        41.0,
+        60.13,
+        24.0
+      ]
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 57.38,
+      "blur": 0.0,
+      "color": "#e1e1e1ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header/#2/fragment-tabs/fragment-tab-6/#0",
+      "radius": 0.0,
+      "rect": [
+        94.16,
+        44.88,
+        44.13,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "target": [
+        89.0,
+        44.88,
+        44.13,
+        16.25
+      ],
+      "text": "pattern",
+      "textSize": [
+        44.13,
+        16.25
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 60.0,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Add fragment",
+      "inert": false,
+      "key": "add-fragment",
+      "label": "Add fragment",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header/#2/fragment-tabs/add-fragment",
+      "radius": 5.0,
+      "rect": [
+        148.29,
+        41.0,
+        24.0,
+        24.0
+      ],
+      "role": "button",
+      "scale": 1.0,
+      "target": [
+        143.13,
+        41.0,
+        24.0,
+        24.0
+      ]
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header/#2/fragment-tabs/add-fragment/#0",
+      "radius": 0.0,
+      "rect": [
+        153.29,
+        46.0,
+        14.0,
+        14.0
+      ],
+      "role": "icon",
+      "scale": 1.0,
+      "target": [
+        148.13,
+        46.0,
+        14.0,
+        14.0
+      ]
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header/#2/#1",
+      "radius": 0.0,
+      "rect": [
+        172.29,
+        53.0,
+        996.51,
+        0.0
+      ],
+      "role": "group",
+      "scale": 1.0,
+      "target": [
+        167.13,
+        53.0,
+        1001.67,
+        0.0
+      ]
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 57.0,
+      "blur": 0.0,
+      "color": "#696969ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header/#2/#2",
+      "radius": 0.0,
+      "rect": [
+        1168.8,
+        45.5,
+        3.2,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "",
+      "textSize": [
+        0.0,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "fill": "#333333ff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "editor-tabs-divider",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header/editor-tabs-divider",
+      "radius": 0.0,
+      "rect": [
+        78.16,
+        69.0,
+        1101.84,
+        1.0
+      ],
+      "role": "group",
+      "scale": 1.0,
+      "target": [
+        73.0,
+        69.0,
+        1107.0,
+        1.0
+      ]
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "editor-description-empty",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header/editor-description-empty",
+      "radius": 0.0,
+      "rect": [
+        78.16,
+        70.0,
+        1101.84,
+        0.0
+      ],
+      "role": "group",
+      "scale": 1.0,
+      "target": [
+        73.0,
+        70.0,
+        1107.0,
+        0.0
+      ]
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 89.0,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "editor-tags",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header/editor-tags",
+      "radius": 0.0,
+      "rect": [
+        78.16,
+        70.0,
+        1101.84,
+        30.0
+      ],
+      "role": "group",
+      "scale": 1.0,
+      "target": [
+        73.0,
+        70.0,
+        1107.0,
+        30.0
+      ]
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 89.0,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "snippet-tag-chips",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header/editor-tags/snippet-tag-chips",
+      "radius": 0.0,
+      "rect": [
+        88.16,
+        76.0,
+        69.42,
+        18.0
+      ],
+      "role": "group",
+      "scale": 1.0,
+      "target": [
+        83.0,
+        76.0,
+        69.42,
+        18.0
+      ]
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 89.0,
+      "blur": 0.0,
+      "fill": "#3c3c3cff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "snippet-tag-5",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header/editor-tags/snippet-tag-chips/snippet-tag-5",
+      "radius": 3.0,
+      "rect": [
+        88.16,
+        76.0,
+        69.42,
+        18.0
+      ],
+      "role": "group",
+      "scale": 1.0,
+      "target": [
+        83.0,
+        76.0,
+        69.42,
+        18.0
+      ]
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 89.0,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header/editor-tags/snippet-tag-chips/snippet-tag-5/#0",
+      "radius": 0.0,
+      "rect": [
+        94.16,
+        77.5,
+        41.42,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "target": [
+        89.0,
+        77.5,
+        41.42,
+        15.0
+      ],
+      "text": "pattern",
+      "textSize": [
+        41.42,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 89.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "remove-tag-5",
+      "label": "Remove tag pattern",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header/editor-tags/snippet-tag-chips/snippet-tag-5/remove-tag-5",
+      "radius": 0.0,
+      "rect": [
+        139.59,
+        79.0,
+        12.0,
+        12.0
+      ],
+      "role": "button",
+      "scale": 1.0,
+      "target": [
+        134.42,
+        79.0,
+        12.0,
+        12.0
+      ]
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header/editor-tags/snippet-tag-chips/snippet-tag-5/remove-tag-5/#0",
+      "radius": 0.0,
+      "rect": [
+        141.09,
+        80.5,
+        9.0,
+        9.0
+      ],
+      "role": "icon",
+      "scale": 1.0,
+      "target": [
+        135.92,
+        80.5,
+        9.0,
+        9.0
+      ]
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 86.5,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "snippet-tags-input",
+      "label": "Add tag",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-header/editor-tags/snippet-tags-input",
+      "radius": 0.0,
+      "rect": [
+        161.59,
+        75.0,
+        1008.41,
+        20.0
+      ],
+      "role": "textbox",
+      "scale": 1.0,
+      "target": [
+        156.42,
+        75.0,
+        1013.58,
+        20.0
+      ],
+      "text": "",
+      "textSize": [
+        0.0,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 122.5,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "cursor": "text",
+      "fill": "#212121ff",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "snippet-editor",
+      "label": "Snippet editor",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/snippet-editor",
+      "radius": 0.0,
+      "rect": [
+        78.16,
+        100.0,
+        1101.84,
+        637.0
+      ],
+      "role": "textbox",
+      "scale": 1.0,
+      "target": [
+        73.0,
+        100.0,
+        1107.0,
+        637.0
+      ],
+      "text": "interface PluginContext {\n  config: Record<string, unknown>\n  hooks: HookRegistry\n  logger: Logger\n}\n\ninterface Plugin {\n  name: string\n  version: string\n  setup(ctx: PluginContext): void | Promise<void>\n  teardown?(): void | Promise<void>\n}\n\ntype HookCallback = (...args: any[]) => any | Promise<any>\n\nclass HookRegistry {\n  private hooks = new Map<string, HookCallback[]>()\n\n  register(name: string, callback: HookCallback) {\n    if (!this.hooks.has(name)) {\n      this.hooks.set(name, [])\n    }\n    this.hooks.get(name)!.push(callback)\n  }\n\n  async call<T = void>(name: string, ...args: any[]): Promise<T[]> {\n    const callbacks = this.hooks.get(name) ?? []\n    const results: T[] = []\n    for (const cb of callbacks) {\n      results.push(await cb(...args))\n    }\n    return results\n  }\n\n  async waterfall<T>(name: string, initial: T): Promise<T> {\n    let value = initial\n    for (const cb of this.hooks.get(name) ?? []) {\n      value = await cb(value)\n    }\n    return value\n  }\n}",
+      "textSize": [
+        565.22,
+        840.0
+      ],
+      "textStyle": {
+        "family": "DejaVu Sans Mono",
+        "italic": false,
+        "lineHeight": 20.0,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 738.0,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "editor-footer",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-footer",
+      "radius": 0.0,
+      "rect": [
+        78.16,
+        737.0,
+        1101.84,
+        23.0
+      ],
+      "role": "group",
+      "scale": 1.0,
+      "target": [
+        73.0,
+        737.0,
+        1107.0,
+        23.0
+      ]
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "fill": "#333333ff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "editor-footer-divider",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-footer/editor-footer-divider",
+      "radius": 0.0,
+      "rect": [
+        78.16,
+        737.0,
+        1101.84,
+        1.0
+      ],
+      "role": "group",
+      "scale": 1.0,
+      "target": [
+        73.0,
+        737.0,
+        1107.0,
+        1.0
+      ]
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 753.0,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-footer/#1",
+      "radius": 0.0,
+      "rect": [
+        78.16,
+        738.0,
+        1101.84,
+        22.0
+      ],
+      "role": "group",
+      "scale": 1.0,
+      "target": [
+        73.0,
+        738.0,
+        1107.0,
+        22.0
+      ]
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 753.0,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": true,
+      "inert": false,
+      "key": "language-picker",
+      "label": "Select language, current TypeScript",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-footer/#1/language-picker",
+      "radius": 3.0,
+      "rect": [
+        90.16,
+        739.0,
+        70.39,
+        20.0
+      ],
+      "role": "button",
+      "scale": 1.0,
+      "target": [
+        85.0,
+        739.0,
+        70.39,
+        20.0
+      ]
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 753.0,
+      "blur": 0.0,
+      "color": "#696969ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-footer/#1/language-picker/#0",
+      "radius": 0.0,
+      "rect": [
+        94.16,
+        741.5,
+        62.39,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "target": [
+        89.0,
+        741.5,
+        62.39,
+        15.0
+      ],
+      "text": "TypeScript",
+      "textSize": [
+        62.39,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-footer/#1/#1",
+      "radius": 0.0,
+      "rect": [
+        160.55,
+        749.0,
+        938.59,
+        0.0
+      ],
+      "role": "group",
+      "scale": 1.0,
+      "target": [
+        155.39,
+        749.0,
+        943.75,
+        0.0
+      ]
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 753.0,
+      "blur": 0.0,
+      "color": "#696969ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "moving": true,
+      "opacity": 1.0,
+      "path": "kit-root/app/code-space/detail/editor-footer/#1/#2",
+      "radius": 0.0,
+      "rect": [
+        1099.14,
+        741.5,
+        68.86,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Ln 42, Col 2",
+      "textSize": [
+        68.86,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    }
+  ],
+  "pointer": {
+    "at": [
+      598.41,
+      132.0
+    ],
+    "cursor": "text"
+  },
+  "reduced_motion": false,
+  "scale": 2.0,
+  "t": 1.0,
+  "time_scale": 1.0,
+  "title": "Scripta",
+  "viewport": [
+    1180.0,
+    760.0
+  ],
+  "warnings": []
+}

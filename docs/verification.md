@@ -58,6 +58,8 @@ Artifact: [rendered code-space PNG](assets/masscode-demo.png).
 
 The scene reproduces the massCode code-space shell: 72px space rail, resizable sidebar and snippet list, massCode-like folder/tag navigation, bordered 61px virtual snippet rows, fragment tabs, line-numbered syntax-highlighted editor, language/cursor footer, and reference demo chronology. First-frame cost includes startup, GPU initialization, font shaping, syntax highlighting and demo-vault seeding.
 
+`fixtures/scripts/layout-editor-only-flow.json` opens the command palette, accepts `>layout editor only`, and verifies that the code workspace renders only the editor while `.masscode/ui-state.json` persists `codeLayoutMode: editor-only` (`docs/assets/layout-editor-only.png`). Layout modes are space-scoped for code/notes/HTTP; all-panels shows sidebar/list/editor, list+editor hides the primary sidebar, editor-only additionally hides the list, and Cmd/Ctrl+B follows massCode’s all-panels ↔ list+editor primary-sidebar toggle.
+
 `fixtures/scripts/snippet-sort-flow.json` cycles the snippet sort field to UpdatedAt and toggles ascending order; the semantic rows reorder as Gamma, Beta, Alpha and `.masscode/ui-state.json` persists `sort: UpdatedAt` plus `order: Asc` (`docs/assets/snippet-sort.png`). Library rows and tags now render live counts for inbox/favorites/all/trash/tag-filtered nondeleted snippets.
 
 Folder drag/drop is covered by `fixtures/scripts/drag-folder-flow.json`: dragging the TypeScript folder onto JavaScript moves the real directory to `code/JavaScript/TypeScript`, including its snippet files. Latest observed output:

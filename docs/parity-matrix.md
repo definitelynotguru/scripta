@@ -29,7 +29,7 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 | --- | --- | --- |
 | Space rail | 54 px left rail with Code, Notes, HTTP, Math, Drawings, Tools; settings at bottom; active icon tile; cloud/semantic/support status affordances | **partial**: native left rail with all six spaces/settings and active tiles exists; exact width, cloud/semantic/support affordances missing |
 | Route preservation | Active space and notes subroute persist in `store.app`; restored on launch | **partial**: active space/workspace state persists through Scripta UI state; exact notes subroute restoration missing |
-| Layout modes | `all-panels`, `list-editor`, `editor-only`; panel widths/heights persisted | **missing** |
+| Layout modes | `all-panels`, `list-editor`, `editor-only`; panel widths/heights persisted | **partial**: space-scoped code/notes/HTTP modes exist, command-palette layout commands and Cmd/Ctrl+B primary-sidebar toggle persist, and panel widths persist; native View-menu items/accelerators and exact per-space panel ratio restoration missing |
 | Resizable panels | Sidebar/list/editor drag handles with minimum widths and persisted dimensions | **partial**: drag/double-click reset exists and dimensions persist across restarts |
 | Native menus | Electron application/context menus, edit roles, platform shortcuts | **missing** |
 | Deep links | `masscode://goto?snippetId=...` and related navigation | **missing** |

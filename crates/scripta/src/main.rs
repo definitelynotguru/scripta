@@ -123,12 +123,24 @@ enum FolderDropPosition {
     Center,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum LayoutMode {
+    #[default]
+    AllPanels,
+    ListEditor,
+    EditorOnly,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 struct PersistedUi {
     active_space: Option<Space>,
     library_mode: Option<LibraryMode>,
     sidebar_hidden: bool,
+    code_layout_mode: Option<LayoutMode>,
+    notes_layout_mode: Option<LayoutMode>,
+    http_layout_mode: Option<LayoutMode>,
     sidebar_width: Option<f32>,
     list_width: Option<f32>,
     selected_folder: Option<Id>,
@@ -425,6 +437,9 @@ enum CommandPaletteTarget {
     NewMathSheet,
     NewDrawing,
     Preferences,
+    LayoutAllPanels,
+    LayoutListEditor,
+    LayoutEditorOnly,
 }
 
 #[derive(Clone, Debug)]
@@ -621,6 +636,9 @@ struct State {
     active_space: Space,
     library_mode: LibraryMode,
     sidebar_hidden: bool,
+    code_layout_mode: LayoutMode,
+    notes_layout_mode: LayoutMode,
+    http_layout_mode: LayoutMode,
     sidebar_width: f32,
     list_width: f32,
     selected_folder: Option<Id>,
@@ -940,6 +958,15 @@ impl State {
             active_space: Space::Code,
             library_mode: LibraryMode::Inbox,
             sidebar_hidden: false,
+            code_layout_mode: persisted
+                .code_layout_mode
+                .unwrap_or(if persisted.sidebar_hidden {
+                    LayoutMode::EditorOnly
+                } else {
+                    LayoutMode::AllPanels
+                }),
+            notes_layout_mode: persisted.notes_layout_mode.unwrap_or_default(),
+            http_layout_mode: persisted.http_layout_mode.unwrap_or_default(),
             sidebar_width: 200.0,
             list_width: 300.0,
             selected_folder: None,
@@ -1064,6 +1091,9 @@ impl State {
             active_space: Some(self.active_space),
             library_mode: Some(self.library_mode),
             sidebar_hidden: self.sidebar_hidden,
+            code_layout_mode: Some(self.code_layout_mode),
+            notes_layout_mode: Some(self.notes_layout_mode),
+            http_layout_mode: Some(self.http_layout_mode),
             sidebar_width: Some(self.sidebar_width),
             list_width: Some(self.list_width),
             selected_folder: self.selected_folder,
@@ -1189,6 +1219,43 @@ impl State {
         }
         self.active_space = space;
         self.persist_ui();
+    }
+
+    fn active_layout_mode(&self) -> LayoutMode {
+        match self.active_space {
+            Space::Code => self.code_layout_mode,
+            Space::Notes => self.notes_layout_mode,
+            Space::Http => self.http_layout_mode,
+            _ => LayoutMode::AllPanels,
+        }
+    }
+
+    fn set_layout_mode(&mut self, mode: LayoutMode) {
+        match self.active_space {
+            Space::Code => self.code_layout_mode = mode,
+            Space::Notes => self.notes_layout_mode = mode,
+            Space::Http => self.http_layout_mode = mode,
+            _ => return,
+        }
+        self.sidebar_hidden = mode != LayoutMode::AllPanels;
+        self.status = format!(
+            "Layout: {}",
+            match mode {
+                LayoutMode::AllPanels => "all panels",
+                LayoutMode::ListEditor => "list + editor",
+                LayoutMode::EditorOnly => "editor only",
+            }
+        );
+        self.persist_ui();
+    }
+
+    fn toggle_primary_sidebar(&mut self) {
+        let next = if self.active_layout_mode() == LayoutMode::AllPanels {
+            LayoutMode::ListEditor
+        } else {
+            LayoutMode::AllPanels
+        };
+        self.set_layout_mode(next);
     }
 
     fn refresh_note_visible(&mut self) {
@@ -5205,6 +5272,21 @@ log: {log}"
                 subtitle: "Application settings".into(),
                 target: target.clone(),
             }),
+            CommandPaletteTarget::LayoutAllPanels => Some(CommandPaletteResult {
+                title: "Layout: all panels".into(),
+                subtitle: "Show sidebar, list, and editor".into(),
+                target: target.clone(),
+            }),
+            CommandPaletteTarget::LayoutListEditor => Some(CommandPaletteResult {
+                title: "Layout: list + editor".into(),
+                subtitle: "Hide the primary sidebar".into(),
+                target: target.clone(),
+            }),
+            CommandPaletteTarget::LayoutEditorOnly => Some(CommandPaletteResult {
+                title: "Layout: editor only".into(),
+                subtitle: "Hide sidebar and list panels".into(),
+                target: target.clone(),
+            }),
         }
     }
 
@@ -5394,6 +5476,9 @@ log: {log}"
             CommandPaletteTarget::NewMathSheet,
             CommandPaletteTarget::NewDrawing,
             CommandPaletteTarget::Preferences,
+            CommandPaletteTarget::LayoutAllPanels,
+            CommandPaletteTarget::LayoutListEditor,
+            CommandPaletteTarget::LayoutEditorOnly,
         ] {
             if let Some(result) = self.command_palette_result_for_target(&target) {
                 push(result, &mut scored);
@@ -5770,6 +5855,15 @@ log: {log}"
             }
             CommandPaletteTarget::Preferences => {
                 self.select_space(Space::Settings);
+            }
+            CommandPaletteTarget::LayoutAllPanels => {
+                self.set_layout_mode(LayoutMode::AllPanels);
+            }
+            CommandPaletteTarget::LayoutListEditor => {
+                self.set_layout_mode(LayoutMode::ListEditor);
+            }
+            CommandPaletteTarget::LayoutEditorOnly => {
+                self.set_layout_mode(LayoutMode::EditorOnly);
             }
         }
     }
@@ -8749,7 +8843,7 @@ fn editor_header(s: &State, snippet: &Snippet) -> El {
                     "toggle-sidebar".into(),
                     &icons::PANEL_LEFT,
                     "Hide sidebar",
-                    |s: &mut State, _: &mut Tx| s.sidebar_hidden = !s.sidebar_hidden,
+                    |s: &mut State, _: &mut Tx| s.toggle_primary_sidebar(),
                 ))
                 .child(small_icon_button(
                     "toggle-secondary".into(),
@@ -12655,26 +12749,29 @@ fn notes_space(s: &State) -> El {
         return note_presentation(s);
     }
     let content: El = match s.notes_view {
-        NotesView::Workspace => row()
-            .key("notes-workspace-columns")
-            .w_full()
-            .grow(1.0)
-            .min_h(0.0)
-            .child(notes_list(s))
-            .child(resize_handle("list-resize", false))
-            .child(note_detail(s))
-            .into(),
+        NotesView::Workspace => {
+            let mut workspace = row()
+                .key("notes-workspace-columns")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0);
+            if s.notes_layout_mode != LayoutMode::EditorOnly {
+                workspace = workspace
+                    .child(notes_list(s))
+                    .child(resize_handle("list-resize", false));
+            }
+            workspace.child(note_detail(s)).into()
+        }
         NotesView::Dashboard => notes_dashboard(s),
         NotesView::Graph => notes_graph_view(s),
     };
-    row()
-        .key("notes-space")
-        .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .child(notes_sidebar(s))
-        .child(resize_handle("sidebar-resize", true))
-        .child(content)
+    let mut space = row().key("notes-space").w_full().grow(1.0).min_h(0.0);
+    if s.notes_layout_mode == LayoutMode::AllPanels {
+        space = space
+            .child(notes_sidebar(s))
+            .child(resize_handle("sidebar-resize", true));
+    }
+    space.child(content)
 }
 
 fn http_method_label(request: &HttpRequest) -> String {
@@ -17333,20 +17430,19 @@ fn http_space(s: &State) -> El {
         .w_full()
         .grow(1.0)
         .min_h(0.0)
-        .child(
-            row()
-                .key("http-space")
-                .w_full()
-                .grow(1.0)
-                .min_h(0.0)
-                .child(http_sidebar(s))
-                .child(resize_handle("sidebar-resize", true))
-                .child(if s.http_folder_panel_open {
-                    http_collection_panel(s)
-                } else {
-                    http_detail(s)
-                }),
-        )
+        .child({
+            let mut space = row().key("http-space").w_full().grow(1.0).min_h(0.0);
+            if s.http_layout_mode == LayoutMode::AllPanels {
+                space = space
+                    .child(http_sidebar(s))
+                    .child(resize_handle("sidebar-resize", true));
+            }
+            space.child(if s.http_folder_panel_open {
+                http_collection_panel(s)
+            } else {
+                http_detail(s)
+            })
+        })
         .child(dock)
         .child(http_devtools_footer(s))
         .into()
@@ -19628,6 +19724,9 @@ fn command_palette_overlay(s: &State, window_width: f32, window_height: f32) -> 
             CommandPaletteTarget::NewMathSheet => "∑",
             CommandPaletteTarget::OpenHttpSettings | CommandPaletteTarget::Preferences => "⚙",
             CommandPaletteTarget::OpenHttpEnvironments => "◎",
+            CommandPaletteTarget::LayoutAllPanels
+            | CommandPaletteTarget::LayoutListEditor
+            | CommandPaletteTarget::LayoutEditorOnly => "▦",
         };
         let selected_row = selected == Some(index);
         let target = result.target.clone();
@@ -19867,16 +19966,18 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     } else if s.active_space == Space::Settings {
         settings_space(s)
     } else if s.active_space == Space::Code {
-        row()
-            .key("code-space")
-            .w_full()
-            .grow(1.0)
-            .min_h(0.0)
-            .child(sidebar(s))
-            .child(resize_handle("sidebar-resize", true))
-            .child(snippet_list(s))
-            .child(resize_handle("list-resize", false))
-            .child(detail(s))
+        let mut space = row().key("code-space").w_full().grow(1.0).min_h(0.0);
+        if s.code_layout_mode == LayoutMode::AllPanels {
+            space = space
+                .child(sidebar(s))
+                .child(resize_handle("sidebar-resize", true));
+        }
+        if s.code_layout_mode != LayoutMode::EditorOnly {
+            space = space
+                .child(snippet_list(s))
+                .child(resize_handle("list-resize", false));
+        }
+        space.child(detail(s))
     } else {
         row()
             .key("unported-space")
@@ -20832,8 +20933,7 @@ fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             true
         }
         Key::Command('b') => {
-            s.sidebar_hidden = !s.sidebar_hidden;
-            s.persist_ui();
+            s.toggle_primary_sidebar();
             true
         }
         Key::Delete => {
