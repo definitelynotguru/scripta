@@ -1735,6 +1735,8 @@ fn preferences_store_round_trips_atomically() {
             preferences.http_timeout_ms = 1234;
             preferences.http_max_redirects = 2;
             preferences.http_follow_redirects = false;
+            preferences.http_wrap_lines = false;
+            preferences.http_auto_switch_to_response = false;
             preferences.show_snippet_descriptions = true;
             preferences.notes_dashboard_graph_preview = false;
             preferences.tasks_auto_cleanup_completed = "7d".into();
@@ -1754,6 +1756,8 @@ fn preferences_store_round_trips_atomically() {
     assert_eq!(reloaded.preferences().http_timeout_ms, 1234);
     assert_eq!(reloaded.preferences().http_max_redirects, 2);
     assert!(!reloaded.preferences().http_follow_redirects);
+    assert!(!reloaded.preferences().http_wrap_lines);
+    assert!(!reloaded.preferences().http_auto_switch_to_response);
     assert!(reloaded.preferences().show_snippet_descriptions);
     assert!(!reloaded.preferences().notes_dashboard_graph_preview);
     assert_eq!(reloaded.preferences().tasks_auto_cleanup_completed, "7d");

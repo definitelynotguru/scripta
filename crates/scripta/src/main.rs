@@ -1923,6 +1923,14 @@ fn http_history_snapshot_content(request_tab: bool, snapshot: &HttpHistorySnapsh
     }
 }
 
+fn http_wrapped_editor(input: El, wrap_lines: bool) -> El {
+    if wrap_lines {
+        input.wrap()
+    } else {
+        input.nowrap()
+    }
+}
+
 impl State {
     fn open() -> Self {
         let root = std::env::var_os("MASSCODE_VAULT")
@@ -4881,6 +4889,20 @@ runtime:
         let encode = !self.preferences.preferences().http_encode_url;
         self.update_preferences(move |preferences| {
             preferences.http_encode_url = encode;
+        });
+    }
+
+    fn toggle_preferred_http_wrap_lines(&mut self) {
+        let wrap = !self.preferences.preferences().http_wrap_lines;
+        self.update_preferences(move |preferences| {
+            preferences.http_wrap_lines = wrap;
+        });
+    }
+
+    fn toggle_preferred_http_auto_switch(&mut self) {
+        let auto = !self.preferences.preferences().http_auto_switch_to_response;
+        self.update_preferences(move |preferences| {
+            preferences.http_auto_switch_to_response = auto;
         });
     }
 
@@ -7923,6 +7945,9 @@ log: {log}"
         });
         self.http_response_receiver = Some(receiver);
         self.http_script_results.clear();
+        if self.preferences.preferences().http_auto_switch_to_response {
+            self.http_response_tab = HttpResponseTab::Response;
+        }
         self.status = "Sending request…".into();
     }
 
@@ -16167,7 +16192,7 @@ fn http_response_body_view(s: &State, response: &HttpResponseSnapshot) -> El {
         "text"
     };
     let spans = syntax_spans(&s.http_response_body_edit.text, language);
-    text_input(&s.http_response_body_edit, type_::BODY.mono().lh(20.0))
+    let input = text_input(&s.http_response_body_edit, type_::BODY.mono().lh(20.0))
         .key("http-response-body-viewer")
         .label("HTTP response body")
         .placeholder("", MC.faint)
@@ -16195,8 +16220,8 @@ fn http_response_body_view(s: &State, response: &HttpResponseSnapshot) -> El {
                 .line_number_color(MC.faint)
                 .gutter_divider(Color::TRANSPARENT),
         )
-        .on_edit(|s: &mut State| &mut s.http_response_body_edit)
-        .into()
+        .on_edit(|s: &mut State| &mut s.http_response_body_edit);
+    http_wrapped_editor(input, s.preferences.preferences().http_wrap_lines).into()
 }
 
 fn http_response_headers_view(response: &HttpResponseSnapshot) -> El {
@@ -17718,7 +17743,7 @@ fn http_detail(s: &State) -> El {
                         .px(8.0)
                         .py(5.0)
                         .gap(4.0)
-                        .child(
+                        .child(http_wrapped_editor(
                             text_input(&s.http_graphql_query_edit, type_::BODY.mono().lh(17.0))
                                 .key("http-graphql-query-editor")
                                 .label("GraphQL query")
@@ -17736,7 +17761,8 @@ fn http_detail(s: &State) -> El {
                                 .on_input_change(|s: &mut State, tx: &mut Tx| {
                                     s.mark_http_dirty(tx)
                                 }),
-                        )
+                            s.preferences.preferences().http_wrap_lines,
+                        ))
                         .child(
                             row()
                                 .key("http-graphql-operation-row")
@@ -17779,7 +17805,7 @@ fn http_detail(s: &State) -> El {
                                         .child(text("choose").font(type_::LABEL).color(MC.text)),
                                 ),
                         )
-                        .child(
+                        .child(http_wrapped_editor(
                             text_input(&s.http_graphql_variables_edit, type_::BODY.mono().lh(16.0))
                                 .key("http-graphql-variables-editor")
                                 .label("GraphQL variables JSON")
@@ -17797,23 +17823,27 @@ fn http_detail(s: &State) -> El {
                                 .on_input_change(|s: &mut State, tx: &mut Tx| {
                                     s.mark_http_dirty(tx)
                                 }),
-                        )
+                            s.preferences.preferences().http_wrap_lines,
+                        ))
                         .into()
                 } else {
-                    text_input(&s.http_body_edit, type_::BODY.mono().lh(18.0))
-                        .key("http-body-editor")
-                        .label("Request body")
-                        .placeholder("Request body", MC.faint)
-                        .color(MC.text)
-                        .caret(MC.text_strong, MC.accent.alpha(0.25))
-                        .w_full()
-                        .h(145.0)
-                        .px(10.0)
-                        .py(8.0)
-                        .fill(MC.editor)
-                        .return_inserts_newline(true)
-                        .on_edit(|s: &mut State| &mut s.http_body_edit)
-                        .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx))
+                    http_wrapped_editor(
+                        text_input(&s.http_body_edit, type_::BODY.mono().lh(18.0))
+                            .key("http-body-editor")
+                            .label("Request body")
+                            .placeholder("Request body", MC.faint)
+                            .color(MC.text)
+                            .caret(MC.text_strong, MC.accent.alpha(0.25))
+                            .w_full()
+                            .h(145.0)
+                            .px(10.0)
+                            .py(8.0)
+                            .fill(MC.editor)
+                            .return_inserts_newline(true)
+                            .on_edit(|s: &mut State| &mut s.http_body_edit)
+                            .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx)),
+                        s.preferences.preferences().http_wrap_lines,
+                    )
                 },
             )
             .into(),
@@ -19020,6 +19050,7 @@ fn http_detail(s: &State) -> El {
                                     },
                                     content
                                 ))
+                                .wrap_code(s.preferences.preferences().http_wrap_lines)
                                 .build(&KIT),
                             ),
                     )
@@ -21294,6 +21325,56 @@ fn settings_space(s: &State) -> El {
                         text(if preferences.http_encode_url { "On" } else { "Off" })
                             .font(type_::LABEL)
                             .color(if preferences.http_encode_url { MC.success } else { MC.muted }),
+                    ),
+            )
+            .child(
+                row()
+                    .key("setting-http-wrap-lines")
+                    .role("button")
+                    .label("Toggle HTTP line wrapping")
+                    .focusable(true)
+                    .h(38.0)
+                    .px(10.0)
+                    .center_y()
+                    .radius(5.0)
+                    .fill(MC.list)
+                    .hover(MC.hover)
+                    .on_press(|s: &mut State, _: &mut Tx| s.toggle_preferred_http_wrap_lines())
+                    .child(
+                        col()
+                            .grow(1.0)
+                            .child(text("Wrap lines").font(type_::BODY).color(MC.text))
+                            .child(text("Wrap long lines in HTTP editors and viewers").font(type_::LABEL).color(MC.faint)),
+                    )
+                    .child(
+                        text(if preferences.http_wrap_lines { "On" } else { "Off" })
+                            .font(type_::LABEL)
+                            .color(if preferences.http_wrap_lines { MC.success } else { MC.muted }),
+                    ),
+            )
+            .child(
+                row()
+                    .key("setting-http-auto-response")
+                    .role("button")
+                    .label("Toggle automatic response focus")
+                    .focusable(true)
+                    .h(38.0)
+                    .px(10.0)
+                    .center_y()
+                    .radius(5.0)
+                    .fill(MC.list)
+                    .hover(MC.hover)
+                    .on_press(|s: &mut State, _: &mut Tx| s.toggle_preferred_http_auto_switch())
+                    .child(
+                        col()
+                            .grow(1.0)
+                            .child(text("Auto-switch to response").font(type_::BODY).color(MC.text))
+                            .child(text("Focus the response when a request starts or finishes").font(type_::LABEL).color(MC.faint)),
+                    )
+                    .child(
+                        text(if preferences.http_auto_switch_to_response { "On" } else { "Off" })
+                            .font(type_::LABEL)
+                            .color(if preferences.http_auto_switch_to_response { MC.success } else { MC.muted }),
                     ),
             )
             .child(
@@ -24256,11 +24337,9 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         s.record_http_console_execution(&request, &response, &final_url, duration_ms, &script_runs);
         s.http_script_results = script_runs;
         if s.http_selected == Some(id) {
-            s.http_response_tab = if response.error.is_some() {
-                HttpResponseTab::History
-            } else {
-                HttpResponseTab::Response
-            };
+            if s.preferences.preferences().http_auto_switch_to_response {
+                s.http_response_tab = HttpResponseTab::Response;
+            }
             s.http_response_size_bytes = Some(response.body.len() as u64);
             s.http_response_duration_ms = Some(duration_ms);
             let response_body = formatted_http_response_body(&response);

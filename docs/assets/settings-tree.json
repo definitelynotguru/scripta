@@ -181,7 +181,7 @@
                           79.0,
                           45.0,
                           188.0,
-                          123.0
+                          154.0
                         ],
                         "children": [
                           {
@@ -243,6 +243,21 @@
                             "key": "settings-section-3",
                             "name": "Open settings section About",
                             "role": "button"
+                          },
+                          {
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              79.0,
+                              169.0,
+                              188.0,
+                              30.0
+                            ],
+                            "key": "settings-section-4",
+                            "name": "Open settings section Notes",
+                            "role": "button"
                           }
                         ],
                         "key": "settings-sections",
@@ -277,7 +292,7 @@
                           304.0,
                           20.0,
                           852.0,
-                          351.3
+                          495.3
                         ],
                         "children": [
                           {
@@ -503,10 +518,7 @@
                             ],
                             "key": "setting-http-encode-url",
                             "name": "Toggle URL encoding",
-                            "role": "button",
-                            "states": [
-                              "focused"
-                            ]
+                            "role": "button"
                           },
                           {
                             "actions": [
@@ -523,7 +535,101 @@
                               {
                                 "bounds": [
                                   314.0,
-                                  344.1,
+                                  336.6,
+                                  814.2,
+                                  16.3
+                                ],
+                                "name": "Wrap lines",
+                                "role": "label"
+                              },
+                              {
+                                "bounds": [
+                                  314.0,
+                                  352.9,
+                                  814.2,
+                                  15.0
+                                ],
+                                "name": "Wrap long lines in HTTP editors and viewers",
+                                "role": "label"
+                              },
+                              {
+                                "bounds": [
+                                  1128.2,
+                                  344.8,
+                                  17.8,
+                                  15.0
+                                ],
+                                "name": "Off",
+                                "role": "label"
+                              }
+                            ],
+                            "key": "setting-http-wrap-lines",
+                            "name": "Toggle HTTP line wrapping",
+                            "role": "button"
+                          },
+                          {
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              304.0,
+                              381.3,
+                              852.0,
+                              38.0
+                            ],
+                            "children": [
+                              {
+                                "bounds": [
+                                  314.0,
+                                  384.6,
+                                  814.2,
+                                  16.3
+                                ],
+                                "name": "Auto-switch to response",
+                                "role": "label"
+                              },
+                              {
+                                "bounds": [
+                                  314.0,
+                                  400.9,
+                                  814.2,
+                                  15.0
+                                ],
+                                "name": "Focus the response when a request starts or finishes",
+                                "role": "label"
+                              },
+                              {
+                                "bounds": [
+                                  1128.2,
+                                  392.8,
+                                  17.8,
+                                  15.0
+                                ],
+                                "name": "Off",
+                                "role": "label"
+                              }
+                            ],
+                            "key": "setting-http-auto-response",
+                            "name": "Toggle automatic response focus",
+                            "role": "button"
+                          },
+                          {
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              304.0,
+                              429.3,
+                              852.0,
+                              38.0
+                            ],
+                            "children": [
+                              {
+                                "bounds": [
+                                  314.0,
+                                  440.1,
                                   809.3,
                                   16.3
                                 ],
@@ -533,7 +639,7 @@
                               {
                                 "bounds": [
                                   1123.3,
-                                  344.8,
+                                  440.8,
                                   22.8,
                                   15.0
                                 ],
@@ -544,6 +650,56 @@
                             "key": "setting-http-preview-format",
                             "name": "Cycle default preview format",
                             "role": "button"
+                          },
+                          {
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              304.0,
+                              477.3,
+                              852.0,
+                              38.0
+                            ],
+                            "children": [
+                              {
+                                "bounds": [
+                                  314.0,
+                                  480.6,
+                                  819.3,
+                                  16.3
+                                ],
+                                "name": "History",
+                                "role": "label"
+                              },
+                              {
+                                "bounds": [
+                                  314.0,
+                                  496.9,
+                                  819.3,
+                                  15.0
+                                ],
+                                "name": "Responses kept per request",
+                                "role": "label"
+                              },
+                              {
+                                "bounds": [
+                                  1133.3,
+                                  488.8,
+                                  12.7,
+                                  15.0
+                                ],
+                                "name": "10",
+                                "role": "label"
+                              }
+                            ],
+                            "key": "setting-http-history-limit",
+                            "name": "Choose HTTP history limit",
+                            "role": "button",
+                            "states": [
+                              "focused"
+                            ]
                           }
                         ],
                         "key": "settings-http",
@@ -581,8 +737,8 @@
     "name": "Scripta",
     "role": "window"
   },
-  "anim_t": 3.3000000000000016,
-  "animating": true,
+  "anim_t": 5.299999999999997,
+  "animating": false,
   "dark_system": true,
   "elements": [
     {
@@ -1172,7 +1328,7 @@
         79.0,
         45.0,
         188.0,
-        123.0
+        154.0
       ],
       "role": "group",
       "scale": 1.0
@@ -1427,6 +1583,68 @@
     },
     {
       "backdropBlur": 0.0,
+      "baseline": 188.38,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "settings-section-4",
+      "label": "Open settings section Notes",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-sidebar/settings-sections/settings-section-4",
+      "radius": 4.0,
+      "rect": [
+        79.0,
+        169.0,
+        188.0,
+        30.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 188.38,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-sidebar/settings-sections/settings-section-4/#0",
+      "radius": 0.0,
+      "rect": [
+        88.0,
+        175.88,
+        36.16,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Notes",
+      "textSize": [
+        36.16,
+        16.25
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
       "baseline": 760.0,
       "blur": 0.0,
       "fill": "#00000000",
@@ -1516,7 +1734,7 @@
         304.0,
         20.0,
         852.0,
-        351.25
+        495.25
       ],
       "role": "group",
       "scale": 1.0
@@ -1999,12 +2217,10 @@
       "backdropBlur": 0.0,
       "baseline": 308.63,
       "blur": 0.0,
-      "cursor": "default",
       "fill": "#2e2e2eff",
       "focusVisible": false,
       "focusable": true,
-      "focused": true,
-      "hover": 1.0,
+      "focused": false,
       "inert": false,
       "key": "setting-http-encode-url",
       "label": "Toggle URL encoding",
@@ -2034,7 +2250,6 @@
       "inert": false,
       "layerOpacity": 1.0,
       "loopPhase": null,
-      "moving": true,
       "opacity": 1.0,
       "path": "kit-root/app/settings-space/settings-content/settings-http/setting-http-encode-url/#0",
       "radius": 0.0,
@@ -2072,7 +2287,6 @@
       "inert": false,
       "layerOpacity": 1.0,
       "loopPhase": null,
-      "moving": true,
       "opacity": 1.0,
       "path": "kit-root/app/settings-space/settings-content/settings-http/setting-http-encode-url/#1",
       "radius": 0.0,
@@ -2100,7 +2314,325 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 356.63,
+      "baseline": 349.13,
+      "blur": 0.0,
+      "fill": "#2e2e2eff",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "setting-http-wrap-lines",
+      "label": "Toggle HTTP line wrapping",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-content/settings-http/setting-http-wrap-lines",
+      "radius": 5.0,
+      "rect": [
+        304.0,
+        333.25,
+        852.0,
+        38.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 349.13,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-content/settings-http/setting-http-wrap-lines/#0",
+      "radius": 0.0,
+      "rect": [
+        314.0,
+        336.63,
+        814.17,
+        31.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 349.13,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-content/settings-http/setting-http-wrap-lines/#0/#0",
+      "radius": 0.0,
+      "rect": [
+        314.0,
+        336.63,
+        814.17,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Wrap lines",
+      "textSize": [
+        64.59,
+        16.25
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 364.38,
+      "blur": 0.0,
+      "color": "#696969ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-content/settings-http/setting-http-wrap-lines/#0/#1",
+      "radius": 0.0,
+      "rect": [
+        314.0,
+        352.88,
+        814.17,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Wrap long lines in HTTP editors and viewers",
+      "textSize": [
+        253.02,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 356.25,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-content/settings-http/setting-http-wrap-lines/#1",
+      "radius": 0.0,
+      "rect": [
+        1128.17,
+        344.75,
+        17.83,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Off",
+      "textSize": [
+        17.83,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 397.13,
+      "blur": 0.0,
+      "fill": "#2e2e2eff",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "setting-http-auto-response",
+      "label": "Toggle automatic response focus",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-content/settings-http/setting-http-auto-response",
+      "radius": 5.0,
+      "rect": [
+        304.0,
+        381.25,
+        852.0,
+        38.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 397.13,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-content/settings-http/setting-http-auto-response/#0",
+      "radius": 0.0,
+      "rect": [
+        314.0,
+        384.63,
+        814.17,
+        31.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 397.13,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-content/settings-http/setting-http-auto-response/#0/#0",
+      "radius": 0.0,
+      "rect": [
+        314.0,
+        384.63,
+        814.17,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Auto-switch to response",
+      "textSize": [
+        150.68,
+        16.25
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 412.38,
+      "blur": 0.0,
+      "color": "#696969ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-content/settings-http/setting-http-auto-response/#0/#1",
+      "radius": 0.0,
+      "rect": [
+        314.0,
+        400.88,
+        814.17,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Focus the response when a request starts or finishes",
+      "textSize": [
+        303.36,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 404.25,
+      "blur": 0.0,
+      "color": "#8b8b8bff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-content/settings-http/setting-http-auto-response/#1",
+      "radius": 0.0,
+      "rect": [
+        1128.17,
+        392.75,
+        17.83,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Off",
+      "textSize": [
+        17.83,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 452.63,
       "blur": 0.0,
       "fill": "#2e2e2eff",
       "focusVisible": false,
@@ -2116,7 +2648,7 @@
       "radius": 5.0,
       "rect": [
         304.0,
-        333.25,
+        429.25,
         852.0,
         38.0
       ],
@@ -2125,7 +2657,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 356.63,
+      "baseline": 452.63,
       "blur": 0.0,
       "color": "#bebebeff",
       "fill": "#00000000",
@@ -2140,7 +2672,7 @@
       "radius": 0.0,
       "rect": [
         314.0,
-        344.13,
+        440.13,
         809.23,
         16.25
       ],
@@ -2162,7 +2694,7 @@
     },
     {
       "backdropBlur": 0.0,
-      "baseline": 356.25,
+      "baseline": 452.25,
       "blur": 0.0,
       "color": "#5bb872ff",
       "fill": "#00000000",
@@ -2177,7 +2709,7 @@
       "radius": 0.0,
       "rect": [
         1123.23,
-        344.75,
+        440.75,
         22.77,
         15.0
       ],
@@ -2196,18 +2728,170 @@
         "tracking": 0.0,
         "weight": 500.0
       }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 493.13,
+      "blur": 0.0,
+      "fill": "#2e2e2eff",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": true,
+      "inert": false,
+      "key": "setting-http-history-limit",
+      "label": "Choose HTTP history limit",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-content/settings-http/setting-http-history-limit",
+      "radius": 5.0,
+      "rect": [
+        304.0,
+        477.25,
+        852.0,
+        38.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 493.13,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-content/settings-http/setting-http-history-limit/#0",
+      "radius": 0.0,
+      "rect": [
+        314.0,
+        480.63,
+        819.27,
+        31.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 493.13,
+      "blur": 0.0,
+      "color": "#bebebeff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-content/settings-http/setting-http-history-limit/#0/#0",
+      "radius": 0.0,
+      "rect": [
+        314.0,
+        480.63,
+        819.27,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "History",
+      "textSize": [
+        44.0,
+        16.25
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 508.38,
+      "blur": 0.0,
+      "color": "#696969ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-content/settings-http/setting-http-history-limit/#0/#1",
+      "radius": 0.0,
+      "rect": [
+        314.0,
+        496.88,
+        819.27,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Responses kept per request",
+      "textSize": [
+        160.38,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 500.25,
+      "blur": 0.0,
+      "color": "#5bb872ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/settings-space/settings-content/settings-http/setting-http-history-limit/#1",
+      "radius": 0.0,
+      "rect": [
+        1133.27,
+        488.75,
+        12.73,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "10",
+      "textSize": [
+        12.73,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
     }
   ],
-  "pointer": {
-    "at": [
-      730.0,
-      304.25
-    ],
-    "cursor": "default"
-  },
   "reduced_motion": false,
   "scale": 2.0,
-  "t": 3.3000000000000003,
+  "t": 5.300000000000001,
   "time_scale": 1.0,
   "title": "Scripta",
   "viewport": [
