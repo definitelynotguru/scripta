@@ -10,5 +10,7 @@
   {"t":2.35,"type":"tap","key":"setting-http-follow-redirects"},
   {"t":2.65,"type":"tap","key":"setting-http-skip-certificate"},
   {"t":2.9,"type":"tap","key":"setting-http-encode-url"},
-  {"t":3.25,"type":"mark","name":"done"}
+  {"t":3.15,"type":"tap","key":"setting-http-history-limit"},
+  {"t":3.45,"type":"menu-pick","id":"history-10"},
+  {"t":3.8,"type":"mark","name":"done"}
 ]

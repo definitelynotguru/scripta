@@ -225,7 +225,7 @@ The same run verifies real note-folder creation, massCode-compatible notes state
 
 `fixtures/scripts/http-destination-flow.json` trusts a pre-request script that rewrites `baseUrl` to another origin. The accessibility tree records massCode's `destination` script error and no network request is attempted. `docs/assets/http-destination.png` is the capture.
 
-`fixtures/scripts/http-history-flow.json` opens History and restores a persisted massCode snapshot; the tree then contains decoded response headers/body rather than the empty response state. `docs/assets/http-history.png` is the capture.
+`fixtures/scripts/http-history-flow.json` opens History and restores a persisted massCode snapshot; the tree then contains decoded response headers/body rather than the empty response state. `docs/assets/http-history.png` is the capture. History retention now follows massCode's per-request limits: `off` suppresses new records without deleting existing history, while 10/20/50/100 prune older index rows and delete their snapshot files; invalid stored values fall back to 20. Core coverage verifies pruning and the off mode, and `fixtures/scripts/settings-flow.json` verifies the Preferences selection persists `httpHistoryLimit: 10`.
 
 `fixtures/scripts/http-environment-rename-flow.json` renames the active environment through the Variables tab and verifies `name: Renamed local` in `http/.state.yaml`. `docs/assets/http-environment-rename.png` is the capture.
 

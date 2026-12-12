@@ -1885,7 +1885,7 @@ impl State {
                 root.display()
             )
         });
-        let http = HttpVault::open(&root).unwrap_or_else(|error| {
+        let mut http = HttpVault::open(&root).unwrap_or_else(|error| {
             panic!(
                 "could not open HTTP Markdown space at {}: {error}",
                 root.display()
@@ -1907,6 +1907,7 @@ impl State {
         let preferences = scripta_core::PreferencesStore::open_default()
             .unwrap_or_else(|error| panic!("could not open Scripta preferences: {error}"));
         let preference_snapshot = preferences.preferences().clone();
+        http.set_history_limit(preference_snapshot.http_history_limit);
         let persisted = load_persisted_ui(&root);
         let palette_history = load_command_palette_history(&root);
         let mut state = Self {
@@ -4625,6 +4626,8 @@ runtime:
         if let Err(error) = self.preferences.update(mutate) {
             self.status = format!("Preferences save failed: {error}");
         }
+        self.http
+            .set_history_limit(self.preferences.preferences().http_history_limit);
     }
 
     fn sync_note_editor_blocks(&mut self) {
@@ -21242,6 +21245,61 @@ fn settings_space(s: &State) -> El {
                     .child(text("Default request preview").font(type_::BODY).color(MC.text).grow(1.0))
                     .child(
                         text(preferences.http_preview_format.clone())
+                            .font(type_::LABEL)
+                            .color(MC.success),
+                    ),
+            )
+            .child(
+                row()
+                    .key("setting-http-history-limit")
+                    .role("button")
+                    .label("Choose HTTP history limit")
+                    .focusable(true)
+                    .h(38.0)
+                    .px(10.0)
+                    .center_y()
+                    .radius(5.0)
+                    .fill(MC.list)
+                    .hover(MC.hover)
+                    .on_press(|s: &mut State, tx: &mut Tx| {
+                        let current = s.preferences.preferences().http_history_limit;
+                        let item = |value: u32, label: &'static str| {
+                            PopupItem::new(format!("history-{value}"), label).checked(current == value)
+                        };
+                        let menu = PopupMenu::new()
+                            .item(item(0, "Off"))
+                            .item(item(10, "10"))
+                            .item(item(20, "20"))
+                            .item(item(50, "50"))
+                            .item(item(100, "100"));
+                        tx.popup_menu(
+                            menu,
+                            rune::PointerPress { x: 720.0, y: 420.0 },
+                            |s: &mut State, picked, _: &mut Tx| {
+                                let value = picked
+                                    .as_deref()
+                                    .and_then(|picked| picked.strip_prefix("history-"))
+                                    .and_then(|value| value.parse::<u32>().ok());
+                                if let Some(value) = value {
+                                    s.update_preferences(move |preferences| {
+                                        preferences.http_history_limit = value;
+                                    });
+                                }
+                            },
+                        );
+                    })
+                    .child(
+                        col()
+                            .grow(1.0)
+                            .child(text("History").font(type_::BODY).color(MC.text))
+                            .child(text("Responses kept per request").font(type_::LABEL).color(MC.faint)),
+                    )
+                    .child(
+                        text(if preferences.http_history_limit == 0 {
+                            "Off".into()
+                        } else {
+                            preferences.http_history_limit.to_string()
+                        })
                             .font(type_::LABEL)
                             .color(MC.success),
                     ),

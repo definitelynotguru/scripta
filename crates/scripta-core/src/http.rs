@@ -22,6 +22,16 @@ use crate::model::Id;
 const HTTP_SPACE: &str = "http";
 const STATE_FILE: &str = ".state.yaml";
 const HISTORY_DIR: &str = ".history";
+const HTTP_HISTORY_DEFAULT_LIMIT: u32 = 20;
+const HTTP_HISTORY_LIMITS: [u32; 5] = [0, 10, 20, 50, 100];
+
+fn valid_history_limit(value: u32) -> u32 {
+    if HTTP_HISTORY_LIMITS.contains(&value) {
+        value
+    } else {
+        HTTP_HISTORY_DEFAULT_LIMIT
+    }
+}
 const STATE_VERSION: u64 = 2;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1358,6 +1368,7 @@ pub struct HttpVault {
     environments: Vec<HttpEnvironment>,
     active_environment_id: Option<Id>,
     legacy_history: Option<serde_yaml::Value>,
+    history_limit: u32,
     session_variables: BTreeMap<String, String>,
     session_environment_id: Option<Id>,
 }
@@ -1380,6 +1391,7 @@ impl HttpVault {
             environments: Vec::new(),
             active_environment_id: None,
             legacy_history: None,
+            history_limit: HTTP_HISTORY_DEFAULT_LIMIT,
             session_variables: BTreeMap::new(),
             session_environment_id: None,
         };
@@ -1394,6 +1406,18 @@ impl HttpVault {
     #[must_use]
     pub fn http_root(&self) -> &Path {
         &self.http_root
+    }
+
+    /// Set the per-request history retention count. massCode accepts
+    /// 0 (do not record new entries), 10, 20, 50, or 100; invalid values fall
+    /// back to the default of 20.
+    pub fn set_history_limit(&mut self, value: u32) {
+        self.history_limit = valid_history_limit(value);
+    }
+
+    #[must_use]
+    pub fn history_limit(&self) -> u32 {
+        self.history_limit
     }
     #[must_use]
     pub fn folders(&self) -> &[HttpFolder] {
@@ -2082,18 +2106,37 @@ impl HttpVault {
     /// Read a request's history index in reverse chronological order.
     #[must_use]
     pub fn history_entries(&self, request_id: Id) -> Vec<HttpHistoryRecord> {
-        let path = self
-            .http_root
-            .join(HISTORY_DIR)
-            .join(request_id.to_string())
-            .join("index.yaml");
+        let directory = self.http_root.join(HISTORY_DIR).join(request_id.to_string());
+        let path = directory.join("index.yaml");
         if !path.exists() {
             return Vec::new();
         }
-        fs::read_to_string(path)
+        let mut entries = fs::read_to_string(&path)
             .ok()
             .and_then(|source| serde_yaml::from_str::<Vec<HttpHistoryRecord>>(&source).ok())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        entries.sort_by(|left, right| {
+            right
+                .requested_at
+                .cmp(&left.requested_at)
+                .then(right.id.cmp(&left.id))
+        });
+        let limit = self.history_limit as usize;
+        if limit != 0 && entries.len() > limit {
+            let overflow = entries.split_off(limit);
+            let _ = write_atomic(
+                &path,
+                serde_yaml::to_string(&entries).unwrap_or_default(),
+            );
+            for entry in overflow {
+                if let Some(file) = entry.snapshot_file {
+                    if !file.contains('/') && !file.contains('\\') && file != ".." {
+                        let _ = fs::remove_file(directory.join(file));
+                    }
+                }
+            }
+        }
+        entries
     }
 
     /// Read a persisted response snapshot for a history record.
@@ -2221,6 +2264,9 @@ impl HttpVault {
         duration_ms: u64,
         error: Option<String>,
     ) -> Result<Id> {
+        if self.history_limit == 0 {
+            return Ok(0);
+        }
         let owner = request.id.to_string();
         let directory = self.http_root.join(HISTORY_DIR).join(&owner);
         fs::create_dir_all(&directory).map_err(|error| CoreError::io(&directory, error))?;
@@ -2271,11 +2317,29 @@ impl HttpVault {
         )
         .map_err(|error| CoreError::io(&snapshot_path, error))?;
         entries.insert(0, record);
-        entries.truncate(20);
+        entries.sort_by(|left, right| {
+            right
+                .requested_at
+                .cmp(&left.requested_at)
+                .then(right.id.cmp(&left.id))
+        });
+        let limit = self.history_limit as usize;
+        let overflow = if entries.len() > limit {
+            entries.split_off(limit)
+        } else {
+            Vec::new()
+        };
         write_atomic(
             index_path,
             serde_yaml::to_string(&entries).unwrap_or_default(),
         )?;
+        for entry in overflow {
+            if let Some(file) = entry.snapshot_file {
+                if !file.contains('/') && !file.contains('\\') && file != ".." {
+                    let _ = fs::remove_file(directory.join(file));
+                }
+            }
+        }
         Ok(id)
     }
 

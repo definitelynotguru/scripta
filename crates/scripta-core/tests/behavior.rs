@@ -518,6 +518,49 @@ fn http_space_stores_and_executes_markdown_requests() {
 }
 
 #[test]
+fn http_history_retention_prunes_snapshots_and_honors_off() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut http = scripta_core::HttpVault::open(temp.path()).unwrap();
+    http.set_history_limit(10);
+    let request_id = http.create_request("Retention", None).unwrap();
+    let request = http.request(request_id).unwrap().clone();
+    let response = scripta_core::HttpResponseSnapshot {
+        status: Some(200),
+        headers: Vec::new(),
+        body: "ok".into(),
+        body_kind: "text".into(),
+        truncated: false,
+        error: None,
+    };
+
+    let mut ids = Vec::new();
+    for _ in 0..11 {
+        ids.push(http.record_history(&request, &response, 12, None).unwrap());
+    }
+    let entries = http.history_entries(request_id);
+    assert_eq!(entries.len(), 10);
+    assert_eq!(entries[0].id, ids[10]);
+    assert_eq!(entries[1].id, ids[9]);
+    let history_dir = temp
+        .path()
+        .join("http/.history")
+        .join(request_id.to_string());
+    assert!(!history_dir.join(format!("{}.json", ids[0])).exists());
+    assert!(history_dir.join(format!("{}.json", ids[1])).exists());
+    assert!(history_dir.join(format!("{}.json", ids[10])).exists());
+
+    http.set_history_limit(0);
+    assert_eq!(
+        http.record_history(&request, &response, 12, None).unwrap(),
+        0
+    );
+    assert_eq!(http.history_entries(request_id).len(), 10);
+
+    http.set_history_limit(999);
+    assert_eq!(http.history_limit(), 20);
+}
+
+#[test]
 fn http_body_types_and_auth_follow_masscode_transport_rules() {
     use std::io::{Read, Write};
     use std::net::TcpListener;
