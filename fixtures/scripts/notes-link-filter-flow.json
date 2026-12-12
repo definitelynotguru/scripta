@@ -1,0 +1,21 @@
+[
+  {
+    "type": "tap",
+    "key": "space-notes"
+  },
+  {
+    "t": 0.5,
+    "type": "tap",
+    "key": "note-link-space-filter"
+  },
+  {
+    "t": 0.9,
+    "type": "menu-pick",
+    "id": "external"
+  },
+  {
+    "t": 1.7,
+    "type": "mark",
+    "name": "filtered"
+  }
+]

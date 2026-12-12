@@ -853,20 +853,48 @@ fn markdown_live_table_widget(source: &str, key: usize, width: f32) -> Option<(f
                 .all(|cell| cell.chars().all(|ch| matches!(ch, '-' | ':' | ' ')))
         })
         .collect::<Vec<_>>();
-    let columns = rows.iter().map(Vec::len).max().unwrap_or(1).max(1) as f32;
-    let column_width = ((width - 16.0) / columns).max(48.0);
-    let chars_per_line = ((column_width - 16.0) / 6.8).max(4.0);
-    let mut height = 12.0;
-    for row in rows {
-        let lines = row
-            .iter()
-            .map(|cell| {
-                let chars = cell.chars().count() as f32;
-                (chars / chars_per_line).ceil().max(1.0)
-            })
-            .fold(1.0, f32::max);
-        height += lines * 20.0 + 8.0;
-    }
+    let height = {
+        let mut font = KIT.ty.body;
+        font.line_height = KIT.text_size(22.4);
+        let columns = rows.iter().map(Vec::len).max().unwrap_or(1).max(1);
+        let mut natural = vec![0.0_f32; columns];
+        let mut fit = vec![0.0_f32; columns];
+        for row in &rows {
+            for (column, cell) in row.iter().enumerate() {
+                let (min, max) = rune::text::content_widths(cell, &[], font);
+                fit[column] = fit[column].max(min + 20.01);
+                natural[column] = natural[column].max(max + 20.01);
+            }
+        }
+        let available = (width - 1.0).max(0.0);
+        let widest: f32 = natural.iter().sum();
+        let narrowest: f32 = fit.iter().sum();
+        let widths = if widest <= available {
+            natural.clone()
+        } else if narrowest >= available || widest <= narrowest {
+            fit.clone()
+        } else {
+            let scale = (available - narrowest) / (widest - narrowest);
+            natural
+                .iter()
+                .zip(&fit)
+                .map(|(natural, fit)| fit + (natural - fit).max(0.0) * scale)
+                .collect::<Vec<_>>()
+        };
+        let mut height = 8.0 + 1.0 + rows.len().saturating_sub(1) as f32 * 0.5;
+        for row in &rows {
+            let mut row_height = 22.4_f32;
+            for (column, cell) in row.iter().enumerate() {
+                if cell.is_empty() {
+                    continue;
+                }
+                let inner = (widths.get(column).copied().unwrap_or(20.0) - 20.0).max(1.0);
+                row_height = row_height.max(rune::text::measure(cell, &[], font, Some(inner)).1);
+            }
+            height += row_height + 12.0;
+        }
+        height
+    };
     let source_key = source.to_string();
     let width_bits = width.to_bits();
     let widget = rune::memo(
@@ -1278,6 +1306,7 @@ struct PersistedUi {
     http_layout_mode: Option<LayoutMode>,
     sidebar_width: Option<f32>,
     list_width: Option<f32>,
+    note_inspector_width: Option<f32>,
     selected_folder: Option<Id>,
     selected_tag: Option<Id>,
     selected_snippet: Option<Id>,
@@ -1871,6 +1900,8 @@ struct State {
     note_tag_backspace_armed: bool,
     note_tag_warning_index: Option<usize>,
     note_link_occurrence_indexes: BTreeMap<String, usize>,
+    note_link_status_filter: String,
+    note_link_space_filter: String,
     note_task_due_edit: TextEdit,
     note_dirty: bool,
     note_dirty_deadline: Option<f64>,
@@ -1892,6 +1923,8 @@ struct State {
     http_layout_mode: LayoutMode,
     sidebar_width: f32,
     list_width: f32,
+    note_inspector_width: f32,
+    notes_workspace_width: f32,
     selected_folder: Option<Id>,
     selected_tag: Option<Id>,
     selected_snippet: Option<Id>,
@@ -2396,6 +2429,8 @@ impl State {
             note_tag_backspace_armed: false,
             note_tag_warning_index: None,
             note_link_occurrence_indexes: BTreeMap::new(),
+            note_link_status_filter: "all".into(),
+            note_link_space_filter: "all".into(),
             note_task_due_edit: TextEdit::new(""),
             note_dirty: false,
             note_dirty_deadline: None,
@@ -2423,6 +2458,8 @@ impl State {
             http_layout_mode: persisted.http_layout_mode.unwrap_or_default(),
             sidebar_width: 200.0,
             list_width: 300.0,
+            note_inspector_width: 300.0,
+            notes_workspace_width: 1180.0,
             selected_folder: None,
             selected_tag: None,
             selected_snippet: None,
@@ -2479,6 +2516,9 @@ impl State {
         }
         if let Some(width) = persisted.list_width {
             state.list_width = width.clamp(220.0, 520.0);
+        }
+        if let Some(width) = persisted.note_inspector_width {
+            state.note_inspector_width = width.max(240.0);
         }
         state.selected_folder = persisted
             .selected_folder
@@ -2572,6 +2612,7 @@ impl State {
             http_layout_mode: Some(self.http_layout_mode),
             sidebar_width: Some(self.sidebar_width),
             list_width: Some(self.list_width),
+            note_inspector_width: Some(self.note_inspector_width),
             selected_folder: self.selected_folder,
             selected_tag: self.selected_tag,
             selected_snippet: self.selected_snippet,
@@ -2883,6 +2924,8 @@ impl State {
         }
         self.selected_note = Some(id);
         self.note_link_occurrence_indexes.clear();
+        self.note_link_status_filter = "all".into();
+        self.note_link_space_filter = "all".into();
         self.selected_note_ids = vec![id];
         self.last_selected_note_id = Some(id);
         self.notes_view = NotesView::Workspace;
@@ -10058,6 +10101,35 @@ fn resize_handle(key: &'static str, sidebar: bool) -> El {
         .child(row().w(1.0).h_full().fill(MC.border))
 }
 
+fn note_inspector_resize_handle() -> El {
+    row()
+        .key("note-inspector-resize")
+        .role("separator")
+        .label("Resize note inspector")
+        .w(7.0)
+        .h_full()
+        .center()
+        .cursor(Cursor::ResizeColumn)
+        .help("Drag to resize the note inspector")
+        .on_drag(move |s: &mut State, d: &mut rune::Drag, tx: &mut Tx| {
+            tx.instant();
+            let max = (s.notes_workspace_width - 320.0).max(240.0);
+            match d.phase {
+                Phase::Down => {
+                    d.data = s.note_inspector_width.clamp(240.0, max);
+                }
+                Phase::Move => {
+                    s.note_inspector_width = (d.data - d.dx).clamp(240.0, max).round();
+                }
+                Phase::Up if d.cancelled() => {
+                    s.note_inspector_width = d.data;
+                }
+                Phase::Up => s.persist_ui(),
+            }
+        })
+        .child(row().w(1.0).h_full().fill(MC.border))
+}
+
 fn divider_vertical(key: &'static str) -> El {
     row().key(key).w(1.0).h_full().fill(MC.border)
 }
@@ -14557,21 +14629,23 @@ enum NoteOutgoingStatus {
 
 #[derive(Clone, Debug)]
 struct NoteOutgoingLink {
+    key: String,
     status: NoteOutgoingStatus,
-    kind: InternalLinkTargetKind,
+    kind: Option<InternalLinkTargetKind>,
     id: Option<Id>,
     name: String,
     path: String,
     encoded_name: String,
+    aliases: Vec<String>,
+    occurrences: Vec<InternalLinkMatch>,
 }
 
 fn outgoing_internal_links(s: &State, note: &Note, content: &str) -> Vec<NoteOutgoingLink> {
     let items = internal_link_lookup_items(s);
     let linker_folder_path = note_folder_path(&s.notes, note.folder_id);
-    let mut rows = Vec::new();
-    let mut seen = std::collections::HashSet::new();
+    let mut rows: Vec<NoteOutgoingLink> = Vec::new();
     for link in find_internal_links(content) {
-        let row = if let Some(kind_name) = link
+        let mut row = if let Some(kind_name) = link
             .target
             .strip_prefix("masscode:planned:")
             .filter(|kind| matches!(*kind, "note" | "snippet" | "http-request"))
@@ -14583,12 +14657,15 @@ fn outgoing_internal_links(s: &State, note: &Note, content: &str) -> Vec<NoteOut
             };
             let name = link.alias.clone().unwrap_or_else(|| kind_name.to_string());
             NoteOutgoingLink {
+                key: String::new(),
                 status: NoteOutgoingStatus::Planned,
-                kind,
+                kind: Some(kind),
                 id: None,
                 encoded_name: encode_note_link_text(&name),
                 name,
                 path: "Planned link".into(),
+                aliases: Vec::new(),
+                occurrences: Vec::new(),
             }
         } else if let Some((kind_name, id_text)) = link.target.split_once(':')
             && matches!(kind_name, "note" | "snippet" | "http-request")
@@ -14601,21 +14678,27 @@ fn outgoing_internal_links(s: &State, note: &Note, content: &str) -> Vec<NoteOut
             };
             if let Some(item) = items.iter().find(|item| item.kind == kind && item.id == id) {
                 NoteOutgoingLink {
+                    key: String::new(),
                     status: NoteOutgoingStatus::Linked,
-                    kind,
+                    kind: Some(kind),
                     id: Some(id),
                     name: item.name.clone(),
                     path: item.folder_path.clone(),
                     encoded_name: String::new(),
+                    aliases: Vec::new(),
+                    occurrences: Vec::new(),
                 }
             } else {
                 NoteOutgoingLink {
+                    key: String::new(),
                     status: NoteOutgoingStatus::Missing,
-                    kind,
+                    kind: Some(kind),
                     id: None,
                     name: link.alias.clone().unwrap_or_else(|| link.target.clone()),
                     path: String::new(),
                     encoded_name: String::new(),
+                    aliases: Vec::new(),
+                    occurrences: Vec::new(),
                 }
             }
         } else if let Some((kind, id)) =
@@ -14626,40 +14709,69 @@ fn outgoing_internal_links(s: &State, note: &Note, content: &str) -> Vec<NoteOut
                 .find(|item| item.kind == kind && item.id == id)
                 .expect("resolved internal link item");
             NoteOutgoingLink {
+                key: String::new(),
                 status: NoteOutgoingStatus::Linked,
-                kind,
+                kind: Some(kind),
                 id: Some(id),
                 name: item.name.clone(),
                 path: item.folder_path.clone(),
                 encoded_name: String::new(),
+                aliases: Vec::new(),
+                occurrences: Vec::new(),
             }
         } else {
             let (basename, _) = split_internal_link_target(&link.target);
             NoteOutgoingLink {
+                key: String::new(),
                 status: NoteOutgoingStatus::Missing,
-                kind: InternalLinkTargetKind::Note,
+                kind: None,
                 id: None,
                 name: link.alias.clone().unwrap_or_else(|| basename.to_string()),
                 path: String::new(),
                 encoded_name: String::new(),
+                aliases: Vec::new(),
+                occurrences: Vec::new(),
             }
         };
-        let key = format!(
-            "{:?}:{:?}:{}:{}",
-            row.status,
-            row.kind,
-            row.id.unwrap_or_default(),
-            row.name
-        );
-        if seen.insert(key) {
-            rows.push(row);
+        row.key = match row.status {
+            NoteOutgoingStatus::Linked => {
+                format!("linked:{:?}:{}", row.kind, row.id.unwrap_or_default())
+            }
+            NoteOutgoingStatus::Planned => format!(
+                "planned:{}:{}",
+                link.target,
+                link.alias.clone().unwrap_or_default()
+            ),
+            NoteOutgoingStatus::Missing => format!("missing:{}", link.target),
+        };
+        if row.status != NoteOutgoingStatus::Planned
+            && let Some(alias) = &link.alias
+            && alias != &row.name
+        {
+            row.aliases.push(alias.clone());
         }
+        row.occurrences.push(link.clone());
+        if let Some(existing) = rows.iter_mut().find(|existing| existing.key == row.key) {
+            if let Some(alias) = &link.alias
+                && existing.status != NoteOutgoingStatus::Planned
+                && alias != &existing.name
+                && !existing.aliases.contains(alias)
+            {
+                existing.aliases.push(alias.clone());
+            }
+            existing.occurrences.push(link);
+            continue;
+        }
+        rows.push(row);
     }
     rows
 }
 
-fn outgoing_internal_link_rows(rows_data: &[NoteOutgoingLink]) -> El {
-    let mut rows = col().key("note-outgoing-internal-rows").w_full().gap(1.0);
+fn outgoing_internal_link_rows(rows_data: &[NoteOutgoingLink], section: &str) -> El {
+    let mut rows = col()
+        .key(format!("note-{section}-internal-rows"))
+        .w_full()
+        .gap(1.0);
     if rows_data.is_empty() {
         rows = rows.child(
             text("No outgoing links")
@@ -14671,9 +14783,14 @@ fn outgoing_internal_link_rows(rows_data: &[NoteOutgoingLink]) -> El {
     for (index, link) in rows_data.iter().enumerate() {
         let status = link.status;
         let kind = link.kind;
-        let id = link.id;
         let encoded_name = link.encoded_name.clone();
-        let glyph = match kind {
+        let reveal_key = link.key.clone();
+        let positions = link
+            .occurrences
+            .iter()
+            .map(|occurrence| occurrence.from)
+            .collect::<Vec<_>>();
+        let glyph = match kind.unwrap_or(InternalLinkTargetKind::Note) {
             InternalLinkTargetKind::Snippet => &icons::CODE,
             InternalLinkTargetKind::HttpRequest => &icons::SEND,
             InternalLinkTargetKind::Note => &icons::NOTEBOOK,
@@ -14681,76 +14798,132 @@ fn outgoing_internal_link_rows(rows_data: &[NoteOutgoingLink]) -> El {
         let status_label = match status {
             NoteOutgoingStatus::Linked => {
                 if link.path.is_empty() {
-                    "Linked".to_string()
+                    "Inbox".to_string()
                 } else {
                     link.path.clone()
                 }
             }
-            NoteOutgoingStatus::Planned => "Planned".into(),
-            NoteOutgoingStatus::Missing => "Missing".into(),
+            NoteOutgoingStatus::Planned => match kind.unwrap_or(InternalLinkTargetKind::Note) {
+                InternalLinkTargetKind::Snippet => "Snippet".into(),
+                InternalLinkTargetKind::HttpRequest => "HTTP request".into(),
+                InternalLinkTargetKind::Note => "Note".into(),
+            },
+            NoteOutgoingStatus::Missing => match kind {
+                Some(InternalLinkTargetKind::Snippet) => "Snippet".into(),
+                Some(InternalLinkTargetKind::HttpRequest) => "HTTP request".into(),
+                Some(InternalLinkTargetKind::Note) => "Note".into(),
+                None => link.name.clone(),
+            },
         };
+        let mut text_column = col()
+            .key(format!("note-{section}-internal-text-{index}"))
+            .w(0.0)
+            .grow(1.0)
+            .gap(1.0)
+            .child(
+                text(link.name.clone())
+                    .font(type_::LABEL)
+                    .color(MC.text)
+                    .truncate(),
+            );
+        for alias in &link.aliases {
+            text_column = text_column.child(
+                text(format!("Label in note: {alias}"))
+                    .font(type_::SECTION)
+                    .color(MC.faint)
+                    .truncate(),
+            );
+        }
+        text_column = text_column.child(
+            text(status_label)
+                .font(type_::SECTION)
+                .color(if status == NoteOutgoingStatus::Missing {
+                    MC.danger
+                } else {
+                    MC.faint
+                })
+                .truncate(),
+        );
         rows = rows.child(
             row()
-                .key(format!("note-outgoing-internal-{index}"))
-                .role("button")
-                .label(format!("Open outgoing link {}", link.name))
-                .focusable(true)
+                .key(format!("note-{section}-internal-{index}"))
                 .w_full()
-                .h(24.0)
-                .px(6.0)
+                .min_h(36.0)
+                .px(4.0)
+                .py(4.0)
                 .center_y()
-                .gap(5.0)
-                .radius(4.0)
-                .fill(Color::TRANSPARENT)
-                .hover(MC.hover)
-                .on_press(move |s: &mut State, _: &mut Tx| match status {
-                    NoteOutgoingStatus::Linked => match (kind, id) {
-                        (InternalLinkTargetKind::Snippet, Some(id)) => {
-                            s.active_space = Space::Code;
-                            s.select_snippet(id);
-                        }
-                        (InternalLinkTargetKind::HttpRequest, Some(id)) => {
-                            s.active_space = Space::Http;
-                            s.select_http_request(id);
-                        }
-                        (InternalLinkTargetKind::Note, Some(id)) => s.select_note(id),
-                        _ => {}
-                    },
-                    NoteOutgoingStatus::Planned => {
-                        let kind_name = match kind {
-                            InternalLinkTargetKind::Snippet => "snippet",
-                            InternalLinkTargetKind::HttpRequest => "http-request",
-                            InternalLinkTargetKind::Note => "note",
-                        };
-                        s.activate_planned_internal_link(kind_name, &encoded_name);
-                    }
-                    NoteOutgoingStatus::Missing => {
-                        s.status = "Internal link target does not exist".into();
-                    }
-                })
+                .gap(4.0)
+                .border_sides([0.0, 0.0, 0.5, 0.0], MC.border)
                 .child(
-                    icon(glyph, 11.0).color(if status == NoteOutgoingStatus::Missing {
-                        MC.danger
-                    } else {
-                        MC.accent
-                    }),
-                )
-                .child(
-                    text(link.name.clone())
-                        .font(type_::LABEL)
-                        .color(MC.text)
+                    row()
+                        .key(format!("note-{section}-internal-content-{index}"))
+                        .w(0.0)
                         .grow(1.0)
-                        .truncate(),
+                        .min_h(28.0)
+                        .px(4.0)
+                        .center_y()
+                        .gap(5.0)
+                        .child(
+                            icon(glyph, 11.0).color(if status == NoteOutgoingStatus::Missing {
+                                MC.danger
+                            } else {
+                                MC.accent
+                            }),
+                        )
+                        .child(text_column),
                 )
                 .child(
-                    text(status_label)
-                        .font(type_::SECTION)
-                        .color(if status == NoteOutgoingStatus::Missing {
-                            MC.danger
-                        } else {
-                            MC.faint
-                        })
-                        .truncate(),
+                    row()
+                        .key(format!("note-{section}-internal-actions-{index}"))
+                        .shrink()
+                        .center_y()
+                        .gap(1.0)
+                        .child(
+                            text(format!("×{}", link.occurrences.len()))
+                                .font(type_::SECTION)
+                                .color(MC.faint),
+                        )
+                        .child(
+                            row()
+                                .key(format!("note-{section}-internal-reveal-{index}"))
+                                .role("button")
+                                .label(format!("Find {} in note", link.name))
+                                .focusable(true)
+                                .w(24.0)
+                                .h(24.0)
+                                .center()
+                                .radius(4.0)
+                                .fill(Color::TRANSPARENT)
+                                .hover(MC.hover)
+                                .on_press(move |s: &mut State, tx: &mut Tx| {
+                                    if status == NoteOutgoingStatus::Planned && tx.mods().cmd {
+                                        s.activate_planned_internal_link(
+                                            match kind.unwrap_or(InternalLinkTargetKind::Note) {
+                                                InternalLinkTargetKind::Snippet => "snippet",
+                                                InternalLinkTargetKind::HttpRequest => {
+                                                    "http-request"
+                                                }
+                                                InternalLinkTargetKind::Note => "note",
+                                            },
+                                            &encoded_name,
+                                        );
+                                        return;
+                                    }
+                                    if positions.is_empty() {
+                                        return;
+                                    }
+                                    let occurrence_index = s
+                                        .note_link_occurrence_indexes
+                                        .get(&reveal_key)
+                                        .copied()
+                                        .unwrap_or(0)
+                                        % positions.len();
+                                    s.reveal_note_editor_position(positions[occurrence_index], tx);
+                                    s.note_link_occurrence_indexes
+                                        .insert(reveal_key.clone(), occurrence_index + 1);
+                                })
+                                .child(icon(&icons::LOCATE_FIXED, 11.0).color(MC.faint)),
+                        ),
                 ),
         );
     }
@@ -14788,8 +14961,11 @@ fn group_note_external_links(content: &str) -> Vec<NoteExternalLinkRow> {
     rows
 }
 
-fn note_external_link_rows(rows_data: &[NoteExternalLinkRow]) -> El {
-    let mut rows = col().key("note-external-link-rows").w_full().gap(1.0);
+fn note_external_link_rows(rows_data: &[NoteExternalLinkRow], section: &str) -> El {
+    let mut rows = col()
+        .key(format!("note-{section}-external-rows"))
+        .w_full()
+        .gap(1.0);
     if rows_data.is_empty() {
         rows = rows.child(
             text("No external links")
@@ -14807,7 +14983,7 @@ fn note_external_link_rows(rows_data: &[NoteExternalLinkRow]) -> El {
             .collect::<Vec<_>>();
         let open_url = link.url.clone();
         let mut content_column = col()
-            .key(format!("note-external-link-text-{index}"))
+            .key(format!("note-{section}-external-text-{index}"))
             .w(0.0)
             .grow(1.0)
             .gap(1.0)
@@ -14819,7 +14995,7 @@ fn note_external_link_rows(rows_data: &[NoteExternalLinkRow]) -> El {
             );
         for alias in &link.aliases {
             content_column = content_column.child(
-                text(format!("alias: {alias}"))
+                text(format!("Label in note: {alias}"))
                     .font(type_::SECTION)
                     .color(MC.faint)
                     .truncate(),
@@ -14833,128 +15009,322 @@ fn note_external_link_rows(rows_data: &[NoteExternalLinkRow]) -> El {
         );
         rows = rows.child(
             row()
-                .key(format!("note-external-link-{index}"))
+                .key(format!("note-{section}-external-{index}"))
                 .w_full()
                 .min_h(38.0)
                 .px(4.0)
                 .py(4.0)
                 .center_y()
                 .gap(4.0)
+                .border_sides([0.0, 0.0, 0.5, 0.0], MC.border)
                 .child(
                     row()
-                        .key(format!("note-external-link-reveal-{index}"))
-                        .role("button")
-                        .label(format!("Reveal external link {}", link.name))
-                        .focusable(true)
+                        .key(format!("note-{section}-external-content-{index}"))
                         .w(0.0)
                         .grow(1.0)
                         .min_h(30.0)
                         .px(4.0)
                         .center_y()
                         .gap(5.0)
-                        .radius(4.0)
-                        .fill(Color::TRANSPARENT)
-                        .hover(MC.hover)
-                        .on_press(move |s: &mut State, tx: &mut Tx| {
-                            if positions.is_empty() {
-                                return;
-                            }
-                            let occurrence_index = s
-                                .note_link_occurrence_indexes
-                                .get(&reveal_key)
-                                .copied()
-                                .unwrap_or(0)
-                                % positions.len();
-                            s.reveal_note_editor_position(positions[occurrence_index], tx);
-                            s.note_link_occurrence_indexes
-                                .insert(reveal_key.clone(), occurrence_index + 1);
-                        })
                         .child(icon(&icons::GLOBE, 11.0).color(MC.accent))
-                        .child(content_column)
+                        .child(content_column),
+                )
+                .child(
+                    row()
+                        .key(format!("note-{section}-external-actions-{index}"))
+                        .shrink()
+                        .center_y()
+                        .gap(1.0)
                         .child(
                             text(format!("×{}", link.occurrences.len()))
                                 .font(type_::SECTION)
                                 .color(MC.faint),
+                        )
+                        .child(
+                            row()
+                                .key(format!("note-{section}-external-open-{index}"))
+                                .role("button")
+                                .label(format!("Open external link {}", link.url))
+                                .focusable(true)
+                                .w(24.0)
+                                .h(24.0)
+                                .center()
+                                .radius(4.0)
+                                .fill(Color::TRANSPARENT)
+                                .hover(MC.hover)
+                                .on_press(move |s: &mut State, tx: &mut Tx| {
+                                    if let Err(error) = tx.open_url(&open_url) {
+                                        s.status = format!("Open external link failed: {error}");
+                                    }
+                                })
+                                .child(icon(&icons::EXTERNAL_LINK, 11.0).color(MC.faint)),
+                        )
+                        .child(
+                            row()
+                                .key(format!("note-{section}-external-reveal-{index}"))
+                                .role("button")
+                                .label(format!("Find {} in note", link.name))
+                                .focusable(true)
+                                .w(24.0)
+                                .h(24.0)
+                                .center()
+                                .radius(4.0)
+                                .fill(Color::TRANSPARENT)
+                                .hover(MC.hover)
+                                .on_press(move |s: &mut State, tx: &mut Tx| {
+                                    if positions.is_empty() {
+                                        return;
+                                    }
+                                    let occurrence_index = s
+                                        .note_link_occurrence_indexes
+                                        .get(&reveal_key)
+                                        .copied()
+                                        .unwrap_or(0)
+                                        % positions.len();
+                                    s.reveal_note_editor_position(positions[occurrence_index], tx);
+                                    s.note_link_occurrence_indexes
+                                        .insert(reveal_key.clone(), occurrence_index + 1);
+                                })
+                                .child(icon(&icons::LOCATE_FIXED, 11.0).color(MC.faint)),
                         ),
-                )
-                .child(
-                    row()
-                        .key(format!("note-external-link-open-{index}"))
-                        .role("button")
-                        .label(format!("Open external link {}", link.url))
-                        .focusable(true)
-                        .w(24.0)
-                        .h(24.0)
-                        .center()
-                        .radius(4.0)
-                        .fill(Color::TRANSPARENT)
-                        .hover(MC.hover)
-                        .on_press(move |s: &mut State, tx: &mut Tx| {
-                            if let Err(error) = tx.open_url(&open_url) {
-                                s.status = format!("Open external link failed: {error}");
-                            }
-                        })
-                        .child(icon(&icons::EXTERNAL_LINK, 11.0).color(MC.faint)),
                 ),
         );
     }
     rows.into()
 }
 
-fn note_link_rows(s: &State, ids: &[Id], empty: &str, section: &str) -> El {
-    let mut rows = col().key(format!("note-{section}-rows")).w_full().gap(1.0);
-    if ids.is_empty() {
-        rows = rows.child(text(empty).font(type_::LABEL).color(MC.faint).px(2.0));
+fn note_link_kind_space(kind: Option<InternalLinkTargetKind>) -> Option<&'static str> {
+    match kind? {
+        InternalLinkTargetKind::Snippet => Some("snippet"),
+        InternalLinkTargetKind::HttpRequest => Some("http-request"),
+        InternalLinkTargetKind::Note => Some("note"),
     }
-    for id in ids {
-        let Some(note) = notes_note(s, *id) else {
-            continue;
+}
+
+fn note_link_filter_button(
+    key: &'static str,
+    label: String,
+    menu: PopupMenu,
+    x: f32,
+    apply: fn(&mut State, String),
+) -> El {
+    row()
+        .key(key)
+        .role("button")
+        .label(label.clone())
+        .focusable(true)
+        .h(25.0)
+        .px(7.0)
+        .center()
+        .radius(5.0)
+        .fill(MC.hover)
+        .hover(MC.selected)
+        .on_press(move |_s: &mut State, tx: &mut Tx| {
+            tx.popup_menu(
+                menu.clone(),
+                rune::PointerPress { x, y: 142.0 },
+                move |s: &mut State, picked, _: &mut Tx| {
+                    if let Some(picked) = picked {
+                        apply(s, picked.to_string());
+                    }
+                },
+            );
+        })
+        .child(text(label).font(type_::LABEL).color(MC.text))
+        .into()
+}
+
+fn note_links_inspector_content(
+    s: &State,
+    outgoing: &[NoteOutgoingLink],
+    external: &[NoteExternalLinkRow],
+) -> El {
+    let linked_count = outgoing
+        .iter()
+        .filter(|row| row.status == NoteOutgoingStatus::Linked)
+        .count();
+    let planned_count = outgoing
+        .iter()
+        .filter(|row| row.status == NoteOutgoingStatus::Planned)
+        .count();
+    let missing_count = outgoing
+        .iter()
+        .filter(|row| row.status == NoteOutgoingStatus::Missing)
+        .count();
+    let total_count = outgoing.len() + external.len();
+    let status_filter = s.note_link_status_filter.as_str();
+    let space_filter = s.note_link_space_filter.as_str();
+
+    let status_label = |value: &str| match value {
+        "linked" => format!("Linked · {linked_count}"),
+        "planned" => format!("Planned · {planned_count}"),
+        "missing" => format!("Missing · {missing_count}"),
+        _ => format!("All statuses · {total_count}"),
+    };
+    let space_label = |value: &str| match value {
+        "note" => "Notes",
+        "snippet" => "Code",
+        "http-request" => "HTTP",
+        "external" => "External",
+        _ => "All spaces",
+    };
+    let status_menu = PopupMenu::new()
+        .item(PopupItem::new("all", status_label("all")).checked(status_filter == "all"))
+        .item(PopupItem::new("linked", status_label("linked")).checked(status_filter == "linked"))
+        .item(
+            PopupItem::new("planned", status_label("planned")).checked(status_filter == "planned"),
+        )
+        .item(
+            PopupItem::new("missing", status_label("missing")).checked(status_filter == "missing"),
+        );
+    let space_menu = PopupMenu::new()
+        .item(PopupItem::new("all", "All spaces").checked(space_filter == "all"))
+        .item(PopupItem::new("note", "Notes").checked(space_filter == "note"))
+        .item(PopupItem::new("snippet", "Code").checked(space_filter == "snippet"))
+        .item(PopupItem::new("http-request", "HTTP").checked(space_filter == "http-request"))
+        .item(PopupItem::new("external", "External").checked(space_filter == "external"));
+
+    let internal_matches = |row: &NoteOutgoingLink| {
+        let status = match row.status {
+            NoteOutgoingStatus::Linked => "linked",
+            NoteOutgoingStatus::Planned => "planned",
+            NoteOutgoingStatus::Missing => "missing",
         };
-        let id = *id;
-        rows = rows.child(
+        (status_filter == "all" || status_filter == status)
+            && (space_filter == "all" || Some(space_filter) == note_link_kind_space(row.kind))
+    };
+    let external_visible =
+        (status_filter == "all") && (space_filter == "all" || space_filter == "external");
+
+    let mut rows = col()
+        .key("note-links-content")
+        .w_full()
+        .gap(10.0)
+        .child(
+            text(format!(
+                "{linked_count} linked · {planned_count} planned · {missing_count} missing · {} external",
+                external.len()
+            ))
+            .font(type_::LABEL)
+            .color(MC.faint),
+        )
+        .child(
             row()
-                .key(format!("note-{section}-{id}"))
-                .role("button")
-                .label(format!("Open linked note {}", note.name))
-                .focusable(true)
+                .key("note-link-filter-row")
                 .w_full()
-                .h(24.0)
-                .px(6.0)
-                .center_y()
-                .radius(4.0)
-                .fill(Color::TRANSPARENT)
-                .hover(MC.hover)
-                .on_press(move |s: &mut State, _: &mut Tx| s.select_note(id))
-                .child(icon(&icons::NOTEBOOK, 11.0).color(MC.accent))
-                .child(
-                    text(note.name.clone())
+                .gap(5.0)
+                .child(note_link_filter_button(
+                    "note-link-status-filter",
+                    status_label(status_filter),
+                    status_menu,
+                    1010.0,
+                    |s, picked| s.note_link_status_filter = picked,
+                ))
+                .child(note_link_filter_button(
+                    "note-link-space-filter",
+                    space_label(space_filter).to_string(),
+                    space_menu,
+                    1100.0,
+                    |s, picked| s.note_link_space_filter = picked,
+                )),
+        );
+
+    macro_rules! internal_group {
+        ($key:expr, $label:expr, $rows:expr) => {{
+            let items = $rows;
+            if !items.is_empty() {
+                rows = rows.child(
+                    text(format!("{} · {}", $label, items.len()))
                         .font(type_::LABEL)
-                        .color(MC.text)
-                        .grow(1.0)
-                        .truncate(),
-                ),
+                        .color(MC.text_strong)
+                        .px(2.0),
+                );
+                rows = rows.child(outgoing_internal_link_rows(&items, $key));
+            }
+        }};
+    }
+
+    if status_filter != "planned" && status_filter != "missing" {
+        for (key, label, kind) in [
+            ("note-linked-notes", "Note", InternalLinkTargetKind::Note),
+            (
+                "note-linked-snippets",
+                "Snippet",
+                InternalLinkTargetKind::Snippet,
+            ),
+            (
+                "note-linked-http",
+                "HTTP request",
+                InternalLinkTargetKind::HttpRequest,
+            ),
+        ] {
+            let items = outgoing
+                .iter()
+                .filter(|row| {
+                    row.status == NoteOutgoingStatus::Linked
+                        && row.kind == Some(kind)
+                        && internal_matches(row)
+                })
+                .cloned()
+                .collect::<Vec<_>>();
+            internal_group!(key, label, items);
+        }
+    }
+
+    let external_items = if external_visible {
+        external.to_vec()
+    } else {
+        Vec::new()
+    };
+    if !external_items.is_empty() {
+        rows = rows.child(
+            text(format!("External · {}", external_items.len()))
+                .font(type_::LABEL)
+                .color(MC.text_strong)
+                .px(2.0),
+        );
+        rows = rows.child(note_external_link_rows(&external_items, "external"));
+    }
+
+    for (key, label, status) in [
+        ("note-planned-links", "Planned", NoteOutgoingStatus::Planned),
+        ("note-missing-links", "Missing", NoteOutgoingStatus::Missing),
+    ] {
+        let items = outgoing
+            .iter()
+            .filter(|row| row.status == status && internal_matches(row))
+            .cloned()
+            .collect::<Vec<_>>();
+        internal_group!(key, label, items);
+    }
+
+    let has_rows = has_visible_note_links(outgoing, external_items.len(), &internal_matches);
+    if !has_rows {
+        rows = rows.child(
+            text(if total_count == 0 {
+                "This note has no links."
+            } else {
+                "No links match these filters."
+            })
+            .font(type_::LABEL)
+            .color(MC.faint)
+            .px(2.0),
         );
     }
     rows.into()
 }
 
-fn notes_note(s: &State, id: Id) -> Option<&Note> {
-    s.notes.note(id)
+fn has_visible_note_links(
+    outgoing: &[NoteOutgoingLink],
+    external_len: usize,
+    internal_matches: &impl Fn(&NoteOutgoingLink) -> bool,
+) -> bool {
+    external_len > 0 || outgoing.iter().any(|row| internal_matches(row))
 }
 
 fn note_inspector(s: &State, note: &Note) -> El {
     let outgoing = outgoing_internal_links(s, note, &s.note_editor.text);
     let external = group_note_external_links(&s.note_editor.text);
-    let mut backlinks = Vec::new();
-    for candidate in s.notes.notes() {
-        if candidate.id != note.id
-            && candidate.is_deleted == 0
-            && note_link_targets(&candidate.content, &s.notes).contains(&note.id)
-        {
-            backlinks.push(candidate.id);
-        }
-    }
-
     let mut tabs = row().key("note-inspector-tabs").w_full().gap(3.0);
     for (tab, label) in [
         ("outline", "Outline"),
@@ -15181,79 +15551,14 @@ fn note_inspector(s: &State, note: &Note) -> El {
             }
             rows.into()
         }
-        _ => col()
-            .key("note-links-content")
-            .w_full()
-            .gap(10.0)
-            .child(
-                col()
-                    .key("note-properties-section")
-                    .w_full()
-                    .gap(5.0)
-                    .child(text("Properties").font(type_::LABEL).color(MC.text_strong))
-                    .child(
-                        text_input(&s.note_properties_edit, type_::LABEL.mono())
-                            .key("note-properties")
-                            .label("YAML note properties")
-                            .placeholder("key: value", MC.faint)
-                            .color(MC.text)
-                            .w_full()
-                            .h(118.0)
-                            .px(7.0)
-                            .py(6.0)
-                            .fill(MC.editor)
-                            .border(1.0, MC.border)
-                            .radius(4.0)
-                            .return_inserts_newline(true)
-                            .on_edit(|s: &mut State| &mut s.note_properties_edit)
-                            .on_input_change(|s: &mut State, tx: &mut Tx| {
-                                s.mark_note_dirty(tx);
-                                s.update_note_link_picker();
-                            }),
-                    ),
-            )
-            .child(
-                col()
-                    .key("note-backlinks-section")
-                    .w_full()
-                    .gap(4.0)
-                    .child(
-                        text(format!("Backlinks {}", backlinks.len()))
-                            .font(type_::LABEL)
-                            .color(MC.text_strong),
-                    )
-                    .child(note_link_rows(s, &backlinks, "No backlinks", "backlink")),
-            )
-            .child(
-                col()
-                    .key("note-outgoing-section")
-                    .w_full()
-                    .gap(4.0)
-                    .child(
-                        text(format!("Outgoing links {}", outgoing.len()))
-                            .font(type_::LABEL)
-                            .color(MC.text_strong),
-                    )
-                    .child(outgoing_internal_link_rows(&outgoing)),
-            )
-            .child(
-                col()
-                    .key("note-external-section")
-                    .w_full()
-                    .gap(4.0)
-                    .child(
-                        text(format!("External links {}", external.len()))
-                            .font(type_::LABEL)
-                            .color(MC.text_strong),
-                    )
-                    .child(note_external_link_rows(&external)),
-            )
-            .into(),
+        _ => note_links_inspector_content(s, &outgoing, &external),
     };
 
+    let max_width = (s.notes_workspace_width - 320.0).max(240.0);
+    let width = s.note_inspector_width.clamp(240.0, max_width);
     col()
         .key("note-inspector")
-        .w(250.0)
+        .w(width)
         .h_full()
         .fill(MC.sidebar)
         .px(10.0)
@@ -17392,7 +17697,11 @@ fn note_detail(s: &State) -> El {
             .w_full()
             .grow(1.0)
             .min_h(0.0)
+            .on_layout_tx(|s: &mut State, rect, _| {
+                s.notes_workspace_width = rect[2];
+            })
             .child(body)
+            .child(note_inspector_resize_handle())
             .child(note_inspector(s, &note))
             .into()
     } else {
@@ -27073,7 +27382,7 @@ Operational checklist for coordinating the 5.8 release across product, docs, QA,
 
 This note links directly to [[Release Readiness Review]], [[Feature Rollout Timeline]], [[QA Smoke Test Matrix]], [[Git Workflow Guide]], and [[Weekly Ops Review]].
 
-References: [massCode documentation](https://example.com/masscode-docs) and the [documentation mirror](https://example.com/masscode-docs). Status feed: https://status.example.com/release.
+References: [massCode documentation](https://example.com/masscode-docs) and the [documentation mirror](https://example.com/masscode-docs). Status feed: https://status.example.com/release. Weekly follow-up: [[Weekly Ops Review|ops review]].
 
 ## Rollout Owners
 

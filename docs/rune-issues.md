@@ -169,3 +169,11 @@ Later captures still show high input/animation percentiles in forced headless de
 ## Investigation: input-transformed Markdown link hover does not fire in scripted runs
 
 **Status:** resolved as not an upstream issue. A focused integration reproduction in `crates/scripta/tests/rune_hover_repro.rs` compares a direct custom-scheme pill link with a `[[target]]` link generated through `Markdown::input_transform` in the same selectable Markdown view. Both links fire `on_link_hover` correctly at the pinned Rune revision. Scripta's earlier failure is therefore app/script composition rather than a proven Rune hover bug; remaining investigation belongs in Scripta's scrolling, hit-position, and scripted-dispatch wiring before any upstream report.
+
+### RU-012: `line_widget` heights are fixed before child layout
+
+Status: filed upstream as [#6622](https://github.com/anomalyco/rune/issues/6622).
+
+Scripta Live Preview hides Markdown table source and mounts the rendered table as a full-width `text_input` line widget. The correct height depends on the field width, automatic table column sizing, font-shaped greedy wrapping, padding, and rules. `El::line_widget(at, height, child)` requires that height before layout and forces the child into the same definite height, so the child cannot measure itself and reconcile the gap afterward.
+
+Measured evidence from the demo note at a 265-point editor width: the mounted table was 725.1 points high, Rune's row-estimate approach produced a 643-point reservation, and a conservative hand-written approximation over-reserved by about 95 points at a narrower width. Scripta now approximates the table with direct font measurement and copied automatic-layout rules, which matches this fixture closely but duplicates Rune layout logic and does not generalize to arbitrary children. The upstream request is a measured/auto-height line-widget variant while keeping the fixed-height API.
