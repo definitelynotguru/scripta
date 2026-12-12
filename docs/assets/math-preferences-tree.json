@@ -764,7 +764,7 @@
       "baseline": 103.5
     },
     {
-      "path": "kit-root/app/math-space/math-sidebar/#2/math-sheet-rows/math-sheet-cab1c41d-aedd-42a6-b5a5-afbbc09f4161",
+      "path": "kit-root/app/math-space/math-sidebar/#2/math-sheet-rows/math-sheet-5039c091-e3fa-40c8-8e53-898719154f68",
       "role": "button",
       "rect": [
         78.0,
@@ -784,12 +784,12 @@
       "inert": false,
       "loopPhase": null,
       "fill": "#3c3c3cff",
-      "key": "math-sheet-cab1c41d-aedd-42a6-b5a5-afbbc09f4161",
+      "key": "math-sheet-5039c091-e3fa-40c8-8e53-898719154f68",
       "label": "Open math sheet Untitled 1",
       "baseline": 103.5
     },
     {
-      "path": "kit-root/app/math-space/math-sidebar/#2/math-sheet-rows/math-sheet-cab1c41d-aedd-42a6-b5a5-afbbc09f4161/#0",
+      "path": "kit-root/app/math-space/math-sidebar/#2/math-sheet-rows/math-sheet-5039c091-e3fa-40c8-8e53-898719154f68/#0",
       "role": "icon",
       "rect": [
         86.0,
@@ -812,7 +812,7 @@
       "color": "#e1e1e1ff"
     },
     {
-      "path": "kit-root/app/math-space/math-sidebar/#2/math-sheet-rows/math-sheet-cab1c41d-aedd-42a6-b5a5-afbbc09f4161/#1",
+      "path": "kit-root/app/math-space/math-sidebar/#2/math-sheet-rows/math-sheet-5039c091-e3fa-40c8-8e53-898719154f68/#1",
       "role": "group",
       "rect": [
         106.0,
@@ -835,7 +835,7 @@
       "baseline": 93.38
     },
     {
-      "path": "kit-root/app/math-space/math-sidebar/#2/math-sheet-rows/math-sheet-cab1c41d-aedd-42a6-b5a5-afbbc09f4161/#1/#0",
+      "path": "kit-root/app/math-space/math-sidebar/#2/math-sheet-rows/math-sheet-5039c091-e3fa-40c8-8e53-898719154f68/#1/#0",
       "role": "text",
       "rect": [
         106.0,
@@ -873,7 +873,7 @@
       "truncate": true
     },
     {
-      "path": "kit-root/app/math-space/math-sidebar/#2/math-sheet-rows/math-sheet-cab1c41d-aedd-42a6-b5a5-afbbc09f4161/#1/#1",
+      "path": "kit-root/app/math-space/math-sidebar/#2/math-sheet-rows/math-sheet-5039c091-e3fa-40c8-8e53-898719154f68/#1/#1",
       "role": "text",
       "rect": [
         106.0,
@@ -1850,7 +1850,7 @@
                             "children": [
                               {
                                 "role": "button",
-                                "key": "math-sheet-cab1c41d-aedd-42a6-b5a5-afbbc09f4161",
+                                "key": "math-sheet-5039c091-e3fa-40c8-8e53-898719154f68",
                                 "name": "Open math sheet Untitled 1",
                                 "actions": [
                                   "click",

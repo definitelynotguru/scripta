@@ -1288,7 +1288,7 @@
       "inert": false,
       "loopPhase": null,
       "fill": "#00000000",
-      "text": "Preview: 1.234,57 · Mar 1, 2026",
+      "text": "Preview: 1.234,57 · 1. März 2026",
       "color": "#696969ff",
       "textStyle": {
         "size": 12.0,
@@ -1299,7 +1299,7 @@
         "family": "Inter"
       },
       "textSize": [
-        178.52,
+        185.23,
         15.0
       ],
       "baseline": 109.75
@@ -1680,7 +1680,7 @@
       "inert": false,
       "loopPhase": null,
       "fill": "#00000000",
-      "text": "Date preview: Mar 1, 2026",
+      "text": "Date preview: 1. März 2026",
       "color": "#696969ff",
       "textStyle": {
         "size": 12.0,
@@ -1691,7 +1691,7 @@
         "family": "Inter"
       },
       "textSize": [
-        149.3,
+        156.0,
         15.0
       ],
       "baseline": 263.75
@@ -2108,7 +2108,7 @@
                           },
                           {
                             "role": "label",
-                            "name": "Preview: 1.234,57 · Mar 1, 2026",
+                            "name": "Preview: 1.234,57 · 1. März 2026",
                             "bounds": [
                               304.0,
                               98.3,
@@ -2205,7 +2205,7 @@
                           },
                           {
                             "role": "label",
-                            "name": "Date preview: Mar 1, 2026",
+                            "name": "Date preview: 1. März 2026",
                             "bounds": [
                               304.0,
                               252.3,

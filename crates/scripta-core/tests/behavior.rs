@@ -1560,6 +1560,21 @@ fn math_output_formatting_applies_locale_decimal_and_date_preferences() {
     settings.date_format = "long".into();
     assert_eq!(format_math_output("2026-03-01", &settings), "March 1, 2026");
     assert_eq!(format_math_output("0xff", &settings), "0xff");
+
+    settings.locale = "fr-FR".into();
+    settings.date_format = "numeric".into();
+    assert_eq!(
+        format_math_output("1234.567 km", &settings),
+        "1\u{202f}234,57 km"
+    );
+    assert_eq!(format_math_output("2026-03-01", &settings), "01/03/2026");
+    settings.locale = "de-DE".into();
+    assert_eq!(format_math_output("2026-03-01", &settings), "1.3.2026");
+    settings.date_format = "short".into();
+    assert_eq!(format_math_output("2026-03-01", &settings), "1. März 2026");
+    settings.locale = "ja-JP".into();
+    settings.date_format = "long".into();
+    assert_eq!(format_math_output("2026-03-01", &settings), "2026年3月1日");
 }
 
 #[test]

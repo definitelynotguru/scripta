@@ -15,6 +15,7 @@ mod http_ws;
 mod internal_links;
 mod markdown;
 mod math;
+mod math_date_data;
 mod model;
 mod note_editor_commands;
 mod note_import;

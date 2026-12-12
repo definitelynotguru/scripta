@@ -501,12 +501,11 @@ impl Default for MathFormatSettings {
     }
 }
 
-fn locale_separators(locale: &str) -> (char, char) {
-    match locale {
-        "de-DE" | "es-ES" | "it-IT" | "pt-BR" | "tr-TR" => ('.', ','),
-        "fr-FR" | "ru-RU" | "uk-UA" | "pl-PL" | "nl-NL" => ('\u{202f}', ','),
-        _ => (',', '.'),
-    }
+fn math_locale(settings: &MathFormatSettings) -> icu_locale_core::Locale {
+    settings
+        .locale
+        .parse()
+        .unwrap_or_else(|_| "en-US".parse().expect("fallback locale"))
 }
 
 fn format_math_number_with_locale(value: f64, settings: &MathFormatSettings) -> String {
@@ -523,73 +522,46 @@ fn format_math_number_with_locale(value: f64, settings: &MathFormatSettings) -> 
             text.pop();
         }
     }
-    let negative = text.starts_with('-');
-    let unsigned = text.strip_prefix('-').unwrap_or(&text);
-    let (integer, fraction) = unsigned.split_once('.').unwrap_or((unsigned, ""));
-    let mut grouped = String::new();
-    for (index, ch) in integer.chars().enumerate() {
-        if index > 0 && (integer.len() - index) % 3 == 0 {
-            grouped.push(locale_separators(&settings.locale).0);
-        }
-        grouped.push(ch);
-    }
-    if grouped.is_empty() {
-        grouped.push('0');
-    }
-    let decimal_separator = locale_separators(&settings.locale).1;
-    let mut output = String::new();
-    if negative {
-        output.push('-');
-    }
-    output.push_str(&grouped);
-    if !fraction.is_empty() {
-        output.push(decimal_separator);
-        output.push_str(fraction);
-    }
-    output
+    let Ok(decimal) = text.parse::<icu_decimal::input::Decimal>() else {
+        return text;
+    };
+    let Ok(formatter) =
+        icu_decimal::DecimalFormatter::try_new(math_locale(settings).into(), Default::default())
+    else {
+        return text;
+    };
+    formatter.format(&decimal).to_string()
 }
 
 fn format_math_date_with_locale(date: chrono::NaiveDate, settings: &MathFormatSettings) -> String {
-    let numeric_year_first = matches!(settings.locale.as_str(), "ja-JP" | "zh-CN" | "ko-KR");
-    let day = date.day();
-    let month = date.month();
-    let year = date.year();
-    match settings.date_format.as_str() {
-        "short" => {
-            let names = [
-                "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-            ];
-            if numeric_year_first {
-                format!("{}{}{}", year, month, day)
+    let (_, locale) = crate::math_date_data::MATH_DATE_LOCALES
+        .iter()
+        .find(|(name, _)| *name == settings.locale)
+        .unwrap_or(&crate::math_date_data::MATH_DATE_LOCALES[0]);
+    let (pattern, months) = match settings.date_format.as_str() {
+        "short" => (locale.short_pattern, &locale.short_months),
+        "long" => (locale.long_pattern, &locale.long_months),
+        _ => (locale.numeric_pattern, &locale.short_months),
+    };
+    let day = date.day().to_string();
+    let padded_day = format!("{:02}", date.day());
+    let month_number = date.month().to_string();
+    let padded_month = format!("{:02}", date.month());
+    let month_name = months[(date.month() - 1) as usize];
+    let year = date.year().to_string();
+    pattern
+        .replace("{dd}", &padded_day)
+        .replace("{d}", &day)
+        .replace("{mm}", &padded_month)
+        .replace(
+            "{m}",
+            if settings.date_format == "numeric" {
+                &month_number
             } else {
-                format!("{} {}, {}", names[(month - 1) as usize], day, year)
-            }
-        }
-        "long" => {
-            let names = [
-                "January",
-                "February",
-                "March",
-                "April",
-                "May",
-                "June",
-                "July",
-                "August",
-                "September",
-                "October",
-                "November",
-                "December",
-            ];
-            if numeric_year_first {
-                format!("{}{}{}", year, month, day)
-            } else {
-                format!("{} {}, {}", names[(month - 1) as usize], day, year)
-            }
-        }
-        _ if numeric_year_first => format!("{}/{}/{}", year, month, day),
-        _ if settings.locale == "en-US" => format!("{}/{}/{}", month, day, year),
-        _ => format!("{}.{}.{}", day, month, year),
-    }
+                &month_name
+            },
+        )
+        .replace("{y}", &year)
 }
 
 /// Apply massCode math locale/decimal/date display preferences to an evaluator output.
