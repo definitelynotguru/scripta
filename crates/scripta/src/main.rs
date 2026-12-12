@@ -25524,8 +25524,8 @@ fn settings_space(s: &State) -> El {
                 } else {
                     col().key("settings-api-token-revoke-empty").h(0.0).into()
                 })
-                .child(text("Implemented endpoints: snippets, folders, tags, notes plus dashboard/graph, note folders/tags/tasks, internal links, HTTP requests/folders/environments/history, HTTP/snippet/note imports, system vault-path, and captures.").font(type_::LABEL).color(MC.faint))
-                .child(text("MCP, Swagger, semantic search, system cache-reset/vault-doctor, and strict upstream validation/error taxonomy are not ported yet.").font(type_::LABEL).color(MC.faint))
+                .child(text("Implemented endpoints: snippets, folders, tags, notes plus dashboard/graph, note folders/tags/tasks, internal links, HTTP requests/folders/environments/history, HTTP/snippet/note imports, system vault-path/cache-reset, and captures.").font(type_::LABEL).color(MC.faint))
+                .child(text("MCP, Swagger, semantic search, the vault doctor, and strict upstream validation/error taxonomy are not ported yet.").font(type_::LABEL).color(MC.faint))
                 .into()
         }
         _ => col()
