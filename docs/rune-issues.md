@@ -197,7 +197,7 @@ Measured evidence from the demo note at a 265-point editor width: the mounted ta
 
 ## RU-014 — scripted harness does not terminate in release builds (investigating, not yet filed)
 
-**Status:** investigating — reproduction evidence incomplete, do not file yet.
+**Status:** filed as [anomalyco/rune#6735](https://github.com/anomalyco/rune/issues/6735) with the backtrace evidence below.
 
 **Root-cause evidence (2026-12-12):** a gdb backtrace of a hung scripted session shows the main thread blocked inside `wgpu_hal::gles::fence::Fence::wait` → `glClientWaitSync` (swrast/llvmpipe software rendering) while every llvmpipe worker thread sits idle in futex wait — the GPU fence never signals because no worker is left to complete the frame, so the whole frame loop stalls permanently. This is a wgpu-GLES-on-llvmpipe pipeline starvation deadlock, not application logic: the vault mutations and AI round-trips of the same run had already completed successfully (verified through the filesystem). The flakiness pattern — short scripts usually survive, long-running streamed sessions often stall mid-run — matches a frame-pacing race rather than deterministic behavior, and the release-versus-debug difference originally suspected was noise. Filing upstream is warranted once a minimal repro exists: any Rune example driven continuously for tens of seconds under xvfb+llvmpipe should hit it.
 
