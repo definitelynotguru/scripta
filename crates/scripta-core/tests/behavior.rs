@@ -3947,3 +3947,70 @@ fn note_editor_insert_commands_match_masscode_snippets() {
     let result = run_note_editor_command("table", "", (0, 0)).unwrap();
     assert!(result.text.starts_with("\n| Column | Column |"));
 }
+
+#[test]
+fn note_editor_table_commands_match_masscode_model_operations() {
+    use scripta_core::{note_table_cell_context, run_note_table_command};
+
+    let source = "| Name | Owner |\n| --- | --- |\n| Editor | Maya |\n| Tables | Sam |";
+    let maya = source.find("Maya").unwrap() + 1;
+    let context = note_table_cell_context(source, maya).unwrap();
+    assert_eq!(context.row, 1);
+    assert_eq!(context.column, 1);
+    assert!(!context.is_header);
+    assert!(context.can_delete_column);
+
+    let result = run_note_table_command("table-insert-row-below", source, maya).unwrap();
+    assert_eq!(
+        result.text,
+        "| Name | Owner |\n| --- | --- |\n| Editor | Maya |\n|  |  |\n| Tables | Sam |"
+    );
+
+    let result = run_note_table_command("table-insert-row-above", source, maya).unwrap();
+    assert_eq!(
+        result.text,
+        "| Name | Owner |\n| --- | --- |\n|  |  |\n| Editor | Maya |\n| Tables | Sam |"
+    );
+
+    let result = run_note_table_command("table-insert-column-right", source, maya).unwrap();
+    assert_eq!(
+        result.text,
+        "| Name | Owner |  |\n| --- | --- | --- |\n| Editor | Maya |  |\n| Tables | Sam |  |"
+    );
+
+    let result = run_note_table_command("table-align-center", source, maya).unwrap();
+    assert_eq!(
+        result.text,
+        "| Name | Owner |\n| --- | :---: |\n| Editor | Maya |\n| Tables | Sam |"
+    );
+
+    let result = run_note_table_command("table-delete-row", source, maya).unwrap();
+    assert_eq!(
+        result.text,
+        "| Name | Owner |\n| --- | --- |\n| Tables | Sam |"
+    );
+
+    let result = run_note_table_command("table-delete-column", source, maya).unwrap();
+    assert_eq!(result.text, "| Name |\n| --- |\n| Editor |\n| Tables |");
+}
+
+#[test]
+fn note_editor_table_commands_preserve_escaped_pipes_and_detect_header() {
+    use scripta_core::{NoteTableColumnAlignment, note_table_cell_context, run_note_table_command};
+
+    let source = "| A\\|B | C |\n| ---: | :---: |\n| x\\|y | z |";
+    let header = source.find('C').unwrap();
+    let context = note_table_cell_context(source, header).unwrap();
+    assert!(context.is_header);
+    assert_eq!(context.column, 1);
+    assert_eq!(context.alignment, NoteTableColumnAlignment::Center);
+
+    let escaped = source.find("x\\|y").unwrap() + 2;
+    let context = note_table_cell_context(source, escaped).unwrap();
+    assert_eq!(context.column, 0);
+    assert_eq!(context.alignment, NoteTableColumnAlignment::Right);
+
+    let result = run_note_table_command("table-insert-row-below", source, escaped).unwrap();
+    assert!(result.text.contains("| x\\|y | z |"));
+    assert!(result.text.ends_with("|  |  |"));
+}

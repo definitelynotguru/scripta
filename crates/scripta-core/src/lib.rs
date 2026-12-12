@@ -70,7 +70,9 @@ pub use model::{
     NewFragment, Snippet, SnippetPatch, SnippetQuery, Tag,
 };
 pub use note_editor_commands::{
-    NoteEditorCommandResult, note_editor_heading_level, run_note_editor_command,
+    NoteEditorCommandResult, NoteTableCellContext, NoteTableColumnAlignment,
+    note_editor_heading_level, note_table_cell_context, run_note_editor_command,
+    run_note_table_command,
 };
 pub use note_import::{
     NoteImportCandidate, NoteImportFile, NoteImportParseResult, NoteImportPreview,

@@ -1,0 +1,18 @@
+{
+  "counters": {
+    "folderId": 0,
+    "noteId": 1,
+    "tagId": 0
+  },
+  "folderUi": {},
+  "folderIdByPath": {},
+  "folders": [],
+  "notes": [
+    {
+      "filePath": ".masscode/inbox/note.md",
+      "id": 1
+    }
+  ],
+  "tags": [],
+  "version": 2
+}

@@ -1,0 +1,9 @@
+[
+  {"t":0.1,"type":"tap","key":"space-notes"},
+  {"t":0.5,"type":"tap","key":"note-editor"},
+  {"t":0.7,"type":"key","name":"End","cmd":true},
+  {"t":0.9,"type":"paste","text":"\n| A | B |\n| --- | --- |\n| x | y |"},
+  {"t":1.35,"type":"key","name":"ContextMenu"},
+  {"t":1.75,"type":"menu-pick","id":"table-insert-row-below"},
+  {"t":2.4,"type":"mark","name":"done"}
+]

@@ -469,3 +469,408 @@ pub fn note_editor_heading_level(text: &str, position: usize) -> usize {
     let end = line_end(text, position);
     heading_level(&text[start..end])
 }
+
+// ---- Markdown table model and cell commands --------------------------------
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NoteTableCellContext {
+    pub row: usize,
+    pub column: usize,
+    pub is_header: bool,
+    pub alignment: NoteTableColumnAlignment,
+    pub can_delete_column: bool,
+    pub table_range: (usize, usize),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoteTableColumnAlignment {
+    Left,
+    Center,
+    Right,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct NoteTableModel {
+    header: Vec<String>,
+    delimiters: Vec<String>,
+    rows: Vec<Vec<String>>,
+}
+
+fn escaped_pipe(line: &str, index: usize) -> bool {
+    let mut slashes = 0usize;
+    for byte in line[..index].bytes().rev() {
+        if byte == b'\\' {
+            slashes += 1;
+        } else {
+            break;
+        }
+    }
+    slashes % 2 == 1
+}
+
+fn parse_table_row(line: &str) -> Vec<String> {
+    let trimmed = line.trim();
+    if !trimmed.contains('|') {
+        return Vec::new();
+    }
+    let mut cells = Vec::new();
+    let mut current = String::new();
+    let mut closed_by_pipe = false;
+    let mut chars = trimmed.char_indices().peekable();
+    if trimmed.starts_with('|') {
+        chars.next();
+    }
+    while let Some((_, ch)) = chars.next() {
+        if ch == '\\' && chars.peek().is_some_and(|(_, next)| *next == '|') {
+            current.push('\\');
+            current.push('|');
+            chars.next();
+            closed_by_pipe = false;
+            continue;
+        }
+        if ch == '|' {
+            cells.push(current.trim().to_string());
+            current.clear();
+            closed_by_pipe = true;
+            continue;
+        }
+        current.push(ch);
+        closed_by_pipe = false;
+    }
+    if !closed_by_pipe {
+        cells.push(current.trim().to_string());
+    }
+    cells
+}
+
+fn table_delimiter_cell(cell: &str) -> bool {
+    let cell = cell.trim();
+    if cell.len() < 3 {
+        return false;
+    }
+    let inner = cell.trim_start_matches(':').trim_end_matches(':');
+    inner.len() >= 3 && inner.bytes().all(|byte| byte == b'-')
+}
+
+fn delimiter_alignment(delimiter: &str) -> NoteTableColumnAlignment {
+    let trimmed = delimiter.trim();
+    match (trimmed.starts_with(':'), trimmed.ends_with(':')) {
+        (true, true) => NoteTableColumnAlignment::Center,
+        (_, true) => NoteTableColumnAlignment::Right,
+        _ => NoteTableColumnAlignment::Left,
+    }
+}
+
+fn escape_table_cell(value: &str) -> String {
+    value
+        .replace(['\r', '\n'], " ")
+        .replace('|', "\\|")
+        .trim()
+        .to_string()
+}
+
+fn unescape_table_cell(value: &str) -> String {
+    value.replace("\\|", "|")
+}
+
+fn serialize_table(model: &NoteTableModel) -> String {
+    fn row(cells: &[String]) -> String {
+        format!(
+            "| {} |",
+            cells
+                .iter()
+                .map(|cell| escape_table_cell(cell))
+                .collect::<Vec<_>>()
+                .join(" | ")
+        )
+    }
+    let mut lines = vec![
+        row(&model.header),
+        format!("| {} |", model.delimiters.join(" | ")),
+    ];
+    lines.extend(model.rows.iter().map(|cells| row(cells)));
+    lines.join("\n")
+}
+
+fn insert_table_row(model: &mut NoteTableModel, index: usize) {
+    let index = index.min(model.rows.len());
+    model
+        .rows
+        .insert(index, vec![String::new(); model.header.len()]);
+}
+
+fn remove_table_row(model: &mut NoteTableModel, index: usize) {
+    if index < model.rows.len() {
+        model.rows.remove(index);
+    }
+}
+
+fn insert_table_column(model: &mut NoteTableModel, index: usize) {
+    let index = index.min(model.header.len());
+    model.header.insert(index, String::new());
+    model.delimiters.insert(index, "---".to_string());
+    for row in &mut model.rows {
+        row.insert(index, String::new());
+    }
+}
+
+fn remove_table_column(model: &mut NoteTableModel, index: usize) {
+    if model.header.len() <= 1 || index >= model.header.len() {
+        return;
+    }
+    model.header.remove(index);
+    model.delimiters.remove(index);
+    for row in &mut model.rows {
+        row.remove(index);
+    }
+}
+
+fn set_table_column_alignment(
+    model: &mut NoteTableModel,
+    index: usize,
+    alignment: NoteTableColumnAlignment,
+) {
+    if let Some(delimiter) = model.delimiters.get_mut(index) {
+        *delimiter = match alignment {
+            NoteTableColumnAlignment::Left => "---",
+            NoteTableColumnAlignment::Center => ":---:",
+            NoteTableColumnAlignment::Right => "---:",
+        }
+        .to_string();
+    }
+}
+
+fn text_lines(text: &str) -> Vec<(usize, usize, &str)> {
+    let mut lines = Vec::new();
+    let mut offset = 0usize;
+    for raw in text.split_inclusive('\n') {
+        let line = raw.strip_suffix('\n').unwrap_or(raw);
+        lines.push((offset, offset + line.len(), line));
+        offset += raw.len();
+    }
+    if text.is_empty() {
+        lines.push((0, 0, ""));
+    }
+    lines
+}
+
+fn parse_table_model(
+    lines: &[(usize, usize, &str)],
+    start: usize,
+    end: usize,
+) -> Option<NoteTableModel> {
+    let header = parse_table_row(lines.get(start)?.2)
+        .into_iter()
+        .map(|cell| unescape_table_cell(&cell))
+        .collect::<Vec<_>>();
+    let delimiters = parse_table_row(lines.get(start + 1)?.2);
+    if header.is_empty()
+        || header.len() != delimiters.len()
+        || !delimiters.iter().all(|cell| table_delimiter_cell(cell))
+    {
+        return None;
+    }
+    let mut rows = Vec::new();
+    for index in start + 2..end {
+        let cells = parse_table_row(lines[index].2);
+        if cells.is_empty() || cells.len() != header.len() {
+            return None;
+        }
+        rows.push(
+            cells
+                .into_iter()
+                .map(|cell| unescape_table_cell(&cell))
+                .collect(),
+        );
+    }
+    Some(NoteTableModel {
+        header,
+        delimiters,
+        rows,
+    })
+}
+
+fn table_block_at<'a>(
+    text: &'a str,
+    position: usize,
+) -> Option<(usize, usize, usize, Vec<(usize, usize, &'a str)>)> {
+    let lines = text_lines(text);
+    let caret_line = lines
+        .iter()
+        .position(|(start, end, _)| position >= *start && position <= *end)?;
+    for start in 0..lines.len().saturating_sub(1) {
+        if parse_table_row(lines[start].2).is_empty()
+            || !parse_table_row(lines[start + 1].2)
+                .iter()
+                .all(|cell| table_delimiter_cell(cell))
+        {
+            continue;
+        }
+        let mut end = start + 2;
+        while end < lines.len() && !parse_table_row(lines[end].2).is_empty() {
+            end += 1;
+        }
+        if caret_line >= start && caret_line < end {
+            return Some((start, end, caret_line, lines));
+        }
+    }
+    None
+}
+
+fn table_column_at(line: &str, position: usize) -> usize {
+    let position = position.min(line.len());
+    let first_content = line.find(|ch: char| !ch.is_whitespace()).unwrap_or(0);
+    let leading_pipe = line.as_bytes().get(first_content) == Some(&b'|');
+    let mut pipes_before = 0usize;
+    for (index, byte) in line.bytes().enumerate().take(position) {
+        if byte == b'|' && !escaped_pipe(line, index) {
+            pipes_before += 1;
+        }
+    }
+    if leading_pipe {
+        pipes_before.saturating_sub(1)
+    } else {
+        pipes_before
+    }
+}
+
+fn table_context_at(text: &str, position: usize) -> Option<(NoteTableCellContext, NoteTableModel)> {
+    let (start, end, caret_line, lines) = table_block_at(text, position)?;
+    let offset = caret_line.checked_sub(start)?;
+    if offset == 1 {
+        return None;
+    }
+    let model = parse_table_model(&lines, start, end)?;
+    let row = if offset == 0 { 0 } else { offset - 1 };
+    if row >= model.rows.len() + 1 {
+        return None;
+    }
+    let (line_start, _, line) = lines[caret_line];
+    let column = table_column_at(line, position.saturating_sub(line_start))
+        .min(model.header.len().saturating_sub(1));
+    let context = NoteTableCellContext {
+        row,
+        column,
+        is_header: row == 0,
+        alignment: delimiter_alignment(&model.delimiters[column]),
+        can_delete_column: model.header.len() > 1,
+        table_range: (lines[start].0, lines[end - 1].1),
+    };
+    Some((context, model))
+}
+
+fn table_cell_caret(serialized: &str, row: usize, column: usize) -> usize {
+    let line_index = if row == 0 { 0 } else { row + 1 };
+    let lines = text_lines(serialized);
+    let Some((line_start, _, line)) = lines.get(line_index) else {
+        return serialized.len();
+    };
+    let mut cell = 0usize;
+    let mut cell_start = usize::MAX;
+    let mut in_cell = false;
+    for (index, byte) in line.bytes().enumerate() {
+        if byte != b'|' || escaped_pipe(line, index) {
+            continue;
+        }
+        if !in_cell {
+            in_cell = true;
+            cell_start = index + 1;
+            cell = 0;
+        } else if cell == column {
+            let mut start = cell_start;
+            let mut end = index;
+            while start < end && line.as_bytes()[start].is_ascii_whitespace() {
+                start += 1;
+            }
+            while end > start && line.as_bytes()[end - 1].is_ascii_whitespace() {
+                end -= 1;
+            }
+            return line_start + end.max(start);
+        } else {
+            cell += 1;
+            cell_start = index + 1;
+        }
+    }
+    if in_cell && cell == column {
+        let mut start = cell_start;
+        let end = line.len();
+        while start < end && line.as_bytes()[start].is_ascii_whitespace() {
+            start += 1;
+        }
+        return line_start + start;
+    }
+    line_start + line.len()
+}
+
+/// Runs a massCode table-cell context menu command at a byte position in the Markdown source.
+pub fn run_note_table_command(
+    command: &str,
+    text: &str,
+    position: usize,
+) -> Option<NoteEditorCommandResult> {
+    let (context, mut model) = table_context_at(text, position)?;
+    let row = context.row;
+    let column = context.column;
+    let body_index = row.saturating_sub(1);
+    let mut focus_row = row;
+    let mut focus_column = column;
+    let original = model.clone();
+    match command {
+        "table-insert-row-above" => {
+            if row == 0 {
+                return None;
+            }
+            insert_table_row(&mut model, body_index);
+        }
+        "table-insert-row-below" => {
+            insert_table_row(&mut model, if row == 0 { 0 } else { body_index + 1 });
+            focus_row = row + 1;
+        }
+        "table-insert-column-left" => insert_table_column(&mut model, column),
+        "table-insert-column-right" => {
+            insert_table_column(&mut model, column + 1);
+            focus_column = column + 1;
+        }
+        "table-delete-row" => {
+            if row == 0 {
+                return None;
+            }
+            remove_table_row(&mut model, body_index);
+            focus_row = row.min(model.rows.len());
+        }
+        "table-delete-column" => {
+            remove_table_column(&mut model, column);
+            focus_column = column.min(model.header.len().saturating_sub(1));
+        }
+        "table-align-left" => {
+            set_table_column_alignment(&mut model, column, NoteTableColumnAlignment::Left)
+        }
+        "table-align-center" => {
+            set_table_column_alignment(&mut model, column, NoteTableColumnAlignment::Center)
+        }
+        "table-align-right" => {
+            set_table_column_alignment(&mut model, column, NoteTableColumnAlignment::Right)
+        }
+        _ => return None,
+    }
+    if model == original {
+        return None;
+    }
+    let serialized = serialize_table(&model);
+    let caret = table_cell_caret(&serialized, focus_row, focus_column);
+    let (from, to) = context.table_range;
+    let mut next = String::with_capacity(text.len() + serialized.len());
+    next.push_str(&text[..from]);
+    next.push_str(&serialized);
+    next.push_str(&text[to..]);
+    Some(NoteEditorCommandResult {
+        text: next,
+        selection: (from + caret, from + caret),
+        changed: true,
+    })
+}
+
+/// Active Markdown table-cell context at a byte position, used for menu state.
+pub fn note_table_cell_context(text: &str, position: usize) -> Option<NoteTableCellContext> {
+    table_context_at(text, position).map(|(context, _)| context)
+}

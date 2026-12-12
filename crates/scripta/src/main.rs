@@ -42,7 +42,8 @@ use scripta_core::{
     find_internal_links, normalize_internal_link_lookup_key,
     promote_bare_backlinks_after_note_create, remap_collapsed_note_headings,
     resolve_internal_link_target, rewrite_backlinks_after_folder_update,
-    rewrite_backlinks_after_note_update, run_note_editor_command, split_internal_link_target,
+    rewrite_backlinks_after_note_update, run_note_editor_command, run_note_table_command,
+    split_internal_link_target,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -17751,20 +17752,63 @@ fn note_editor_context_menu(
         .separator()
         .item(PopupItem::new("code-block", "Code block"));
 
-    PopupMenu::new()
-        .submenu("Format", format)
-        .submenu("Paragraph", paragraph)
-        .separator()
-        .submenu("Insert", insert)
+    let menu = PopupMenu::new().submenu("Format", format);
+    if let Some(table) = scripta_core::note_table_cell_context(&s.note_editor.text, ctx.caret()) {
+        use scripta_core::NoteTableColumnAlignment as Alignment;
+        let table_menu = PopupMenu::new()
+            .item(
+                PopupItem::new("table-insert-row-above", "Insert row above")
+                    .enabled(!table.is_header),
+            )
+            .item(PopupItem::new("table-insert-row-below", "Insert row below"))
+            .item(PopupItem::new("table-delete-row", "Delete row").enabled(!table.is_header))
+            .separator()
+            .item(PopupItem::new(
+                "table-insert-column-left",
+                "Insert column left",
+            ))
+            .item(PopupItem::new(
+                "table-insert-column-right",
+                "Insert column right",
+            ))
+            .item(
+                PopupItem::new("table-delete-column", "Delete column")
+                    .enabled(table.can_delete_column),
+            )
+            .separator()
+            .item(
+                PopupItem::new("table-align-left", "Align left")
+                    .checked(table.alignment == Alignment::Left),
+            )
+            .item(
+                PopupItem::new("table-align-center", "Align center")
+                    .checked(table.alignment == Alignment::Center),
+            )
+            .item(
+                PopupItem::new("table-align-right", "Align right")
+                    .checked(table.alignment == Alignment::Right),
+            );
+        menu.submenu("Table", table_menu)
+    } else {
+        menu.submenu("Paragraph", paragraph)
+            .separator()
+            .submenu("Insert", insert)
+    }
 }
 
 fn apply_note_editor_command(
     s: &mut State,
     id: &str,
     selection: (usize, usize),
+    position: usize,
     tx: &mut Tx,
 ) -> bool {
-    let Some(result) = run_note_editor_command(id, &s.note_editor.text, selection) else {
+    let result = if id.starts_with("table-") {
+        run_note_table_command(id, &s.note_editor.text, position)
+    } else {
+        run_note_editor_command(id, &s.note_editor.text, selection)
+    };
+    let Some(result) = result else {
         return false;
     };
     if result.changed && result.text != s.note_editor.text {
@@ -17779,7 +17823,7 @@ fn apply_note_editor_command(
 }
 
 fn note_editor_menu_pick(s: &mut State, id: &str, ctx: &rune::FieldMenuContext, tx: &mut Tx) {
-    apply_note_editor_command(s, id, ctx.selection(), tx);
+    apply_note_editor_command(s, id, ctx.selection(), ctx.caret(), tx);
 }
 
 fn note_editor_format_shortcut(ev: &KeyEvent) -> Option<&'static str> {
@@ -17985,7 +18029,7 @@ fn note_detail(s: &State) -> El {
         .on_input_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
             if let Some(command) = note_editor_format_shortcut(ev) {
                 let selection = s.note_editor.range();
-                return apply_note_editor_command(s, command, selection, tx);
+                return apply_note_editor_command(s, command, selection, selection.0, tx);
             }
             if ev.key != Key::Tab {
                 return false;

@@ -1,0 +1,7 @@
+[
+  {"t":0.1,"type":"tap","key":"space-notes"},
+  {"t":0.5,"type":"tap","key":"note-editor"},
+  {"t":0.9,"type":"key","name":"ContextMenu"},
+  {"t":1.3,"type":"move","key":"masscode-popup-menu-sub-1"},
+  {"t":1.75,"type":"mark","name":"done"}
+]
