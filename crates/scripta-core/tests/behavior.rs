@@ -2084,6 +2084,56 @@ fn http_zip_import_expands_supported_entries_with_archive_names() {
     assert!(scripta_core::preview_http_import_files(&[invalid]).is_err());
 }
 
+
+#[test]
+fn http_zip_import_expands_bruno_directory_collections_and_environments() {
+    let zip_file = scripta_core::http_import_file_from_bytes(
+        "bruno-shop-directory.zip",
+        include_bytes!("../../../fixtures/http/bruno-shop-directory.zip"),
+    );
+    let preview = scripta_core::preview_http_import_files(&[zip_file.clone()]).unwrap();
+    assert!(
+        preview
+            .collections
+            .iter()
+            .any(|collection| collection.name == "Bruno Shop" && collection.requests == 1)
+    );
+    assert!(
+        preview
+            .environments
+            .iter()
+            .any(|environment| environment.name == "Local" && environment.variables == 1)
+    );
+
+    let temp = tempfile::tempdir().unwrap();
+    let mut vault = scripta_core::HttpVault::open(temp.path()).unwrap();
+    let summary = scripta_core::apply_http_import_files(&mut vault, &[zip_file]).unwrap();
+    assert_eq!(summary.collections, 1);
+    assert_eq!(summary.requests, 1);
+    assert_eq!(summary.environments, 1);
+    let orders = vault
+        .folders()
+        .iter()
+        .find(|folder| folder.name == "Orders")
+        .unwrap();
+    let request = vault
+        .requests()
+        .iter()
+        .find(|request| request.name == "List Orders")
+        .unwrap();
+    assert_eq!(request.folder_id, Some(orders.id));
+    assert_eq!(request.url, "{{baseUrl}}/orders");
+    let environment = vault
+        .environments()
+        .iter()
+        .find(|environment| environment.name == "Local")
+        .unwrap();
+    assert_eq!(
+        environment.variables.get("baseUrl"),
+        Some(&"https://local.example.test".to_string())
+    );
+}
+
 #[test]
 fn note_export_renders_html_and_pdf() {
     let temp = tempfile::tempdir().unwrap();

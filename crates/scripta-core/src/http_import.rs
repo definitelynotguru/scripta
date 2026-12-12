@@ -3,7 +3,7 @@
 
 use base64::Engine;
 use serde_json::Value;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::Read;
 
@@ -347,7 +347,44 @@ pub fn apply_http_import_files(
 ) -> Result<HttpImportSummary> {
     let files = expand_http_import_files(files)?;
     let mut combined = HttpImportSummary::default();
-    for file in &files {
+    let mut handled = vec![false; files.len()];
+
+    for root_index in 0..files.len() {
+        if !is_opencollection_root_file(&files[root_index].name) {
+            continue;
+        }
+        let Ok(root_raw) = parse_import_yaml_file(&files[root_index]) else {
+            combined.warnings.push(format!(
+                "{}: invalid OpenCollection YAML skipped",
+                files[root_index].name
+            ));
+            handled[root_index] = true;
+            continue;
+        };
+        if root_raw.get("items").is_some_and(Value::is_array) {
+            continue;
+        }
+        match import_bruno_directory(vault, &files, root_index) {
+            Ok((summary, indexes)) => {
+                for index in indexes {
+                    handled[index] = true;
+                }
+                merge_import_summary(&mut combined, summary);
+            }
+            Err(error) if import_warning(&error) => {
+                handled[root_index] = true;
+                combined
+                    .warnings
+                    .push(format!("{}: {error}", files[root_index].name));
+            }
+            Err(error) => return Err(error),
+        }
+    }
+
+    for (index, file) in files.iter().enumerate() {
+        if handled[index] {
+            continue;
+        }
         let Some(kind) = detect_http_import_kind(&file.name, &file.content) else {
             combined
                 .warnings
@@ -746,6 +783,277 @@ fn import_items(
         summary.requests += 1;
     }
     Ok(())
+}
+
+
+fn import_path_dirname(path: &str) -> &str {
+    path.rsplit_once('/').map_or("", |(directory, _)| directory)
+}
+
+fn import_path_basename(path: &str) -> &str {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    name.strip_suffix(".yaml")
+        .or_else(|| name.strip_suffix(".yml"))
+        .or_else(|| name.strip_suffix(".json"))
+        .unwrap_or(name)
+}
+
+fn is_yaml_import_file(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.ends_with(".yaml") || lower.ends_with(".yml")
+}
+
+fn is_opencollection_root_file(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.ends_with("/opencollection.yml")
+        || lower.ends_with("/opencollection.yaml")
+        || lower == "opencollection.yml"
+        || lower == "opencollection.yaml"
+}
+
+fn import_path_inside(path: &str, root_dir: &str) -> bool {
+    if root_dir.is_empty() {
+        return true;
+    }
+    path.starts_with(&format!("{root_dir}/"))
+}
+
+fn strip_import_root(path: &str, root_dir: &str) -> String {
+    if !root_dir.is_empty() && path.starts_with(&format!("{root_dir}/")) {
+        path[root_dir.len() + 1..].to_string()
+    } else {
+        path.to_string()
+    }
+}
+
+#[derive(Default)]
+struct OpenCollectionTreeNode {
+    meta: Option<Value>,
+    children: BTreeMap<String, OpenCollectionTreeNode>,
+    requests: Vec<(String, Value)>,
+}
+
+fn opencollection_node_at<'a>(
+    node: &'a mut OpenCollectionTreeNode,
+    segments: &[String],
+) -> &'a mut OpenCollectionTreeNode {
+    let mut current = node;
+    for segment in segments {
+        current = current.children.entry(segment.clone()).or_default();
+    }
+    current
+}
+
+fn opencollection_folder_item(
+    segment: &str,
+    node: &OpenCollectionTreeNode,
+    items: Vec<Value>,
+) -> Value {
+    let mut item = node.meta.clone().unwrap_or_else(|| {
+        serde_json::json!({
+            "info": {
+                "name": segment,
+                "type": "folder",
+            }
+        })
+    });
+    if !item.is_object() {
+        item = serde_json::json!({
+            "info": {
+                "name": segment,
+                "type": "folder",
+            }
+        });
+    }
+    let object = item.as_object_mut().expect("folder item object");
+    let info = object
+        .entry("info".to_string())
+        .or_insert_with(|| serde_json::json!({}));
+    if !info.is_object() {
+        *info = serde_json::json!({});
+    }
+    let info = info.as_object_mut().expect("folder info object");
+    info.entry("name".to_string())
+        .or_insert_with(|| Value::String(segment.to_string()));
+    info.entry("type".to_string())
+        .or_insert_with(|| Value::String("folder".into()));
+    object.insert("items".into(), Value::Array(items));
+    item
+}
+
+fn build_opencollection_items(node: &OpenCollectionTreeNode) -> Vec<Value> {
+    let mut items = Vec::new();
+    for (segment, child) in &node.children {
+        let child_items = build_opencollection_items(child);
+        items.push(opencollection_folder_item(segment, child, child_items));
+    }
+    let mut requests = node.requests.clone();
+    requests.sort_by(|left, right| left.0.cmp(&right.0));
+    items.extend(requests.into_iter().map(|(_, request)| request));
+    items
+}
+
+fn parse_import_yaml_file(file: &HttpImportFile) -> Result<Value> {
+    let yaml: serde_yaml::Value = serde_yaml::from_str(&file.content)
+        .map_err(|error| CoreError::Parse(format!("invalid YAML in {}: {error}", file.name)))?;
+    serde_json::to_value(yaml)
+        .map_err(|error| CoreError::Parse(format!("invalid YAML structure in {}: {error}", file.name)))
+}
+
+fn opencollection_environment(
+    file: &HttpImportFile,
+    raw: &Value,
+    relative: &str,
+) -> Option<(String, BTreeMap<String, String>)> {
+    if !relative
+        .replace('\\', "/")
+        .starts_with("environments/")
+    {
+        return None;
+    }
+    let variables = match raw.get("variables").or_else(|| raw.get("vars")) {
+        Some(Value::Object(mapping)) => mapping
+            .iter()
+            .map(|(key, value)| {
+                (
+                    key.clone(),
+                    value
+                        .as_str()
+                        .map(str::to_string)
+                        .or_else(|| value.as_i64().map(|value| value.to_string()))
+                        .or_else(|| value.as_bool().map(|value| value.to_string()))
+                        .unwrap_or_default(),
+                )
+            })
+            .collect(),
+        Some(Value::Array(entries)) => entries
+            .iter()
+            .filter_map(Value::as_object)
+            .filter(|entry| entry.get("disabled").and_then(Value::as_bool) != Some(true))
+            .filter_map(|entry| {
+                let key = entry
+                    .get("name")
+                    .or_else(|| entry.get("key"))
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
+                if key.is_empty() {
+                    None
+                } else {
+                    Some((
+                        key.to_string(),
+                        entry
+                            .get("value")
+                            .and_then(Value::as_str)
+                            .unwrap_or_default()
+                            .to_string(),
+                    ))
+                }
+            })
+            .collect(),
+        _ => BTreeMap::new(),
+    };
+    let name = raw
+        .get("info")
+        .and_then(Value::as_object)
+        .and_then(|info| info.get("name"))
+        .or_else(|| raw.get("name"))
+        .and_then(Value::as_str)
+        .filter(|name| !name.trim().is_empty())
+        .unwrap_or_else(|| import_path_basename(&file.name))
+        .to_string();
+    Some((name, variables))
+}
+
+fn import_bruno_directory(
+    vault: &mut HttpVault,
+    files: &[HttpImportFile],
+    root_index: usize,
+) -> Result<(HttpImportSummary, Vec<usize>)> {
+    let root_file = &files[root_index];
+    let root_dir = import_path_dirname(&root_file.name).to_string();
+    let root_raw = parse_import_yaml_file(root_file)?;
+    let mut tree = OpenCollectionTreeNode::default();
+    let mut environments = Vec::new();
+    let mut handled = vec![root_index];
+    let mut warnings = Vec::new();
+
+    for (index, file) in files.iter().enumerate() {
+        if index == root_index || !is_yaml_import_file(&file.name) {
+            continue;
+        }
+        if !import_path_inside(&file.name, &root_dir) {
+            continue;
+        }
+        let relative = strip_import_root(&file.name, &root_dir).replace('\\', "/");
+        if relative.is_empty() {
+            continue;
+        }
+        handled.push(index);
+        let raw = match parse_import_yaml_file(file) {
+            Ok(raw) => raw,
+            Err(error) => {
+                warnings.push(error.to_string());
+                continue;
+            }
+        };
+        if let Some(environment) = opencollection_environment(file, &raw, &relative) {
+            environments.push(environment);
+            continue;
+        }
+        let info_type = raw
+            .get("info")
+            .and_then(Value::as_object)
+            .and_then(|info| info.get("type"))
+            .and_then(Value::as_str);
+        let file_base = import_path_basename(&file.name).to_ascii_lowercase();
+        let directory = import_path_dirname(&relative).replace('\\', "/");
+        let segments = directory
+            .split('/')
+            .filter(|segment| !segment.is_empty())
+            .map(str::to_string)
+            .collect::<Vec<_>>();
+        if file_base == "folder" || info_type == Some("folder") {
+            opencollection_node_at(&mut tree, &segments).meta = Some(raw);
+            continue;
+        }
+        if info_type == Some("http") && raw.get("http").is_some_and(Value::is_object) {
+            opencollection_node_at(&mut tree, &segments)
+                .requests
+                .push((relative.clone(), raw));
+        }
+    }
+
+    let mut synthesized = root_raw.clone();
+    if !synthesized.is_object() {
+        synthesized = serde_json::json!({});
+    }
+    let root_object = synthesized.as_object_mut().expect("root object");
+    let info = root_object
+        .entry("info".to_string())
+        .or_insert_with(|| serde_json::json!({}));
+    if !info.is_object() {
+        *info = serde_json::json!({});
+    }
+    let info = info.as_object_mut().expect("root info object");
+    info.entry("name".to_string()).or_insert_with(|| {
+        let fallback = if root_dir.is_empty() {
+            "Imported Bruno collection"
+        } else {
+            import_path_basename(&root_dir)
+        };
+        Value::String(fallback.to_string())
+    });
+    root_object.insert("items".into(), Value::Array(build_opencollection_items(&tree)));
+
+    let serialized = serde_json::to_string(&synthesized)
+        .map_err(|error| CoreError::Parse(format!("invalid OpenCollection directory: {error}")))?;
+    let mut summary = import_bruno_opencollection(vault, &serialized)?;
+    summary.warnings.extend(warnings);
+    for (name, variables) in environments {
+        import_environment_unique(vault, &name, variables)?;
+        summary.environments += 1;
+    }
+    Ok((summary, handled))
 }
 
 fn import_environment_unique(
