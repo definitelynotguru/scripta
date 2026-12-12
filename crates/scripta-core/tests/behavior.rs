@@ -2535,3 +2535,156 @@ fn vault_doctor_duplicate_decision_reassigns_non_kept_files() {
     assert!(second.contains("id: "));
     assert!(second.contains("body Second\n"));
 }
+
+#[test]
+fn notes_property_filters_match_task_library_semantics() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut notes = scripta_core::NotesVault::open(temp.path()).unwrap();
+    let today = notes.create_note("Today Task", None, None).unwrap();
+    let upcoming = notes.create_note("Upcoming Task", None, None).unwrap();
+    let done = notes.create_note("Done Task", None, None).unwrap();
+    let regular = notes.create_note("Regular", None, None).unwrap();
+    let today_date = chrono::Local::now().date_naive();
+    let upcoming_date = today_date + chrono::Duration::days(2);
+    let set_properties = |notes: &mut scripta_core::NotesVault,
+                          id: u64,
+                          status: &str,
+                          due: String| {
+        let properties = std::collections::BTreeMap::from([
+            (
+                "type".to_string(),
+                serde_yaml::Value::String("task".to_string()),
+            ),
+            (
+                "status".to_string(),
+                serde_yaml::Value::String(status.to_string()),
+            ),
+            ("due".to_string(), serde_yaml::Value::String(due)),
+        ]);
+        notes
+            .update_note(
+                id,
+                scripta_core::NotePatch {
+                    properties: Some(properties),
+                    ..scripta_core::NotePatch::default()
+                },
+            )
+            .unwrap();
+    };
+    set_properties(&mut notes, today, "todo", today_date.to_string());
+    set_properties(&mut notes, upcoming, "todo", upcoming_date.to_string());
+    set_properties(&mut notes, done, "done", today_date.to_string());
+
+    let ids = |query: scripta_core::NoteQuery| {
+        notes
+            .search(&query)
+            .into_iter()
+            .map(|note| note.id)
+            .collect::<Vec<_>>()
+    };
+    assert!(
+        ids(scripta_core::NoteQuery {
+            property_type: Some("task".into()),
+            ..scripta_core::NoteQuery::default()
+        })
+        .contains(&done)
+    );
+    assert_eq!(
+        ids(scripta_core::NoteQuery {
+            property_type: Some("task".into()),
+            property_due: Some("today".into()),
+            property_status_not: Some("done".into()),
+            ..scripta_core::NoteQuery::default()
+        }),
+        vec![today]
+    );
+    assert_eq!(
+        ids(scripta_core::NoteQuery {
+            property_type: Some("task".into()),
+            property_due: Some("upcoming".into()),
+            property_status_not: Some("done".into()),
+            ..scripta_core::NoteQuery::default()
+        }),
+        vec![upcoming]
+    );
+    assert_eq!(
+        ids(scripta_core::NoteQuery {
+            property_type: Some("task".into()),
+            property_status: Some("done".into()),
+            ..scripta_core::NoteQuery::default()
+        }),
+        vec![done]
+    );
+    assert!(
+        !ids(scripta_core::NoteQuery {
+            hide_completed_tasks: Some(1),
+            ..scripta_core::NoteQuery::default()
+        })
+        .contains(&done)
+    );
+    assert!(
+        ids(scripta_core::NoteQuery::default()).contains(&regular)
+    );
+
+    let numeric_due = notes.create_note("Numeric Due Task", None, None).unwrap();
+    let numeric_due_ms = today_date
+        .and_hms_opt(12, 0, 0)
+        .unwrap()
+        .and_utc()
+        .timestamp_millis();
+    notes
+        .update_note(
+            numeric_due,
+            scripta_core::NotePatch {
+                properties: Some(std::collections::BTreeMap::from([
+                    (
+                        "type".to_string(),
+                        serde_yaml::Value::String("task".to_string()),
+                    ),
+                    (
+                        "status".to_string(),
+                        serde_yaml::Value::String("todo".to_string()),
+                    ),
+                    (
+                        "due".to_string(),
+                        serde_yaml::Value::Number(numeric_due_ms.into()),
+                    ),
+                ])),
+                ..scripta_core::NotePatch::default()
+            },
+        )
+        .unwrap();
+    assert!(
+        notes
+            .search(&scripta_core::NoteQuery {
+                property_type: Some("task".into()),
+                property_due: Some("today".into()),
+                property_status_not: Some("done".into()),
+                ..scripta_core::NoteQuery::default()
+            })
+            .iter()
+            .any(|note| note.id == numeric_due)
+    );
+
+    let completed_before_cleanup = done;
+    assert_eq!(notes.cleanup_completed_tasks().unwrap(), 1);
+    let cleaned = notes.note(completed_before_cleanup).unwrap();
+    assert_eq!(cleaned.is_deleted, 1);
+    assert_eq!(cleaned.folder_id, None);
+    assert!(cleaned.path.starts_with(".masscode/trash"));
+    assert!(
+        !notes
+            .search(&scripta_core::NoteQuery::default())
+            .iter()
+            .any(|note| note.id == completed_before_cleanup)
+    );
+    assert!(
+        notes
+            .search(&scripta_core::NoteQuery {
+                is_deleted: Some(1),
+                ..scripta_core::NoteQuery::default()
+            })
+            .iter()
+            .any(|note| note.id == completed_before_cleanup)
+    );
+}

@@ -61,6 +61,11 @@ pub struct NoteQuery {
     pub is_deleted: Option<u8>,
     pub is_inbox: Option<bool>,
     pub search: Option<String>,
+    pub property_type: Option<String>,
+    pub property_status: Option<String>,
+    pub property_status_not: Option<String>,
+    pub property_due: Option<String>,
+    pub hide_completed_tasks: Option<u8>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -130,6 +135,43 @@ pub struct NotesVault {
     folders: Vec<Folder>,
     notes: Vec<Note>,
     tags: Vec<Tag>,
+}
+
+fn note_property_string<'a>(note: &'a Note, key: &str) -> Option<&'a str> {
+    note.properties.get(key).and_then(Value::as_str)
+}
+
+fn note_property_date(note: &Note, key: &str) -> Option<chrono::NaiveDate> {
+    let value = note.properties.get(key)?;
+    if let Some(text) = value.as_str() {
+        let text = text.trim();
+        if let Ok(date) = chrono::NaiveDate::parse_from_str(text, "%Y-%m-%d") {
+            return Some(date);
+        }
+        if let Ok(date) = chrono::DateTime::parse_from_rfc3339(text) {
+            return Some(date.date_naive());
+        }
+        for format in [
+            "%Y-%m-%dT%H:%M:%S%.f",
+            "%Y-%m-%dT%H:%M:%S",
+            "%Y-%m-%d %H:%M:%S%.f",
+            "%Y-%m-%d %H:%M:%S",
+            "%B %-d, %Y",
+            "%b %-d, %Y",
+        ] {
+            if let Ok(date) = chrono::NaiveDateTime::parse_from_str(text, format) {
+                return Some(date.date());
+            }
+            if let Ok(date) = chrono::NaiveDate::parse_from_str(text, format) {
+                return Some(date);
+            }
+        }
+        return None;
+    }
+    value
+        .as_i64()
+        .and_then(|timestamp| chrono::DateTime::from_timestamp_millis(timestamp))
+        .map(|date| date.date_naive())
 }
 
 impl NotesVault {
@@ -471,6 +513,30 @@ impl NotesVault {
         Ok(id)
     }
 
+    /// Move every completed, non-deleted task into the trash inbox.
+    ///
+    /// This mirrors massCode's task cleanup semantics: completed tasks are
+    /// detached from their folder and moved into massCode's physical trash storage.
+    ///
+    /// # Errors
+    /// Returns the first note persistence error encountered.
+    pub fn cleanup_completed_tasks(&mut self) -> Result<usize> {
+        let ids = self
+            .notes
+            .iter()
+            .filter(|note| {
+                note.is_deleted == 0
+                    && note_property_string(note, "type") == Some("task")
+                    && note_property_string(note, "status") == Some("done")
+            })
+            .map(|note| note.id)
+            .collect::<Vec<_>>();
+        for id in &ids {
+            self.trash_note(*id)?;
+        }
+        Ok(ids.len())
+    }
+
     /// Create a notes-space tag.
     ///
     /// # Errors
@@ -655,10 +721,35 @@ impl NotesVault {
                     && query
                         .is_favorites
                         .is_none_or(|flag| note.is_favorites == flag)
-                    && query.is_deleted.is_none_or(|flag| note.is_deleted == flag)
+                    && note.is_deleted == query.is_deleted.unwrap_or(0)
                     && query
                         .is_inbox
                         .is_none_or(|inbox| note.folder_id.is_none() == inbox)
+                    && query.property_type.as_deref().is_none_or(|expected| {
+                        note_property_string(note, "type") == Some(expected)
+                    })
+                    && query.property_status.as_deref().is_none_or(|expected| {
+                        note_property_string(note, "status") == Some(expected)
+                    })
+                    && query.property_status_not.as_deref().is_none_or(|excluded| {
+                        note_property_string(note, "status") != Some(excluded)
+                    })
+                    && !query.hide_completed_tasks.is_some_and(|flag| {
+                        flag != 0
+                            && note_property_string(note, "type") == Some("task")
+                            && note_property_string(note, "status") == Some("done")
+                    })
+                    && query.property_due.as_deref().is_none_or(|mode| {
+                        let Some(due) = note_property_date(note, "due") else {
+                            return false;
+                        };
+                        let today = chrono::Local::now().date_naive();
+                        match mode {
+                            "today" => due == today,
+                            "upcoming" => due > today,
+                            _ => true,
+                        }
+                    })
                     && needle.as_ref().is_none_or(|needle| {
                         note.name.to_lowercase().contains(needle)
                             || note.content.to_lowercase().contains(needle)

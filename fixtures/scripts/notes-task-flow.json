@@ -1,0 +1,10 @@
+[
+  {"t":0.12,"type":"tap","key":"space-notes"},
+  {"t":0.35,"type":"tap","key":"new-note-kind-menu"},
+  {"t":0.7,"type":"menu-pick","id":"task"},
+  {"t":1.15,"type":"tap","key":"new-note"},
+  {"t":1.45,"type":"tap","key":"note-task-due-input"},
+  {"t":1.55,"type":"paste","text":"2026-12-15"},
+  {"t":1.85,"type":"tap","key":"note-task-row-toggle-2"},
+  {"t":2.2,"type":"mark","name":"done"}
+]

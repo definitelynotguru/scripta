@@ -135,3 +135,24 @@ pub static ZAP: Icon = stroke(
     "zap",
     r#"<path d="M13 2L3 14H12L11 22L21 10H12L13 2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
 );
+
+pub static CHECK: Icon = stroke(
+    "check",
+    r#"<path d="M20 6L9 17L4 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+);
+pub static CLOCK: Icon = stroke(
+    "clock",
+    r#"<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7V12L15.5 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+);
+pub static CALENDAR: Icon = stroke(
+    "calendar",
+    r#"<rect x="3" y="4" width="18" height="17" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 2V6M16 2V6M3 10H21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>"#,
+);
+pub static MORE_HORIZONTAL: Icon = stroke(
+    "more-horizontal",
+    r#"<circle cx="5" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="19" cy="12" r="1.5" fill="currentColor"/>"#,
+);
+pub static FLAG: Icon = stroke(
+    "flag",
+    r#"<path d="M5 21V4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M5 4H19L16 8.5L19 13H5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+);

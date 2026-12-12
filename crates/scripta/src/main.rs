@@ -59,6 +59,18 @@ enum LibraryMode {
     Trash,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+enum NoteLibraryMode {
+    Inbox,
+    Favorites,
+    All,
+    Trash,
+    Tasks,
+    Today,
+    Upcoming,
+    Completed,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum NotesView {
     Workspace,
@@ -147,9 +159,11 @@ struct PersistedUi {
     selected_tag: Option<Id>,
     selected_snippet: Option<Id>,
     selected_note: Option<Id>,
-    note_library_mode: Option<LibraryMode>,
+    note_library_mode: Option<NoteLibraryMode>,
     selected_note_folder: Option<Id>,
     selected_note_tag: Option<Id>,
+    note_create_task: bool,
+    notes_hide_completed_tasks_in_folder: bool,
     selected_http_request: Option<Id>,
     selected_http_folder: Option<Id>,
     selected_drawing: Option<String>,
@@ -167,6 +181,7 @@ enum ConfirmAction {
     DeleteFragment(Id),
     DeleteNote(Id),
     DeleteNoteFolder(Id),
+    CleanupCompletedTasks,
     DeleteHttpEnvironment(Id),
 }
 
@@ -602,7 +617,9 @@ struct State {
     selected_note_folder: Option<Id>,
     editing_note_folder: Option<Id>,
     selected_note_tag: Option<Id>,
-    note_library_mode: LibraryMode,
+    note_library_mode: NoteLibraryMode,
+    note_create_task: bool,
+    notes_hide_completed_tasks_in_folder: bool,
     notes_view: NotesView,
     notes_graph_pan: [f32; 2],
     notes_graph_pan_start: [f32; 2],
@@ -621,6 +638,7 @@ struct State {
     note_link_hover: Option<(String, [f32; 4])>,
     note_inspector_open: bool,
     note_properties_edit: TextEdit,
+    note_task_due_edit: TextEdit,
     note_dirty: bool,
     note_dirty_deadline: Option<f64>,
     note_search_deadline: Option<f64>,
@@ -924,7 +942,9 @@ impl State {
             selected_note_folder: None,
             editing_note_folder: None,
             selected_note_tag: None,
-            note_library_mode: LibraryMode::Inbox,
+            note_library_mode: NoteLibraryMode::Inbox,
+            note_create_task: false,
+            notes_hide_completed_tasks_in_folder: false,
             notes_view: NotesView::Workspace,
             notes_graph_pan: [0.0, 0.0],
             notes_graph_pan_start: [0.0, 0.0],
@@ -943,6 +963,7 @@ impl State {
             note_link_hover: None,
             note_inspector_open: true,
             note_properties_edit: TextEdit::new(""),
+            note_task_due_edit: TextEdit::new(""),
             note_dirty: false,
             note_dirty_deadline: None,
             note_search_deadline: None,
@@ -1033,6 +1054,8 @@ impl State {
         if let Some(mode) = persisted.note_library_mode {
             state.note_library_mode = mode;
         }
+        state.note_create_task = persisted.note_create_task;
+        state.notes_hide_completed_tasks_in_folder = persisted.notes_hide_completed_tasks_in_folder;
         state.selected_note_folder = persisted
             .selected_note_folder
             .filter(|id| state.notes.folders().iter().any(|folder| folder.id == *id));
@@ -1103,6 +1126,8 @@ impl State {
             note_library_mode: Some(self.note_library_mode),
             selected_note_folder: self.selected_note_folder,
             selected_note_tag: self.selected_note_tag,
+            note_create_task: self.note_create_task,
+            notes_hide_completed_tasks_in_folder: self.notes_hide_completed_tasks_in_folder,
             selected_http_request: self.http_selected,
             selected_http_folder: self.http_selected_folder,
             selected_drawing: self.drawing_selected.clone(),
@@ -1268,14 +1293,32 @@ impl State {
         };
         if self.selected_note_folder.is_some() {
             query.folder_id = self.selected_note_folder;
+            if self.notes_hide_completed_tasks_in_folder {
+                query.hide_completed_tasks = Some(1);
+            }
         } else {
             match self.note_library_mode {
-                LibraryMode::Inbox => query.is_inbox = Some(true),
-                LibraryMode::Favorites => query.is_favorites = Some(1),
-                LibraryMode::All => {}
-                LibraryMode::Trash => {
+                NoteLibraryMode::Inbox => query.is_inbox = Some(true),
+                NoteLibraryMode::Favorites => query.is_favorites = Some(1),
+                NoteLibraryMode::All => {}
+                NoteLibraryMode::Trash => {
                     query.is_deleted = Some(1);
                     query.is_inbox = None;
+                }
+                NoteLibraryMode::Tasks => query.property_type = Some("task".into()),
+                NoteLibraryMode::Today => {
+                    query.property_type = Some("task".into());
+                    query.property_due = Some("today".into());
+                    query.property_status_not = Some("done".into());
+                }
+                NoteLibraryMode::Upcoming => {
+                    query.property_type = Some("task".into());
+                    query.property_due = Some("upcoming".into());
+                    query.property_status_not = Some("done".into());
+                }
+                NoteLibraryMode::Completed => {
+                    query.property_type = Some("task".into());
+                    query.property_status = Some("done".into());
                 }
             }
         }
@@ -1304,10 +1347,17 @@ impl State {
                 serde_yaml::to_string(&note.properties).unwrap_or_default()
             };
             self.note_properties_edit.replace_text(properties);
+            self.note_task_due_edit.replace_text(
+                note.properties
+                    .get("due")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default(),
+            );
         } else {
             self.note_editor.replace_text("");
             self.note_name_edit.replace_text("");
             self.note_properties_edit.replace_text("");
+            self.note_task_due_edit.replace_text("");
         }
         self.note_dirty = false;
         self.note_dirty_deadline = None;
@@ -1341,7 +1391,7 @@ impl State {
         self.persist_ui();
     }
 
-    fn select_note_library(&mut self, mode: LibraryMode) {
+    fn select_note_library(&mut self, mode: NoteLibraryMode) {
         self.notes_view = NotesView::Workspace;
         self.note_library_mode = mode;
         self.selected_note_folder = None;
@@ -1353,7 +1403,7 @@ impl State {
         self.notes_view = NotesView::Workspace;
         self.selected_note_folder = Some(id);
         self.selected_note_tag = None;
-        self.note_library_mode = LibraryMode::All;
+        self.note_library_mode = NoteLibraryMode::All;
         self.refresh_note_visible();
     }
 
@@ -1493,7 +1543,7 @@ impl State {
             Ok(()) => {
                 if self.selected_note_folder == Some(id) {
                     self.selected_note_folder = None;
-                    self.note_library_mode = LibraryMode::All;
+                    self.note_library_mode = NoteLibraryMode::All;
                 }
                 self.editing_note_folder = None;
                 self.status = "Note folder deleted".into();
@@ -1520,7 +1570,7 @@ impl State {
         self.notes_view = NotesView::Workspace;
         self.selected_note_tag = Some(id);
         self.selected_note_folder = None;
-        self.note_library_mode = LibraryMode::All;
+        self.note_library_mode = NoteLibraryMode::All;
         self.refresh_note_visible();
     }
 
@@ -1674,12 +1724,92 @@ impl State {
         let folder = self.selected_note_folder;
         match self.notes.create_note("Untitled note", folder, None) {
             Ok(id) => {
+                if folder.is_none()
+                    && self.selected_note_tag.is_none()
+                    && matches!(
+                        self.note_library_mode,
+                        NoteLibraryMode::Tasks
+                            | NoteLibraryMode::Today
+                            | NoteLibraryMode::Upcoming
+                            | NoteLibraryMode::Completed
+                    )
+                {
+                    self.note_library_mode = NoteLibraryMode::All;
+                }
                 self.refresh_note_visible();
                 self.select_note(id);
                 self.note_edit_mode = true;
                 self.status = "Note created".into();
             }
             Err(error) => self.status = format!("Create note failed: {error}"),
+        }
+    }
+
+    fn new_task(&mut self) {
+        let folder = self.selected_note_folder;
+        match self.notes.create_note("Untitled task", folder, None) {
+            Ok(id) => {
+                let properties = std::collections::BTreeMap::from([
+                    (
+                        "type".to_string(),
+                        serde_yaml::Value::String("task".to_string()),
+                    ),
+                    (
+                        "status".to_string(),
+                        serde_yaml::Value::String("todo".to_string()),
+                    ),
+                ]);
+                if let Err(error) = self.notes.update_note(
+                    id,
+                    NotePatch {
+                        properties: Some(properties),
+                        ..NotePatch::default()
+                    },
+                ) {
+                    self.status = format!("Create task failed: {error}");
+                    return;
+                }
+                if folder.is_none()
+                    && self.selected_note_tag.is_none()
+                    && matches!(
+                        self.note_library_mode,
+                        NoteLibraryMode::Favorites
+                            | NoteLibraryMode::Trash
+                            | NoteLibraryMode::Today
+                            | NoteLibraryMode::Upcoming
+                            | NoteLibraryMode::Completed
+                    )
+                {
+                    self.note_library_mode = NoteLibraryMode::Tasks;
+                }
+                self.refresh_note_visible();
+                self.select_note(id);
+                self.note_edit_mode = true;
+                self.status = "Task created".into();
+            }
+            Err(error) => self.status = format!("Create task failed: {error}"),
+        }
+    }
+
+    fn new_note_by_selected_kind(&mut self) {
+        if self.note_create_task {
+            self.new_task();
+        } else {
+            self.new_note();
+        }
+    }
+
+    fn cleanup_completed_tasks(&mut self) {
+        match self.notes.cleanup_completed_tasks() {
+            Ok(count) => {
+                self.refresh_note_visible();
+                self.status = if count == 1 {
+                    "Moved 1 completed task to trash".into()
+                } else {
+                    format!("Moved {count} completed tasks to trash")
+                };
+            }
+            Err(error) => self.status = format!("Task cleanup failed: {error}"),
         }
     }
 
@@ -1752,6 +1882,94 @@ impl State {
             }
             Err(error) => self.status = format!("Duplicate note failed: {error}"),
         }
+    }
+
+    fn sync_note_properties_editor(&mut self, id: Id) {
+        if let Some(note) = self.notes.note(id) {
+            let properties = if note.properties.is_empty() {
+                String::new()
+            } else {
+                serde_yaml::to_string(&note.properties).unwrap_or_default()
+            };
+            self.note_properties_edit.replace_text(properties);
+        }
+    }
+
+    fn update_note_task_property(&mut self, id: Id, key: &str, value: Option<&str>) {
+        let Some(note) = self.notes.note(id).cloned() else {
+            return;
+        };
+        let mut properties = note.properties;
+        properties.insert("type".into(), serde_yaml::Value::String("task".into()));
+        if let Some(value) = value {
+            properties.insert(
+                key.into(),
+                serde_yaml::Value::String(value.trim().to_string()),
+            );
+        } else {
+            properties.remove(key);
+        }
+        if let Err(error) = self.notes.update_note(
+            id,
+            NotePatch {
+                properties: Some(properties),
+                ..NotePatch::default()
+            },
+        ) {
+            self.status = format!("Task update failed: {error}");
+        } else {
+            self.refresh_note_visible();
+            self.sync_note_properties_editor(id);
+        }
+    }
+
+    fn toggle_note_task_done(&mut self, id: Id) {
+        let done = self
+            .notes
+            .note(id)
+            .and_then(|note| note.properties.get("status"))
+            .and_then(|value| value.as_str())
+            == Some("done");
+        self.update_note_task_property(id, "status", Some(if done { "todo" } else { "done" }));
+    }
+
+    fn cycle_note_task_status(&mut self, id: Id) {
+        let status = self
+            .notes
+            .note(id)
+            .and_then(|note| note.properties.get("status"))
+            .and_then(|value| value.as_str())
+            .unwrap_or("todo");
+        let next = match status {
+            "todo" => "inProgress",
+            "inProgress" => "blocked",
+            "blocked" => "done",
+            _ => "todo",
+        };
+        self.update_note_task_property(id, "status", Some(next));
+    }
+
+    fn cycle_note_task_priority(&mut self, id: Id) {
+        let priority = self
+            .notes
+            .note(id)
+            .and_then(|note| note.properties.get("priority"))
+            .and_then(|value| value.as_str());
+        let next = match priority {
+            None => Some("low"),
+            Some("low") => Some("medium"),
+            Some("medium") => Some("high"),
+            _ => None,
+        };
+        self.update_note_task_property(id, "priority", next);
+    }
+
+    fn commit_note_task_due(&mut self) {
+        let Some(id) = self.selected_note else {
+            return;
+        };
+        let due = self.note_task_due_edit.text.trim().to_string();
+        self.update_note_task_property(id, "due", (!due.is_empty()).then_some(due.as_str()));
     }
 
     fn convert_note_task(&mut self, id: Id, task: bool) {
@@ -7106,6 +7324,10 @@ log: {log}"
                     "Notes inside will be moved to trash. This action cannot be undone.".into(),
                 )
             }
+            ConfirmAction::CleanupCompletedTasks => (
+                "Clean up completed tasks?".into(),
+                "Completed tasks will be moved to trash. This action cannot be undone.".into(),
+            ),
             ConfirmAction::DeleteHttpEnvironment(id) => {
                 let name = self
                     .http
@@ -7158,6 +7380,7 @@ log: {log}"
                 }
             }
             ConfirmAction::DeleteNoteFolder(id) => self.delete_note_folder(id),
+            ConfirmAction::CleanupCompletedTasks => self.cleanup_completed_tasks(),
             ConfirmAction::DeleteHttpEnvironment(id) => self.delete_http_environment(id),
         }
     }
@@ -9142,10 +9365,10 @@ fn note_library_rows(s: &State) -> El {
                     })
                     .len()
             ),
-            s.note_library_mode == LibraryMode::Inbox && s.selected_note_folder.is_none(),
+            s.note_library_mode == NoteLibraryMode::Inbox && s.selected_note_folder.is_none(),
             0.0,
             MC.muted,
-            |s: &mut State, _: &mut Tx| s.select_note_library(LibraryMode::Inbox),
+            |s: &mut State, _: &mut Tx| s.select_note_library(NoteLibraryMode::Inbox),
         ))
         .child(sidebar_row(
             "note-library-favorites".into(),
@@ -9160,10 +9383,10 @@ fn note_library_rows(s: &State) -> El {
                     })
                     .len()
             ),
-            s.note_library_mode == LibraryMode::Favorites && s.selected_note_folder.is_none(),
+            s.note_library_mode == NoteLibraryMode::Favorites && s.selected_note_folder.is_none(),
             0.0,
             MC.muted,
-            |s: &mut State, _: &mut Tx| s.select_note_library(LibraryMode::Favorites),
+            |s: &mut State, _: &mut Tx| s.select_note_library(NoteLibraryMode::Favorites),
         ))
         .child(sidebar_row(
             "note-library-all".into(),
@@ -9177,10 +9400,100 @@ fn note_library_rows(s: &State) -> El {
                     })
                     .len()
             ),
-            s.note_library_mode == LibraryMode::All && s.selected_note_folder.is_none(),
+            s.note_library_mode == NoteLibraryMode::All && s.selected_note_folder.is_none(),
             0.0,
             MC.muted,
-            |s: &mut State, _: &mut Tx| s.select_note_library(LibraryMode::All),
+            |s: &mut State, _: &mut Tx| s.select_note_library(NoteLibraryMode::All),
+        ))
+        .child(
+            sidebar_row(
+                "note-library-tasks".into(),
+                &icons::CHECK,
+                format!(
+                    "Tasks  {}",
+                    s.notes
+                        .search(&NoteQuery {
+                            is_deleted: Some(0),
+                            property_type: Some("task".into()),
+                            ..NoteQuery::default()
+                        })
+                        .len()
+                ),
+                s.note_library_mode == NoteLibraryMode::Tasks && s.selected_note_folder.is_none(),
+                0.0,
+                MC.muted,
+                |s: &mut State, _: &mut Tx| s.select_note_library(NoteLibraryMode::Tasks),
+            )
+            .on_secondary_press(|_: &mut State, press, tx: &mut Tx| {
+                let menu = PopupMenu::new().item(PopupItem::new(
+                    "cleanup-completed",
+                    "Clean Up Completed Tasks",
+                ));
+                tx.popup_menu(menu, press, |s: &mut State, picked, _: &mut Tx| {
+                    if picked.as_deref() == Some("cleanup-completed") {
+                        s.confirm_action = Some(ConfirmAction::CleanupCompletedTasks);
+                    }
+                });
+            }),
+        )
+        .child(sidebar_row(
+            "note-library-today".into(),
+            &icons::CALENDAR,
+            format!(
+                "Today  {}",
+                s.notes
+                    .search(&NoteQuery {
+                        is_deleted: Some(0),
+                        property_type: Some("task".into()),
+                        property_due: Some("today".into()),
+                        property_status_not: Some("done".into()),
+                        ..NoteQuery::default()
+                    })
+                    .len()
+            ),
+            s.note_library_mode == NoteLibraryMode::Today && s.selected_note_folder.is_none(),
+            0.0,
+            MC.muted,
+            |s: &mut State, _: &mut Tx| s.select_note_library(NoteLibraryMode::Today),
+        ))
+        .child(sidebar_row(
+            "note-library-upcoming".into(),
+            &icons::CLOCK,
+            format!(
+                "Upcoming  {}",
+                s.notes
+                    .search(&NoteQuery {
+                        is_deleted: Some(0),
+                        property_type: Some("task".into()),
+                        property_due: Some("upcoming".into()),
+                        property_status_not: Some("done".into()),
+                        ..NoteQuery::default()
+                    })
+                    .len()
+            ),
+            s.note_library_mode == NoteLibraryMode::Upcoming && s.selected_note_folder.is_none(),
+            0.0,
+            MC.muted,
+            |s: &mut State, _: &mut Tx| s.select_note_library(NoteLibraryMode::Upcoming),
+        ))
+        .child(sidebar_row(
+            "note-library-completed".into(),
+            &icons::CHECK,
+            format!(
+                "Completed  {}",
+                s.notes
+                    .search(&NoteQuery {
+                        is_deleted: Some(0),
+                        property_type: Some("task".into()),
+                        property_status: Some("done".into()),
+                        ..NoteQuery::default()
+                    })
+                    .len()
+            ),
+            s.note_library_mode == NoteLibraryMode::Completed && s.selected_note_folder.is_none(),
+            0.0,
+            MC.muted,
+            |s: &mut State, _: &mut Tx| s.select_note_library(NoteLibraryMode::Completed),
         ))
         .child(sidebar_row(
             "note-library-trash".into(),
@@ -9194,10 +9507,10 @@ fn note_library_rows(s: &State) -> El {
                     })
                     .len()
             ),
-            s.note_library_mode == LibraryMode::Trash,
+            s.note_library_mode == NoteLibraryMode::Trash,
             0.0,
             MC.muted,
-            |s: &mut State, _: &mut Tx| s.select_note_library(LibraryMode::Trash),
+            |s: &mut State, _: &mut Tx| s.select_note_library(NoteLibraryMode::Trash),
         ))
 }
 
@@ -9325,6 +9638,7 @@ fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32)
         })
         .on_secondary_press(move |s: &mut State, press, tx: &mut Tx| {
             s.select_note_folder(id);
+            let hide_completed = s.notes_hide_completed_tasks_in_folder;
             let emojis = ["📁", "📂", "📝", "📌", "⭐", "🧠", "💡", "🚀", "🔥", "✅"];
             let icon_picker = PopupMenu::picker(
                 emojis.iter().map(|emoji| (format!("icon-{emoji}"), *emoji)),
@@ -9336,6 +9650,11 @@ fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32)
                 .item(PopupItem::new("rename", format!("Rename \"{name}\"")))
                 .item(PopupItem::new("reveal", "Reveal in File Manager"))
                 .item(PopupItem::new("export-site", "Export Folder to HTML Site"))
+                .separator()
+                .item(
+                    PopupItem::new("toggle-hide-completed", "Hide Completed Tasks in Folders")
+                        .checked(hide_completed),
+                )
                 .separator()
                 .item(PopupItem::new("delete", format!("Delete \"{name}\"")))
                 .separator()
@@ -9379,6 +9698,11 @@ fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32)
                             s.folder_name_edit.replace_text(folder.name);
                             tx.focus(format!("note-folder-rename-{id}"), true);
                         }
+                    }
+                    Some("toggle-hide-completed") => {
+                        s.notes_hide_completed_tasks_in_folder =
+                            !s.notes_hide_completed_tasks_in_folder;
+                        s.refresh_note_visible();
                     }
                     Some("delete") => s.confirm_action = Some(ConfirmAction::DeleteNoteFolder(id)),
                     Some("reveal") => s.reveal_note_folder_in_file_manager(id),
@@ -9664,6 +9988,37 @@ fn note_row(s: &State, note: &Note) -> El {
     let note_favorited = note.is_favorites == 1;
     let note_in_trash = note.is_deleted == 1;
     let note_is_task = note.properties.get("type").and_then(|value| value.as_str()) == Some("task");
+    let task_status = note
+        .properties
+        .get("status")
+        .and_then(|value| value.as_str())
+        .unwrap_or("todo");
+    let task_done = note_is_task && task_status == "done";
+    let task_priority = note
+        .properties
+        .get("priority")
+        .and_then(|value| value.as_str());
+    let task_due_date = note
+        .properties
+        .get("due")
+        .and_then(|value| value.as_str())
+        .and_then(|value| NaiveDate::parse_from_str(value.trim(), "%Y-%m-%d").ok());
+    let today = Local::now().date_naive();
+    let task_overdue = task_due_date.is_some_and(|due| due < today) && !task_done;
+    let task_due_label = if !note_is_task {
+        format_date(note.updated_at)
+    } else if task_due_date == Some(today) {
+        "Today".to_string()
+    } else if let Some(due) = task_due_date {
+        due.format("%b %-d, %Y").to_string()
+    } else {
+        note.properties
+            .get("due")
+            .and_then(|value| value.as_str())
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or("No due")
+            .to_string()
+    };
     let folder_name = note
         .folder_id
         .and_then(|folder_id| {
@@ -9674,6 +10029,65 @@ fn note_row(s: &State, note: &Note) -> El {
         })
         .map_or("Inbox", |folder| folder.name.as_str())
         .to_string();
+    let mut title_row = row().w_full().center_y().gap(6.0);
+    if note_is_task {
+        title_row = title_row.child(
+            row()
+                .key(format!("note-task-row-toggle-{id}"))
+                .role("checkbox")
+                .label(if task_done {
+                    "Mark task as not done"
+                } else {
+                    "Mark task as done"
+                })
+                .focusable(true)
+                .size(15.0, 15.0)
+                .center()
+                .radius(3.0)
+                .fill(if task_done {
+                    MC.accent.alpha(0.55)
+                } else {
+                    MC.editor.alpha(0.7)
+                })
+                .border(1.0, MC.border)
+                .on_press(move |s: &mut State, _: &mut Tx| {
+                    s.toggle_note_task_done(id);
+                })
+                .child(if task_done {
+                    icon(&icons::CHECK, 10.0).color(MC.text_strong)
+                } else {
+                    icon(&icons::CHECK, 10.0).color(Color::TRANSPARENT)
+                }),
+        );
+    }
+    title_row = title_row.child(
+        text(note.name.clone())
+            .font(type_::BODY)
+            .color(if task_done { MC.muted } else { MC.text_strong })
+            .grow(1.0)
+            .shrink()
+            .truncate(),
+    );
+    if note_is_task && task_priority.is_some() {
+        title_row = title_row.child(icon(&icons::FLAG, 12.0).color(match task_priority {
+            Some("high") => MC.danger,
+            Some("medium") => rgb(216, 166, 62),
+            _ => MC.accent,
+        }));
+    }
+    let mut trailing_meta = row().center_y().gap(3.0);
+    if note_is_task {
+        trailing_meta = trailing_meta.child(icon(&icons::CLOCK, 11.0).color(if task_overdue {
+            MC.danger
+        } else {
+            MC.faint
+        }));
+    }
+    trailing_meta = trailing_meta.child(
+        text(task_due_label)
+            .font(type_::LABEL)
+            .color(if task_overdue { MC.danger } else { MC.faint }),
+    );
     row()
         .key(format!("note-{id}"))
         .role("listitem")
@@ -9728,32 +10142,19 @@ fn note_row(s: &State, note: &Note) -> El {
             );
         })
         .child(
-            col()
-                .w_full()
-                .gap(6.0)
-                .child(
-                    text(note.name.clone())
-                        .font(type_::BODY)
-                        .color(MC.text_strong)
-                        .truncate(),
-                )
-                .child(
-                    row()
-                        .w_full()
-                        .center_y()
-                        .child(
-                            text(folder_name)
-                                .font(type_::LABEL)
-                                .color(MC.faint)
-                                .grow(1.0)
-                                .truncate(),
-                        )
-                        .child(
-                            text(format_date(note.updated_at))
-                                .font(type_::LABEL)
-                                .color(MC.faint),
-                        ),
-                ),
+            col().w_full().gap(6.0).child(title_row).child(
+                row()
+                    .w_full()
+                    .center_y()
+                    .child(
+                        text(folder_name)
+                            .font(type_::LABEL)
+                            .color(MC.faint)
+                            .grow(1.0)
+                            .truncate(),
+                    )
+                    .child(trailing_meta),
+            ),
         )
 }
 
@@ -9795,9 +10196,48 @@ fn notes_list(s: &State) -> El {
                 .child(small_icon_button(
                     "new-note".into(),
                     &icons::PLUS,
-                    "New note",
-                    |s: &mut State, _: &mut Tx| s.new_note(),
-                )),
+                    if s.note_create_task {
+                        "New task"
+                    } else {
+                        "New note"
+                    },
+                    |s: &mut State, _: &mut Tx| s.new_note_by_selected_kind(),
+                ))
+                .child(
+                    row()
+                        .key("new-note-kind-menu")
+                        .role("button")
+                        .label("Choose note or task creation")
+                        .help("Choose note or task creation")
+                        .focusable(true)
+                        .size(24.0, 24.0)
+                        .center()
+                        .radius(5.0)
+                        .hover(MC.hover)
+                        .press(MC.selected)
+                        .on_press(|s: &mut State, tx: &mut Tx| {
+                            let menu = PopupMenu::new()
+                                .item(
+                                    PopupItem::new("note", "New Note").checked(!s.note_create_task),
+                                )
+                                .item(
+                                    PopupItem::new("task", "New Task").checked(s.note_create_task),
+                                );
+                            tx.popup_menu(
+                                menu,
+                                rune::PointerPress { x: 548.0, y: 38.0 },
+                                |s: &mut State, picked, _: &mut Tx| {
+                                    match picked.as_deref() {
+                                        Some("note") => s.note_create_task = false,
+                                        Some("task") => s.note_create_task = true,
+                                        _ => return,
+                                    }
+                                    s.persist_ui();
+                                },
+                            );
+                        })
+                        .child(icon(&icons::MORE_HORIZONTAL, 14.0).color(MC.muted)),
+                ),
         )
         .child(divider_horizontal("notes-list-header-divider"))
         .child(
@@ -12263,6 +12703,127 @@ fn note_link_picker_overlay(s: &State) -> Option<El> {
     )
 }
 
+fn note_task_metadata_bar(s: &State, note: &Note) -> El {
+    let id = note.id;
+    let status = note
+        .properties
+        .get("status")
+        .and_then(|value| value.as_str())
+        .unwrap_or("todo");
+    let priority = note
+        .properties
+        .get("priority")
+        .and_then(|value| value.as_str())
+        .unwrap_or("none");
+    let done = status == "done";
+    let status_label = match status {
+        "inProgress" => "In progress",
+        "blocked" => "Blocked",
+        "done" => "Done",
+        _ => "Todo",
+    };
+    let priority_label = match priority {
+        "low" => "Low priority",
+        "medium" => "Medium priority",
+        "high" => "High priority",
+        _ => "No priority",
+    };
+    row()
+        .key("note-task-metadata")
+        .w_full()
+        .h(38.0)
+        .px(14.0)
+        .center_y()
+        .gap(8.0)
+        .fill(MC.list)
+        .child(
+            row()
+                .key("note-task-complete")
+                .role("checkbox")
+                .label(if done {
+                    "Mark task as not done"
+                } else {
+                    "Mark task as done"
+                })
+                .focusable(true)
+                .size(22.0, 22.0)
+                .center()
+                .radius(4.0)
+                .fill(if done {
+                    MC.accent.alpha(0.35)
+                } else {
+                    MC.hover
+                })
+                .hover(MC.selected)
+                .on_press(move |s: &mut State, _: &mut Tx| s.toggle_note_task_done(id))
+                .child(if done {
+                    icon(&icons::CHECK, 13.0).color(MC.text_strong)
+                } else {
+                    text("").font(type_::LABEL)
+                }),
+        )
+        .child(
+            row()
+                .key("note-task-status")
+                .role("button")
+                .label(format!("Task status {status_label}; activate to cycle"))
+                .focusable(true)
+                .h(24.0)
+                .px(8.0)
+                .center()
+                .radius(4.0)
+                .fill(MC.hover)
+                .hover(MC.selected)
+                .on_press(move |s: &mut State, _: &mut Tx| s.cycle_note_task_status(id))
+                .child(text(status_label).font(type_::LABEL).color(match status {
+                    "done" => MC.success,
+                    "blocked" => MC.danger,
+                    "inProgress" => MC.accent,
+                    _ => MC.text,
+                })),
+        )
+        .child(
+            row()
+                .key("note-task-priority")
+                .role("button")
+                .label(format!("{priority_label}; activate to cycle"))
+                .focusable(true)
+                .h(24.0)
+                .px(8.0)
+                .center()
+                .radius(4.0)
+                .fill(MC.hover)
+                .hover(MC.selected)
+                .on_press(move |s: &mut State, _: &mut Tx| s.cycle_note_task_priority(id))
+                .child(text(priority_label).font(type_::LABEL).color(MC.text)),
+        )
+        .child(text("Due").font(type_::LABEL).color(MC.faint))
+        .child(
+            text_input(&s.note_task_due_edit, type_::LABEL.mono())
+                .key("note-task-due-input")
+                .label("Task due date")
+                .placeholder("YYYY-MM-DD", MC.faint)
+                .single_line()
+                .color(MC.text)
+                .w(96.0)
+                .h(24.0)
+                .px(6.0)
+                .fill(MC.editor)
+                .on_edit(|s: &mut State| &mut s.note_task_due_edit)
+                .on_input_change(|s: &mut State, _: &mut Tx| s.commit_note_task_due()),
+        )
+        .child(small_icon_button(
+            "note-task-clear-due".into(),
+            &icons::X,
+            "Clear due date",
+            move |s: &mut State, _: &mut Tx| {
+                s.note_task_due_edit.replace_text("");
+                s.update_note_task_property(id, "due", None);
+            },
+        ))
+        .into()
+}
+
 fn note_detail(s: &State) -> El {
     let Some(note) = s.selected_note_obj().cloned() else {
         return col()
@@ -12546,6 +13107,9 @@ fn note_detail(s: &State) -> El {
             );
         }
         detail = detail.child(tags_row);
+    }
+    if note.properties.get("type").and_then(|value| value.as_str()) == Some("task") {
+        detail = detail.child(note_task_metadata_bar(s, &note));
     }
     detail
         .child(divider_horizontal("note-header-divider"))
@@ -20154,7 +20718,7 @@ This note links directly to [[Release Readiness Review]], [[Feature Rollout Time
             .expect("demo note body");
     }
     s.selected_note_folder = Some(development);
-    s.note_library_mode = LibraryMode::All;
+    s.note_library_mode = NoteLibraryMode::All;
     s.selected_note = Some(rollout);
     s.refresh_note_visible();
     s.load_note_editor();
@@ -20924,8 +21488,18 @@ fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             true
         }
         Key::Command('n') => {
-            s.new_snippet();
-            tx.focus("snippet-name", true);
+            if s.active_space == Space::Notes {
+                s.new_note();
+                tx.focus("note-title", true);
+            } else {
+                s.new_snippet();
+                tx.focus("snippet-name", true);
+            }
+            true
+        }
+        Key::Command('t') if s.active_space == Space::Notes => {
+            s.new_task();
+            tx.focus("note-title", true);
             true
         }
         Key::Command('r') => {
