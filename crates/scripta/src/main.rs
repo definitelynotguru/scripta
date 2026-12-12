@@ -32,12 +32,17 @@ use rune_kit::{InputEdit, InputTransform, Kit, Markdown, MarkdownStyle, Menu};
 use scripta_core::{
     ContentSortField, ContentSortOrder, FolderPatch, FragmentPatch, HttpAuth, HttpHistorySnapshot,
     HttpImportFile, HttpImportPreview, HttpKeyValue, HttpRequest, HttpRequestPatch,
-    HttpResponseSnapshot, HttpRuntimeEvaluation, HttpVault, Id, NewFragment, Note, NoteImportFile,
-    NoteImportParseResult, NoteImportPreview, NoteOutlineMove, NotePatch, NoteQuery, NotesVault,
-    Snippet, SnippetImportFile, SnippetImportParseResult, SnippetImportPreview,
-    SnippetImportSource, SnippetPatch, SnippetQuery, Vault, create_note_outline_move,
-    evaluate_http_runtime, evaluate_math_lines, execute_http_request_with_cookie_control,
-    export_notes_folder_site_with_previews, remap_collapsed_note_headings,
+    HttpResponseSnapshot, HttpRuntimeEvaluation, HttpVault, Id, InternalLinkLookupItem,
+    InternalLinkMatch, InternalLinkTargetKind, NewFragment, Note, NoteBacklinkLinker,
+    NoteImportFile, NoteImportParseResult, NoteImportPreview, NoteOutlineMove, NotePatch,
+    NoteQuery, NotesVault, Snippet, SnippetImportFile, SnippetImportParseResult,
+    SnippetImportPreview, SnippetImportSource, SnippetPatch, SnippetQuery, Vault,
+    create_note_outline_move, evaluate_http_runtime, evaluate_math_lines,
+    execute_http_request_with_cookie_control, export_notes_folder_site_with_previews,
+    find_internal_links, normalize_internal_link_lookup_key,
+    promote_bare_backlinks_after_note_create, remap_collapsed_note_headings,
+    resolve_internal_link_target, rewrite_backlinks_after_folder_update,
+    rewrite_backlinks_after_note_update, split_internal_link_target,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -3071,8 +3076,135 @@ impl State {
         self.refresh_note_visible();
     }
 
+    fn backlink_lookup_items(&self) -> Vec<InternalLinkLookupItem> {
+        internal_link_lookup_items(self)
+            .into_iter()
+            .filter(|item| item.kind != InternalLinkTargetKind::HttpRequest)
+            .collect()
+    }
+
+    fn note_backlink_linkers(&self) -> Vec<NoteBacklinkLinker> {
+        self.notes
+            .notes()
+            .iter()
+            .filter(|note| note.is_deleted == 0)
+            .map(|note| NoteBacklinkLinker {
+                id: note.id,
+                folder_path: note_folder_path(&self.notes, note.folder_id),
+                content: note.content.clone(),
+            })
+            .collect()
+    }
+
+    fn persist_backlink_rewrites(&mut self, rewrites: BTreeMap<Id, String>) -> usize {
+        let mut count = 0;
+        for (id, content) in rewrites {
+            match self.notes.update_note(
+                id,
+                NotePatch {
+                    content: Some(content),
+                    ..NotePatch::default()
+                },
+            ) {
+                Ok(()) => count += 1,
+                Err(error) => {
+                    self.status = format!("Backlink rewrite failed for note {id}: {error}");
+                    break;
+                }
+            }
+        }
+        count
+    }
+
+    fn create_note_with_backlinks(
+        &mut self,
+        name: &str,
+        folder_id: Option<Id>,
+        tag_id: Option<Id>,
+    ) -> scripta_core::Result<Id> {
+        let pre_items = self.backlink_lookup_items();
+        let pre_linkers = self.note_backlink_linkers();
+        let id = self.notes.create_note(name, folder_id, tag_id)?;
+        let post_items = self.backlink_lookup_items();
+        let rewrites =
+            promote_bare_backlinks_after_note_create(&pre_items, &post_items, &pre_linkers, id);
+        self.persist_backlink_rewrites(rewrites);
+        Ok(id)
+    }
+
+    fn update_note_with_backlinks(&mut self, id: Id, patch: NotePatch) -> scripta_core::Result<()> {
+        let Some(current) = self.notes.note(id).cloned() else {
+            return self.notes.update_note(id, patch);
+        };
+        let name_changed = patch.name.as_deref().is_some_and(|name| {
+            normalize_internal_link_lookup_key(name)
+                != normalize_internal_link_lookup_key(&current.name)
+        });
+        let folder_changed = patch
+            .folder_id
+            .is_some_and(|folder_id| folder_id != current.folder_id);
+        if !name_changed && !folder_changed {
+            return self.notes.update_note(id, patch);
+        }
+        let pre_items = self.backlink_lookup_items();
+        let pre_linkers = self.note_backlink_linkers();
+        let previous_name = current.name.clone();
+        let previous_folder_path = note_folder_path(&self.notes, current.folder_id);
+        self.notes.update_note(id, patch)?;
+        let Some(updated) = self.notes.note(id).cloned() else {
+            return Ok(());
+        };
+        let post_items = self.backlink_lookup_items();
+        let next_folder_path = note_folder_path(&self.notes, updated.folder_id);
+        let rewrites = rewrite_backlinks_after_note_update(
+            &pre_items,
+            &post_items,
+            &pre_linkers,
+            id,
+            &previous_name,
+            &updated.name,
+            &previous_folder_path,
+            &next_folder_path,
+        );
+        self.persist_backlink_rewrites(rewrites);
+        Ok(())
+    }
+
+    fn update_note_folder_with_backlinks(
+        &mut self,
+        id: Id,
+        patch: FolderPatch,
+    ) -> scripta_core::Result<()> {
+        let Some(current) = self
+            .notes
+            .folders()
+            .iter()
+            .find(|folder| folder.id == id)
+            .cloned()
+        else {
+            return self.notes.update_folder(id, patch);
+        };
+        let structural = patch
+            .name
+            .as_deref()
+            .is_some_and(|name| name != current.name)
+            || patch
+                .parent_id
+                .is_some_and(|parent_id| parent_id != current.parent_id);
+        if !structural {
+            return self.notes.update_folder(id, patch);
+        }
+        let pre_items = self.backlink_lookup_items();
+        let pre_linkers = self.note_backlink_linkers();
+        self.notes.update_folder(id, patch)?;
+        let post_items = self.backlink_lookup_items();
+        let rewrites = rewrite_backlinks_after_folder_update(&pre_items, &post_items, &pre_linkers);
+        self.persist_backlink_rewrites(rewrites);
+        Ok(())
+    }
+
     fn move_note_to_folder(&mut self, note_id: Id, folder_id: Option<Id>) {
-        match self.notes.update_note(
+        match self.update_note_with_backlinks(
             note_id,
             NotePatch {
                 folder_id: Some(folder_id),
@@ -3154,7 +3286,7 @@ impl State {
             if !is_moving && folder.order_index == order_index as u64 {
                 continue;
             }
-            match self.notes.update_folder(
+            match self.update_note_folder_with_backlinks(
                 folder.id,
                 FolderPatch {
                     parent_id: is_moving.then_some(destination_parent),
@@ -3186,7 +3318,7 @@ impl State {
             self.editing_note_folder = None;
             return;
         }
-        match self.notes.update_folder(
+        match self.update_note_folder_with_backlinks(
             id,
             FolderPatch {
                 name: Some(name.clone()),
@@ -3218,7 +3350,7 @@ impl State {
     }
 
     fn set_note_folder_icon(&mut self, id: Id, icon: Option<String>) {
-        match self.notes.update_folder(
+        match self.update_note_folder_with_backlinks(
             id,
             FolderPatch {
                 icon: Some(icon),
@@ -3243,7 +3375,7 @@ impl State {
             return;
         };
         let tags = note.tags.into_iter().filter(|id| *id != tag_id).collect();
-        if let Err(error) = self.notes.update_note(
+        if let Err(error) = self.update_note_with_backlinks(
             note_id,
             NotePatch {
                 tags: Some(tags),
@@ -3301,7 +3433,7 @@ impl State {
         }
         let mut tags = note.tags;
         tags.push(tag_id);
-        match self.notes.update_note(
+        match self.update_note_with_backlinks(
             note_id,
             NotePatch {
                 tags: Some(tags),
@@ -3468,7 +3600,7 @@ impl State {
                 }
             }
         };
-        match self.notes.update_note(
+        match self.update_note_with_backlinks(
             id,
             NotePatch {
                 name: (!name.is_empty()).then_some(name),
@@ -3545,7 +3677,7 @@ impl State {
 
     fn new_note(&mut self) {
         let folder = self.selected_note_folder;
-        match self.notes.create_note("Untitled note", folder, None) {
+        match self.create_note_with_backlinks("Untitled note", folder, None) {
             Ok(id) => {
                 if folder.is_none()
                     && self.selected_note_tag.is_none()
@@ -3570,7 +3702,7 @@ impl State {
 
     fn new_task(&mut self) {
         let folder = self.selected_note_folder;
-        match self.notes.create_note("Untitled task", folder, None) {
+        match self.create_note_with_backlinks("Untitled task", folder, None) {
             Ok(id) => {
                 let properties = std::collections::BTreeMap::from([
                     (
@@ -3582,7 +3714,7 @@ impl State {
                         serde_yaml::Value::String("todo".to_string()),
                     ),
                 ]);
-                if let Err(error) = self.notes.update_note(
+                if let Err(error) = self.update_note_with_backlinks(
                     id,
                     NotePatch {
                         properties: Some(properties),
@@ -3739,7 +3871,7 @@ impl State {
             }
             let result = self.notes.restore_note(entry.id).and_then(|()| {
                 if let Some(folder) = entry.folder_id {
-                    self.notes.update_note(
+                    self.update_note_with_backlinks(
                         entry.id,
                         NotePatch {
                             folder_id: Some(Some(folder)),
@@ -3804,7 +3936,7 @@ impl State {
     fn set_note_favorite_for(&mut self, ids: &[Id], favorite: bool) {
         let mut failed = None;
         for id in ids {
-            if let Err(error) = self.notes.update_note(
+            if let Err(error) = self.update_note_with_backlinks(
                 *id,
                 NotePatch {
                     is_favorites: Some(u8::from(favorite)),
@@ -3887,12 +4019,9 @@ impl State {
         }) {
             name.push_str(" copy");
         }
-        match self
-            .notes
-            .create_note(&name, note.folder_id, note.tags.first().copied())
-        {
+        match self.create_note_with_backlinks(&name, note.folder_id, note.tags.first().copied()) {
             Ok(new_id) => {
-                let result = self.notes.update_note(
+                let result = self.update_note_with_backlinks(
                     new_id,
                     NotePatch {
                         description: Some(note.description.clone()),
@@ -3940,7 +4069,7 @@ impl State {
         } else {
             properties.remove(key);
         }
-        if let Err(error) = self.notes.update_note(
+        if let Err(error) = self.update_note_with_backlinks(
             id,
             NotePatch {
                 properties: Some(properties),
@@ -3994,7 +4123,7 @@ impl State {
             properties.remove("priority");
             properties.remove("due");
         }
-        if let Err(error) = self.notes.update_note(
+        if let Err(error) = self.update_note_with_backlinks(
             id,
             NotePatch {
                 properties: Some(properties),
@@ -4221,7 +4350,7 @@ impl State {
         };
         let name = self.unique_inbox_name(&requested_name, fallback, target_kind);
         let created = match target_kind {
-            InternalLinkTargetKind::Note => self.notes.create_note(&name, None, None),
+            InternalLinkTargetKind::Note => self.create_note_with_backlinks(&name, None, None),
             InternalLinkTargetKind::Snippet => {
                 self.vault.create_snippet(&name, None, None).and_then(|id| {
                     self.vault.create_fragment(
@@ -4255,7 +4384,7 @@ impl State {
             kind_name,
             &requested_name,
             &replacement,
-        ) && let Err(error) = self.notes.update_note(
+        ) && let Err(error) = self.update_note_with_backlinks(
             source_id,
             NotePatch {
                 content: Some(content),
@@ -8488,10 +8617,7 @@ log: {log}"
             }
             CommandPaletteTarget::NewNoteWithTitle(title) => {
                 self.select_space(Space::Notes);
-                match self
-                    .notes
-                    .create_note(&title, self.selected_note_folder, None)
-                {
+                match self.create_note_with_backlinks(&title, self.selected_note_folder, None) {
                     Ok(id) => {
                         self.refresh_note_visible();
                         self.select_note(id);
@@ -14213,249 +14339,6 @@ fn decode_note_link_text(value: &str) -> String {
         }
     }
     String::from_utf8(decoded).unwrap_or_else(|_| value.into())
-}
-
-#[derive(Clone, Debug)]
-struct InternalLinkMatch {
-    from: usize,
-    to: usize,
-    target: String,
-    alias: Option<String>,
-}
-
-fn unescape_link_part(value: &str) -> String {
-    let mut result = String::new();
-    let mut chars = value.chars().peekable();
-    while let Some(char) = chars.next() {
-        if char == '\\'
-            && chars
-                .peek()
-                .is_some_and(|next| matches!(next, '\\' | '|' | ']'))
-        {
-            result.push(chars.next().expect("escaped link character"));
-        } else {
-            result.push(char);
-        }
-    }
-    result
-}
-
-fn read_link_part(bytes: &[u8], mut index: usize) -> Option<(String, usize, u8)> {
-    let mut raw = Vec::new();
-    while index < bytes.len() {
-        let byte = bytes[index];
-        if byte == b'\n' || byte == b'\r' {
-            return None;
-        }
-        if byte == b'\\' && index + 1 < bytes.len() {
-            raw.push(byte);
-            raw.push(bytes[index + 1]);
-            index += 2;
-            continue;
-        }
-        if byte == b'|' {
-            return String::from_utf8(raw)
-                .ok()
-                .map(|value| (value, index + 1, b'|'));
-        }
-        if byte == b']' && bytes.get(index + 1) == Some(&b']') {
-            return String::from_utf8(raw)
-                .ok()
-                .map(|value| (value, index + 2, b']'));
-        }
-        raw.push(byte);
-        index += 1;
-    }
-    None
-}
-
-fn parse_internal_link_at(text: &str, from: usize) -> Option<InternalLinkMatch> {
-    let bytes = text.as_bytes();
-    if bytes.get(from..from + 2) != Some(b"[[") {
-        return None;
-    }
-    let (raw_target, mut to, separator) = read_link_part(bytes, from + 2)?;
-    let target = unescape_link_part(&raw_target);
-    if target.is_empty() {
-        return None;
-    }
-    let mut alias = None;
-    if separator == b'|' {
-        let (raw_alias, alias_end, alias_separator) = read_link_part(bytes, to)?;
-        if alias_separator != b']' {
-            return None;
-        }
-        let parsed_alias = unescape_link_part(&raw_alias);
-        if parsed_alias.is_empty() {
-            return None;
-        }
-        alias = Some(parsed_alias);
-        to = alias_end;
-    }
-    Some(InternalLinkMatch {
-        from,
-        to,
-        target,
-        alias,
-    })
-}
-
-fn find_internal_links(text: &str) -> Vec<InternalLinkMatch> {
-    let bytes = text.as_bytes();
-    let mut matches = Vec::new();
-    let mut index = 0;
-    while index + 1 < bytes.len() {
-        if bytes[index] != b'[' || bytes[index + 1] != b'[' {
-            index += 1;
-            continue;
-        }
-        if let Some(link) = parse_internal_link_at(text, index) {
-            index = link.to;
-            matches.push(link);
-        } else {
-            index += 1;
-        }
-    }
-    matches
-}
-
-fn split_internal_link_target(target: &str) -> (&str, Vec<&str>) {
-    static LEGACY_TARGET: LazyLock<regex::Regex> = LazyLock::new(|| {
-        regex::Regex::new(r"^(?:snippet|note|http-request):\d+$").expect("legacy target regex")
-    });
-    if target.is_empty() || LEGACY_TARGET.is_match(target) {
-        return (target, Vec::new());
-    }
-    let segments = target
-        .split('/')
-        .map(str::trim)
-        .filter(|segment| !segment.is_empty())
-        .collect::<Vec<_>>();
-    let basename = segments.last().copied().unwrap_or("");
-    let path_len = segments.len().saturating_sub(1);
-    (basename, segments.into_iter().take(path_len).collect())
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum InternalLinkTargetKind {
-    Snippet,
-    Note,
-    HttpRequest,
-}
-
-#[derive(Clone, Debug)]
-struct InternalLinkLookupItem {
-    id: Id,
-    kind: InternalLinkTargetKind,
-    name: String,
-    folder_path: String,
-}
-
-fn normalize_link_lookup_key(value: &str) -> String {
-    value.trim().to_lowercase()
-}
-
-fn normalize_link_folder_path(path: &str) -> String {
-    path.split('/')
-        .map(str::trim)
-        .filter(|segment| !segment.is_empty())
-        .collect::<Vec<_>>()
-        .join("/")
-}
-
-fn link_path_key(segments: &[String], basename: &str) -> String {
-    segments
-        .iter()
-        .chain(std::iter::once(&basename.to_string()))
-        .map(|segment| normalize_link_lookup_key(segment))
-        .collect::<Vec<_>>()
-        .join("/")
-}
-
-fn candidate_link_path_key(item: &InternalLinkLookupItem) -> String {
-    let segments = normalize_link_folder_path(&item.folder_path)
-        .split('/')
-        .filter(|segment| !segment.is_empty())
-        .map(str::to_string)
-        .collect::<Vec<_>>();
-    link_path_key(&segments, &item.name)
-}
-
-fn folder_ancestor_walk(folder_path: &str) -> Vec<String> {
-    let normalized = normalize_link_folder_path(folder_path);
-    if normalized.is_empty() {
-        return vec![String::new()];
-    }
-    let segments = normalized.split('/').collect::<Vec<_>>();
-    (0..=segments.len())
-        .rev()
-        .map(|len| segments[..len].join("/"))
-        .collect()
-}
-
-fn resolve_internal_link_target(
-    target: &str,
-    items: &[InternalLinkLookupItem],
-    linker_folder_path: &str,
-) -> Option<(InternalLinkTargetKind, Id)> {
-    if target.starts_with("masscode:planned:") {
-        return None;
-    }
-    let (basename, path_segments) = split_internal_link_target(target);
-    if basename.is_empty() {
-        return None;
-    }
-    if !path_segments.is_empty() {
-        let path_strings = path_segments
-            .iter()
-            .map(|segment| (*segment).to_string())
-            .collect::<Vec<_>>();
-        let target_path = link_path_key(&path_strings, basename);
-        return items
-            .iter()
-            .find(|item| {
-                matches!(
-                    item.kind,
-                    InternalLinkTargetKind::Note | InternalLinkTargetKind::HttpRequest
-                ) && candidate_link_path_key(item) == target_path
-            })
-            .map(|item| (item.kind, item.id));
-    }
-    let normalized = normalize_link_lookup_key(basename);
-    if let Some(snippet) = items.iter().find(|item| {
-        item.kind == InternalLinkTargetKind::Snippet
-            && normalize_link_lookup_key(&item.name) == normalized
-    }) {
-        return Some((snippet.kind, snippet.id));
-    }
-    let note_candidates = items
-        .iter()
-        .filter(|item| {
-            item.kind == InternalLinkTargetKind::Note
-                && normalize_link_lookup_key(&item.name) == normalized
-        })
-        .collect::<Vec<_>>();
-    if note_candidates.is_empty() {
-        return items
-            .iter()
-            .find(|item| {
-                item.kind == InternalLinkTargetKind::HttpRequest
-                    && normalize_link_lookup_key(&item.name) == normalized
-            })
-            .map(|item| (item.kind, item.id));
-    }
-    if note_candidates.len() == 1 {
-        return Some((note_candidates[0].kind, note_candidates[0].id));
-    }
-    for ancestor in folder_ancestor_walk(linker_folder_path) {
-        if let Some(candidate) = note_candidates
-            .iter()
-            .find(|candidate| normalize_link_folder_path(&candidate.folder_path) == ancestor)
-        {
-            return Some((candidate.kind, candidate.id));
-        }
-    }
-    Some((note_candidates[0].kind, note_candidates[0].id))
 }
 
 fn note_folder_path(notes: &NotesVault, folder_id: Option<Id>) -> String {

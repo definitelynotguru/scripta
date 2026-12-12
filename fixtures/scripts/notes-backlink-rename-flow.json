@@ -1,0 +1,8 @@
+[
+  {"t":0.1,"type":"tap","key":"space-notes"},
+  {"t":0.45,"type":"tap","key":"note-7"},
+  {"t":0.8,"type":"tap","key":"note-title"},
+  {"t":1.0,"type":"key","name":"a","cmd":true},
+  {"t":1.15,"type":"type","text":"Release Readiness Renamed","every":0.01},
+  {"t":2.7,"type":"mark","name":"renamed"}
+]

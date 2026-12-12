@@ -3677,3 +3677,202 @@ fn note_external_links_cover_markdown_forms_and_ignore_code_images() {
         assert!(link.from < link.to);
     }
 }
+
+fn link_item(
+    id: u64,
+    kind: scripta_core::InternalLinkTargetKind,
+    name: &str,
+    folder_path: &str,
+) -> scripta_core::InternalLinkLookupItem {
+    scripta_core::InternalLinkLookupItem {
+        id,
+        kind,
+        name: name.into(),
+        folder_path: folder_path.into(),
+    }
+}
+
+fn linker(id: u64, folder_path: &str, content: &str) -> scripta_core::NoteBacklinkLinker {
+    scripta_core::NoteBacklinkLinker {
+        id,
+        folder_path: folder_path.into(),
+        content: content.into(),
+    }
+}
+
+#[test]
+fn internal_backlinks_rewrite_after_note_rename_move_and_conflicts() {
+    use scripta_core::InternalLinkTargetKind as Kind;
+    use scripta_core::rewrite_backlinks_after_note_update;
+
+    let pre = vec![
+        link_item(1, Kind::Note, "Release Plan", "Development"),
+        link_item(2, Kind::Note, "Linker", ""),
+    ];
+    let post = vec![
+        link_item(1, Kind::Note, "Launch Plan", "Development"),
+        link_item(2, Kind::Note, "Linker", ""),
+    ];
+    let linkers = vec![linker(2, "", "See [[Development/Release Plan|the plan]].")];
+    let rewritten = rewrite_backlinks_after_note_update(
+        &pre,
+        &post,
+        &linkers,
+        1,
+        "Release Plan",
+        "Launch Plan",
+        "Development",
+        "Development",
+    );
+    assert_eq!(rewritten[&2], "See [[Launch Plan|the plan]].");
+
+    let post_moved = vec![
+        link_item(1, Kind::Note, "Launch Plan", "Operations"),
+        link_item(2, Kind::Note, "Linker", ""),
+    ];
+    let moved_linkers = vec![linker(2, "", "See [[Development/Launch Plan|the plan]].")];
+    let rewritten = rewrite_backlinks_after_note_update(
+        &post,
+        &post_moved,
+        &moved_linkers,
+        1,
+        "Launch Plan",
+        "Launch Plan",
+        "Development",
+        "Operations",
+    );
+    assert_eq!(rewritten[&2], "See [[Launch Plan|the plan]].");
+
+    let linker_bare = vec![linker(2, "", "See [[Launch Plan]].")];
+    let rewritten = rewrite_backlinks_after_note_update(
+        &post,
+        &post_moved,
+        &linker_bare,
+        1,
+        "Launch Plan",
+        "Launch Plan",
+        "Development",
+        "Operations",
+    );
+    assert_eq!(rewritten[&2], "See [[Launch Plan]].");
+}
+
+#[test]
+fn internal_backlinks_follow_folder_renames_only_for_path_links() {
+    use scripta_core::InternalLinkTargetKind as Kind;
+    use scripta_core::rewrite_backlinks_after_folder_update;
+
+    let pre = vec![
+        link_item(1, Kind::Note, "Spec", "Development"),
+        link_item(4, Kind::Note, "Spec", "Other"),
+        link_item(2, Kind::Note, "Linker", ""),
+    ];
+    let post = vec![
+        link_item(1, Kind::Note, "Spec", "Platform"),
+        link_item(4, Kind::Note, "Spec", "Other"),
+        link_item(2, Kind::Note, "Linker", ""),
+    ];
+    let linkers = vec![linker(
+        2,
+        "",
+        "Path [[Development/Spec]] and bare [[Spec]] stay distinct.",
+    )];
+    let rewritten = rewrite_backlinks_after_folder_update(&pre, &post, &linkers);
+    assert_eq!(
+        rewritten[&2],
+        "Path [[Platform/Spec]] and bare [[Spec]] stay distinct."
+    );
+}
+
+#[test]
+fn internal_backlinks_promote_bare_links_when_create_introduces_collision() {
+    use scripta_core::InternalLinkTargetKind as Kind;
+    use scripta_core::promote_bare_backlinks_after_note_create;
+
+    let pre = vec![
+        link_item(1, Kind::Note, "Spec", "Development"),
+        link_item(3, Kind::Note, "Linker", ""),
+    ];
+    let post = vec![
+        link_item(1, Kind::Note, "Spec", "Development"),
+        link_item(2, Kind::Note, "Spec", "Research"),
+        link_item(3, Kind::Note, "Linker", ""),
+    ];
+    let linkers = vec![linker(3, "", "See [[Spec|specification]].")];
+    let rewritten = promote_bare_backlinks_after_note_create(&pre, &post, &linkers, 2);
+    assert_eq!(rewritten[&3], "See [[Development/Spec|specification]].");
+}
+
+#[test]
+fn internal_backlinks_do_not_rewrite_links_shadowed_by_snippets() {
+    use scripta_core::InternalLinkTargetKind as Kind;
+    use scripta_core::rewrite_backlinks_after_note_update;
+
+    let pre = vec![
+        link_item(9, Kind::Snippet, "Spec", ""),
+        link_item(1, Kind::Note, "Spec", "Development"),
+        link_item(2, Kind::Note, "Linker", ""),
+    ];
+    let post = vec![
+        link_item(9, Kind::Snippet, "Spec", ""),
+        link_item(1, Kind::Note, "Renamed Spec", "Development"),
+        link_item(2, Kind::Note, "Linker", ""),
+    ];
+    let linkers = vec![linker(2, "", "See [[Spec]].")];
+    let rewritten = rewrite_backlinks_after_note_update(
+        &pre,
+        &post,
+        &linkers,
+        1,
+        "Spec",
+        "Renamed Spec",
+        "Development",
+        "Development",
+    );
+    assert!(rewritten.is_empty());
+}
+
+#[test]
+fn internal_backlinks_handle_rename_collisions_and_duplicate_resolution() {
+    use scripta_core::InternalLinkTargetKind as Kind;
+    use scripta_core::rewrite_backlinks_after_note_update;
+
+    let pre = vec![
+        link_item(1, Kind::Note, "Foo", "Folder A"),
+        link_item(2, Kind::Note, "Bar", "Folder B"),
+        link_item(3, Kind::Note, "Linker", ""),
+    ];
+    let post = vec![
+        link_item(1, Kind::Note, "Bar", "Folder A"),
+        link_item(2, Kind::Note, "Bar", "Folder B"),
+        link_item(3, Kind::Note, "Linker", ""),
+    ];
+    let linkers = vec![linker(3, "", "See [[Foo|the foo]].")];
+    let rewritten = rewrite_backlinks_after_note_update(
+        &pre, &post, &linkers, 1, "Foo", "Bar", "Folder A", "Folder A",
+    );
+    assert_eq!(rewritten[&3], "See [[Folder A/Bar|the foo]].");
+
+    let duplicate_pre = vec![
+        link_item(1, Kind::Note, "Shared Name", "Folder A"),
+        link_item(2, Kind::Note, "Shared Name", "Folder B"),
+        link_item(3, Kind::Note, "Linker", ""),
+    ];
+    let duplicate_post = vec![
+        link_item(1, Kind::Note, "Shared Name", "Folder A"),
+        link_item(2, Kind::Note, "Renamed Two", "Folder B"),
+        link_item(3, Kind::Note, "Linker", ""),
+    ];
+    let linkers = vec![linker(3, "", "See [[Shared Name]].")];
+    let rewritten = rewrite_backlinks_after_note_update(
+        &duplicate_pre,
+        &duplicate_post,
+        &linkers,
+        2,
+        "Shared Name",
+        "Renamed Two",
+        "Folder B",
+        "Folder B",
+    );
+    assert!(rewritten.is_empty());
+}

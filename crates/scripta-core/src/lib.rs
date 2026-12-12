@@ -11,6 +11,7 @@ mod drawings;
 mod error;
 mod http;
 mod http_import;
+mod internal_links;
 mod http_ws;
 mod markdown;
 mod math;
@@ -79,6 +80,14 @@ pub use notes_export::{
     NotesFolderSiteExport, export_notes_folder_site, export_notes_folder_site_with_drawings,
     export_notes_folder_site_with_previews, note_html_document, note_html_document_with_drawings,
     note_html_document_with_previews, note_mermaid_code_blocks, note_pdf_bytes,
+};
+pub use internal_links::{
+    InternalLinkLookupItem, InternalLinkMatch, InternalLinkRewrite, InternalLinkTargetKind,
+    NoteBacklinkLinker, build_internal_link_markdown, escape_internal_link_part,
+    find_internal_links, normalize_internal_link_folder_path, normalize_internal_link_lookup_key,
+    promote_bare_backlinks_after_note_create, resolve_internal_link_target,
+    rewrite_backlinks_after_folder_update, rewrite_backlinks_after_note_update,
+    rewrite_internal_links, split_internal_link_target,
 };
 pub use notes_inspect::{
     NoteAnnotation, NoteExternalLink, NoteOutlineHeading, NoteOutlineMove,
