@@ -2382,6 +2382,12 @@ fn handle_request(
         ("GET", ["system", "storage-vault-path"]) => {
             json_response(200, json!({ "vaultPath": root }))
         }
+        ("POST", ["system", "storage-cache", "reset"]) => {
+            // Scripta opens the Markdown vault fresh for every request, so there is no
+            // long-lived runtime cache to invalidate; the route is kept for client
+            // compatibility and always reports a successful reset.
+            json_response(200, json!({ "reset": true }))
+        }
         ("GET", ["snippets", "counts"]) => match with_vault(root, |vault| {
             Ok(json!({
                 "total": vault.snippets().len(),

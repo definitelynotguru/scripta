@@ -458,6 +458,8 @@ def main():
 
             status, body, _ = request("GET", "/system/storage-vault-path", token="test-session")
             expect(status == 200 and body["vaultPath"] == str(vault), "system vault path")
+            status, body, _ = request("POST", "/system/storage-cache/reset", {}, token="test-session")
+            expect(status == 200 and body["reset"] is True, "system cache reset")
             print("api verification passed")
         finally:
             try:
