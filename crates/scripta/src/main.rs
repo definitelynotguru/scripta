@@ -1891,6 +1891,11 @@ struct State {
     json_visualizer_pan_start: [f32; 2],
     json_node_dialog: Option<String>,
     json_node_dialog_edit: TextEdit,
+    code_image_open: bool,
+    code_image_dark: bool,
+    code_image_background: bool,
+    code_image_gradient: usize,
+    code_image_width: f32,
     content_search_open: bool,
     content_search_query: TextEdit,
     content_search_matches: Vec<(usize, usize)>,
@@ -2411,6 +2416,11 @@ impl State {
             json_visualizer_pan_start: [0.0, 0.0],
             json_node_dialog: None,
             json_node_dialog_edit: TextEdit::new(""),
+            code_image_open: false,
+            code_image_dark: true,
+            code_image_background: true,
+            code_image_gradient: 0,
+            code_image_width: 620.0,
             content_search_open: false,
             content_search_query: TextEdit::new(""),
             content_search_matches: Vec::new(),
@@ -11418,6 +11428,496 @@ fn editor_tags(s: &State, snippet: &Snippet) -> El {
         .child(input)
 }
 
+fn xml_escape_text(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+fn srgb_channel(linear: f32) -> u8 {
+    let v = linear.clamp(0.0, 1.0);
+    let encoded = if v <= 0.003_130_8 {
+        v * 12.92
+    } else {
+        1.055 * v.powf(1.0 / 2.4) - 0.055
+    };
+    (encoded * 255.0).round().clamp(0.0, 255.0) as u8
+}
+
+fn color_hex(color: Color) -> String {
+    format!(
+        "#{:02x}{:02x}{:02x}",
+        srgb_channel(color.r),
+        srgb_channel(color.g),
+        srgb_channel(color.b)
+    )
+}
+
+fn code_image_gradient(index: usize) -> (&'static str, u32, u32) {
+    match index % 5 {
+        0 => ("disco", 0xfc466b, 0x3f5efb),
+        1 => ("aqua", 0x00d2ff, 0x3a47d5),
+        2 => ("salad", 0x00c9ff, 0x92fe9d),
+        3 => ("cucumber", 0xe3ffe7, 0xd9e7ff),
+        _ => ("lovely", 0xefd5ff, 0x515ada),
+    }
+}
+
+fn code_image_line_segments(
+    line: &str,
+    line_start: usize,
+    spans: &[Span],
+    default_color: Color,
+) -> Vec<(String, Color)> {
+    if line.is_empty() {
+        return vec![("\u{200b}".into(), default_color)];
+    }
+    let mut boundaries = std::collections::BTreeSet::new();
+    boundaries.insert(0usize);
+    boundaries.insert(line.len());
+    let line_end = line_start + line.len();
+    for span in spans {
+        let start = (span.start as usize).saturating_sub(line_start);
+        let end = (span.end as usize).saturating_sub(line_start);
+        if (span.start as usize) < line_end && (span.end as usize) > line_start {
+            if line.is_char_boundary(start) {
+                boundaries.insert(start.min(line.len()));
+            }
+            if line.is_char_boundary(end) {
+                boundaries.insert(end.min(line.len()));
+            }
+        }
+    }
+    let points = boundaries.into_iter().collect::<Vec<_>>();
+    let mut segments: Vec<(String, Color)> = Vec::new();
+    for pair in points.windows(2) {
+        let [start, end] = [pair[0], pair[1]];
+        if start == end {
+            continue;
+        }
+        let absolute = line_start + start;
+        let color = spans
+            .iter()
+            .find(|span| (span.start as usize) <= absolute && absolute < span.end as usize)
+            .and_then(|span| span.color)
+            .unwrap_or(default_color);
+        let text = &line[start..end];
+        if let Some((last_text, last_color)) = segments.last_mut() {
+            if *last_color == color {
+                last_text.push_str(text);
+                continue;
+            }
+        }
+        segments.push((text.to_string(), color));
+    }
+    segments
+}
+
+fn code_image_svg(
+    source: &str,
+    language: &str,
+    dark: bool,
+    background: bool,
+    gradient: usize,
+    width: f32,
+) -> String {
+    let width = width.clamp(520.0, 920.0);
+    let lines = source.split('\n').collect::<Vec<_>>();
+    let font_size = 14.0;
+    let line_height = 21.0;
+    let outer = 20.0;
+    let frame_x = outer;
+    let frame_y = outer;
+    let frame_width = width - outer * 2.0;
+    let chrome_height = 31.0;
+    let content_x = frame_x + 14.0;
+    let number_width = 44.0;
+    let content_top = frame_y + chrome_height + 9.0;
+    let content_height = lines.len() as f32 * line_height + 14.0;
+    let frame_height = chrome_height + content_height + 10.0;
+    let height = frame_height + outer * 2.0;
+    let frame_fill = if dark { "#191a1c" } else { "#ffffff" };
+    let frame_border = if dark { "#303234" } else { "#dddddd" };
+    let text_color = if dark {
+        Color::srgb(0xd8d8d8)
+    } else {
+        Color::srgb(0x303030)
+    };
+    let number_color = if dark { "#777b80" } else { "#9a9a9a" };
+    let (_, start_hex, end_hex) = code_image_gradient(gradient);
+    let mut svg = String::new();
+    svg.push_str(&format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{width:.0}\" height=\"{height:.0}\" viewBox=\"0 0 {width:.0} {height:.0}\"><defs><linearGradient id=\"bg\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0\" stop-color=\"#{start_hex:06x}\"/><stop offset=\"1\" stop-color=\"#{end_hex:06x}\"/></linearGradient></defs>"
+    ));
+    if background {
+        svg.push_str(&format!(
+            "<rect width=\"{width:.0}\" height=\"{height:.0}\" rx=\"10\" fill=\"url(#bg)\"/>"
+        ));
+    }
+    svg.push_str(&format!(
+        "<rect x=\"{frame_x:.0}\" y=\"{frame_y:.0}\" width=\"{frame_width:.0}\" height=\"{frame_height:.0}\" rx=\"12\" fill=\"{frame_fill}\" stroke=\"{frame_border}\"/>"
+    ));
+    for (cx, fill) in [(34.0, "#ff5f56"), (54.0, "#ffbd2e"), (74.0, "#27c93f")] {
+        svg.push_str(&format!(
+            "<circle cx=\"{cx:.0}\" cy=\"{:.0}\" r=\"6\" fill=\"{fill}\"/>",
+            frame_y + 14.0
+        ));
+    }
+    let spans = syntax_spans(source, language);
+    let default_hex = color_hex(text_color);
+    let mut offset = 0usize;
+    for (index, line) in lines.iter().enumerate() {
+        let y = content_top + index as f32 * line_height + 11.0;
+        svg.push_str(&format!(
+            "<text x=\"{content_x:.0}\" y=\"{y:.1}\" font-family=\"SF Mono, Consolas, Menlo, monospace\" font-size=\"{font_size:.0}\" fill=\"{number_color}\">{}</text>",
+            index + 1
+        ));
+        svg.push_str(&format!(
+            "<text x=\"{:.0}\" y=\"{y:.1}\" font-family=\"SF Mono, Consolas, Menlo, monospace\" font-size=\"{font_size:.0}\" fill=\"{default_hex}\" xml:space=\"preserve\">",
+            content_x + number_width
+        ));
+        for (segment, color) in code_image_line_segments(line, offset, &spans, text_color) {
+            svg.push_str(&format!(
+                "<tspan fill=\"{}\">{}</tspan>",
+                color_hex(color),
+                xml_escape_text(&segment)
+            ));
+        }
+        svg.push_str("</text>");
+        offset += line.len() + 1;
+    }
+    svg.push_str("</svg>");
+    svg
+}
+
+fn code_image_toolbar_button(
+    key: String,
+    label: &'static str,
+    active: bool,
+    action: impl Fn(&mut State, &mut Tx) + Clone + 'static,
+) -> El {
+    row()
+        .key(key)
+        .role("button")
+        .label(label)
+        .focusable(true)
+        .h(24.0)
+        .px(8.0)
+        .center()
+        .radius(5.0)
+        .fill(if active { MC.selected } else { MC.hover })
+        .hover(MC.border)
+        .on_press(action)
+        .child(text(label).font(type_::LABEL).color(MC.text))
+}
+
+fn export_code_image(s: &mut State, format: &'static str, tx: &mut Tx) {
+    let Some(snippet) = s.selected().cloned() else {
+        return;
+    };
+    let Some(fragment) = snippet
+        .fragments
+        .iter()
+        .find(|fragment| s.selected_fragment == Some(fragment.id))
+        .or_else(|| snippet.fragments.first())
+        .cloned()
+    else {
+        return;
+    };
+    let svg = code_image_svg(
+        &s.editor.text,
+        &fragment.language,
+        s.code_image_dark,
+        s.code_image_background,
+        s.code_image_gradient,
+        s.code_image_width,
+    );
+    let bytes = if format == "svg" {
+        svg.into_bytes()
+    } else {
+        match mindmap_svg_to_png(&svg) {
+            Ok(png) => png,
+            Err(error) => {
+                s.status = format!("Code image export failed: {error}");
+                return;
+            }
+        }
+    };
+    let safe_name = snippet
+        .name
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || matches!(ch, ' ' | '-' | '_' | '.') {
+                ch
+            } else {
+                '-'
+            }
+        })
+        .collect::<String>()
+        .trim()
+        .to_string();
+    let mut options =
+        FileDialogOptions::default().filter(format.to_uppercase().as_str(), &[format]);
+    options.title = format!("Save code image as {}", format.to_uppercase());
+    options.file_name = Some(format!(
+        "{}.{format}",
+        if safe_name.is_empty() {
+            "snippet"
+        } else {
+            &safe_name
+        }
+    ));
+    tx.save_file(options, move |s: &mut State, result, _| match result {
+        Ok(Some(path)) => match std::fs::write(&path, &bytes) {
+            Ok(()) => s.status = format!("Code image exported to {}", path.display()),
+            Err(error) => s.status = format!("Code image export failed: {error}"),
+        },
+        Ok(None) => {}
+        Err(error) => s.status = format!("Code image export failed: {error}"),
+    });
+}
+
+fn code_image_view(s: &State, snippet: &Snippet) -> El {
+    let Some(fragment) = snippet
+        .fragments
+        .iter()
+        .find(|fragment| s.selected_fragment == Some(fragment.id))
+        .or_else(|| snippet.fragments.first())
+    else {
+        return col().key("code-image-empty");
+    };
+    let source = s.editor.text.clone();
+    let lines = source.split('\n').count().max(1) as f32;
+    let line_height = 21.0;
+    let content_height = lines * line_height + 24.0;
+    let frame_height = content_height + 44.0;
+    let width = s.code_image_width.clamp(520.0, 920.0);
+    let (gradient_name, start_hex, end_hex) = code_image_gradient(s.code_image_gradient);
+    let frame_bg = if s.code_image_dark {
+        rgb(25, 26, 28)
+    } else {
+        Color::WHITE
+    };
+    let frame_border = if s.code_image_dark {
+        rgb(48, 50, 52)
+    } else {
+        rgb(221, 221, 221)
+    };
+    let text_color = if s.code_image_dark {
+        rgb(216, 216, 216)
+    } else {
+        rgb(48, 48, 48)
+    };
+    let mut toolbar = row()
+        .key("code-image-toolbar")
+        .w_full()
+        .h(36.0)
+        .px(10.0)
+        .center_y()
+        .gap(6.0)
+        .fill(MC.sidebar)
+        .child(code_image_toolbar_button(
+            "code-image-dark".into(),
+            "Dark mode",
+            s.code_image_dark,
+            |s: &mut State, _: &mut Tx| s.code_image_dark = !s.code_image_dark,
+        ))
+        .child(code_image_toolbar_button(
+            "code-image-background".into(),
+            "Background",
+            s.code_image_background,
+            |s: &mut State, _: &mut Tx| s.code_image_background = !s.code_image_background,
+        ))
+        .child(text(gradient_name).font(type_::LABEL).color(MC.muted));
+    for index in 0..5 {
+        let (name, start, end) = code_image_gradient(index);
+        let selected = s.code_image_gradient == index;
+        toolbar = toolbar.child(
+            row()
+                .key(format!("code-image-gradient-{name}"))
+                .role("button")
+                .label(format!("Use {name} gradient"))
+                .focusable(true)
+                .w(30.0)
+                .h(20.0)
+                .radius(5.0)
+                .linear_gradient(0.0, [(0.0, Color::srgb(start)), (1.0, Color::srgb(end))])
+                .border(
+                    if selected { 2.0 } else { 1.0 },
+                    if selected { MC.accent } else { MC.border },
+                )
+                .on_press(move |s: &mut State, _: &mut Tx| s.code_image_gradient = index),
+        );
+    }
+    toolbar = toolbar
+        .child(spacer())
+        .child(code_image_toolbar_button(
+            "code-image-width-down".into(),
+            "−",
+            false,
+            |s: &mut State, _: &mut Tx| {
+                s.code_image_width = (s.code_image_width - 40.0).clamp(520.0, 920.0)
+            },
+        ))
+        .child(
+            text(format!("{}px", width.round() as u32))
+                .font(type_::LABEL)
+                .color(MC.muted),
+        )
+        .child(code_image_toolbar_button(
+            "code-image-width-up".into(),
+            "+",
+            false,
+            |s: &mut State, _: &mut Tx| {
+                s.code_image_width = (s.code_image_width + 40.0).clamp(520.0, 920.0)
+            },
+        ))
+        .child(code_image_toolbar_button(
+            "code-image-export-png".into(),
+            "PNG",
+            false,
+            |s: &mut State, tx: &mut Tx| export_code_image(s, "png", tx),
+        ))
+        .child(code_image_toolbar_button(
+            "code-image-export-svg".into(),
+            "SVG",
+            false,
+            |s: &mut State, tx: &mut Tx| export_code_image(s, "svg", tx),
+        ));
+    let editor = text_input(&s.editor, type_::BODY.mono())
+        .key("code-image-preview-text")
+        .label("Code image preview")
+        .color(text_color)
+        .w(width - 92.0)
+        .h(content_height)
+        .px(0.0)
+        .py(0.0)
+        .fill(Color::TRANSPARENT)
+        .read_only(true)
+        .return_inserts_newline(true)
+        .spans(syntax_spans(&source, &fragment.language))
+        .rich_style(RichStyle {
+            code_bg: Color::TRANSPARENT,
+            code_block_bg: Color::TRANSPARENT,
+            ..RichStyle::default()
+        })
+        .code_block_style(
+            CodeBlockStyle::new()
+                .line_numbers(true)
+                .padding(0.0, 0.0)
+                .spacing(0.0)
+                .line_number_color(if s.code_image_dark {
+                    rgb(119, 123, 128)
+                } else {
+                    rgb(154, 154, 154)
+                })
+                .gutter_divider(Color::TRANSPARENT),
+        )
+        .on_edit(|s: &mut State| &mut s.editor);
+    let traffic = row()
+        .key("code-image-traffic")
+        .h(27.0)
+        .center_y()
+        .gap(8.0)
+        .child(
+            el().size(12.0, 12.0)
+                .radius(6.0)
+                .fill(Color::srgb(0xff5f56)),
+        )
+        .child(
+            el().size(12.0, 12.0)
+                .radius(6.0)
+                .fill(Color::srgb(0xffbd2e)),
+        )
+        .child(
+            el().size(12.0, 12.0)
+                .radius(6.0)
+                .fill(Color::srgb(0x27c93f)),
+        );
+    let frame = col()
+        .key("code-image-frame")
+        .w(width - 40.0)
+        .h(frame_height)
+        .px(12.0)
+        .py(6.0)
+        .radius(12.0)
+        .fill(frame_bg)
+        .border(1.0, frame_border)
+        .shadow(12.0, 24.0, rgb(0, 0, 0).alpha(0.32))
+        .child(traffic)
+        .child(editor);
+    let resize_strip = |side: &'static str| {
+        let right = side == "right";
+        row()
+            .key(format!("code-image-resize-{side}"))
+            .role("separator")
+            .label(if right {
+                "Resize code image right"
+            } else {
+                "Resize code image left"
+            })
+            .absolute(if right { width - 4.0 } else { -4.0 }, 0.0)
+            .w(8.0)
+            .h(frame_height + 18.0)
+            .center_y()
+            .cursor(Cursor::ResizeColumn)
+            .on_drag(move |s: &mut State, drag: &mut Drag, tx: &mut Tx| {
+                tx.instant();
+                match drag.phase {
+                    Phase::Down => drag.data = s.code_image_width,
+                    Phase::Move => {
+                        let delta = if right { drag.dx * 2.0 } else { -drag.dx * 2.0 };
+                        s.code_image_width = (drag.data + delta).clamp(520.0, 920.0);
+                    }
+                    Phase::Up => {}
+                }
+            })
+            .child(
+                el().size(9.0, 9.0)
+                    .radius(5.0)
+                    .fill(Color::WHITE)
+                    .border(1.0, rgb(150, 150, 150)),
+            )
+    };
+    let mut background = col()
+        .key("code-image-background-frame")
+        .w(width)
+        .h(frame_height + 18.0)
+        .center()
+        .radius(10.0);
+    background = if s.code_image_background {
+        background.linear_gradient(
+            0.0,
+            [(0.0, Color::srgb(start_hex)), (1.0, Color::srgb(end_hex))],
+        )
+    } else {
+        background.fill(Color::TRANSPARENT)
+    };
+    background = background
+        .child(frame)
+        .child(resize_strip("left"))
+        .child(resize_strip("right"));
+    col()
+        .key("code-image-view")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .fill(MC.editor)
+        .child(toolbar)
+        .child(divider_horizontal("code-image-toolbar-divider"))
+        .child(
+            col()
+                .key("code-image-scroll")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .scroll(ScrollSpec::default())
+                .child(row().w_full().py(28.0).center().child(background)),
+        )
+}
+
 fn editor_header(s: &State, snippet: &Snippet) -> El {
     let mut tabs = row().key("fragment-tabs").center_y().gap(2.0);
     for fragment in &snippet.fragments {
@@ -11465,7 +11965,10 @@ fn editor_header(s: &State, snippet: &Snippet) -> El {
                     &icons::IMAGE,
                     "Screenshot preview",
                     |s: &mut State, _: &mut Tx| {
-                        s.status = "Screenshot preview is not ported yet".into()
+                        s.code_image_open = !s.code_image_open;
+                        if s.code_image_open {
+                            s.json_visualizer_open = false;
+                        }
                     },
                 ))
                 .child(
@@ -12170,7 +12673,9 @@ fn detail(s: &State) -> El {
     if s.content_search_open {
         detail = detail.child(content_search_panel(s));
     }
-    if s.json_visualizer_open && language == "json" {
+    if s.code_image_open {
+        detail.child(code_image_view(s, &snippet))
+    } else if s.json_visualizer_open && language == "json" {
         detail.child(json_visualizer_view(s))
     } else {
         detail.child(editor)
