@@ -123,7 +123,7 @@ pub use i18n::{locale_names, resolve_locale, system_locale, translate};
 pub use cloud::{CloudDownloadQueue, CloudDownloadStatus, CloudProbe, FileAvailability, set_simulation_for_tests};
 pub use license::{LicensePayload, LicenseStore, StoredLicense, verify_license_key};
 pub use formatter::{FormatOutcome, format_code, format_json_native, is_formattable_language, parser_for_language};
-pub use ai::{AiConversation, AiMessage, AiProfile, AiSettings, AiSettingsStore, default_url as ai_default_url, is_local_provider, list_models as ai_list_models, provider_label as ai_provider_label, stream_chat as ai_stream_chat, AI_PROVIDERS};
+pub use ai::{AiConversation, AiMessage, AiProfile, AiSettings, AiSettingsStore, default_url as ai_default_url, is_local_provider, list_models as ai_list_models, provider_label as ai_provider_label, stream_chat as ai_stream_chat, stream_chat_with_tools, vault_tools_schema, execute_vault_tool, AiToolCall, StreamOutcome, AI_PROVIDERS};
 
 /// Install the aws-lc-rs rustls crypto provider once per process. With both
 /// `ring` and `aws-lc-rs` in the dependency tree (ureq 2.x via hf-hub uses

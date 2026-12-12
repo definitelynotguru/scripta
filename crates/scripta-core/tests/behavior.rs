@@ -4564,3 +4564,44 @@ real()
         assert!(!probe.availability(&temp.path().join("missing.md")).exists);
     }
 }
+
+mod ai_tools_support {
+    use scripta_core::{execute_vault_tool, vault_tools_schema};
+
+    fn snapshot() -> serde_json::Value {
+        serde_json::json!({
+            "snippets": [{"id": 7, "name": "Retry helper", "fragments": [{"label": "one", "language": "rust", "value": "fn retry() {}"}]}],
+            "notes": [{"id": 3, "name": "Release Matrix", "content": "rollback steps"}],
+            "http": [{"id": 5, "name": "Create product", "method": "POST", "url": "https://api.test/products", "description": "demo"}]
+        })
+    }
+
+    #[test]
+    fn schemas_match_upstream_verbatim() {
+        let tools = vault_tools_schema();
+        let array = tools.as_array().expect("array");
+        assert_eq!(array.len(), 2);
+        let names: Vec<&str> = array.iter().map(|t| t["function"]["name"].as_str().unwrap()).collect();
+        assert_eq!(names, ["search_vault", "read_vault_item"]);
+        // upstream-mandated descriptions and required fields
+        assert!(array[0]["function"]["description"].as_str().unwrap().contains("Never substitute unrelated records"));
+        assert_eq!(array[0]["function"]["parameters"]["required"], serde_json::json!(["query", "type"]));
+        assert_eq!(array[1]["function"]["parameters"]["required"], serde_json::json!(["type", "id"]));
+    }
+
+    #[test]
+    fn search_and_read_follow_upstream_contract() {
+        let snapshot = snapshot();
+        let found = execute_vault_tool(&snapshot, "search_vault", r#"{"query":"retry","type":"all"}"#);
+        let results = found["results"].as_array().expect("results");
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0]["name"], "Retry helper");
+        // read the found item
+        let item = execute_vault_tool(&snapshot, "read_vault_item", r#"{"type":"snippet","id":7}"#);
+        assert_eq!(item["name"], "Retry helper");
+        // upstream error taxonomy
+        assert_eq!(execute_vault_tool(&snapshot, "read_vault_item", r#"{"type":"snippet","id":99}"#)["error"], "NOT_FOUND");
+        assert_eq!(execute_vault_tool(&snapshot, "read_vault_item", "not json")["error"], "INVALID_ARGUMENTS");
+        assert_eq!(execute_vault_tool(&snapshot, "bogus_tool", r#"{}"#)["error"], "UNKNOWN_TOOL");
+    }
+}
