@@ -1,0 +1,7 @@
+[
+  {"t":0.1,"type":"tap","key":"space-math"},
+  {"t":0.35,"type":"tap","key":"new-math-sheet"},
+  {"t":0.7,"type":"secondary-click","x":165,"y":97},
+  {"t":1.05,"type":"menu-pick","id":"delete"},
+  {"t":1.45,"type":"mark","name":"done"}
+]

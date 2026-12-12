@@ -73,7 +73,10 @@ pub use internal_links::{
     rewrite_internal_links, split_internal_link_target,
 };
 pub use markdown::{parse_snippet_markdown, serialize_snippet_markdown};
-pub use math::{MathLineResult, MathNotebook, MathSheet, evaluate_math_lines};
+pub use math::{
+    MathHighlightKind, MathHighlightToken, MathLineResult, MathNotebook, MathSheet,
+    evaluate_math_lines, math_highlight_tokens,
+};
 pub use model::{
     ContentSortField, ContentSortOrder, Folder, FolderPatch, Fragment, FragmentPatch, Id,
     NewFragment, Snippet, SnippetPatch, SnippetQuery, Tag,

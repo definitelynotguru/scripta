@@ -33,13 +33,13 @@ use scripta_core::{
     ContentSortField, ContentSortOrder, FolderPatch, FragmentPatch, HttpAuth, HttpHistorySnapshot,
     HttpImportFile, HttpImportPreview, HttpKeyValue, HttpRequest, HttpRequestPatch,
     HttpResponseSnapshot, HttpRuntimeEvaluation, HttpVault, Id, InternalLinkLookupItem,
-    InternalLinkMatch, InternalLinkTargetKind, NewFragment, Note, NoteBacklinkLinker,
-    NoteImportFile, NoteImportParseResult, NoteImportPreview, NoteOutlineMove, NotePatch,
-    NoteQuery, NotesGraphLayoutNode, NotesGraphViewportPadding, NotesVault, Snippet,
+    InternalLinkMatch, InternalLinkTargetKind, MathHighlightKind, NewFragment, Note,
+    NoteBacklinkLinker, NoteImportFile, NoteImportParseResult, NoteImportPreview, NoteOutlineMove,
+    NotePatch, NoteQuery, NotesGraphLayoutNode, NotesGraphViewportPadding, NotesVault, Snippet,
     SnippetImportFile, SnippetImportParseResult, SnippetImportPreview, SnippetImportSource,
     SnippetPatch, SnippetQuery, Vault, create_note_outline_move, evaluate_http_runtime,
     evaluate_math_lines, execute_http_request_with_cookie_control,
-    export_notes_folder_site_with_previews, find_internal_links,
+    export_notes_folder_site_with_previews, find_internal_links, math_highlight_tokens,
     normalize_internal_link_lookup_key, notes_graph_node_radius,
     notes_graph_reset_viewport_transform, notes_graph_zoom,
     promote_bare_backlinks_after_note_create, remap_collapsed_note_headings,
@@ -110,6 +110,30 @@ fn cached_font_family(family: &str) -> rune::tok::Family {
     let leaked: &'static str = Box::leak(family.to_string().into_boxed_str());
     cache.insert(family.to_string(), leaked);
     rune::tok::Family::Named(leaked)
+}
+
+fn math_editor_spans(source: &str) -> Vec<Span> {
+    math_highlight_tokens(source)
+        .into_iter()
+        .map(|token| {
+            let color = match token.kind {
+                MathHighlightKind::Variable => rgb(86, 211, 134),
+                MathHighlightKind::Builtin => rgb(174, 132, 226),
+                MathHighlightKind::Unit => rgb(222, 118, 196),
+                MathHighlightKind::Keyword => rgb(128, 116, 154),
+            };
+            Span::new(token.start, token.end).color(color)
+        })
+        .collect()
+}
+
+fn format_math_total(value: f64) -> String {
+    if value.fract() == 0.0 && value.abs() < 1e15 {
+        format!("{value:.0}")
+    } else {
+        let text = format!("{value:.10}");
+        text.trim_end_matches('0').trim_end_matches('.').to_string()
+    }
 }
 
 fn notes_editor_text_style(preferences: &scripta_core::AppPreferences) -> rune::tok::TextStyle {
@@ -1358,6 +1382,7 @@ enum ConfirmAction {
     CleanupCompletedTasks,
     EmptyNoteTrash,
     DeleteHttpEnvironment(Id),
+    DeleteMathSheet(String),
 }
 
 type HttpJobResult = (
@@ -1855,10 +1880,12 @@ struct State {
     settings_notes_indent_size_edit: TextEdit,
     math: scripta_core::MathNotebook,
     math_editor: TextEdit,
+    math_search_edit: TextEdit,
     math_name_edit: TextEdit,
     editing_math_sheet: Option<String>,
     math_dirty: bool,
     math_dirty_deadline: Option<f64>,
+    math_total_visible: bool,
     drawings: scripta_core::DrawingsVault,
     drawing_items: Vec<scripta_core::DrawingRecord>,
     drawing_selected: Option<String>,
@@ -2428,10 +2455,12 @@ impl State {
             ),
             math,
             math_editor: TextEdit::new(""),
+            math_search_edit: TextEdit::new(""),
             math_name_edit: TextEdit::new(""),
             editing_math_sheet: None,
             math_dirty: false,
             math_dirty_deadline: None,
+            math_total_visible: true,
             drawings,
             drawing_items,
             drawing_selected: None,
@@ -5726,12 +5755,17 @@ runtime:
             .and_then(|id| self.math.sheet(id))
             .map(|sheet| sheet.content.clone())
             .unwrap_or_default();
+        let line_count = content.bytes().filter(|byte| *byte == b'\n').count() + 1;
         self.math_editor.replace_text(content);
+        self.math_editor.set_blocks(vec![Block::Code; line_count]);
         self.math_dirty = false;
         self.math_dirty_deadline = None;
     }
 
     fn new_math_sheet(&mut self) {
+        if self.math_dirty {
+            self.save_math_current();
+        }
         match self.math.create_sheet() {
             Ok(_) => self.load_math_editor(),
             Err(error) => self.status = format!("Math sheet failed: {error}"),
@@ -10222,6 +10256,16 @@ log: {log}"
                         .into(),
                 )
             }
+            ConfirmAction::DeleteMathSheet(id) => {
+                let name = self
+                    .math
+                    .sheet(id)
+                    .map_or_else(|| "sheet".into(), |sheet| sheet.name.clone());
+                (
+                    format!("Delete \"{name}\" permanently?"),
+                    "This action cannot be undone.".into(),
+                )
+            }
             ConfirmAction::DeleteFragment(id) => {
                 let name = self
                     .selected()
@@ -10252,6 +10296,7 @@ log: {log}"
             ConfirmAction::CleanupCompletedTasks => self.cleanup_completed_tasks(),
             ConfirmAction::EmptyNoteTrash => self.empty_note_trash(),
             ConfirmAction::DeleteHttpEnvironment(id) => self.delete_http_environment(id),
+            ConfirmAction::DeleteMathSheet(id) => self.delete_math_sheet(id),
         }
     }
 
@@ -25070,12 +25115,90 @@ fn tools_space(s: &State) -> El {
         )
 }
 
+fn move_math_sheet_selection(s: &mut State, delta: isize) {
+    let query = s.math_search_edit.text.trim().to_lowercase();
+    let mut sheets = s
+        .math
+        .sheets()
+        .iter()
+        .filter(|sheet| query.is_empty() || sheet.name.to_lowercase().contains(&query))
+        .collect::<Vec<_>>();
+    sheets.sort_by_key(|sheet| std::cmp::Reverse(sheet.created_at));
+    if sheets.is_empty() {
+        return;
+    }
+    let current = sheets
+        .iter()
+        .position(|sheet| Some(sheet.id.as_str()) == s.math.active_sheet_id());
+    let next = match current {
+        Some(index) => (index as isize + delta).clamp(0, sheets.len() as isize - 1) as usize,
+        None if delta >= 0 => 0,
+        None => sheets.len() - 1,
+    };
+    let id = sheets[next].id.clone();
+    s.select_math_sheet(id);
+}
+
 fn math_space(s: &State) -> El {
+    let query = s.math_search_edit.text.trim().to_lowercase();
+    let mut sheets = s
+        .math
+        .sheets()
+        .iter()
+        .filter(|sheet| query.is_empty() || sheet.name.to_lowercase().contains(&query))
+        .collect::<Vec<_>>();
+    sheets.sort_by_key(|sheet| std::cmp::Reverse(sheet.created_at));
+    let filtered_sheets_empty = sheets.is_empty();
+
     let mut sheet_rows = col().key("math-sheet-rows").w_full().gap(1.0);
-    for sheet in s.math.sheets() {
+    for sheet in sheets {
         let id = sheet.id.clone();
+        let double_id = sheet.id.clone();
         let menu_id = sheet.id.clone();
         let active = s.math.active_sheet_id() == Some(sheet.id.as_str());
+        let editing = s.editing_math_sheet.as_deref() == Some(sheet.id.as_str());
+        let name_content: El = if editing {
+            text_input(&s.math_name_edit, type_::BODY)
+                .key("math-rename-input")
+                .label("Rename math sheet")
+                .single_line()
+                .color(MC.text_strong)
+                .grow(1.0)
+                .h(22.0)
+                .px(2.0)
+                .fill(MC.list)
+                .radius(3.0)
+                .on_edit(|s: &mut State| &mut s.math_name_edit)
+                .on_submit(|s: &mut State, _: &mut Tx| s.submit_rename_math_sheet())
+                .on_input_key(|s: &mut State, ev: &KeyEvent, _: &mut Tx| {
+                    if ev.key == Key::Escape {
+                        s.editing_math_sheet = None;
+                        true
+                    } else {
+                        false
+                    }
+                })
+                .into()
+        } else {
+            col()
+                .w(0.0)
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(1.0)
+                .child(
+                    text(sheet.name.clone())
+                        .font(type_::BODY)
+                        .color(if active { MC.text_strong } else { MC.text })
+                        .truncate(),
+                )
+                .child(
+                    text(format_date(sheet.updated_at))
+                        .font(type_::LABEL)
+                        .color(MC.faint)
+                        .truncate(),
+                )
+                .into()
+        };
         sheet_rows = sheet_rows.child(
             row()
                 .key(format!("math-sheet-{id}"))
@@ -25083,10 +25206,10 @@ fn math_space(s: &State) -> El {
                 .label(format!("Open math sheet {}", sheet.name))
                 .focusable(true)
                 .w_full()
-                .h(28.0)
+                .h(42.0)
                 .px(8.0)
                 .center_y()
-                .gap(6.0)
+                .gap(7.0)
                 .radius(4.0)
                 .fill(if active {
                     MC.selected
@@ -25095,6 +25218,9 @@ fn math_space(s: &State) -> El {
                 })
                 .hover(MC.hover)
                 .on_press(move |s: &mut State, _: &mut Tx| s.select_math_sheet(id.clone()))
+                .on_double_press(move |s: &mut State, tx: &mut Tx| {
+                    s.start_rename_math_sheet(double_id.clone(), tx)
+                })
                 .on_secondary_press(move |_: &mut State, press, tx: &mut Tx| {
                     let id = menu_id.clone();
                     tx.popup_menu(
@@ -25104,72 +25230,54 @@ fn math_space(s: &State) -> El {
                         press,
                         move |s: &mut State, picked, tx: &mut Tx| match picked.as_deref() {
                             Some("rename") => s.start_rename_math_sheet(id.clone(), tx),
-                            Some("delete") => s.delete_math_sheet(id.clone()),
+                            Some("delete") => {
+                                s.confirm_action = Some(ConfirmAction::DeleteMathSheet(id.clone()))
+                            }
                             _ => {}
                         },
                     );
                 })
-                .child(icon(&icons::CALCULATOR, 13.0).color(if active {
-                    MC.accent
+                .child(icon(&icons::FILE_TEXT, 13.0).color(if active {
+                    MC.text_strong
                 } else {
                     MC.faint
                 }))
-                .child(
-                    text(sheet.name.clone())
-                        .font(type_::BODY)
-                        .color(MC.text)
-                        .grow(1.0)
-                        .truncate(),
-                ),
+                .child(name_content),
         );
     }
-
     let active_sheet_id = s.math.active_sheet_id().map(str::to_string);
     let active_name = active_sheet_id
         .as_deref()
         .and_then(|id| s.math.sheet(id))
         .map(|sheet| sheet.name.clone());
-    let math_title: El = if active_sheet_id.is_some() && s.editing_math_sheet == active_sheet_id {
-        text_input(&s.math_name_edit, type_::TITLE)
-            .key("math-rename-input")
-            .label("Rename math sheet")
-            .single_line()
-            .color(MC.text_strong)
-            .grow(1.0)
-            .h(27.0)
-            .px(6.0)
-            .fill(MC.list)
-            .radius(4.0)
-            .on_edit(|s: &mut State| &mut s.math_name_edit)
-            .on_submit(|s: &mut State, _: &mut Tx| s.submit_rename_math_sheet())
-            .on_input_key(|s: &mut State, ev: &KeyEvent, _: &mut Tx| {
-                if ev.key == Key::Escape {
-                    s.editing_math_sheet = None;
-                    true
-                } else {
-                    false
-                }
-            })
-    } else {
-        text(active_name.clone().unwrap_or_else(|| "Math".into()))
-            .font(type_::TITLE)
-            .color(MC.text_strong)
-            .grow(1.0)
-            .truncate()
-    };
     let editor_or_empty: El = if active_name.is_some() {
-        text_input(&s.math_editor, type_::BODY.mono())
+        text_input(&s.math_editor, type_::BODY.mono().lh(22.0))
             .key("math-editor")
             .label("Math sheet expressions")
             .placeholder("price = 12", MC.faint)
             .color(MC.text_strong)
+            .caret(MC.text_strong, MC.accent.alpha(0.25))
             .w_full()
             .grow(1.0)
             .min_h(0.0)
-            .px(14.0)
-            .py(12.0)
+            .px(4.0)
+            .py(4.0)
             .fill(MC.editor)
             .return_inserts_newline(true)
+            .spans(math_editor_spans(&s.math_editor.text))
+            .rich_style(RichStyle {
+                code_bg: Color::TRANSPARENT,
+                code_block_bg: Color::TRANSPARENT,
+                ..RichStyle::default()
+            })
+            .code_block_style(
+                CodeBlockStyle::new()
+                    .line_numbers(true)
+                    .padding(0.0, 0.0)
+                    .spacing(0.0)
+                    .line_number_color(MC.faint)
+                    .gutter_divider(Color::TRANSPARENT),
+            )
             .on_edit(|s: &mut State| &mut s.math_editor)
             .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_math_dirty(tx))
             .into()
@@ -25181,11 +25289,7 @@ fn math_space(s: &State) -> El {
             .center()
             .gap(8.0)
             .fill(MC.editor)
-            .child(
-                text("No math sheet")
-                    .font(type_::TITLE)
-                    .color(MC.text_strong),
-            )
+            .child(icon(&icons::CALCULATOR, 48.0).color(MC.faint.alpha(0.35)))
             .child(
                 text("Create a sheet to start calculating")
                     .font(type_::BODY)
@@ -25195,57 +25299,189 @@ fn math_space(s: &State) -> El {
     };
 
     let evaluated = evaluate_math_lines(&s.math_editor.text);
+    let active_line = s.math_editor.text[..s.math_editor.focus.min(s.math_editor.text.len())]
+        .bytes()
+        .filter(|byte| *byte == b'\n')
+        .count();
     let mut result_rows = col().key("math-result-rows").w_full().gap(0.0);
     for (index, _) in s.math_editor.text.lines().take(1000).enumerate() {
         let line = index + 1;
         let result = evaluated.iter().find(|result| result.line == line);
         let output = result.map_or("", |result| result.output.as_str());
+        let copy_output = output.to_string();
         let error = result.is_some_and(|result| result.error);
+        let numeric_active =
+            result.is_some_and(|result| result.numeric_value.is_some()) && index == active_line;
         result_rows = result_rows.child(
             row()
                 .key(format!("math-result-{line}"))
                 .h(22.0)
-                .px(10.0)
+                .w_full()
+                .px(12.0)
                 .center_y()
+                .cursor(if output.is_empty() {
+                    Cursor::Default
+                } else {
+                    Cursor::Pointer
+                })
+                .help(if output.is_empty() { "" } else { "Copy result" })
+                .on_press(move |s: &mut State, tx: &mut Tx| {
+                    if !copy_output.is_empty() {
+                        tx.copy(copy_output.clone());
+                        s.status = "Math result copied".into();
+                    }
+                })
+                .child(spacer())
                 .child(
                     text(output)
                         .font(type_::BODY.mono())
                         .color(if error {
                             MC.danger
                         } else if output.is_empty() {
-                            MC.faint
+                            Color::TRANSPARENT
+                        } else if numeric_active {
+                            MC.text_strong
                         } else {
-                            MC.success
+                            MC.text
                         })
                         .truncate(),
                 ),
         );
     }
-    let results_panel: El = if active_name.is_some() {
-        col()
-            .key("math-results")
-            .w(220.0)
-            .h_full()
-            .fill(MC.sidebar)
+
+    let total = evaluated
+        .iter()
+        .filter_map(|result| result.numeric_value)
+        .sum::<f64>();
+    let total_text = format_math_total(total);
+    let total_copy = total_text.clone();
+    let mut results_panel_column = col()
+        .key("math-results")
+        .w(220.0)
+        .h_full()
+        .fill(MC.editor)
+        .child(
+            col()
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .py(4.0)
+                .scroll(ScrollSpec::default())
+                .child(result_rows),
+        );
+    if s.math_total_visible {
+        results_panel_column = results_panel_column
             .child(
                 row()
-                    .key("math-results-title")
-                    .h(38.0)
-                    .px(12.0)
-                    .center_y()
-                    .child(text("RESULTS").font(type_::SECTION).color(MC.faint)),
+                    .key("math-total-divider")
+                    .w_full()
+                    .h(1.0)
+                    .fill(MC.border),
             )
             .child(
-                col()
+                row()
+                    .key("math-total")
+                    .role("button")
+                    .label(format!("Copy total {total_text}"))
+                    .focusable(true)
                     .w_full()
-                    .grow(1.0)
-                    .min_h(0.0)
-                    .scroll(ScrollSpec::default())
-                    .child(result_rows),
-            )
-            .into()
+                    .h(33.0)
+                    .px(12.0)
+                    .center_y()
+                    .cursor(Cursor::Pointer)
+                    .help("Copy total")
+                    .on_press(move |s: &mut State, tx: &mut Tx| {
+                        tx.copy(total_copy.clone());
+                        s.status = "Math total copied".into();
+                    })
+                    .child(text("TOTAL").font(type_::LABEL).color(MC.faint))
+                    .child(spacer())
+                    .child(
+                        text(total_text)
+                            .font(type_::BODY.mono())
+                            .color(MC.text)
+                            .truncate(),
+                    ),
+            );
+    }
+    results_panel_column = results_panel_column
+        .child(row().key("math-docs-divider").w_full().h(1.0).fill(MC.border))
+        .child(
+            row()
+                .key("math-results-footer")
+                .w_full()
+                .h(33.0)
+                .px(8.0)
+                .center_y()
+                .child(
+                    row()
+                        .key("math-documentation")
+                        .role("button")
+                        .label("Open math notebook documentation")
+                        .focusable(true)
+                        .h(24.0)
+                        .px(7.0)
+                        .center_y()
+                        .radius(4.0)
+                        .hover(MC.hover)
+                        .on_press(|s: &mut State, tx: &mut Tx| {
+                            match tx.open_url(
+                                "https://masscode.io/documentation/math-notebook.html?ref=masscode-app",
+                            ) {
+                                Ok(()) => s.status = "Math documentation opened".into(),
+                                Err(error) => s.status = format!("Open documentation failed: {error}"),
+                            }
+                        })
+                        .child(text("Documentation").font(type_::BODY).color(MC.text)),
+                )
+                .child(spacer())
+                .child(
+                    row()
+                        .key("math-total-toggle")
+                        .role("button")
+                        .label("Toggle math total")
+                        .focusable(true)
+                        .w(26.0)
+                        .h(24.0)
+                        .center()
+                        .radius(4.0)
+                        .hover(MC.hover)
+                        .on_press(|s: &mut State, _: &mut Tx| {
+                            s.math_total_visible = !s.math_total_visible;
+                        })
+                        .child(text("Σ").font(type_::BODY).color(MC.text_strong)),
+                ),
+        );
+    let results_panel: El = if active_name.is_some() {
+        results_panel_column.into()
     } else {
         col().key("math-results-empty").w(0.0).into()
+    };
+
+    let sheet_list: El = if s.math.sheets().is_empty() {
+        col()
+            .key("math-sheet-empty")
+            .w_full()
+            .py(28.0)
+            .center()
+            .child(text("No math sheets").font(type_::LABEL).color(MC.faint))
+            .into()
+    } else if filtered_sheets_empty {
+        col()
+            .key("math-sheet-no-results")
+            .w_full()
+            .py(28.0)
+            .center()
+            .child(text("No results").font(type_::LABEL).color(MC.faint))
+            .into()
+    } else {
+        col()
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .scroll(ScrollSpec::default())
+            .child(sheet_rows)
+            .into()
     };
 
     row()
@@ -25286,44 +25522,63 @@ fn math_space(s: &State) -> El {
                         )),
                 )
                 .child(
-                    col()
-                        .w_full()
-                        .grow(1.0)
-                        .min_h(0.0)
-                        .scroll(ScrollSpec::default())
-                        .child(sheet_rows),
-                ),
+                    row()
+                        .key("math-search-row")
+                        .h(30.0)
+                        .px(8.0)
+                        .center_y()
+                        .gap(5.0)
+                        .child(icon(&icons::SEARCH, 13.0).color(MC.faint))
+                        .child(
+                            text_input(&s.math_search_edit, type_::BODY)
+                                .key("math-search")
+                                .label("Search math sheets")
+                                .placeholder("Search sheets...", MC.faint)
+                                .single_line()
+                                .color(MC.text)
+                                .grow(1.0)
+                                .h(24.0)
+                                .fill(Color::TRANSPARENT)
+                                .on_edit(|s: &mut State| &mut s.math_search_edit)
+                                .on_input_key(|s: &mut State, ev: &KeyEvent, _: &mut Tx| match ev
+                                    .key
+                                {
+                                    Key::Down => {
+                                        move_math_sheet_selection(s, 1);
+                                        true
+                                    }
+                                    Key::Up => {
+                                        move_math_sheet_selection(s, -1);
+                                        true
+                                    }
+                                    Key::Escape => {
+                                        s.math_search_edit.replace_text("");
+                                        true
+                                    }
+                                    _ => false,
+                                }),
+                        ),
+                )
+                .child(sheet_list),
         )
         .child(resize_handle("sidebar-resize", true))
         .child(
-            col()
+            row()
                 .key("math-main")
                 .w(0.0)
                 .grow(1.0)
                 .h_full()
+                .min_h(0.0)
                 .fill(MC.editor)
+                .child(editor_or_empty)
                 .child(
-                    row()
-                        .key("math-titlebar")
-                        .h(40.0)
-                        .px(12.0)
-                        .center_y()
-                        .gap(8.0)
-                        .child(math_title)
-                        .child(
-                            text(if s.math_dirty { "Saving…" } else { "Saved" })
-                                .font(type_::LABEL)
-                                .color(if s.math_dirty { MC.accent } else { MC.success }),
-                        ),
+                    col()
+                        .key("math-results-divider")
+                        .w(1.0)
+                        .h_full()
+                        .fill(MC.border),
                 )
-                .child(
-                    row()
-                        .w_full()
-                        .grow(1.0)
-                        .min_h(0.0)
-                        .child(editor_or_empty)
-                        .child(results_panel),
-                ),
+                .child(results_panel),
         )
 }
 

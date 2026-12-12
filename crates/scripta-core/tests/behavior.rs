@@ -1457,8 +1457,38 @@ fn math_notebook_persists_sheets_and_evaluates_variables() {
     let results = scripta_core::evaluate_math_lines(&reloaded.sheet(&id).unwrap().content);
     assert_eq!(results.len(), 2);
     assert_eq!(results[0].output, "12");
+    assert_eq!(results[0].numeric_value, Some(12.0));
     assert_eq!(results[1].output, "36");
+    assert_eq!(results[1].numeric_value, Some(36.0));
     assert!(temp.path().join("math/.state.yaml").exists());
+}
+
+#[test]
+fn math_highlight_tokens_match_masscode_classification() {
+    use scripta_core::{MathHighlightKind, math_highlight_tokens};
+
+    let source =
+        "price = 12\nprice * 2 in cm to m\nsqrt(9) + $4\n# price sqrt cm\n  // price sqrt\n";
+    let tokens = math_highlight_tokens(source);
+    let classified = tokens
+        .iter()
+        .map(|token| (&source[token.start..token.end], token.kind))
+        .collect::<Vec<_>>();
+
+    assert_eq!(
+        classified,
+        vec![
+            ("price", MathHighlightKind::Variable),
+            ("price", MathHighlightKind::Variable),
+            ("in", MathHighlightKind::Keyword),
+            ("cm", MathHighlightKind::Unit),
+            ("to", MathHighlightKind::Keyword),
+            ("m", MathHighlightKind::Unit),
+            ("sqrt", MathHighlightKind::Builtin),
+            ("$", MathHighlightKind::Unit),
+        ]
+    );
+    assert!(tokens.iter().all(|token| token.end > token.start));
 }
 
 #[test]

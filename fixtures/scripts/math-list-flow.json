@@ -1,0 +1,13 @@
+[
+  {"t":0.1,"type":"tap","key":"space-math"},
+  {"t":0.35,"type":"tap","key":"new-math-sheet"},
+  {"t":0.65,"type":"tap","key":"math-editor"},
+  {"t":0.85,"type":"type","text":"1"},
+  {"t":1.1,"type":"tap","key":"new-math-sheet"},
+  {"t":1.4,"type":"tap","key":"math-editor"},
+  {"t":1.6,"type":"type","text":"2"},
+  {"t":1.9,"type":"tap","key":"math-search"},
+  {"t":2.15,"type":"type","text":"Untitled 1"},
+  {"t":2.8,"type":"key","name":"ArrowDown"},
+  {"t":3.25,"type":"mark","name":"done"}
+]

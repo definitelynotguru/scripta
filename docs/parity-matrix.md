@@ -136,10 +136,10 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 
 | Feature | massCode behavior | Rust + Rune status |
 | --- | --- | --- |
-| Sheets | multiple sheets, create/edit/delete/select persistence | **partial**: `.state.yaml`-compatible sheets, create/select/delete/rename, autosave, active-sheet persistence; cloud-download pending states missing |
-| Math editor | highlighted math input and result alignment | **partial**: multiline editor with per-line results panel; syntax highlighting absent |
+| Sheets | multiple sheets, search, sorting, create/edit/delete/select persistence | **partial**: `.state.yaml`-compatible sheets, create/select/rename, sheet search with keyboard selection, createdAt-descending default ordering, updated-date rows, confirmed permanent deletion, autosave flush before switching/creating, and active-sheet persistence; configurable content sorting, compact-row behavior, and cloud-download pending states missing |
+| Math editor | highlighted math input, line numbers, active-line state, horizontal scrolling | **partial**: multiline code editor with 22px line alignment, line-number gutter, and massCode-classified variable/builtin/unit/keyword syntax highlighting; active-line gutter emphasis, exact horizontal scroll synchronization, and upstream textarea overlay behavior are missing |
 | Engine | mathjs expressions, units, currency, dates/timezones/calendar operations | **partial**: arithmetic, variables, assignments, constants, common math functions, natural operator aliases, `prev`, percentages, inline/block aggregates, output rounding/formats, calendar arithmetic, and common length/mass/time/volume/digital/temperature/CSS-unit conversions; live currency rates, full timezone database, exact mathjs unit algebra/locale parsing, math syntax highlighting absent |
-| Results panel | per-line results, numeric result aggregation | **partial**: per-line results/errors plus contiguous numeric-block sum/total/average/median/count; exact mathjs unit-aware aggregation and rich result types absent |
+| Results panel | per-line results, copy actions, numeric total, documentation footer | **partial**: aligned per-line results/errors, click-to-copy rows, numeric total with copy/toggle, and documentation footer exist; exact mathjs rich result types, pending/currency states, unit-aware exclusion rules, active-line typography, locale formatting, and scroll synchronization absent |
 | Preferences | locale, decimal places, date format | **missing** |
 
 ## Drawings space

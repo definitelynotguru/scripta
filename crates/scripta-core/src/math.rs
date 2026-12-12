@@ -32,17 +32,281 @@ pub struct MathNotebookState {
     pub active_sheet_id: Option<String>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MathHighlightKind {
+    Variable,
+    Builtin,
+    Unit,
+    Keyword,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MathHighlightToken {
+    pub start: usize,
+    pub end: usize,
+    pub kind: MathHighlightKind,
+}
+
+fn math_keyword_token(token: &str) -> bool {
+    matches!(token, "in" | "to" | "as" | "into" | "xor")
+}
+
+fn math_unit_token(token: &str) -> bool {
+    matches!(
+        token,
+        "mm" | "millimeter"
+            | "millimeters"
+            | "cm"
+            | "centimeter"
+            | "centimeters"
+            | "m"
+            | "meter"
+            | "meters"
+            | "metre"
+            | "metres"
+            | "km"
+            | "kilometer"
+            | "kilometers"
+            | "inch"
+            | "inches"
+            | "ft"
+            | "foot"
+            | "feet"
+            | "yd"
+            | "yard"
+            | "yards"
+            | "mi"
+            | "mile"
+            | "miles"
+            | "nauticalmile"
+            | "nauticalmiles"
+            | "nmi"
+            | "mg"
+            | "milligram"
+            | "milligrams"
+            | "g"
+            | "gram"
+            | "grams"
+            | "kg"
+            | "kilogram"
+            | "kilograms"
+            | "oz"
+            | "ounce"
+            | "ounces"
+            | "lb"
+            | "lbs"
+            | "pound"
+            | "pounds"
+            | "tonne"
+            | "tonnes"
+            | "t"
+            | "ms"
+            | "millisecond"
+            | "milliseconds"
+            | "s"
+            | "sec"
+            | "secs"
+            | "second"
+            | "seconds"
+            | "min"
+            | "mins"
+            | "minute"
+            | "minutes"
+            | "h"
+            | "hr"
+            | "hrs"
+            | "hour"
+            | "hours"
+            | "day"
+            | "days"
+            | "mcday"
+            | "week"
+            | "weeks"
+            | "mcweek"
+            | "month"
+            | "months"
+            | "year"
+            | "years"
+            | "ml"
+            | "milliliter"
+            | "milliliters"
+            | "millilitre"
+            | "millilitres"
+            | "l"
+            | "liter"
+            | "liters"
+            | "litre"
+            | "litres"
+            | "tsp"
+            | "teaspoon"
+            | "teaspoons"
+            | "tbsp"
+            | "tablespoon"
+            | "tablespoons"
+            | "cup"
+            | "cups"
+            | "pt"
+            | "pts"
+            | "px"
+            | "b"
+            | "byte"
+            | "bytes"
+            | "kb"
+            | "kilobyte"
+            | "kilobytes"
+            | "mb"
+            | "megabyte"
+            | "megabytes"
+            | "gb"
+            | "gigabyte"
+            | "gigabytes"
+            | "tb"
+            | "terabyte"
+            | "terabytes"
+            | "c"
+            | "celsius"
+            | "f"
+            | "fahrenheit"
+            | "k"
+            | "kelvin"
+            | "sq"
+            | "square"
+            | "cu"
+            | "cubic"
+            | "cb"
+            | "usd"
+            | "eur"
+            | "gbp"
+            | "dollar"
+            | "dollars"
+            | "euro"
+            | "euros"
+    )
+}
+
+fn math_builtin_token(token: &str) -> bool {
+    matches!(
+        token,
+        "ln" | "log"
+            | "log2"
+            | "log10"
+            | "exp"
+            | "exp2"
+            | "pow"
+            | "cos"
+            | "acos"
+            | "cosh"
+            | "acosh"
+            | "sin"
+            | "asin"
+            | "sinh"
+            | "asinh"
+            | "tan"
+            | "atan"
+            | "atan2"
+            | "tanh"
+            | "atanh"
+            | "sqrt"
+            | "cbrt"
+            | "abs"
+            | "floor"
+            | "ceil"
+            | "round"
+            | "signum"
+            | "pi"
+            | "e"
+            | "tau"
+            | "fromunix"
+            | "root"
+            | "now"
+            | "time"
+            | "prev"
+            | "sum"
+            | "total"
+            | "avg"
+            | "average"
+            | "median"
+            | "count"
+            | "today"
+            | "tomorrow"
+            | "yesterday"
+            | "bitand"
+            | "bitor"
+            | "bitxor"
+            | "bitnot"
+            | "unitvalue"
+    )
+}
+
+/// Return massCode-style math editor token ranges in byte offsets.
+///
+/// This mirrors `math-editor-highlight.ts`: assignments anywhere in the document make matching
+/// identifiers variables, comments suppress highlighting, currency symbols and units are units,
+/// conversion/operator words are keywords, and known math functions are builtins.
+#[must_use]
+pub fn math_highlight_tokens(source: &str) -> Vec<MathHighlightToken> {
+    use std::sync::LazyLock;
+
+    static ASSIGNMENT: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?im)^\s*([A-Z_]\w*)\s*=(=?)").expect("assignment regex"));
+    static TOKENS: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?i)R\$|[$€£¥₽₴₩₹]|[A-Z_]\w*").expect("math token regex"));
+
+    let assigned = ASSIGNMENT
+        .captures_iter(source)
+        .filter(|capture| capture.get(2).is_none_or(|extra| extra.as_str().is_empty()))
+        .filter_map(|capture| capture.get(1).map(|name| name.as_str().to_string()))
+        .collect::<std::collections::HashSet<_>>();
+    let mut output = Vec::new();
+    let mut offset = 0;
+    for raw_line in source.split_inclusive('\n') {
+        let line = raw_line.strip_suffix('\n').unwrap_or(raw_line);
+        if !line.trim_start().starts_with('#') && !line.trim_start().starts_with("//") {
+            for found in TOKENS.find_iter(line) {
+                let token = found.as_str();
+                let kind = if assigned.contains(token) {
+                    Some(MathHighlightKind::Variable)
+                } else if matches!(token, "R$" | "$" | "€" | "£" | "¥" | "₽" | "₴" | "₩" | "₹")
+                {
+                    Some(MathHighlightKind::Unit)
+                } else {
+                    let normalized = token.to_ascii_lowercase();
+                    if math_keyword_token(&normalized) {
+                        Some(MathHighlightKind::Keyword)
+                    } else if math_unit_token(&normalized) {
+                        Some(MathHighlightKind::Unit)
+                    } else if math_builtin_token(&normalized) {
+                        Some(MathHighlightKind::Builtin)
+                    } else {
+                        None
+                    }
+                };
+                if let Some(kind) = kind {
+                    output.push(MathHighlightToken {
+                        start: offset + found.start(),
+                        end: offset + found.end(),
+                        kind,
+                    });
+                }
+            }
+        }
+        offset += raw_line.len();
+    }
+    output
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct MathNotebook {
     root: PathBuf,
     state: MathNotebookState,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct MathLineResult {
     pub line: usize,
     pub output: String,
     pub error: bool,
+    pub numeric_value: Option<f64>,
 }
 
 impl MathNotebook {
@@ -697,10 +961,14 @@ impl MathEvaluationResults {
                 self.numeric_block.push(entry);
             }
         }
+        let numeric_value = (!error)
+            .then(|| numeric_math_output(&output).map(|(value, _)| value))
+            .flatten();
         self.results.push(MathLineResult {
             line,
             output,
             error,
+            numeric_value,
         });
     }
 

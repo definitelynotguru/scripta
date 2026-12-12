@@ -55,6 +55,10 @@ pub static SEND: Icon = stroke(
     "send",
     r#"<path d="M22 2L11 13M22 2L15 22L11 13L2 9L22 2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
 );
+pub static FILE_TEXT: Icon = stroke(
+    "file-text",
+    r#"<path d="M15 2H6A2 2 0 0 0 4 4V20A2 2 0 0 0 6 22H18A2 2 0 0 0 20 20V7L15 2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 2V8H20M16 13H8M16 17H8M10 9H8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+);
 pub static CALCULATOR: Icon = stroke(
     "calculator",
     r#"<rect x="4" y="2" width="16" height="20" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 6H16M8 12H8.01M12 12H12.01M16 12H16.01M8 16H8.01M12 16H12.01M16 16H16.01M8 20H8.01M12 20H12.01M16 20H16.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>"#,
