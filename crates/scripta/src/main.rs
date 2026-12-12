@@ -1862,6 +1862,20 @@ struct State {
     semantic_progress_total: usize,
     semantic_palette_hits: Vec<(String, String, u64, String, f32)>,
     semantic_last_query: String,
+    ai_store: Option<scripta_core::AiSettingsStore>,
+    ai_provider_edit: String,
+    ai_base_url_edit: TextEdit,
+    ai_model_edit: TextEdit,
+    ai_api_key_edit: SecretInput,
+    ai_instructions_edit: TextEdit,
+    ai_models: Vec<String>,
+    ai_models_receiver: Option<std::sync::mpsc::Receiver<Result<Vec<String>, String>>>,
+    ai_panel_open: bool,
+    ai_input: TextEdit,
+    ai_conversation: scripta_core::AiConversation,
+    ai_stream_receiver: Option<std::sync::mpsc::Receiver<AiStreamEvent>>,
+    ai_streaming: bool,
+    ai_status: String,
     semantic_query_seq: u64,
     update_result: Option<UpdateCheckResult>,
     update_manual: bool,
@@ -2479,6 +2493,20 @@ impl State {
             update_receiver: None,
             semantic_sender: None,
             semantic_event_receiver: None,
+            ai_store: None,
+            ai_provider_edit: String::new(),
+            ai_base_url_edit: TextEdit::new(""),
+            ai_model_edit: TextEdit::new(""),
+            ai_api_key_edit: SecretInput::empty(),
+            ai_instructions_edit: TextEdit::new(""),
+            ai_models: Vec::new(),
+            ai_models_receiver: None,
+            ai_panel_open: false,
+            ai_input: TextEdit::new(""),
+            ai_conversation: scripta_core::AiConversation::default(),
+            ai_stream_receiver: None,
+            ai_streaming: false,
+            ai_status: String::new(),
             semantic_status: "off".into(),
             semantic_indexed: 0,
             semantic_progress_done: 0,
@@ -5914,6 +5942,195 @@ runtime:
             entries.push(scripta_core::CorpusEntry::new("http", request.id, &request.name, &text));
         }
         entries
+    }
+
+
+    fn ai_store(&mut self) -> &mut scripta_core::AiSettingsStore {
+        if self.ai_store.is_none() {
+            let mut store = scripta_core::AiSettingsStore::open_default().ok().or_else(|| {
+                let path = std::env::temp_dir().join("scripta-ai-settings.json");
+                scripta_core::AiSettingsStore::open_at(path).ok()
+            });
+            if let Some(loaded) = &store {
+                let settings = loaded.settings();
+                self.ai_provider_edit = settings.provider.clone();
+                let profile = settings.profile(&settings.provider);
+                self.ai_base_url_edit = TextEdit::new(&profile.base_url);
+                self.ai_model_edit = TextEdit::new(&profile.model);
+                self.ai_api_key_edit = SecretInput::new(profile.api_key.as_str());
+                self.ai_instructions_edit = TextEdit::new(&settings.user_instructions);
+            }
+            self.ai_store = store.take();
+        }
+        self.ai_store.as_mut().expect("ai settings store")
+    }
+
+    fn ai_persist_edits(&mut self) {
+        let provider = self.ai_provider_edit.clone();
+        let base_url = self.ai_base_url_edit.text.trim().to_string();
+        let model = self.ai_model_edit.text.trim().to_string();
+        let api_key = self.ai_api_key_edit.expose_secret(|value| value.trim().to_string());
+        let instructions = self.ai_instructions_edit.text.trim().to_string();
+        let store = self.ai_store();
+        let _ = store.update(|settings| {
+            let profile = settings.profile_mut(&provider);
+            profile.base_url = base_url;
+            profile.model = model;
+            profile.api_key = api_key;
+            settings.user_instructions = instructions;
+        });
+    }
+
+    fn ai_set_provider(&mut self, provider: &'static str) {
+        self.ai_persist_edits();
+        let provider = provider.to_string();
+        let (base_url, model, api_key, instructions) = {
+            let store = self.ai_store();
+            let _ = store.update(|settings| {
+                settings.provider = provider.clone();
+            });
+            let settings = store.settings();
+            let profile = settings.profile(&provider);
+            (profile.base_url, profile.model, profile.api_key, settings.user_instructions.clone())
+        };
+        self.ai_base_url_edit = TextEdit::new(&base_url);
+        self.ai_model_edit = TextEdit::new(&model);
+        self.ai_api_key_edit = SecretInput::new(api_key.as_str());
+        self.ai_instructions_edit = TextEdit::new(&instructions);
+        self.ai_models.clear();
+    }
+
+    fn ai_fetch_models(&mut self) {
+        self.ai_persist_edits();
+        let base_url = self.ai_base_url_edit.text.trim().to_string();
+        let api_key = self.ai_api_key_edit.expose_secret(|value| value.trim().to_string());
+        if base_url.is_empty() {
+            self.ai_status = "Set a base URL first".into();
+            return;
+        }
+        self.ai_status = "Fetching models…".into();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = sender.send(scripta_core::ai_list_models(&base_url, &api_key));
+        });
+        self.ai_models_receiver = Some(receiver);
+    }
+
+    fn toggle_ai_panel(&mut self) {
+        self.ai_panel_open = !self.ai_panel_open;
+        if self.ai_panel_open && self.ai_conversation.messages.is_empty() {
+            self.ai_conversation = scripta_core::AiConversation::load();
+        }
+    }
+
+    fn ai_context_text(&self) -> String {
+        let mut parts = Vec::new();
+        if let Some(snippet) = self.selected_snippet.and_then(|id| self.vault.snippet(id)) {
+            let mut section = format!("Current snippet: {}\n", snippet.name);
+            if let Some(description) = &snippet.description {
+                section.push_str(&format!("description: {description}\n"));
+            }
+            for fragment in &snippet.fragments {
+                section.push_str(&format!(
+                    "fragment `{}` ({}):\n```\n{}\n```\n",
+                    fragment.label,
+                    fragment.language,
+                    fragment.value.chars().take(4000).collect::<String>()
+                ));
+            }
+            parts.push(section);
+        } else if let Some(note) = self.selected_note_obj() {
+            parts.push(format!(
+                "Current note: {}\n```\n{}\n```",
+                note.name,
+                note.content.chars().take(4000).collect::<String>()
+            ));
+        }
+        parts.join("\n\n")
+    }
+
+    fn ai_send(&mut self) {
+        if self.ai_streaming {
+            return;
+        }
+        let prompt = self.ai_input.text.trim().to_string();
+        if prompt.is_empty() {
+            return;
+        }
+        self.ai_persist_edits();
+        let (base_url, api_key, model, instructions) = {
+            let settings = self.ai_store().settings();
+            let profile = settings.profile(&settings.provider);
+            (
+                profile.base_url.clone(),
+                profile.api_key.clone(),
+                profile.model.clone(),
+                settings.user_instructions.clone(),
+            )
+        };
+        if model.is_empty() {
+            self.ai_status = "Choose a model in Settings → AI first".into();
+            return;
+        }
+        self.ai_input = TextEdit::new("");
+        self.ai_conversation.messages.push(scripta_core::AiMessage {
+            role: "user".into(),
+            content: prompt.clone(),
+        });
+        self.ai_conversation.messages.push(scripta_core::AiMessage {
+            role: "assistant".into(),
+            content: String::new(),
+        });
+        self.ai_streaming = true;
+        self.ai_status = "Waiting for the model…".into();
+
+        let mut messages = Vec::new();
+        let mut system = String::from(
+            "You are Scripta's built-in coding assistant. Answer concisely with Markdown.              The user works in a snippet/notes/HTTP-client vault app.",
+        );
+        if !instructions.is_empty() {
+            system.push_str("
+
+User instructions:
+");
+            system.push_str(&instructions);
+        }
+        let context = self.ai_context_text();
+        if !context.is_empty() {
+            system.push_str("
+
+Current vault context:
+");
+            system.push_str(&context);
+        }
+        messages.push(scripta_core::AiMessage { role: "system".into(), content: system });
+        for message in &self.ai_conversation.messages {
+            if message.role == "assistant" && message.content.is_empty() {
+                continue;
+            }
+            messages.push(message.clone());
+        }
+
+        let (sender, receiver) = std::sync::mpsc::channel::<AiStreamEvent>();
+        std::thread::spawn(move || {
+            let result = scripta_core::ai_stream_chat(&base_url, &api_key, &model, &messages, |delta| {
+                let _ = sender.send(AiStreamEvent::Delta(delta.to_string()));
+            });
+            match result {
+                Ok(_) => {
+                    let _ = sender.send(AiStreamEvent::Done);
+                }
+                Err(error) => {
+                    let _ = sender.send(AiStreamEvent::Error(error));
+                }
+            }
+        });
+        self.ai_stream_receiver = Some(receiver);
+    }
+
+    fn ai_clear_conversation(&mut self) {
+        self.ai_conversation = scripta_core::AiConversation::default();
+        self.ai_conversation.save();
     }
 
     fn semantic_start(&mut self) {
@@ -11172,6 +11389,22 @@ fn space_rail(s: &State) -> El {
         } else {
             col().key("rail-semantic-empty").size(1.0, 1.0)
         })
+        .child(
+            col()
+                .key("rail-ai")
+                .role("button")
+                .label("Toggle AI assistant panel")
+                .help("AI assistant")
+                .focusable(true)
+                .size(42.0, 42.0)
+                .center()
+                .radius(10.0)
+                .fill(if s.ai_panel_open { MC.selected } else { Color::TRANSPARENT })
+                .hover(MC.hover)
+                .press(MC.selected)
+                .on_press(|s: &mut State, _: &mut Tx| s.toggle_ai_panel())
+                .child(icon(&icons::ZAP, 19.0).color(if s.ai_panel_open { MC.accent } else { MC.muted })),
+        )
         .child(
             col()
                 .key("rail-sponsor")
@@ -25344,7 +25577,7 @@ fn settings_menu_row(
 
 fn settings_space(s: &State) -> El {
     const SECTIONS: &[&str] = &[
-        "General", "HTTP", "Storage", "About", "Notes", "Math", "Editor", "API", "Appearance", "Search",
+        "General", "HTTP", "Storage", "About", "Notes", "Math", "Editor", "API", "Appearance", "Search", "AI",
     ];
     let mut section_rows = col().key("settings-sections").w_full().gap(1.0);
     for (index, name) in SECTIONS.iter().enumerate() {
@@ -26332,6 +26565,173 @@ fn settings_space(s: &State) -> El {
                     .child(text("Reindex Now").font(type_::LABEL).color(MC.text)),
             )
             .into()
+        }
+        10 => {
+            let provider_label = scripta_core::ai_provider_label(&s.ai_provider_edit);
+            let provider_items: &[(&str, &str)] = scripta_core::AI_PROVIDERS;
+            col()
+                .key("settings-ai")
+                .w_full()
+                .gap(10.0)
+                .child(text("AI Assistant").font(type_::TITLE).color(MC.text_strong))
+                .child(text("Multi-provider chat mirroring massCode's AI settings. Keys are stored in the user-only config file; massCode encrypts them with OS safeStorage, which is documented as a gap. OpenAI-compatible streaming is implemented; Anthropic/Gemini native protocols and the agentic tool loop are not ported yet.").font(type_::LABEL).color(MC.faint))
+                .child(settings_menu_row(
+                    "settings-ai-provider",
+                    "Provider",
+                    "Which AI service the assistant talks to",
+                    provider_label,
+                    provider_items,
+                    |s: &mut State, value, _: &mut Tx| s.ai_set_provider(value),
+                ))
+                .child(
+                    col()
+                        .key("settings-ai-url-row")
+                        .w_full()
+                        .gap(4.0)
+                        .child(text("Base URL").font(type_::LABEL).color(MC.text))
+                        .child(
+                            text_input(&s.ai_base_url_edit, type_::BODY.mono())
+                                .key("settings-ai-url")
+                                .label("AI provider base URL")
+                                .single_line()
+                                .w_full()
+                                .h(30.0)
+                                .px(8.0)
+                                .fill(MC.editor)
+                                .border(1.0, MC.border)
+                                .radius(4.0)
+                                .color(MC.text)
+                                .on_edit(|s: &mut State| {
+                                    s.ai_persist_edits();
+                                    &mut s.ai_base_url_edit
+                                }),
+                        ),
+                )
+                .child(
+                    col()
+                        .key("settings-ai-model-row")
+                        .w_full()
+                        .gap(4.0)
+                        .child(text("Model").font(type_::LABEL).color(MC.text))
+                        .child(
+                            row()
+                                .w_full()
+                                .gap(6.0)
+                                .child(
+                                    text_input(&s.ai_model_edit, type_::BODY.mono())
+                                        .key("settings-ai-model")
+                                        .label("AI model name")
+                                        .single_line()
+                                        .grow(1.0)
+                                        .h(30.0)
+                                        .px(8.0)
+                                        .fill(MC.editor)
+                                        .border(1.0, MC.border)
+                                        .radius(4.0)
+                                        .color(MC.text)
+                                        .on_edit(|s: &mut State| {
+                                            s.ai_persist_edits();
+                                            &mut s.ai_model_edit
+                                        }),
+                                )
+                                .child(
+                                    row()
+                                        .key("settings-ai-fetch-models")
+                                        .role("button")
+                                        .label("Fetch available models")
+                                        .focusable(true)
+                                        .h(30.0)
+                                        .px(10.0)
+                                        .center()
+                                        .radius(4.0)
+                                        .fill(MC.hover)
+                                        .hover(MC.selected)
+                                        .on_press(|s: &mut State, _: &mut Tx| s.ai_fetch_models())
+                                        .child(text("Fetch models").font(type_::LABEL).color(MC.text)),
+                                ),
+                        ),
+                )
+                .child(
+                    col()
+                        .key("settings-ai-models-list")
+                        .w_full()
+                        .gap(2.0)
+                        .children(s.ai_models.iter().take(12).map(|model| {
+                            let model = model.clone();
+                            let model_label = model.clone();
+                            row()
+                                .key(format!("settings-ai-model-pick-{model}"))
+                                .role("button")
+                                .label(format!("Use model {model}"))
+                                .focusable(true)
+                                .w_full()
+                                .h(24.0)
+                                .px(8.0)
+                                .center_y()
+                                .radius(3.0)
+                                .hover(MC.hover)
+                                .on_press(move |s: &mut State, _: &mut Tx| {
+                                    s.ai_model_edit = TextEdit::new(&model);
+                                    s.ai_persist_edits();
+                                })
+                                .child(text(model_label).font(type_::LABEL.mono()).color(MC.text))
+                                .into()
+                        }).collect::<Vec<_>>()),
+                )
+                .child(
+                    col()
+                        .key("settings-ai-key-row")
+                        .w_full()
+                        .gap(4.0)
+                        .child(text("API key (empty for local providers)").font(type_::LABEL).color(MC.text))
+                        .child(
+                            secret_input(&s.ai_api_key_edit, type_::BODY.mono())
+                                .key("settings-ai-key")
+                                .label("AI provider API key")
+                                .placeholder("stored key", MC.faint)
+                                .w_full()
+                                .h(30.0)
+                                .px(8.0)
+                                .fill(MC.editor)
+                                .border(1.0, MC.border)
+                                .radius(4.0)
+                                .color(MC.text)
+                                .on_secret_edit(|s: &mut State| {
+                                    s.ai_persist_edits();
+                                    &mut s.ai_api_key_edit
+                                }),
+                        ),
+                )
+                .child(
+                    col()
+                        .key("settings-ai-instructions-row")
+                        .w_full()
+                        .gap(4.0)
+                        .child(text("User instructions").font(type_::LABEL).color(MC.text))
+                        .child(
+                            text_input(&s.ai_instructions_edit, type_::BODY)
+                                .key("settings-ai-instructions")
+                                .label("AI user instructions")
+                                .w_full()
+                                .min_h(60.0)
+                                .px(8.0)
+                                .py(6.0)
+                                .fill(MC.editor)
+                                .border(1.0, MC.border)
+                                .radius(4.0)
+                                .color(MC.text)
+                                .on_edit(|s: &mut State| {
+                                    s.ai_persist_edits();
+                                    &mut s.ai_instructions_edit
+                                }),
+                        ),
+                )
+                .child(
+                    text(if s.ai_status.is_empty() { " " } else { s.ai_status.as_str() })
+                        .font(type_::LABEL)
+                        .color(MC.faint),
+                )
+                .into()
         }
         _ => col()
             .key("settings-about")
@@ -30741,6 +31141,9 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     if let Some(import) = http_import_dialog_overlay(s, window_width, window_height) {
         overlays.push(import);
     }
+    if let Some(ai_panel) = ai_panel_overlay(s, window_width, window_height) {
+        overlays.push(ai_panel);
+    }
     if let Some(cookies) = http_cookie_dialog_overlay(s, window_width, window_height) {
         overlays.push(cookies);
     }
@@ -30766,6 +31169,178 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     rune_kit::root(frame, overlays)
 }
+
+fn ai_panel_overlay(s: &State, window_width: f32, window_height: f32) -> Option<El> {
+    if !s.ai_panel_open {
+        return None;
+    }
+    let panel_width = 380.0_f32.min(window_width * 0.45);
+    let provider = s.ai_provider_edit.clone();
+    let model = s.ai_model_edit.text.clone();
+    let header_label = if model.is_empty() {
+        format!("AI — {}", scripta_core::ai_provider_label(&provider))
+    } else {
+        format!("AI — {} · {}", scripta_core::ai_provider_label(&provider), model)
+    };
+
+    let mut messages_col = col().key("ai-messages").w_full().gap(10.0).px(12.0).py(10.0);
+    if s.ai_conversation.messages.is_empty() {
+        messages_col = messages_col.child(
+            text("Ask about the current snippet or note — it's attached as context automatically. Configure the provider in Settings → AI.")
+                .font(type_::LABEL)
+                .color(MC.faint),
+        );
+    }
+    for (index, message) in s.ai_conversation.messages.iter().enumerate() {
+        if message.role == "user" {
+            messages_col = messages_col.child(
+                col()
+                    .key(format!("ai-msg-user-{index}"))
+                    .w_full()
+                    .radius(8.0)
+                    .fill(MC.hover)
+                    .px(10.0)
+                    .py(7.0)
+                    .child(text(message.content.clone()).font(type_::BODY).color(MC.text)),
+            );
+        } else {
+            let body: El = if message.content.is_empty() {
+                text("…").font(type_::BODY).color(MC.faint).into()
+            } else {
+                Markdown::new(message.content.clone())
+                    .build(&AI_KIT)
+                    .into()
+            };
+            messages_col = messages_col.child(
+                col()
+                    .key(format!("ai-msg-assistant-{index}"))
+                    .w_full()
+                    .child(body),
+            );
+        }
+    }
+
+    let scroller = col()
+        .key("ai-scroll")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .scroll(ScrollSpec::default())
+        .child(messages_col);
+
+    let composer = col()
+        .key("ai-composer")
+        .w_full()
+        .gap(6.0)
+        .px(10.0)
+        .py(8.0)
+        .child(
+            text_input(&s.ai_input, type_::BODY)
+                .key("ai-input")
+                .label("Ask the AI assistant")
+                .placeholder(if s.ai_streaming { "streaming…" } else { "Ask about this vault…" }, MC.faint)
+                .w_full()
+                .min_h(56.0)
+                .px(8.0)
+                .py(6.0)
+                .fill(MC.editor)
+                .border(1.0, MC.border)
+                .radius(6.0)
+                .color(MC.text)
+                .on_edit(|s: &mut State| &mut s.ai_input)
+                .on_submit(|s: &mut State, _: &mut Tx| s.ai_send()),
+        )
+        .child(
+            row()
+                .w_full()
+                .gap(6.0)
+                .child(
+                    row()
+                        .key("ai-send")
+                        .role("button")
+                        .label("Send message")
+                        .focusable(true)
+                        .h(28.0)
+                        .px(12.0)
+                        .center()
+                        .radius(5.0)
+                        .fill(if s.ai_streaming { MC.hover } else { MC.accent })
+                        .hover(MC.selected)
+                        .on_press(|s: &mut State, _: &mut Tx| s.ai_send())
+                        .child(
+                            text(if s.ai_streaming { "Streaming…" } else { "Send" })
+                                .font(type_::LABEL)
+                                .color(MC.text_strong),
+                        ),
+                )
+                .child(
+                    row()
+                        .key("ai-clear")
+                        .role("button")
+                        .label("Clear conversation")
+                        .focusable(true)
+                        .h(28.0)
+                        .px(10.0)
+                        .center()
+                        .radius(5.0)
+                        .hover(MC.hover)
+                        .on_press(|s: &mut State, _: &mut Tx| s.ai_clear_conversation())
+                        .child(text("Clear").font(type_::LABEL).color(MC.muted)),
+                )
+                .child(spacer())
+                .child(
+                    text(if s.ai_status.is_empty() { " " } else { s.ai_status.as_str() })
+                        .font(type_::LABEL)
+                        .color(MC.faint),
+                ),
+        );
+
+    let panel = col()
+        .key("ai-panel")
+        .w(panel_width - 1.0)
+        .h_full()
+        .fill(MC.sidebar)
+        .child(
+            row()
+                .key("ai-panel-header")
+                .w_full()
+                .h(38.0)
+                .px(12.0)
+                .center_y()
+                .child(text(header_label).font(type_::BODY).color(MC.text_strong))
+                .child(spacer())
+                .child(
+                    row()
+                        .key("ai-panel-close")
+                        .role("button")
+                        .label("Close AI assistant panel")
+                        .focusable(true)
+                        .size(26.0, 26.0)
+                        .center()
+                        .radius(5.0)
+                        .hover(MC.hover)
+                        .on_press(|s: &mut State, _: &mut Tx| s.toggle_ai_panel())
+                        .child(icon(&icons::X, 14.0).color(MC.muted)),
+                ),
+        )
+        .child(divider_horizontal("ai-header-divider"))
+        .child(scroller)
+        .child(divider_horizontal("ai-composer-divider"))
+        .child(composer);
+
+    Some(
+        row()
+            .key("ai-panel-overlay")
+            .absolute(window_width - panel_width, 0.0)
+            .w(panel_width)
+            .h(window_height)
+            .child(divider_vertical("ai-panel-edge"))
+            .child(panel)
+            .into(),
+    )
+}
+
+static AI_KIT: LazyLock<Kit> = LazyLock::new(|| Kit::neutral(true));
 
 fn seed_snippet(
     s: &mut State,
@@ -31444,6 +32019,76 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         }
     }
     if semantic_changed {
+        return true;
+    }
+    let mut ai_changed = false;
+    if let Some(receiver) = &s.ai_models_receiver {
+        match receiver.try_recv() {
+            Ok(Ok(models)) => {
+                s.ai_status = if models.is_empty() {
+                    "No models reported by the provider".into()
+                } else {
+                    format!("{} models available — pick one below", models.len())
+                };
+                s.ai_models = models;
+                s.ai_models_receiver = None;
+                ai_changed = true;
+            }
+            Ok(Err(error)) => {
+                s.ai_status = format!("Model fetch failed: {error}");
+                s.ai_models_receiver = None;
+                ai_changed = true;
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                s.ai_models_receiver = None;
+            }
+        }
+    }
+    if let Some(receiver) = &s.ai_stream_receiver {
+        loop {
+            match receiver.try_recv() {
+                Ok(AiStreamEvent::Delta(delta)) => {
+                    if let Some(last) = s.ai_conversation.messages.last_mut() {
+                        last.content.push_str(&delta);
+                    }
+                    s.ai_status = "Streaming…".into();
+                    ai_changed = true;
+                }
+                Ok(AiStreamEvent::Done) => {
+                    s.ai_streaming = false;
+                    s.ai_stream_receiver = None;
+                    s.ai_status = String::new();
+                    s.ai_conversation.save();
+                    ai_changed = true;
+                    break;
+                }
+                Ok(AiStreamEvent::Error(error)) => {
+                    s.ai_streaming = false;
+                    s.ai_stream_receiver = None;
+                    s.ai_status = format!("Error: {error}");
+                    if let Some(last) = s.ai_conversation.messages.last_mut()
+                        && last.content.is_empty()
+                    {
+                        last.content = format!("*(request failed: {error})*");
+                    }
+                    s.ai_conversation.save();
+                    ai_changed = true;
+                    break;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    s.ai_streaming = false;
+                    s.ai_stream_receiver = None;
+                    break;
+                }
+            }
+        }
+    }
+    if s.ai_streaming {
+        tx.wake_at(clock + 0.05);
+    }
+    if ai_changed {
         return true;
     }
     let sponsor_index = ((clock / 15.0) as usize) % SPONSOR_PROMPTS.len();
@@ -32253,6 +32898,12 @@ const SPONSOR_PROMPTS: [&str; 12] = [
 
 const SPONSOR_URL: &str = "https://opencollective.com/masscode?ref=masscode-app";
 const UPDATE_CHECK_INTERVAL: f64 = 3.0 * 60.0 * 60.0;
+
+enum AiStreamEvent {
+    Delta(String),
+    Done,
+    Error(String),
+}
 
 enum SemanticJob {
     Reindex(Vec<scripta_core::CorpusEntry>),

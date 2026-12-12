@@ -82,7 +82,7 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 | Image drop | drop image into markdown fragment, copy asset into vault, insert Markdown link | **partial**: dropping a PNG/JPEG/GIF/WebP/SVG/AVIF/BMP file onto a Markdown fragment copies it into the vault root `assets/` with a random URL-safe id and inserts massCode-compatible `![name](./assets/id.ext)` Markdown at the caret; MIME-sniffing exactness, multi-file behavior, and cloud-placeholder handling are approximate |
 | Editor footer | language, cursor line/column, selection and formatting controls | **partial**: searchable full language picker and cursor position exist; selection/formatting controls are missing |
 | Formatting | Prettier-powered formatting where supported | **missing** |
-| AI integration | composer/context/diff/edit review/actions | **missing** |
+| AI integration | composer/context/diff/edit review/actions | **partial**: rail-toggled assistant panel with massCode-style composer, user bubbles, markdown-rendered streaming responses, automatic current-snippet/note context, persisted conversation, and OpenAI-compatible streaming chat completions across the 9-provider matrix (works with OpenAI/DeepSeek/Mistral/xAI/OpenRouter/Ollama/LM Studio); Settings → AI has provider picker, base URL/model/key/user-instructions editing mirroring massCode's per-provider profiles, and live model listing through `/models`. Verified end-to-end in `fixtures/scripts/ai-flow.json`. The agentic tool loop (vault/HTTP tools, edit/diff review, workspace creation), Anthropic/Gemini native protocols, cancellation, multi-conversation management, and safeStorage key encryption are missing |
 
 ## Markdown Vault compatibility
 
