@@ -1,0 +1,9 @@
+[
+ {"t":0.1,"type":"tap","key":"library-all"},
+ {"t":0.4,"type":"tap","key":"scripta-menubar-menu-File-trigger"},
+ {"t":0.8,"type":"tap","key":"scripta-menubar-item-file-new-snippet"},
+ {"t":1.6,"type":"mark","name":"snippet-created"},
+ {"t":1.8,"type":"tap","key":"scripta-menubar-menu-View-trigger"},
+ {"t":2.3,"type":"tap","key":"scripta-menubar-item-view-editor-only"},
+ {"t":2.9,"type":"mark","name":"done"}
+]

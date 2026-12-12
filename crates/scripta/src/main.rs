@@ -27,11 +27,12 @@ use rune::tok::type_;
 use rune::{
     AppSpec, Block, CodeBlockStyle, Color, Cursor, Cx, Drag, DragPayload, El, FileDialogOptions,
     GrowthSpec, Icon, Key, KeyEvent, PayloadHoverPhase, Phase, PillStyle, PopupItem, PopupMenu,
-    PopupMenuRequest, RichStyle, ScrollSpec, SecretInput, Shape, Span, TextEdit, TextHighlight, Tx,
+    MenuItem, PopupMenuRequest, RichStyle, ScrollSpec, SecretInput, Shape, Span, TextEdit,
+    TextHighlight, Tx,
     canvas, col, el, icon, row, secret_input, spacer, text, text_input,
 };
 use rune_highlights::{Highlighter, Lang};
-use rune_kit::{InputEdit, InputTransform, Kit, Markdown, MarkdownStyle, Menu};
+use rune_kit::{InputEdit, InputTransform, Kit, Markdown, MarkdownStyle, Menu, MenubarState, native_menu_bar};
 use scripta_core::{
     ContentSortField, ContentSortOrder, FolderPatch, FragmentPatch, HttpAuth, HttpHistorySnapshot,
     HttpImportFile, HttpImportPreview, HttpKeyValue, HttpRequest, HttpRequestPatch,
@@ -2044,6 +2045,7 @@ struct State {
     fragment_index: usize,
     editing_fragment: Option<Id>,
     popup_menu: Option<PopupMenuRequest>,
+    menubar_state: MenubarState,
     confirm_action: Option<ConfirmAction>,
     tag_input_focused: bool,
     tag_suggestions_open: bool,
@@ -2674,6 +2676,7 @@ impl State {
             fragment_index: persisted.fragment_index,
             editing_fragment: None,
             popup_menu: None,
+            menubar_state: MenubarState::default(),
             confirm_action: None,
             tag_input_focused: false,
             tag_suggestions_open: false,
@@ -30298,10 +30301,11 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
             .child(space_placeholder(s.active_space))
     };
 
-    let frame = row()
+    let frame_inner = row()
         .key("app")
         .w_full()
-        .h_full()
+        .grow(1.0)
+        .min_h(0.0)
         .fill(MC.app_bg)
         .child(space_rail(s))
         .child(divider_vertical("rail-divider"))
@@ -30310,6 +30314,32 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     static KIT: LazyLock<Kit> = LazyLock::new(|| Kit::neutral(true));
     let mut overlays = Vec::new();
     let (window_width, window_height) = cx.window_size();
+    let items = app_menu_items(s);
+    let menu_row = native_menu_bar(
+        "scripta-menubar",
+        &items,
+        &s.menubar_state,
+        |s: &mut State| &mut s.menubar_state,
+        cx,
+        &KIT,
+        &mut overlays,
+    );
+    let frame = if let Some(menu_row) = menu_row {
+        col()
+            .key("app-frame")
+            .w_full()
+            .h_full()
+            .fill(MC.app_bg)
+            .child(menu_row)
+            .child(frame_inner)
+    } else {
+        col()
+            .key("app-frame")
+            .w_full()
+            .h_full()
+            .fill(MC.app_bg)
+            .child(frame_inner)
+    };
     if let Some(suggestions) = tag_suggestions_overlay(s) {
         overlays.push(suggestions);
     }
@@ -31454,6 +31484,238 @@ fn quit_request(s: &mut State, _: &mut Tx) -> rune::QuitResponse {
     } else {
         rune::QuitResponse::Quit
     }
+}
+
+fn menu_new_primary(s: &mut State, tx: &mut Tx) {
+    match s.active_space {
+        Space::Notes => {
+            s.new_note();
+            tx.focus("note-title", true);
+        }
+        Space::Http => s.new_http_request(),
+        Space::Drawings => s.new_drawing(),
+        Space::Code => {
+            s.new_snippet();
+            tx.focus("snippet-name", true);
+        }
+        other => s.status = format!("No primary create action for {other:?}"),
+    }
+}
+
+fn menu_new_fragment(s: &mut State, _: &mut Tx) {
+    if s.active_space == Space::Code && s.selected_snippet.is_some() {
+        s.add_fragment();
+    }
+}
+
+fn menu_new_task(s: &mut State, _: &mut Tx) {
+    if s.active_space == Space::Notes {
+        s.new_task();
+    }
+}
+
+fn menu_preferences(s: &mut State, _: &mut Tx) {
+    s.select_space(Space::Settings);
+}
+
+fn menu_about(s: &mut State, _: &mut Tx) {
+    s.select_space(Space::Settings);
+    s.settings_section = 3;
+}
+
+fn menu_quit(_: &mut State, tx: &mut Tx) {
+    tx.quit();
+}
+
+fn menu_find(s: &mut State, tx: &mut Tx) {
+    if matches!(s.active_space, Space::Code | Space::Http) {
+        s.open_content_search(tx);
+    }
+}
+
+fn menu_toggle_sidebar(s: &mut State, _: &mut Tx) {
+    s.toggle_primary_sidebar();
+}
+
+fn menu_layout_all(s: &mut State, _: &mut Tx) {
+    s.set_layout_mode(LayoutMode::AllPanels);
+}
+
+fn menu_layout_list_editor(s: &mut State, _: &mut Tx) {
+    s.set_layout_mode(LayoutMode::ListEditor);
+}
+
+fn menu_layout_editor_only(s: &mut State, _: &mut Tx) {
+    s.set_layout_mode(LayoutMode::EditorOnly);
+}
+
+fn menu_toggle_compact(s: &mut State, _: &mut Tx) {
+    s.toggle_compact_list_mode();
+}
+
+fn menu_toggle_hide_completed(s: &mut State, _: &mut Tx) {
+    s.notes_hide_completed_tasks_in_folder = !s.notes_hide_completed_tasks_in_folder;
+    s.persist_ui();
+}
+
+fn menu_copy_snippet(s: &mut State, tx: &mut Tx) {
+    if s.active_space == Space::Code && s.selected_snippet.is_some() {
+        tx.copy(s.editor.text.clone());
+        s.status = "Fragment content copied".into();
+    } else if s.active_space == Space::Notes && s.selected_note.is_some() {
+        tx.copy(s.note_editor.text.clone());
+        s.status = "Note content copied".into();
+    }
+}
+
+fn menu_send_request(s: &mut State, _: &mut Tx) {
+    if s.active_space == Space::Http {
+        s.send_http_request();
+    }
+}
+
+fn menu_editor_raw(s: &mut State, _: &mut Tx) {
+    s.set_note_editor_mode(NotesEditorMode::Raw);
+}
+
+fn menu_editor_live(s: &mut State, _: &mut Tx) {
+    s.set_note_editor_mode(NotesEditorMode::LivePreview);
+}
+
+fn menu_editor_preview(s: &mut State, _: &mut Tx) {
+    s.set_note_editor_mode(NotesEditorMode::Preview);
+}
+
+fn menu_toggle_code_preview(s: &mut State, _: &mut Tx) {
+    if s.active_space == Space::Code {
+        s.code_preview_open = !s.code_preview_open;
+    }
+}
+
+fn menu_toggle_json_visualizer(s: &mut State, _: &mut Tx) {
+    if s.active_space == Space::Code {
+        s.json_visualizer_open = !s.json_visualizer_open;
+    }
+}
+
+fn menu_font_increase(s: &mut State, _: &mut Tx) {
+    s.update_preferences(|preferences| {
+        preferences.editor_font_size = (preferences.editor_font_size + 1.0).min(32.0);
+    });
+}
+
+fn menu_font_decrease(s: &mut State, _: &mut Tx) {
+    s.update_preferences(|preferences| {
+        preferences.editor_font_size = (preferences.editor_font_size - 1.0).max(8.0);
+    });
+}
+
+fn menu_font_reset(s: &mut State, _: &mut Tx) {
+    s.update_preferences(|preferences| {
+        preferences.editor_font_size = 13.0;
+    });
+}
+
+fn menu_minimize(_: &mut State, tx: &mut Tx) {
+    tx.minimize();
+}
+
+fn menu_help_documentation(_: &mut State, _: &mut Tx) {
+    let _ = std::process::Command::new("xdg-open")
+        .arg("https://masscode.io/documentation")
+        .spawn();
+}
+
+fn menu_help_github(_: &mut State, _: &mut Tx) {
+    let _ = std::process::Command::new("xdg-open")
+        .arg("https://github.com/definitelynotguru/scripta")
+        .spawn();
+}
+
+fn menu_help_report(_: &mut State, _: &mut Tx) {
+    let _ = std::process::Command::new("xdg-open")
+        .arg("https://github.com/definitelynotguru/scripta/issues")
+        .spawn();
+}
+
+fn shortcut(accel: &str) -> Option<rune::Shortcut> {
+    accel.parse::<rune::Shortcut>().ok()
+}
+
+fn menu_entry(
+    title: &str,
+    action: fn(&mut State, &mut Tx),
+    menu: &str,
+    accel: Option<&str>,
+    checked: Option<bool>,
+) -> MenuItem<State> {
+    let mut item = MenuItem::new(title, action)
+        .id(format!("{}-{}", menu.to_lowercase(), title.to_lowercase().replace(' ', "-")))
+        .menu(menu);
+    if let Some(accel) = accel
+        && let Some(parsed) = shortcut(accel)
+    {
+        item = item.key_equivalent(parsed);
+    }
+    if let Some(checked) = checked {
+        item = item.checked(checked);
+    }
+    item
+}
+
+fn app_menu_items(s: &State) -> Vec<MenuItem<State>> {
+    let primary = match s.active_space {
+        Space::Code => "New Snippet",
+        Space::Notes => "New Note",
+        Space::Http => "New Request",
+        Space::Drawings => "New Drawing",
+        _ => "New",
+    };
+    let layout = s.active_layout_mode();
+    let in_notes = s.active_space == Space::Notes;
+    vec![
+        menu_entry("About Scripta", menu_about, "Scripta", None, None),
+        menu_entry("Preferences…", menu_preferences, "Scripta", Some("mod+comma"), None),
+        MenuItem::separator().menu("Scripta"),
+        menu_entry("Quit Scripta", menu_quit, "Scripta", Some("mod+q"), None),
+        menu_entry(primary, menu_new_primary, "File", Some("mod+n"), None),
+        menu_entry("New Fragment", menu_new_fragment, "File", None, None)
+            .enabled(s.active_space == Space::Code && s.selected_snippet.is_some()),
+        menu_entry("New Task", menu_new_task, "File", None, None)
+            .enabled(in_notes),
+        menu_entry("Find…", menu_find, "Edit", Some("mod+f"), None),
+        menu_entry("Primary Sidebar", menu_toggle_sidebar, "View", Some("mod+b"), None),
+        menu_entry("All Panels", menu_layout_all, "View", None, Some(layout == LayoutMode::AllPanels)),
+        menu_entry("List + Editor", menu_layout_list_editor, "View", None, Some(layout == LayoutMode::ListEditor)),
+        menu_entry("Editor Only", menu_layout_editor_only, "View", None, Some(layout == LayoutMode::EditorOnly)),
+        MenuItem::separator().menu("View"),
+        menu_entry("Compact Mode", menu_toggle_compact, "View", None, Some(s.preferences.preferences().compact_list_mode)),
+        menu_entry("Hide Completed Tasks", menu_toggle_hide_completed, "View", None, Some(s.notes_hide_completed_tasks_in_folder)),
+        menu_entry("Copy Content", menu_copy_snippet, "Editor", None, None)
+            .enabled((s.active_space == Space::Code && s.selected_snippet.is_some()) || (s.active_space == Space::Notes && s.selected_note.is_some())),
+        menu_entry("Send Request", menu_send_request, "Editor", None, None)
+            .enabled(s.active_space == Space::Http),
+        MenuItem::separator().menu("Editor"),
+        menu_entry("Raw Mode", menu_editor_raw, "Editor", None, Some(in_notes && s.note_editor_mode == NotesEditorMode::Raw))
+            .enabled(in_notes),
+        menu_entry("Live Preview Mode", menu_editor_live, "Editor", None, Some(in_notes && s.note_editor_mode == NotesEditorMode::LivePreview))
+            .enabled(in_notes),
+        menu_entry("Preview Mode", menu_editor_preview, "Editor", None, Some(in_notes && s.note_editor_mode == NotesEditorMode::Preview))
+            .enabled(in_notes),
+        MenuItem::separator().menu("Editor"),
+        menu_entry("Code Preview", menu_toggle_code_preview, "Editor", None, Some(s.code_preview_open))
+            .enabled(s.active_space == Space::Code),
+        menu_entry("JSON Visualizer", menu_toggle_json_visualizer, "Editor", None, Some(s.json_visualizer_open))
+            .enabled(s.active_space == Space::Code),
+        MenuItem::separator().menu("Editor"),
+        menu_entry("Increase Font Size", menu_font_increase, "Editor", None, None),
+        menu_entry("Decrease Font Size", menu_font_decrease, "Editor", None, None),
+        menu_entry("Reset Font Size", menu_font_reset, "Editor", None, None),
+        menu_entry("Minimize", menu_minimize, "Window", Some("mod+m"), None),
+        menu_entry("Documentation", menu_help_documentation, "Help", None, None),
+        menu_entry("View in GitHub", menu_help_github, "Help", None, None),
+        menu_entry("Report Issue", menu_help_report, "Help", None, None),
+    ]
 }
 
 fn percent_decode(value: &str) -> String {
