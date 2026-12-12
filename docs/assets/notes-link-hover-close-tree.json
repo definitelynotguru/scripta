@@ -2567,7 +2567,7 @@
       "baseline": 73.5
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-9",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-8",
       "role": "listitem",
       "rect": [
         280.0,
@@ -2587,12 +2587,12 @@
       "inert": false,
       "loopPhase": null,
       "fill": "#00000000",
-      "key": "note-9",
-      "label": "Note Weekly Ops Review",
+      "key": "note-8",
+      "label": "Note Git Workflow Guide",
       "baseline": 73.5
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-9/#0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-8/#0",
       "role": "group",
       "rect": [
         292.0,
@@ -2615,7 +2615,7 @@
       "baseline": 73.5
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-9/#0/#0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-8/#0/#0",
       "role": "group",
       "rect": [
         292.0,
@@ -2638,7 +2638,7 @@
       "baseline": 73.5
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-9/#0/#0/#0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-8/#0/#0/#0",
       "role": "text",
       "rect": [
         292.0,
@@ -2658,7 +2658,7 @@
       "inert": false,
       "loopPhase": null,
       "fill": "#00000000",
-      "text": "Weekly Ops Review",
+      "text": "Git Workflow Guide",
       "color": "#e1e1e1ff",
       "textStyle": {
         "size": 13.0,
@@ -2669,14 +2669,14 @@
         "family": "Inter"
       },
       "textSize": [
-        120.98,
+        118.83,
         16.25
       ],
       "baseline": 73.5,
       "truncate": true
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-9/#0/#1",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-8/#0/#1",
       "role": "group",
       "rect": [
         292.0,
@@ -2699,7 +2699,7 @@
       "baseline": 94.75
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-9/#0/#1/#0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-8/#0/#1/#0",
       "role": "text",
       "rect": [
         292.0,
@@ -2737,7 +2737,7 @@
       "truncate": true
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-9/#0/#1/#1",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-8/#0/#1/#1",
       "role": "group",
       "rect": [
         506.93,
@@ -2760,7 +2760,7 @@
       "baseline": 94.75
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-9/#0/#1/#1/#0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-8/#0/#1/#1/#0",
       "role": "text",
       "rect": [
         506.93,
@@ -2797,7 +2797,7 @@
       "baseline": 94.75
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-8",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-9",
       "role": "listitem",
       "rect": [
         280.0,
@@ -2817,12 +2817,12 @@
       "inert": false,
       "loopPhase": null,
       "fill": "#00000000",
-      "key": "note-8",
-      "label": "Note Git Workflow Guide",
+      "key": "note-9",
+      "label": "Note Weekly Ops Review",
       "baseline": 134.5
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-8/#0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-9/#0",
       "role": "group",
       "rect": [
         292.0,
@@ -2845,7 +2845,7 @@
       "baseline": 134.5
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-8/#0/#0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-9/#0/#0",
       "role": "group",
       "rect": [
         292.0,
@@ -2868,7 +2868,7 @@
       "baseline": 134.5
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-8/#0/#0/#0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-9/#0/#0/#0",
       "role": "text",
       "rect": [
         292.0,
@@ -2888,7 +2888,7 @@
       "inert": false,
       "loopPhase": null,
       "fill": "#00000000",
-      "text": "Git Workflow Guide",
+      "text": "Weekly Ops Review",
       "color": "#e1e1e1ff",
       "textStyle": {
         "size": 13.0,
@@ -2899,14 +2899,14 @@
         "family": "Inter"
       },
       "textSize": [
-        118.83,
+        120.98,
         16.25
       ],
       "baseline": 134.5,
       "truncate": true
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-8/#0/#1",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-9/#0/#1",
       "role": "group",
       "rect": [
         292.0,
@@ -2929,7 +2929,7 @@
       "baseline": 155.75
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-8/#0/#1/#0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-9/#0/#1/#0",
       "role": "text",
       "rect": [
         292.0,
@@ -2967,7 +2967,7 @@
       "truncate": true
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-8/#0/#1/#1",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-9/#0/#1/#1",
       "role": "group",
       "rect": [
         506.93,
@@ -2990,7 +2990,7 @@
       "baseline": 155.75
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-8/#0/#1/#1/#0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-9/#0/#1/#1/#0",
       "role": "text",
       "rect": [
         506.93,
@@ -3027,7 +3027,7 @@
       "baseline": 155.75
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-6",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-7",
       "role": "listitem",
       "rect": [
         280.0,
@@ -3047,12 +3047,12 @@
       "inert": false,
       "loopPhase": null,
       "fill": "#00000000",
-      "key": "note-6",
-      "label": "Note Feature Rollout Timeline",
+      "key": "note-7",
+      "label": "Note Release Readiness Review",
       "baseline": 195.5
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-6/#0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-7/#0",
       "role": "group",
       "rect": [
         292.0,
@@ -3075,7 +3075,7 @@
       "baseline": 195.5
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-6/#0/#0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-7/#0/#0",
       "role": "group",
       "rect": [
         292.0,
@@ -3098,7 +3098,7 @@
       "baseline": 195.5
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-6/#0/#0/#0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-7/#0/#0/#0",
       "role": "text",
       "rect": [
         292.0,
@@ -3118,7 +3118,7 @@
       "inert": false,
       "loopPhase": null,
       "fill": "#00000000",
-      "text": "Feature Rollout Timeline",
+      "text": "Release Readiness Review",
       "color": "#e1e1e1ff",
       "textStyle": {
         "size": 13.0,
@@ -3129,14 +3129,14 @@
         "family": "Inter"
       },
       "textSize": [
-        147.74,
+        162.88,
         16.25
       ],
       "baseline": 195.5,
       "truncate": true
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-6/#0/#1",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-7/#0/#1",
       "role": "group",
       "rect": [
         292.0,
@@ -3159,7 +3159,7 @@
       "baseline": 216.75
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-6/#0/#1/#0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-7/#0/#1/#0",
       "role": "text",
       "rect": [
         292.0,
@@ -3197,7 +3197,7 @@
       "truncate": true
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-6/#0/#1/#1",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-7/#0/#1/#1",
       "role": "group",
       "rect": [
         506.93,
@@ -3220,7 +3220,7 @@
       "baseline": 216.75
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-6/#0/#1/#1/#0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-7/#0/#1/#1/#0",
       "role": "text",
       "rect": [
         506.93,
@@ -3257,7 +3257,7 @@
       "baseline": 216.75
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-7",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-6",
       "role": "listitem",
       "rect": [
         280.0,
@@ -3277,12 +3277,12 @@
       "inert": false,
       "loopPhase": null,
       "fill": "#00000000",
-      "key": "note-7",
-      "label": "Note Release Readiness Review",
+      "key": "note-6",
+      "label": "Note Feature Rollout Timeline",
       "baseline": 256.5
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-7/#0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-6/#0",
       "role": "group",
       "rect": [
         292.0,
@@ -3305,7 +3305,7 @@
       "baseline": 256.5
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-7/#0/#0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-6/#0/#0",
       "role": "group",
       "rect": [
         292.0,
@@ -3328,7 +3328,7 @@
       "baseline": 256.5
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-7/#0/#0/#0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-6/#0/#0/#0",
       "role": "text",
       "rect": [
         292.0,
@@ -3348,7 +3348,7 @@
       "inert": false,
       "loopPhase": null,
       "fill": "#00000000",
-      "text": "Release Readiness Review",
+      "text": "Feature Rollout Timeline",
       "color": "#e1e1e1ff",
       "textStyle": {
         "size": 13.0,
@@ -3359,14 +3359,14 @@
         "family": "Inter"
       },
       "textSize": [
-        162.88,
+        147.74,
         16.25
       ],
       "baseline": 256.5,
       "truncate": true
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-7/#0/#1",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-6/#0/#1",
       "role": "group",
       "rect": [
         292.0,
@@ -3389,7 +3389,7 @@
       "baseline": 277.75
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-7/#0/#1/#0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-6/#0/#1/#0",
       "role": "text",
       "rect": [
         292.0,
@@ -3427,7 +3427,7 @@
       "truncate": true
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-7/#0/#1/#1",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-6/#0/#1/#1",
       "role": "group",
       "rect": [
         506.93,
@@ -3450,7 +3450,7 @@
       "baseline": 277.75
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-7/#0/#1/#1/#0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-6/#0/#1/#1/#0",
       "role": "text",
       "rect": [
         506.93,
@@ -3717,7 +3717,7 @@
       "baseline": 338.75
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-3",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-4",
       "role": "listitem",
       "rect": [
         280.0,
@@ -3737,12 +3737,12 @@
       "inert": false,
       "loopPhase": null,
       "fill": "#00000000",
-      "key": "note-3",
-      "label": "Note Review onboarding checklist",
+      "key": "note-4",
+      "label": "Note Ship notes task properties",
       "baseline": 378.5
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-3/#0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-4/#0",
       "role": "group",
       "rect": [
         292.0,
@@ -3765,7 +3765,7 @@
       "baseline": 378.5
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-3/#0/#0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-4/#0/#0",
       "role": "group",
       "rect": [
         292.0,
@@ -3788,7 +3788,7 @@
       "baseline": 378.5
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-3/#0/#0/#0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-4/#0/#0/#0",
       "role": "text",
       "rect": [
         292.0,
@@ -3808,7 +3808,7 @@
       "inert": false,
       "loopPhase": null,
       "fill": "#00000000",
-      "text": "Review onboarding checklist",
+      "text": "Ship notes task properties",
       "color": "#e1e1e1ff",
       "textStyle": {
         "size": 13.0,
@@ -3819,14 +3819,14 @@
         "family": "Inter"
       },
       "textSize": [
-        176.02,
+        160.67,
         16.25
       ],
       "baseline": 378.5,
       "truncate": true
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-3/#0/#1",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-4/#0/#1",
       "role": "group",
       "rect": [
         292.0,
@@ -3849,7 +3849,7 @@
       "baseline": 399.75
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-3/#0/#1/#0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-4/#0/#1/#0",
       "role": "text",
       "rect": [
         292.0,
@@ -3887,7 +3887,7 @@
       "truncate": true
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-3/#0/#1/#1",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-4/#0/#1/#1",
       "role": "group",
       "rect": [
         506.93,
@@ -3910,7 +3910,7 @@
       "baseline": 399.75
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-3/#0/#1/#1/#0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-4/#0/#1/#1/#0",
       "role": "text",
       "rect": [
         506.93,
@@ -3947,7 +3947,7 @@
       "baseline": 399.75
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-4",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-3",
       "role": "listitem",
       "rect": [
         280.0,
@@ -3967,12 +3967,12 @@
       "inert": false,
       "loopPhase": null,
       "fill": "#00000000",
-      "key": "note-4",
-      "label": "Note Ship notes task properties",
+      "key": "note-3",
+      "label": "Note Review onboarding checklist",
       "baseline": 439.5
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-4/#0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-3/#0",
       "role": "group",
       "rect": [
         292.0,
@@ -3995,7 +3995,7 @@
       "baseline": 439.5
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-4/#0/#0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-3/#0/#0",
       "role": "group",
       "rect": [
         292.0,
@@ -4018,7 +4018,7 @@
       "baseline": 439.5
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-4/#0/#0/#0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-3/#0/#0/#0",
       "role": "text",
       "rect": [
         292.0,
@@ -4038,7 +4038,7 @@
       "inert": false,
       "loopPhase": null,
       "fill": "#00000000",
-      "text": "Ship notes task properties",
+      "text": "Review onboarding checklist",
       "color": "#e1e1e1ff",
       "textStyle": {
         "size": 13.0,
@@ -4049,14 +4049,14 @@
         "family": "Inter"
       },
       "textSize": [
-        160.67,
+        176.02,
         16.25
       ],
       "baseline": 439.5,
       "truncate": true
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-4/#0/#1",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-3/#0/#1",
       "role": "group",
       "rect": [
         292.0,
@@ -4079,7 +4079,7 @@
       "baseline": 460.75
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-4/#0/#1/#0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-3/#0/#1/#0",
       "role": "text",
       "rect": [
         292.0,
@@ -4117,7 +4117,7 @@
       "truncate": true
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-4/#0/#1/#1",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-3/#0/#1/#1",
       "role": "group",
       "rect": [
         506.93,
@@ -4140,7 +4140,7 @@
       "baseline": 460.75
     },
     {
-      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-4/#0/#1/#1/#0",
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-3/#0/#1/#1/#0",
       "role": "text",
       "rect": [
         506.93,
@@ -12394,8 +12394,8 @@
                                 "children": [
                                   {
                                     "role": "list-item",
-                                    "key": "note-9",
-                                    "name": "Note Weekly Ops Review",
+                                    "key": "note-8",
+                                    "name": "Note Git Workflow Guide",
                                     "actions": [
                                       "click",
                                       "focus",
@@ -12411,7 +12411,7 @@
                                     "children": [
                                       {
                                         "role": "label",
-                                        "name": "Weekly Ops Review",
+                                        "name": "Git Workflow Guide",
                                         "actions": [
                                           "scroll-into-view"
                                         ],
@@ -12452,8 +12452,8 @@
                                   },
                                   {
                                     "role": "list-item",
-                                    "key": "note-8",
-                                    "name": "Note Git Workflow Guide",
+                                    "key": "note-9",
+                                    "name": "Note Weekly Ops Review",
                                     "actions": [
                                       "click",
                                       "focus",
@@ -12469,7 +12469,7 @@
                                     "children": [
                                       {
                                         "role": "label",
-                                        "name": "Git Workflow Guide",
+                                        "name": "Weekly Ops Review",
                                         "actions": [
                                           "scroll-into-view"
                                         ],
@@ -12510,8 +12510,8 @@
                                   },
                                   {
                                     "role": "list-item",
-                                    "key": "note-6",
-                                    "name": "Note Feature Rollout Timeline",
+                                    "key": "note-7",
+                                    "name": "Note Release Readiness Review",
                                     "actions": [
                                       "click",
                                       "focus",
@@ -12527,7 +12527,7 @@
                                     "children": [
                                       {
                                         "role": "label",
-                                        "name": "Feature Rollout Timeline",
+                                        "name": "Release Readiness Review",
                                         "actions": [
                                           "scroll-into-view"
                                         ],
@@ -12568,8 +12568,8 @@
                                   },
                                   {
                                     "role": "list-item",
-                                    "key": "note-7",
-                                    "name": "Note Release Readiness Review",
+                                    "key": "note-6",
+                                    "name": "Note Feature Rollout Timeline",
                                     "actions": [
                                       "click",
                                       "focus",
@@ -12585,7 +12585,7 @@
                                     "children": [
                                       {
                                         "role": "label",
-                                        "name": "Release Readiness Review",
+                                        "name": "Feature Rollout Timeline",
                                         "actions": [
                                           "scroll-into-view"
                                         ],
@@ -12684,8 +12684,8 @@
                                   },
                                   {
                                     "role": "list-item",
-                                    "key": "note-3",
-                                    "name": "Note Review onboarding checklist",
+                                    "key": "note-4",
+                                    "name": "Note Ship notes task properties",
                                     "actions": [
                                       "click",
                                       "focus",
@@ -12701,7 +12701,7 @@
                                     "children": [
                                       {
                                         "role": "label",
-                                        "name": "Review onboarding checklist",
+                                        "name": "Ship notes task properties",
                                         "actions": [
                                           "scroll-into-view"
                                         ],
@@ -12742,8 +12742,8 @@
                                   },
                                   {
                                     "role": "list-item",
-                                    "key": "note-4",
-                                    "name": "Note Ship notes task properties",
+                                    "key": "note-3",
+                                    "name": "Note Review onboarding checklist",
                                     "actions": [
                                       "click",
                                       "focus",
@@ -12759,7 +12759,7 @@
                                     "children": [
                                       {
                                         "role": "label",
-                                        "name": "Ship notes task properties",
+                                        "name": "Review onboarding checklist",
                                         "actions": [
                                           "scroll-into-view"
                                         ],

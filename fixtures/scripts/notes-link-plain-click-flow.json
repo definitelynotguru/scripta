@@ -1,0 +1,7 @@
+[
+  {"t":0.1,"type":"tap","key":"space-notes"},
+  {"t":0.4,"type":"tap","key":"note-editor-mode-menu"},
+  {"t":0.7,"type":"menu-pick","id":"mode-preview"},
+  {"t":1.0,"type":"tap","key":"masscode-note:5"},
+  {"t":1.4,"type":"mark","name":"done"}
+]

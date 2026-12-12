@@ -415,7 +415,7 @@
       "backdropBlur": 0.0,
       "radius": 10.0,
       "focusable": true,
-      "focused": true,
+      "focused": false,
       "focusVisible": false,
       "inert": false,
       "loopPhase": null,
@@ -3063,7 +3063,7 @@
       "backdropBlur": 0.0,
       "radius": 0.0,
       "focusable": true,
-      "focused": false,
+      "focused": true,
       "focusVisible": false,
       "inert": false,
       "loopPhase": null,
@@ -3084,7 +3084,17 @@
         123.05,
         16.25
       ],
-      "baseline": 16.5
+      "baseline": 16.5,
+      "caret": [
+        417.04,
+        4.0,
+        1.5,
+        16.5
+      ],
+      "selection": [
+        0,
+        18
+      ]
     },
     {
       "path": "kit-root/app/http-space-shell/http-space/http-detail/http-name-divider",
@@ -5348,6 +5358,12 @@
     }
   ],
   "warnings": [],
+  "imeArea": [
+    417.04,
+    4.0,
+    2.0,
+    16.5
+  ],
   "title": "Scripta",
   "pointer": {
     "at": [
@@ -5490,9 +5506,6 @@
                     "role": "button",
                     "key": "open-preferences",
                     "name": "Preferences",
-                    "states": [
-                      "focused"
-                    ],
                     "actions": [
                       "click",
                       "focus"
@@ -6454,6 +6467,9 @@
                                 "name": "Request name",
                                 "value": "PlannedHttpTargetX",
                                 "placeholder": "Request name",
+                                "states": [
+                                  "focused"
+                                ],
                                 "actions": [
                                   "click",
                                   "focus",
@@ -6469,7 +6485,7 @@
                                 ],
                                 "selection": [
                                   1,
-                                  18,
+                                  0,
                                   1,
                                   18
                                 ]

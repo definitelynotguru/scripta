@@ -4408,7 +4408,12 @@ impl State {
     ) -> Option<String> {
         let planned = format!("masscode:planned:{kind}");
         let link = find_internal_links(content).into_iter().find(|link| {
-            link.target == planned && link.alias.as_deref().unwrap_or(&link.target) == name
+            link.target == planned
+                && if name.is_empty() {
+                    link.alias.is_none()
+                } else {
+                    link.alias.as_deref().unwrap_or(&link.target) == name
+                }
         })?;
         let mut next = String::with_capacity(content.len() + replacement.len());
         next.push_str(&content[..link.from]);
@@ -4417,11 +4422,14 @@ impl State {
         Some(next)
     }
 
-    fn activate_planned_internal_link(&mut self, kind: &str, encoded_name: &str) {
+    fn activate_planned_internal_link(&mut self, kind: &str, encoded_name: &str, tx: &mut Tx) {
         let Some(source_id) = self.selected_note else {
             self.status = "Planned link source is no longer selected".into();
             return;
         };
+        if self.note_dirty {
+            self.save_note_current();
+        }
         let Some(source) = self.notes.note(source_id).cloned() else {
             self.status = "Planned link source is missing".into();
             return;
@@ -4432,6 +4440,26 @@ impl State {
             "http-request" => InternalLinkTargetKind::HttpRequest,
             _ => InternalLinkTargetKind::Note,
         };
+        let kind_name = match target_kind {
+            InternalLinkTargetKind::Note => "note",
+            InternalLinkTargetKind::Snippet => "snippet",
+            InternalLinkTargetKind::HttpRequest => "http-request",
+        };
+        let planned = format!("masscode:planned:{kind_name}");
+        let source_has_link = find_internal_links(&source.content)
+            .into_iter()
+            .any(|link| {
+                link.target == planned
+                    && if requested_name.is_empty() {
+                        link.alias.is_none()
+                    } else {
+                        link.alias.as_deref().unwrap_or(&link.target) == requested_name
+                    }
+            });
+        if !source_has_link {
+            self.status = "Planned link source changed before activation".into();
+            return;
+        }
         let fallback = match target_kind {
             InternalLinkTargetKind::Note => "Untitled note",
             InternalLinkTargetKind::Snippet => "Untitled snippet",
@@ -4473,11 +4501,6 @@ impl State {
                 return;
             }
         };
-        let kind_name = match target_kind {
-            InternalLinkTargetKind::Note => "note",
-            InternalLinkTargetKind::Snippet => "snippet",
-            InternalLinkTargetKind::HttpRequest => "http-request",
-        };
         let replacement = format!("[[{kind_name}:{id}]]");
         if let Some(content) = Self::rewrite_planned_internal_link(
             &source.content,
@@ -4497,24 +4520,33 @@ impl State {
             InternalLinkTargetKind::Note => {
                 self.refresh_note_visible();
                 self.select_note(id);
+                tx.focus_when_shown("note-title", false);
+                let len = self.note_name_edit.text.len();
+                self.note_name_edit.set_selection(0, len);
             }
             InternalLinkTargetKind::Snippet => {
                 self.refresh_visible();
                 self.active_space = Space::Code;
                 self.select_snippet(id);
+                tx.focus_when_shown("snippet-name", false);
+                let len = self.name_edit.text.len();
+                self.name_edit.set_selection(0, len);
             }
             InternalLinkTargetKind::HttpRequest => {
                 self.active_space = Space::Http;
                 self.select_http_request(id);
+                tx.focus_when_shown("http-name-editor", false);
+                let len = self.http_name_edit.text.len();
+                self.http_name_edit.set_selection(0, len);
             }
         }
         self.status = format!("Created planned {kind_name} {name}");
     }
 
-    fn open_internal_url(&mut self, url: &str) {
+    fn open_internal_url(&mut self, url: &str, tx: &mut Tx) {
         if let Some(planned) = url.strip_prefix("masscode-planned:") {
             if let Some((kind, encoded)) = planned.split_once(':') {
-                self.activate_planned_internal_link(kind, encoded);
+                self.activate_planned_internal_link(kind, encoded, tx);
             }
         } else if url.starts_with("masscode-note:missing:") {
             self.status = "Internal link target does not exist".into();
@@ -4535,6 +4567,13 @@ impl State {
             .and_then(|id| id.parse::<Id>().ok())
         {
             self.select_note(id);
+        } else if url.starts_with("https://")
+            || url.starts_with("http://")
+            || url.starts_with("mailto:")
+        {
+            if let Err(error) = tx.open_url(url) {
+                self.status = format!("Could not open link: {error}");
+            }
         }
     }
 
@@ -14938,6 +14977,7 @@ fn outgoing_internal_link_rows(rows_data: &[NoteOutgoingLink], section: &str) ->
                                                 InternalLinkTargetKind::Note => "note",
                                             },
                                             &encoded_name,
+                                            tx,
                                         );
                                         return;
                                     }
@@ -17836,7 +17876,7 @@ fn note_detail(s: &State) -> El {
                     if let Some(url_start) = replacement.rfind("](") {
                         let url = replacement[url_start + 2..replacement.len().saturating_sub(1)]
                             .to_string();
-                        s.open_internal_url(&url);
+                        s.open_internal_url(&url, tx);
                     }
                     return true;
                 }
@@ -18073,7 +18113,11 @@ fn note_detail(s: &State) -> El {
                         }
                     })
                     .on_link_hover_key("notes-internal-links")
-                    .on_link(|s: &mut State, url| s.open_internal_url(url))
+                    .on_link_tx(|s: &mut State, url, tx: &mut Tx| {
+                        if tx.mods().cmd {
+                            s.open_internal_url(url, tx);
+                        }
+                    })
                     .on_task(|s: &mut State, _: &str, offset: usize, checked: bool| {
                         let marker = offset + 1;
                         if marker < s.note_editor.text.len() {
@@ -28562,7 +28606,7 @@ fn seed_demo(s: &mut State) {
 }
 
 fn note_link_modifiers(s: &mut State, mods: rune::Mods, tx: &mut Tx) {
-    let primary = mods.cmd || mods.ctrl;
+    let primary = mods.cmd;
     if primary == s.note_link_primary_modifier {
         return;
     }
