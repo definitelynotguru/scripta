@@ -1,5 +1,2901 @@
 {
+  "t": 2.8000000000000003,
+  "anim_t": 2.800000000000001,
+  "viewport": [
+    1180.0,
+    760.0
+  ],
+  "scale": 2.0,
+  "dark_system": true,
+  "reduced_motion": false,
+  "time_scale": 1.0,
+  "animating": false,
+  "elements": [
+    {
+      "path": "kit-root",
+      "role": "group",
+      "rect": [
+        0.0,
+        0.0,
+        1180.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "kit-root",
+      "baseline": 39.5
+    },
+    {
+      "path": "kit-root/app",
+      "role": "group",
+      "rect": [
+        0.0,
+        0.0,
+        1180.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#212121ff",
+      "key": "app",
+      "baseline": 39.5
+    },
+    {
+      "path": "kit-root/app/space-rail",
+      "role": "group",
+      "rect": [
+        0.0,
+        0.0,
+        72.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#212121ff",
+      "key": "space-rail",
+      "baseline": 39.5
+    },
+    {
+      "path": "kit-root/app/space-rail/space-code",
+      "role": "button",
+      "rect": [
+        0.0,
+        8.0,
+        42.0,
+        42.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 10.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "space-code",
+      "label": "Code snippets",
+      "help": "Code snippets",
+      "baseline": 39.5
+    },
+    {
+      "path": "kit-root/app/space-rail/space-code/#0",
+      "role": "icon",
+      "rect": [
+        10.5,
+        18.5,
+        21.0,
+        21.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/space-rail/space-notes",
+      "role": "button",
+      "rect": [
+        0.0,
+        52.0,
+        42.0,
+        42.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 10.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#3c3c3cff",
+      "key": "space-notes",
+      "label": "Notes",
+      "help": "Notes",
+      "baseline": 83.5
+    },
+    {
+      "path": "kit-root/app/space-rail/space-notes/#0",
+      "role": "icon",
+      "rect": [
+        10.5,
+        62.5,
+        21.0,
+        21.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#e1e1e1ff"
+    },
+    {
+      "path": "kit-root/app/space-rail/space-http",
+      "role": "button",
+      "rect": [
+        0.0,
+        96.0,
+        42.0,
+        42.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 10.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "space-http",
+      "label": "HTTP client",
+      "help": "HTTP client",
+      "baseline": 127.5
+    },
+    {
+      "path": "kit-root/app/space-rail/space-http/#0",
+      "role": "icon",
+      "rect": [
+        10.5,
+        106.5,
+        21.0,
+        21.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/space-rail/space-math",
+      "role": "button",
+      "rect": [
+        0.0,
+        140.0,
+        42.0,
+        42.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 10.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "space-math",
+      "label": "Math",
+      "help": "Math",
+      "baseline": 171.5
+    },
+    {
+      "path": "kit-root/app/space-rail/space-math/#0",
+      "role": "icon",
+      "rect": [
+        10.5,
+        150.5,
+        21.0,
+        21.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/space-rail/space-drawings",
+      "role": "button",
+      "rect": [
+        0.0,
+        184.0,
+        42.0,
+        42.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 10.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "space-drawings",
+      "label": "Drawings",
+      "help": "Drawings",
+      "baseline": 215.5
+    },
+    {
+      "path": "kit-root/app/space-rail/space-drawings/#0",
+      "role": "icon",
+      "rect": [
+        10.5,
+        194.5,
+        21.0,
+        21.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/space-rail/space-tools",
+      "role": "button",
+      "rect": [
+        0.0,
+        228.0,
+        42.0,
+        42.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 10.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "space-tools",
+      "label": "Tools",
+      "help": "Tools",
+      "baseline": 259.5
+    },
+    {
+      "path": "kit-root/app/space-rail/space-tools/#0",
+      "role": "icon",
+      "rect": [
+        10.5,
+        238.5,
+        21.0,
+        21.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/space-rail/#6",
+      "role": "group",
+      "rect": [
+        0.0,
+        272.0,
+        72.0,
+        436.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000"
+    },
+    {
+      "path": "kit-root/app/space-rail/open-preferences",
+      "role": "button",
+      "rect": [
+        0.0,
+        710.0,
+        42.0,
+        42.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 10.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "open-preferences",
+      "label": "Preferences",
+      "help": "Preferences",
+      "baseline": 741.5
+    },
+    {
+      "path": "kit-root/app/space-rail/open-preferences/#0",
+      "role": "icon",
+      "rect": [
+        10.5,
+        720.5,
+        21.0,
+        21.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/rail-divider",
+      "role": "group",
+      "rect": [
+        72.0,
+        0.0,
+        1.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#333333ff",
+      "key": "rail-divider"
+    },
+    {
+      "path": "kit-root/app/notes-space",
+      "role": "group",
+      "rect": [
+        73.0,
+        0.0,
+        1107.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "notes-space",
+      "baseline": 26.38
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar",
+      "role": "group",
+      "rect": [
+        73.0,
+        0.0,
+        200.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#212121ff",
+      "key": "notes-sidebar",
+      "baseline": 26.38
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/notes-sidebar-title",
+      "role": "group",
+      "rect": [
+        78.0,
+        8.0,
+        190.0,
+        28.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "notes-sidebar-title",
+      "baseline": 26.38
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/notes-sidebar-title/#0",
+      "role": "text",
+      "rect": [
+        86.0,
+        13.88,
+        126.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Notes",
+      "color": "#e1e1e1ff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        36.16,
+        16.25
+      ],
+      "baseline": 26.38
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/notes-sidebar-title/import-notes",
+      "role": "button",
+      "rect": [
+        212.0,
+        10.0,
+        24.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 5.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "import-notes",
+      "label": "Import notes",
+      "help": "Import notes",
+      "baseline": 29.0
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/notes-sidebar-title/import-notes/#0",
+      "role": "icon",
+      "rect": [
+        217.0,
+        15.0,
+        14.0,
+        14.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/notes-sidebar-title/notes-dashboard-open",
+      "role": "button",
+      "rect": [
+        236.0,
+        10.0,
+        24.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 5.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "notes-dashboard-open",
+      "label": "Open notes dashboard",
+      "help": "Open notes dashboard",
+      "baseline": 29.0
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/notes-sidebar-title/notes-dashboard-open/#0",
+      "role": "icon",
+      "rect": [
+        241.0,
+        15.0,
+        14.0,
+        14.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1",
+      "role": "group",
+      "rect": [
+        78.0,
+        44.0,
+        190.0,
+        682.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "baseline": 55.0,
+      "clips": true
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#0",
+      "role": "group",
+      "rect": [
+        78.0,
+        44.0,
+        190.0,
+        254.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "baseline": 55.0
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#0/#0",
+      "role": "text",
+      "rect": [
+        78.0,
+        44.0,
+        190.0,
+        22.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "LIBRARY",
+      "color": "#696969ff",
+      "textStyle": {
+        "size": 11.5,
+        "weight": 600.0,
+        "lineHeight": 14.38,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        48.53,
+        14.38
+      ],
+      "baseline": 55.0
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#0/note-library-rows",
+      "role": "group",
+      "rect": [
+        78.0,
+        67.0,
+        190.0,
+        231.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "note-library-rows",
+      "baseline": 88.5
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#0/note-library-rows/note-library-inbox",
+      "role": "button",
+      "rect": [
+        78.0,
+        67.0,
+        190.0,
+        28.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 6.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "note-library-inbox",
+      "label": "Inbox  0",
+      "baseline": 88.5
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#0/note-library-rows/note-library-inbox/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        73.5,
+        15.0,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#0/note-library-rows/note-library-inbox/#1",
+      "role": "text",
+      "rect": [
+        109.0,
+        72.88,
+        151.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Inbox  0",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        49.25,
+        16.25
+      ],
+      "baseline": 85.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#0/note-library-rows/note-library-favorites",
+      "role": "button",
+      "rect": [
+        78.0,
+        96.0,
+        190.0,
+        28.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 6.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "note-library-favorites",
+      "label": "Favorites  0",
+      "baseline": 117.5
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#0/note-library-rows/note-library-favorites/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        102.5,
+        15.0,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#0/note-library-rows/note-library-favorites/#1",
+      "role": "text",
+      "rect": [
+        109.0,
+        101.88,
+        151.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Favorites  0",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        71.57,
+        16.25
+      ],
+      "baseline": 114.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#0/note-library-rows/note-library-all",
+      "role": "button",
+      "rect": [
+        78.0,
+        125.0,
+        190.0,
+        28.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 6.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "note-library-all",
+      "label": "All Notes  9",
+      "baseline": 146.5
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#0/note-library-rows/note-library-all/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        131.5,
+        15.0,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#0/note-library-rows/note-library-all/#1",
+      "role": "text",
+      "rect": [
+        109.0,
+        130.88,
+        151.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "All Notes  9",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        70.45,
+        16.25
+      ],
+      "baseline": 143.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#0/note-library-rows/note-library-tasks",
+      "role": "button",
+      "rect": [
+        78.0,
+        154.0,
+        190.0,
+        28.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 6.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "note-library-tasks",
+      "label": "Tasks  0",
+      "baseline": 175.5
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#0/note-library-rows/note-library-tasks/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        160.5,
+        15.0,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#0/note-library-rows/note-library-tasks/#1",
+      "role": "text",
+      "rect": [
+        109.0,
+        159.88,
+        151.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Tasks  0",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        51.12,
+        16.25
+      ],
+      "baseline": 172.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#0/note-library-rows/note-library-today",
+      "role": "button",
+      "rect": [
+        78.0,
+        183.0,
+        190.0,
+        28.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 6.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "note-library-today",
+      "label": "Today  0",
+      "baseline": 204.5
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#0/note-library-rows/note-library-today/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        189.5,
+        15.0,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#0/note-library-rows/note-library-today/#1",
+      "role": "text",
+      "rect": [
+        109.0,
+        188.88,
+        151.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Today  0",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        53.06,
+        16.25
+      ],
+      "baseline": 201.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#0/note-library-rows/note-library-upcoming",
+      "role": "button",
+      "rect": [
+        78.0,
+        212.0,
+        190.0,
+        28.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 6.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "note-library-upcoming",
+      "label": "Upcoming  0",
+      "baseline": 233.5
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#0/note-library-rows/note-library-upcoming/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        218.5,
+        15.0,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#0/note-library-rows/note-library-upcoming/#1",
+      "role": "text",
+      "rect": [
+        109.0,
+        217.88,
+        151.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Upcoming  0",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        78.56,
+        16.25
+      ],
+      "baseline": 230.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#0/note-library-rows/note-library-completed",
+      "role": "button",
+      "rect": [
+        78.0,
+        241.0,
+        190.0,
+        28.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 6.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "note-library-completed",
+      "label": "Completed  0",
+      "baseline": 262.5
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#0/note-library-rows/note-library-completed/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        247.5,
+        15.0,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#0/note-library-rows/note-library-completed/#1",
+      "role": "text",
+      "rect": [
+        109.0,
+        246.88,
+        151.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Completed  0",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        82.55,
+        16.25
+      ],
+      "baseline": 259.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#0/note-library-rows/note-library-trash",
+      "role": "button",
+      "rect": [
+        78.0,
+        270.0,
+        190.0,
+        28.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 6.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "note-library-trash",
+      "label": "Trash  0",
+      "baseline": 291.5
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#0/note-library-rows/note-library-trash/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        276.5,
+        15.0,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#0/note-library-rows/note-library-trash/#1",
+      "role": "text",
+      "rect": [
+        109.0,
+        275.88,
+        151.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Trash  0",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        49.91,
+        16.25
+      ],
+      "baseline": 288.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#1",
+      "role": "group",
+      "rect": [
+        78.0,
+        308.0,
+        190.0,
+        80.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "baseline": 322.81
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#1/note-folders-heading",
+      "role": "group",
+      "rect": [
+        78.0,
+        308.0,
+        190.0,
+        22.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "note-folders-heading",
+      "baseline": 322.81
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#1/note-folders-heading/#0",
+      "role": "text",
+      "rect": [
+        86.0,
+        311.81,
+        150.0,
+        14.38
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "FOLDERS",
+      "color": "#696969ff",
+      "textStyle": {
+        "size": 11.5,
+        "weight": 600.0,
+        "lineHeight": 14.38,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        52.35,
+        14.38
+      ],
+      "baseline": 322.81
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#1/note-folders-heading/add-note-folder",
+      "role": "button",
+      "rect": [
+        236.0,
+        307.0,
+        24.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 5.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "add-note-folder",
+      "label": "New folder",
+      "help": "New folder",
+      "baseline": 326.0
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#1/note-folders-heading/add-note-folder/#0",
+      "role": "icon",
+      "rect": [
+        241.0,
+        312.0,
+        14.0,
+        14.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#1/note-folder-rows",
+      "role": "group",
+      "rect": [
+        78.0,
+        331.0,
+        190.0,
+        57.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "note-folder-rows",
+      "baseline": 352.5
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#1/note-folder-rows/note-folder-1",
+      "role": "treeitem",
+      "rect": [
+        78.0,
+        331.0,
+        190.0,
+        28.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 6.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#3c3c3cff",
+      "key": "note-folder-1",
+      "label": "Folder Development",
+      "baseline": 352.5
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#1/note-folder-rows/note-folder-1/#0",
+      "role": "group",
+      "rect": [
+        86.0,
+        331.0,
+        174.0,
+        28.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "baseline": 352.5
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#1/note-folder-rows/note-folder-1/#0/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        337.5,
+        15.0,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#579dd3ff"
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#1/note-folder-rows/note-folder-1/#0/#1",
+      "role": "text",
+      "rect": [
+        104.0,
+        336.88,
+        156.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Development",
+      "color": "#e1e1e1ff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        81.15,
+        16.25
+      ],
+      "baseline": 349.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#1/note-folder-rows/note-folder-2",
+      "role": "treeitem",
+      "rect": [
+        78.0,
+        360.0,
+        190.0,
+        28.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 6.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "note-folder-2",
+      "label": "Folder Architecture",
+      "baseline": 381.5
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#1/note-folder-rows/note-folder-2/#0",
+      "role": "group",
+      "rect": [
+        86.0,
+        360.0,
+        174.0,
+        28.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "baseline": 381.5
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#1/note-folder-rows/note-folder-2/#0/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        366.5,
+        15.0,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#1/note-folder-rows/note-folder-2/#0/#1",
+      "role": "text",
+      "rect": [
+        104.0,
+        365.88,
+        156.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Architecture",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        75.24,
+        16.25
+      ],
+      "baseline": 378.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#2",
+      "role": "group",
+      "rect": [
+        78.0,
+        398.0,
+        190.0,
+        80.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "baseline": 409.0
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#2/#0",
+      "role": "text",
+      "rect": [
+        78.0,
+        398.0,
+        190.0,
+        22.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "TAGS",
+      "color": "#696969ff",
+      "textStyle": {
+        "size": 11.5,
+        "weight": 600.0,
+        "lineHeight": 14.38,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        30.59,
+        14.38
+      ],
+      "baseline": 409.0
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#2/note-tag-rows",
+      "role": "group",
+      "rect": [
+        78.0,
+        421.0,
+        190.0,
+        57.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "note-tag-rows",
+      "baseline": 442.5
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#2/note-tag-rows/note-tag-1",
+      "role": "button",
+      "rect": [
+        78.0,
+        421.0,
+        190.0,
+        28.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 6.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "note-tag-1",
+      "label": "devops",
+      "baseline": 442.5
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#2/note-tag-rows/note-tag-1/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        427.5,
+        15.0,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#2/note-tag-rows/note-tag-1/#1",
+      "role": "text",
+      "rect": [
+        109.0,
+        426.88,
+        151.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "devops",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        44.96,
+        16.25
+      ],
+      "baseline": 439.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#2/note-tag-rows/note-tag-2",
+      "role": "button",
+      "rect": [
+        78.0,
+        450.0,
+        190.0,
+        28.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 6.0,
+      "focusable": true,
+      "focused": true,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "note-tag-2",
+      "label": "reference",
+      "baseline": 471.5
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#2/note-tag-rows/note-tag-2/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        456.5,
+        15.0,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/#1/#2/note-tag-rows/note-tag-2/#1",
+      "role": "text",
+      "rect": [
+        109.0,
+        455.88,
+        151.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "reference",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        59.21,
+        16.25
+      ],
+      "baseline": 468.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/notes-version",
+      "role": "group",
+      "rect": [
+        78.0,
+        734.0,
+        190.0,
+        18.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "notes-version",
+      "baseline": 745.5
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-sidebar/notes-version/#0",
+      "role": "text",
+      "rect": [
+        86.0,
+        734.0,
+        36.24,
+        18.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "v6.4.0",
+      "color": "#696969ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        36.24,
+        15.0
+      ],
+      "baseline": 745.5
+    },
+    {
+      "path": "kit-root/app/notes-space/sidebar-resize",
+      "role": "separator",
+      "rect": [
+        273.0,
+        0.0,
+        7.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "sidebar-resize",
+      "label": "Resize sidebar",
+      "help": "Drag to resize; double-click for the default width",
+      "baseline": 760.0
+    },
+    {
+      "path": "kit-root/app/notes-space/sidebar-resize/#0",
+      "role": "group",
+      "rect": [
+        276.0,
+        0.0,
+        1.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#333333ff"
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-graph-view",
+      "role": "group",
+      "rect": [
+        280.0,
+        0.0,
+        900.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#212121ff",
+      "key": "notes-graph-view",
+      "baseline": 20.88
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-header",
+      "role": "group",
+      "rect": [
+        280.0,
+        0.0,
+        900.0,
+        50.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "notes-graph-header",
+      "baseline": 20.88
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-header/#0",
+      "role": "group",
+      "rect": [
+        296.0,
+        8.38,
+        717.16,
+        33.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "baseline": 20.88
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-header/#0/#0",
+      "role": "text",
+      "rect": [
+        296.0,
+        8.38,
+        717.16,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Notes Graph",
+      "color": "#e1e1e1ff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 600.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        78.67,
+        16.25
+      ],
+      "baseline": 20.88
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-header/#0/#1",
+      "role": "text",
+      "rect": [
+        296.0,
+        26.63,
+        717.16,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Explore connections between notes and open them in the workspace.",
+      "color": "#696969ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        399.23,
+        15.0
+      ],
+      "baseline": 38.13
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-header/notes-graph-reset",
+      "role": "button",
+      "rect": [
+        1023.16,
+        12.0,
+        50.26,
+        26.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#333333ff",
+      "key": "notes-graph-reset",
+      "label": "Reset notes graph viewport",
+      "baseline": 29.0
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-header/notes-graph-reset/#0",
+      "role": "text",
+      "rect": [
+        1032.16,
+        17.5,
+        32.26,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Reset",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        32.26,
+        15.0
+      ],
+      "baseline": 29.0
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-header/notes-graph-back",
+      "role": "button",
+      "rect": [
+        1083.41,
+        12.0,
+        80.59,
+        26.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#333333ff",
+      "key": "notes-graph-back",
+      "label": "Back to notes dashboard",
+      "baseline": 29.0
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-header/notes-graph-back/#0",
+      "role": "text",
+      "rect": [
+        1092.41,
+        17.5,
+        62.59,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Dashboard",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        62.59,
+        15.0
+      ],
+      "baseline": 29.0
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-divider",
+      "role": "group",
+      "rect": [
+        280.0,
+        50.0,
+        900.0,
+        1.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#333333ff",
+      "key": "notes-graph-divider"
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll",
+      "role": "group",
+      "rect": [
+        280.0,
+        51.0,
+        900.0,
+        709.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "notes-graph-scroll",
+      "baseline": 657.0,
+      "clips": true
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center",
+      "role": "group",
+      "rect": [
+        280.0,
+        51.0,
+        900.0,
+        622.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "notes-graph-center",
+      "baseline": 657.0
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full",
+      "role": "group",
+      "rect": [
+        280.0,
+        67.0,
+        900.0,
+        590.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 7.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#1f2022ff",
+      "key": "notes-graph-full",
+      "borderColor": "#333333ff",
+      "clips": true
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-canvas",
+      "role": "image",
+      "rect": [
+        280.0,
+        67.0,
+        900.0,
+        590.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "notes-graph-full-canvas",
+      "label": "Notes graph",
+      "cursor": "default"
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-hit-1",
+      "role": "button",
+      "rect": [
+        711.82,
+        314.75,
+        24.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 12.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "notes-graph-full-node-hit-1",
+      "label": "Open graph note Release Rollout Matrix"
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-hit-2",
+      "role": "button",
+      "rect": [
+        839.18,
+        426.23,
+        24.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 12.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "notes-graph-full-node-hit-2",
+      "label": "Open graph note API integration checklist"
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-hit-3",
+      "role": "button",
+      "rect": [
+        750.35,
+        489.08,
+        24.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 12.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "notes-graph-full-node-hit-3",
+      "label": "Open graph note Review onboarding checklist"
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-hit-4",
+      "role": "button",
+      "rect": [
+        628.98,
+        469.87,
+        24.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 12.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "notes-graph-full-node-hit-4",
+      "label": "Open graph note Ship notes task properties"
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-hit-5",
+      "role": "button",
+      "rect": [
+        700.69,
+        397.55,
+        24.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 12.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "notes-graph-full-node-hit-5",
+      "label": "Open graph note QA Smoke Test Matrix"
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-hit-6",
+      "role": "button",
+      "rect": [
+        616.7,
+        338.42,
+        24.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 12.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "notes-graph-full-node-hit-6",
+      "label": "Open graph note Feature Rollout Timeline"
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-hit-7",
+      "role": "button",
+      "rect": [
+        660.97,
+        244.81,
+        24.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 12.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "notes-graph-full-node-hit-7",
+      "label": "Open graph note Release Readiness Review"
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-hit-8",
+      "role": "button",
+      "rect": [
+        771.92,
+        246.32,
+        24.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 12.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "notes-graph-full-node-hit-8",
+      "label": "Open graph note Git Workflow Guide"
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-hit-9",
+      "role": "button",
+      "rect": [
+        802.82,
+        335.37,
+        24.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 12.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "notes-graph-full-node-hit-9",
+      "label": "Open graph note Weekly Ops Review"
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-hint",
+      "role": "group",
+      "rect": [
+        750.0,
+        632.0,
+        420.0,
+        17.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "notes-graph-hint",
+      "baseline": 644.5
+    },
+    {
+      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-hint/#0",
+      "role": "text",
+      "rect": [
+        750.0,
+        633.0,
+        401.45,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Drag to pan, use the mouse wheel to zoom, and click a note to open it.",
+      "color": "#696969ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        401.45,
+        15.0
+      ],
+      "baseline": 644.5,
+      "truncate": true
+    }
+  ],
+  "warnings": [],
+  "title": "Scripta",
+  "pointer": {
+    "at": [
+      1159.55,
+      89.5
+    ],
+    "cursor": "default"
+  },
   "accessibility": {
+    "role": "window",
+    "name": "Scripta",
     "bounds": [
       0.0,
       0.0,
@@ -8,6 +2904,8 @@
     ],
     "children": [
       {
+        "role": "group",
+        "key": "kit-root",
         "bounds": [
           0.0,
           0.0,
@@ -16,6 +2914,8 @@
         ],
         "children": [
           {
+            "role": "group",
+            "key": "app",
             "bounds": [
               0.0,
               0.0,
@@ -24,6 +2924,8 @@
             ],
             "children": [
               {
+                "role": "group",
+                "key": "space-rail",
                 "bounds": [
                   0.0,
                   0.0,
@@ -32,6 +2934,9 @@
                 ],
                 "children": [
                   {
+                    "role": "button",
+                    "key": "space-code",
+                    "name": "Code snippets",
                     "actions": [
                       "click",
                       "focus"
@@ -41,12 +2946,12 @@
                       8.0,
                       42.0,
                       42.0
-                    ],
-                    "key": "space-code",
-                    "name": "Code snippets",
-                    "role": "button"
+                    ]
                   },
                   {
+                    "role": "button",
+                    "key": "space-notes",
+                    "name": "Notes",
                     "actions": [
                       "click",
                       "focus"
@@ -56,12 +2961,12 @@
                       52.0,
                       42.0,
                       42.0
-                    ],
-                    "key": "space-notes",
-                    "name": "Notes",
-                    "role": "button"
+                    ]
                   },
                   {
+                    "role": "button",
+                    "key": "space-http",
+                    "name": "HTTP client",
                     "actions": [
                       "click",
                       "focus"
@@ -71,12 +2976,12 @@
                       96.0,
                       42.0,
                       42.0
-                    ],
-                    "key": "space-http",
-                    "name": "HTTP client",
-                    "role": "button"
+                    ]
                   },
                   {
+                    "role": "button",
+                    "key": "space-math",
+                    "name": "Math",
                     "actions": [
                       "click",
                       "focus"
@@ -86,12 +2991,12 @@
                       140.0,
                       42.0,
                       42.0
-                    ],
-                    "key": "space-math",
-                    "name": "Math",
-                    "role": "button"
+                    ]
                   },
                   {
+                    "role": "button",
+                    "key": "space-drawings",
+                    "name": "Drawings",
                     "actions": [
                       "click",
                       "focus"
@@ -101,12 +3006,12 @@
                       184.0,
                       42.0,
                       42.0
-                    ],
-                    "key": "space-drawings",
-                    "name": "Drawings",
-                    "role": "button"
+                    ]
                   },
                   {
+                    "role": "button",
+                    "key": "space-tools",
+                    "name": "Tools",
                     "actions": [
                       "click",
                       "focus"
@@ -116,12 +3021,12 @@
                       228.0,
                       42.0,
                       42.0
-                    ],
-                    "key": "space-tools",
-                    "name": "Tools",
-                    "role": "button"
+                    ]
                   },
                   {
+                    "role": "button",
+                    "key": "open-preferences",
+                    "name": "Preferences",
                     "actions": [
                       "click",
                       "focus"
@@ -131,26 +3036,23 @@
                       710.0,
                       42.0,
                       42.0
-                    ],
-                    "key": "open-preferences",
-                    "name": "Preferences",
-                    "role": "button"
+                    ]
                   }
-                ],
-                "key": "space-rail",
-                "role": "group"
+                ]
               },
               {
+                "role": "group",
+                "key": "rail-divider",
                 "bounds": [
                   72.0,
                   0.0,
                   1.0,
                   760.0
-                ],
-                "key": "rail-divider",
-                "role": "group"
+                ]
               },
               {
+                "role": "group",
+                "key": "notes-space",
                 "bounds": [
                   73.0,
                   0.0,
@@ -159,6 +3061,8 @@
                 ],
                 "children": [
                   {
+                    "role": "group",
+                    "key": "notes-sidebar",
                     "bounds": [
                       73.0,
                       0.0,
@@ -167,6 +3071,8 @@
                     ],
                     "children": [
                       {
+                        "role": "group",
+                        "key": "notes-sidebar-title",
                         "bounds": [
                           78.0,
                           8.0,
@@ -175,16 +3081,34 @@
                         ],
                         "children": [
                           {
+                            "role": "label",
+                            "name": "Notes",
                             "bounds": [
                               86.0,
                               13.9,
-                              150.0,
+                              126.0,
                               16.3
-                            ],
-                            "name": "Notes",
-                            "role": "label"
+                            ]
                           },
                           {
+                            "role": "button",
+                            "key": "import-notes",
+                            "name": "Import notes",
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              212.0,
+                              10.0,
+                              24.0,
+                              24.0
+                            ]
+                          },
+                          {
+                            "role": "button",
+                            "key": "notes-dashboard-open",
+                            "name": "Open notes dashboard",
                             "actions": [
                               "click",
                               "focus"
@@ -194,16 +3118,15 @@
                               10.0,
                               24.0,
                               24.0
-                            ],
-                            "key": "notes-dashboard-open",
-                            "name": "Open notes dashboard",
-                            "role": "button"
+                            ]
                           }
-                        ],
-                        "key": "notes-sidebar-title",
-                        "role": "group"
+                        ]
                       },
                       {
+                        "role": "scroll-view",
+                        "states": [
+                          "clips"
+                        ],
                         "actions": [
                           "scroll-up",
                           "scroll-down",
@@ -215,8 +3138,15 @@
                           190.0,
                           682.0
                         ],
+                        "scroll": [
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
                         "children": [
                           {
+                            "role": "label",
+                            "name": "LIBRARY",
                             "actions": [
                               "scroll-into-view"
                             ],
@@ -225,11 +3155,11 @@
                               44.0,
                               190.0,
                               22.0
-                            ],
-                            "name": "LIBRARY",
-                            "role": "label"
+                            ]
                           },
                           {
+                            "role": "group",
+                            "key": "note-library-rows",
                             "actions": [
                               "scroll-into-view"
                             ],
@@ -237,10 +3167,13 @@
                               78.0,
                               67.0,
                               190.0,
-                              115.0
+                              231.0
                             ],
                             "children": [
                               {
+                                "role": "button",
+                                "key": "note-library-inbox",
+                                "name": "Inbox  0",
                                 "actions": [
                                   "click",
                                   "focus",
@@ -251,12 +3184,12 @@
                                   67.0,
                                   190.0,
                                   28.0
-                                ],
-                                "key": "note-library-inbox",
-                                "name": "Inbox  0",
-                                "role": "button"
+                                ]
                               },
                               {
+                                "role": "button",
+                                "key": "note-library-favorites",
+                                "name": "Favorites  0",
                                 "actions": [
                                   "click",
                                   "focus",
@@ -267,12 +3200,12 @@
                                   96.0,
                                   190.0,
                                   28.0
-                                ],
-                                "key": "note-library-favorites",
-                                "name": "Favorites  0",
-                                "role": "button"
+                                ]
                               },
                               {
+                                "role": "button",
+                                "key": "note-library-all",
+                                "name": "All Notes  9",
                                 "actions": [
                                   "click",
                                   "focus",
@@ -283,15 +3216,16 @@
                                   125.0,
                                   190.0,
                                   28.0
-                                ],
-                                "key": "note-library-all",
-                                "name": "All Notes  9",
-                                "role": "button"
+                                ]
                               },
                               {
+                                "role": "button",
+                                "key": "note-library-tasks",
+                                "name": "Tasks  0",
                                 "actions": [
                                   "click",
                                   "focus",
+                                  "context-menu",
                                   "scroll-into-view"
                                 ],
                                 "bounds": [
@@ -299,40 +3233,105 @@
                                   154.0,
                                   190.0,
                                   28.0
+                                ]
+                              },
+                              {
+                                "role": "button",
+                                "key": "note-library-today",
+                                "name": "Today  0",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "scroll-into-view"
                                 ],
+                                "bounds": [
+                                  78.0,
+                                  183.0,
+                                  190.0,
+                                  28.0
+                                ]
+                              },
+                              {
+                                "role": "button",
+                                "key": "note-library-upcoming",
+                                "name": "Upcoming  0",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  212.0,
+                                  190.0,
+                                  28.0
+                                ]
+                              },
+                              {
+                                "role": "button",
+                                "key": "note-library-completed",
+                                "name": "Completed  0",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  241.0,
+                                  190.0,
+                                  28.0
+                                ]
+                              },
+                              {
+                                "role": "button",
                                 "key": "note-library-trash",
                                 "name": "Trash  0",
-                                "role": "button"
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "context-menu",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  270.0,
+                                  190.0,
+                                  28.0
+                                ]
                               }
-                            ],
-                            "key": "note-library-rows",
-                            "role": "group"
+                            ]
                           },
                           {
+                            "role": "group",
+                            "key": "note-folders-heading",
                             "actions": [
                               "scroll-into-view"
                             ],
                             "bounds": [
                               78.0,
-                              192.0,
+                              308.0,
                               190.0,
                               22.0
                             ],
                             "children": [
                               {
+                                "role": "label",
+                                "name": "FOLDERS",
                                 "actions": [
                                   "scroll-into-view"
                                 ],
                                 "bounds": [
                                   86.0,
-                                  195.8,
+                                  311.8,
                                   150.0,
                                   14.4
-                                ],
-                                "name": "FOLDERS",
-                                "role": "label"
+                                ]
                               },
                               {
+                                "role": "button",
+                                "key": "add-note-folder",
+                                "name": "New folder",
                                 "actions": [
                                   "click",
                                   "focus",
@@ -340,140 +3339,160 @@
                                 ],
                                 "bounds": [
                                   236.0,
-                                  191.0,
+                                  307.0,
                                   24.0,
                                   24.0
-                                ],
-                                "key": "add-note-folder",
-                                "name": "New folder",
-                                "role": "button"
-                              }
-                            ],
-                            "key": "note-folders-heading",
-                            "role": "group"
-                          },
-                          {
-                            "actions": [
-                              "scroll-into-view"
-                            ],
-                            "bounds": [
-                              78.0,
-                              215.0,
-                              190.0,
-                              57.0
-                            ],
-                            "children": [
-                              {
-                                "actions": [
-                                  "click",
-                                  "focus",
-                                  "scroll-into-view"
-                                ],
-                                "bounds": [
-                                  78.0,
-                                  215.0,
-                                  190.0,
-                                  28.0
-                                ],
-                                "key": "note-folder-1",
-                                "name": "Development",
-                                "role": "button"
-                              },
-                              {
-                                "actions": [
-                                  "click",
-                                  "focus",
-                                  "scroll-into-view"
-                                ],
-                                "bounds": [
-                                  78.0,
-                                  244.0,
-                                  190.0,
-                                  28.0
-                                ],
-                                "key": "note-folder-2",
-                                "name": "Architecture",
-                                "role": "button"
-                              }
-                            ],
-                            "key": "note-folder-rows",
-                            "role": "group"
-                          },
-                          {
-                            "actions": [
-                              "scroll-into-view"
-                            ],
-                            "bounds": [
-                              78.0,
-                              282.0,
-                              190.0,
-                              22.0
-                            ],
-                            "name": "TAGS",
-                            "role": "label"
-                          },
-                          {
-                            "actions": [
-                              "scroll-into-view"
-                            ],
-                            "bounds": [
-                              78.0,
-                              305.0,
-                              190.0,
-                              57.0
-                            ],
-                            "children": [
-                              {
-                                "actions": [
-                                  "click",
-                                  "focus",
-                                  "scroll-into-view"
-                                ],
-                                "bounds": [
-                                  78.0,
-                                  305.0,
-                                  190.0,
-                                  28.0
-                                ],
-                                "key": "note-tag-1",
-                                "name": "devops",
-                                "role": "button"
-                              },
-                              {
-                                "actions": [
-                                  "click",
-                                  "focus",
-                                  "scroll-into-view"
-                                ],
-                                "bounds": [
-                                  78.0,
-                                  334.0,
-                                  190.0,
-                                  28.0
-                                ],
-                                "key": "note-tag-2",
-                                "name": "reference",
-                                "role": "button",
-                                "states": [
-                                  "focused"
                                 ]
                               }
+                            ]
+                          },
+                          {
+                            "role": "group",
+                            "key": "note-folder-rows",
+                            "actions": [
+                              "scroll-into-view"
                             ],
+                            "bounds": [
+                              78.0,
+                              331.0,
+                              190.0,
+                              57.0
+                            ],
+                            "children": [
+                              {
+                                "role": "tree-item",
+                                "key": "note-folder-1",
+                                "name": "Folder Development",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "context-menu",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  331.0,
+                                  190.0,
+                                  28.0
+                                ],
+                                "children": [
+                                  {
+                                    "role": "label",
+                                    "name": "Development",
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      104.0,
+                                      336.9,
+                                      156.0,
+                                      16.3
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "role": "tree-item",
+                                "key": "note-folder-2",
+                                "name": "Folder Architecture",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "context-menu",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  360.0,
+                                  190.0,
+                                  28.0
+                                ],
+                                "children": [
+                                  {
+                                    "role": "label",
+                                    "name": "Architecture",
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      104.0,
+                                      365.9,
+                                      156.0,
+                                      16.3
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "role": "label",
+                            "name": "TAGS",
+                            "actions": [
+                              "scroll-into-view"
+                            ],
+                            "bounds": [
+                              78.0,
+                              398.0,
+                              190.0,
+                              22.0
+                            ]
+                          },
+                          {
+                            "role": "group",
                             "key": "note-tag-rows",
-                            "role": "group"
+                            "actions": [
+                              "scroll-into-view"
+                            ],
+                            "bounds": [
+                              78.0,
+                              421.0,
+                              190.0,
+                              57.0
+                            ],
+                            "children": [
+                              {
+                                "role": "button",
+                                "key": "note-tag-1",
+                                "name": "devops",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  421.0,
+                                  190.0,
+                                  28.0
+                                ]
+                              },
+                              {
+                                "role": "button",
+                                "key": "note-tag-2",
+                                "name": "reference",
+                                "states": [
+                                  "focused"
+                                ],
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  450.0,
+                                  190.0,
+                                  28.0
+                                ]
+                              }
+                            ]
                           }
-                        ],
-                        "role": "scroll-view",
-                        "scroll": [
-                          0.0,
-                          0.0,
-                          0.0
-                        ],
-                        "states": [
-                          "clips"
                         ]
                       },
                       {
+                        "role": "group",
+                        "key": "notes-version",
                         "bounds": [
                           78.0,
                           734.0,
@@ -482,36 +3501,34 @@
                         ],
                         "children": [
                           {
+                            "role": "label",
+                            "name": "v6.4.0",
                             "bounds": [
                               86.0,
                               734.0,
                               36.3,
                               18.0
-                            ],
-                            "name": "v6.4.0",
-                            "role": "label"
+                            ]
                           }
-                        ],
-                        "key": "notes-version",
-                        "role": "group"
+                        ]
                       }
-                    ],
-                    "key": "notes-sidebar",
-                    "role": "group"
+                    ]
                   },
                   {
+                    "role": "splitter",
+                    "key": "sidebar-resize",
+                    "name": "Resize sidebar",
+                    "description": "Drag to resize; double-click for the default width",
                     "bounds": [
                       273.0,
                       0.0,
                       7.0,
                       760.0
-                    ],
-                    "description": "Drag to resize; double-click for the default width",
-                    "key": "sidebar-resize",
-                    "name": "Resize sidebar",
-                    "role": "splitter"
+                    ]
                   },
                   {
+                    "role": "group",
+                    "key": "notes-graph-view",
                     "bounds": [
                       280.0,
                       0.0,
@@ -520,6 +3537,8 @@
                     ],
                     "children": [
                       {
+                        "role": "group",
+                        "key": "notes-graph-header",
                         "bounds": [
                           280.0,
                           0.0,
@@ -528,26 +3547,29 @@
                         ],
                         "children": [
                           {
+                            "role": "label",
+                            "name": "Notes Graph",
                             "bounds": [
                               296.0,
                               8.4,
                               717.2,
                               16.3
-                            ],
-                            "name": "Notes Graph",
-                            "role": "label"
+                            ]
                           },
                           {
+                            "role": "label",
+                            "name": "Explore connections between notes and open them in the workspace.",
                             "bounds": [
                               296.0,
                               26.6,
                               717.2,
                               15.0
-                            ],
-                            "name": "Explore connections between notes and open them in the workspace.",
-                            "role": "label"
+                            ]
                           },
                           {
+                            "role": "button",
+                            "key": "notes-graph-reset",
+                            "name": "Reset notes graph viewport",
                             "actions": [
                               "click",
                               "focus"
@@ -557,12 +3579,12 @@
                               12.0,
                               50.3,
                               26.0
-                            ],
-                            "key": "notes-graph-reset",
-                            "name": "Reset notes graph viewport",
-                            "role": "button"
+                            ]
                           },
                           {
+                            "role": "button",
+                            "key": "notes-graph-back",
+                            "name": "Back to notes dashboard",
                             "actions": [
                               "click",
                               "focus"
@@ -575,35 +3597,35 @@
                             ],
                             "children": [
                               {
+                                "role": "label",
+                                "name": "Dashboard",
                                 "bounds": [
                                   1092.4,
                                   17.5,
                                   62.6,
                                   15.0
-                                ],
-                                "name": "Dashboard",
-                                "role": "label"
+                                ]
                               }
-                            ],
-                            "key": "notes-graph-back",
-                            "name": "Back to notes dashboard",
-                            "role": "button"
+                            ]
                           }
-                        ],
-                        "key": "notes-graph-header",
-                        "role": "group"
+                        ]
                       },
                       {
+                        "role": "group",
+                        "key": "notes-graph-divider",
                         "bounds": [
                           280.0,
                           50.0,
                           900.0,
                           1.0
-                        ],
-                        "key": "notes-graph-divider",
-                        "role": "group"
+                        ]
                       },
                       {
+                        "role": "scroll-view",
+                        "key": "notes-graph-scroll",
+                        "states": [
+                          "clips"
+                        ],
                         "actions": [
                           "scroll-up",
                           "scroll-down",
@@ -615,8 +3637,15 @@
                           900.0,
                           709.0
                         ],
+                        "scroll": [
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
                         "children": [
                           {
+                            "role": "group",
+                            "key": "notes-graph-center",
                             "actions": [
                               "scroll-into-view"
                             ],
@@ -628,6 +3657,8 @@
                             ],
                             "children": [
                               {
+                                "role": "group",
+                                "key": "notes-graph-full",
                                 "actions": [
                                   "scroll-into-view"
                                 ],
@@ -639,6 +3670,9 @@
                                 ],
                                 "children": [
                                   {
+                                    "role": "image",
+                                    "key": "notes-graph-full-canvas",
+                                    "name": "Notes graph",
                                     "actions": [
                                       "scroll-into-view"
                                     ],
@@ -647,156 +3681,146 @@
                                       67.0,
                                       900.0,
                                       590.0
-                                    ],
-                                    "key": "notes-graph-full-canvas",
-                                    "name": "Notes graph",
-                                    "role": "image"
+                                    ]
                                   },
                                   {
-                                    "actions": [
-                                      "click",
-                                      "focus",
-                                      "scroll-into-view"
-                                    ],
-                                    "bounds": [
-                                      942.4,
-                                      274.1,
-                                      24.0,
-                                      24.0
-                                    ],
-                                    "key": "notes-graph-full-node-hit-2",
-                                    "name": "Open graph note API integration checklist",
-                                    "role": "button"
-                                  },
-                                  {
-                                    "actions": [
-                                      "click",
-                                      "focus",
-                                      "scroll-into-view"
-                                    ],
-                                    "bounds": [
-                                      658.7,
-                                      440.3,
-                                      24.0,
-                                      24.0
-                                    ],
-                                    "key": "notes-graph-full-node-hit-6",
-                                    "name": "Open graph note Feature Rollout Timeline",
-                                    "role": "button"
-                                  },
-                                  {
-                                    "actions": [
-                                      "click",
-                                      "focus",
-                                      "scroll-into-view"
-                                    ],
-                                    "bounds": [
-                                      769.2,
-                                      191.3,
-                                      24.0,
-                                      24.0
-                                    ],
-                                    "key": "notes-graph-full-node-hit-8",
-                                    "name": "Open graph note Git Workflow Guide",
-                                    "role": "button"
-                                  },
-                                  {
-                                    "actions": [
-                                      "click",
-                                      "focus",
-                                      "scroll-into-view"
-                                    ],
-                                    "bounds": [
-                                      829.9,
-                                      487.5,
-                                      24.0,
-                                      24.0
-                                    ],
-                                    "key": "notes-graph-full-node-hit-5",
-                                    "name": "Open graph note QA Smoke Test Matrix",
-                                    "role": "button"
-                                  },
-                                  {
-                                    "actions": [
-                                      "click",
-                                      "focus",
-                                      "scroll-into-view"
-                                    ],
-                                    "bounds": [
-                                      592.4,
-                                      326.8,
-                                      24.0,
-                                      24.0
-                                    ],
-                                    "key": "notes-graph-full-node-hit-7",
-                                    "name": "Open graph note Release Readiness Review",
-                                    "role": "button"
-                                  },
-                                  {
-                                    "actions": [
-                                      "click",
-                                      "focus",
-                                      "scroll-into-view"
-                                    ],
-                                    "bounds": [
-                                      743.7,
-                                      341.8,
-                                      24.0,
-                                      24.0
-                                    ],
+                                    "role": "button",
                                     "key": "notes-graph-full-node-hit-1",
                                     "name": "Open graph note Release Rollout Matrix",
-                                    "role": "button"
-                                  },
-                                  {
                                     "actions": [
-                                      "click",
                                       "focus",
                                       "scroll-into-view"
                                     ],
                                     "bounds": [
-                                      610.8,
-                                      588.4,
+                                      711.8,
+                                      314.8,
                                       24.0,
                                       24.0
+                                    ]
+                                  },
+                                  {
+                                    "role": "button",
+                                    "key": "notes-graph-full-node-hit-2",
+                                    "name": "Open graph note API integration checklist",
+                                    "actions": [
+                                      "focus",
+                                      "scroll-into-view"
                                     ],
+                                    "bounds": [
+                                      839.2,
+                                      426.3,
+                                      24.0,
+                                      24.0
+                                    ]
+                                  },
+                                  {
+                                    "role": "button",
                                     "key": "notes-graph-full-node-hit-3",
                                     "name": "Open graph note Review onboarding checklist",
-                                    "role": "button"
-                                  },
-                                  {
                                     "actions": [
-                                      "click",
                                       "focus",
                                       "scroll-into-view"
                                     ],
                                     "bounds": [
-                                      604.3,
-                                      181.4,
+                                      750.3,
+                                      489.1,
                                       24.0,
                                       24.0
-                                    ],
+                                    ]
+                                  },
+                                  {
+                                    "role": "button",
                                     "key": "notes-graph-full-node-hit-4",
                                     "name": "Open graph note Ship notes task properties",
-                                    "role": "button"
-                                  },
-                                  {
                                     "actions": [
-                                      "click",
                                       "focus",
                                       "scroll-into-view"
                                     ],
                                     "bounds": [
-                                      864.5,
-                                      385.3,
+                                      629.0,
+                                      469.9,
                                       24.0,
                                       24.0
-                                    ],
-                                    "key": "notes-graph-full-node-hit-9",
-                                    "name": "Open graph note Weekly Ops Review",
-                                    "role": "button"
+                                    ]
                                   },
                                   {
+                                    "role": "button",
+                                    "key": "notes-graph-full-node-hit-5",
+                                    "name": "Open graph note QA Smoke Test Matrix",
+                                    "actions": [
+                                      "focus",
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      700.7,
+                                      397.6,
+                                      24.0,
+                                      24.0
+                                    ]
+                                  },
+                                  {
+                                    "role": "button",
+                                    "key": "notes-graph-full-node-hit-6",
+                                    "name": "Open graph note Feature Rollout Timeline",
+                                    "actions": [
+                                      "focus",
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      616.7,
+                                      338.4,
+                                      24.0,
+                                      24.0
+                                    ]
+                                  },
+                                  {
+                                    "role": "button",
+                                    "key": "notes-graph-full-node-hit-7",
+                                    "name": "Open graph note Release Readiness Review",
+                                    "actions": [
+                                      "focus",
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      661.0,
+                                      244.8,
+                                      24.0,
+                                      24.0
+                                    ]
+                                  },
+                                  {
+                                    "role": "button",
+                                    "key": "notes-graph-full-node-hit-8",
+                                    "name": "Open graph note Git Workflow Guide",
+                                    "actions": [
+                                      "focus",
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      771.9,
+                                      246.3,
+                                      24.0,
+                                      24.0
+                                    ]
+                                  },
+                                  {
+                                    "role": "button",
+                                    "key": "notes-graph-full-node-hit-9",
+                                    "name": "Open graph note Weekly Ops Review",
+                                    "actions": [
+                                      "focus",
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      802.8,
+                                      335.4,
+                                      24.0,
+                                      24.0
+                                    ]
+                                  },
+                                  {
+                                    "role": "group",
+                                    "key": "notes-graph-hint",
                                     "actions": [
                                       "scroll-into-view"
                                     ],
@@ -808,6 +3832,8 @@
                                     ],
                                     "children": [
                                       {
+                                        "role": "label",
+                                        "name": "Drag to pan, use the mouse wheel to zoom, and click a note to open it.",
                                         "actions": [
                                           "scroll-into-view"
                                         ],
@@ -816,2519 +3842,36 @@
                                           633.0,
                                           401.5,
                                           15.0
-                                        ],
-                                        "name": "Drag to pan, use the mouse wheel to zoom, and click a note to open it.",
-                                        "role": "label"
+                                        ]
                                       }
-                                    ],
-                                    "key": "notes-graph-hint",
-                                    "role": "group"
+                                    ]
                                   }
-                                ],
-                                "key": "notes-graph-full",
-                                "role": "group"
+                                ]
                               }
-                            ],
-                            "key": "notes-graph-center",
-                            "role": "group"
+                            ]
                           }
-                        ],
-                        "key": "notes-graph-scroll",
-                        "role": "scroll-view",
-                        "scroll": [
-                          0.0,
-                          0.0,
-                          0.0
-                        ],
-                        "states": [
-                          "clips"
                         ]
                       }
-                    ],
-                    "key": "notes-graph-view",
-                    "role": "group"
+                    ]
                   }
-                ],
-                "key": "notes-space",
-                "role": "group"
+                ]
               }
-            ],
-            "key": "app",
-            "role": "group"
+            ]
           }
-        ],
-        "key": "kit-root",
-        "role": "group"
+        ]
       },
       {
+        "role": "status",
+        "states": [
+          "live-polite"
+        ],
         "bounds": [
           0.0,
           0.0,
           1.0,
           1.0
-        ],
-        "role": "status",
-        "states": [
-          "live-polite"
         ]
       }
-    ],
-    "name": "Scripta",
-    "role": "window"
-  },
-  "anim_t": 3.4000000000000017,
-  "animating": false,
-  "dark_system": true,
-  "elements": [
-    {
-      "backdropBlur": 0.0,
-      "baseline": 39.5,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "key": "kit-root",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root",
-      "radius": 0.0,
-      "rect": [
-        0.0,
-        0.0,
-        1180.0,
-        760.0
-      ],
-      "role": "group",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 39.5,
-      "blur": 0.0,
-      "fill": "#212121ff",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "key": "app",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app",
-      "radius": 0.0,
-      "rect": [
-        0.0,
-        0.0,
-        1180.0,
-        760.0
-      ],
-      "role": "group",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 39.5,
-      "blur": 0.0,
-      "fill": "#212121ff",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "key": "space-rail",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/space-rail",
-      "radius": 0.0,
-      "rect": [
-        0.0,
-        0.0,
-        72.0,
-        760.0
-      ],
-      "role": "group",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 39.5,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "help": "Code snippets",
-      "inert": false,
-      "key": "space-code",
-      "label": "Code snippets",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/space-rail/space-code",
-      "radius": 10.0,
-      "rect": [
-        0.0,
-        8.0,
-        42.0,
-        42.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "blur": 0.0,
-      "color": "#8b8b8bff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/space-rail/space-code/#0",
-      "radius": 0.0,
-      "rect": [
-        10.5,
-        18.5,
-        21.0,
-        21.0
-      ],
-      "role": "icon",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 83.5,
-      "blur": 0.0,
-      "fill": "#3c3c3cff",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "help": "Notes",
-      "inert": false,
-      "key": "space-notes",
-      "label": "Notes",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/space-rail/space-notes",
-      "radius": 10.0,
-      "rect": [
-        0.0,
-        52.0,
-        42.0,
-        42.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "blur": 0.0,
-      "color": "#e1e1e1ff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/space-rail/space-notes/#0",
-      "radius": 0.0,
-      "rect": [
-        10.5,
-        62.5,
-        21.0,
-        21.0
-      ],
-      "role": "icon",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 127.5,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "help": "HTTP client",
-      "inert": false,
-      "key": "space-http",
-      "label": "HTTP client",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/space-rail/space-http",
-      "radius": 10.0,
-      "rect": [
-        0.0,
-        96.0,
-        42.0,
-        42.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "blur": 0.0,
-      "color": "#8b8b8bff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/space-rail/space-http/#0",
-      "radius": 0.0,
-      "rect": [
-        10.5,
-        106.5,
-        21.0,
-        21.0
-      ],
-      "role": "icon",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 171.5,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "help": "Math",
-      "inert": false,
-      "key": "space-math",
-      "label": "Math",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/space-rail/space-math",
-      "radius": 10.0,
-      "rect": [
-        0.0,
-        140.0,
-        42.0,
-        42.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "blur": 0.0,
-      "color": "#8b8b8bff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/space-rail/space-math/#0",
-      "radius": 0.0,
-      "rect": [
-        10.5,
-        150.5,
-        21.0,
-        21.0
-      ],
-      "role": "icon",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 215.5,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "help": "Drawings",
-      "inert": false,
-      "key": "space-drawings",
-      "label": "Drawings",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/space-rail/space-drawings",
-      "radius": 10.0,
-      "rect": [
-        0.0,
-        184.0,
-        42.0,
-        42.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "blur": 0.0,
-      "color": "#8b8b8bff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/space-rail/space-drawings/#0",
-      "radius": 0.0,
-      "rect": [
-        10.5,
-        194.5,
-        21.0,
-        21.0
-      ],
-      "role": "icon",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 259.5,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "help": "Tools",
-      "inert": false,
-      "key": "space-tools",
-      "label": "Tools",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/space-rail/space-tools",
-      "radius": 10.0,
-      "rect": [
-        0.0,
-        228.0,
-        42.0,
-        42.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "blur": 0.0,
-      "color": "#8b8b8bff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/space-rail/space-tools/#0",
-      "radius": 0.0,
-      "rect": [
-        10.5,
-        238.5,
-        21.0,
-        21.0
-      ],
-      "role": "icon",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/space-rail/#6",
-      "radius": 0.0,
-      "rect": [
-        0.0,
-        272.0,
-        72.0,
-        436.0
-      ],
-      "role": "group",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 741.5,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "help": "Preferences",
-      "inert": false,
-      "key": "open-preferences",
-      "label": "Preferences",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/space-rail/open-preferences",
-      "radius": 10.0,
-      "rect": [
-        0.0,
-        710.0,
-        42.0,
-        42.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "blur": 0.0,
-      "color": "#8b8b8bff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/space-rail/open-preferences/#0",
-      "radius": 0.0,
-      "rect": [
-        10.5,
-        720.5,
-        21.0,
-        21.0
-      ],
-      "role": "icon",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "blur": 0.0,
-      "fill": "#333333ff",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "key": "rail-divider",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/rail-divider",
-      "radius": 0.0,
-      "rect": [
-        72.0,
-        0.0,
-        1.0,
-        760.0
-      ],
-      "role": "group",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 26.38,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "key": "notes-space",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space",
-      "radius": 0.0,
-      "rect": [
-        73.0,
-        0.0,
-        1107.0,
-        760.0
-      ],
-      "role": "group",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 26.38,
-      "blur": 0.0,
-      "fill": "#212121ff",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "key": "notes-sidebar",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar",
-      "radius": 0.0,
-      "rect": [
-        73.0,
-        0.0,
-        200.0,
-        760.0
-      ],
-      "role": "group",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 26.38,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "key": "notes-sidebar-title",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar/notes-sidebar-title",
-      "radius": 0.0,
-      "rect": [
-        78.0,
-        8.0,
-        190.0,
-        28.0
-      ],
-      "role": "group",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 26.38,
-      "blur": 0.0,
-      "color": "#e1e1e1ff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar/notes-sidebar-title/#0",
-      "radius": 0.0,
-      "rect": [
-        86.0,
-        13.88,
-        150.0,
-        16.25
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "Notes",
-      "textSize": [
-        36.16,
-        16.25
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 16.25,
-        "size": 13.0,
-        "tracking": 0.0,
-        "weight": 400.0
-      }
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 29.0,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "help": "Open notes dashboard",
-      "inert": false,
-      "key": "notes-dashboard-open",
-      "label": "Open notes dashboard",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar/notes-sidebar-title/notes-dashboard-open",
-      "radius": 5.0,
-      "rect": [
-        236.0,
-        10.0,
-        24.0,
-        24.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "blur": 0.0,
-      "color": "#8b8b8bff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar/notes-sidebar-title/notes-dashboard-open/#0",
-      "radius": 0.0,
-      "rect": [
-        241.0,
-        15.0,
-        14.0,
-        14.0
-      ],
-      "role": "icon",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 55.0,
-      "blur": 0.0,
-      "clips": true,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar/#1",
-      "radius": 0.0,
-      "rect": [
-        78.0,
-        44.0,
-        190.0,
-        682.0
-      ],
-      "role": "group",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 55.0,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar/#1/#0",
-      "radius": 0.0,
-      "rect": [
-        78.0,
-        44.0,
-        190.0,
-        138.0
-      ],
-      "role": "group",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 55.0,
-      "blur": 0.0,
-      "color": "#696969ff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar/#1/#0/#0",
-      "radius": 0.0,
-      "rect": [
-        78.0,
-        44.0,
-        190.0,
-        22.0
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "LIBRARY",
-      "textSize": [
-        48.53,
-        14.38
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 14.38,
-        "size": 11.5,
-        "tracking": 0.0,
-        "weight": 600.0
-      }
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 88.5,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "key": "note-library-rows",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar/#1/#0/note-library-rows",
-      "radius": 0.0,
-      "rect": [
-        78.0,
-        67.0,
-        190.0,
-        115.0
-      ],
-      "role": "group",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 88.5,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "inert": false,
-      "key": "note-library-inbox",
-      "label": "Inbox  0",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar/#1/#0/note-library-rows/note-library-inbox",
-      "radius": 6.0,
-      "rect": [
-        78.0,
-        67.0,
-        190.0,
-        28.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "blur": 0.0,
-      "color": "#8b8b8bff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar/#1/#0/note-library-rows/note-library-inbox/#0",
-      "radius": 0.0,
-      "rect": [
-        86.0,
-        73.5,
-        15.0,
-        15.0
-      ],
-      "role": "icon",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 85.38,
-      "blur": 0.0,
-      "color": "#bebebeff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar/#1/#0/note-library-rows/note-library-inbox/#1",
-      "radius": 0.0,
-      "rect": [
-        109.0,
-        72.88,
-        151.0,
-        16.25
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "Inbox  0",
-      "textSize": [
-        49.25,
-        16.25
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 16.25,
-        "size": 13.0,
-        "tracking": 0.0,
-        "weight": 400.0
-      },
-      "truncate": true
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 117.5,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "inert": false,
-      "key": "note-library-favorites",
-      "label": "Favorites  0",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar/#1/#0/note-library-rows/note-library-favorites",
-      "radius": 6.0,
-      "rect": [
-        78.0,
-        96.0,
-        190.0,
-        28.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "blur": 0.0,
-      "color": "#8b8b8bff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar/#1/#0/note-library-rows/note-library-favorites/#0",
-      "radius": 0.0,
-      "rect": [
-        86.0,
-        102.5,
-        15.0,
-        15.0
-      ],
-      "role": "icon",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 114.38,
-      "blur": 0.0,
-      "color": "#bebebeff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar/#1/#0/note-library-rows/note-library-favorites/#1",
-      "radius": 0.0,
-      "rect": [
-        109.0,
-        101.88,
-        151.0,
-        16.25
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "Favorites  0",
-      "textSize": [
-        71.57,
-        16.25
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 16.25,
-        "size": 13.0,
-        "tracking": 0.0,
-        "weight": 400.0
-      },
-      "truncate": true
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 146.5,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "inert": false,
-      "key": "note-library-all",
-      "label": "All Notes  9",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar/#1/#0/note-library-rows/note-library-all",
-      "radius": 6.0,
-      "rect": [
-        78.0,
-        125.0,
-        190.0,
-        28.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "blur": 0.0,
-      "color": "#8b8b8bff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar/#1/#0/note-library-rows/note-library-all/#0",
-      "radius": 0.0,
-      "rect": [
-        86.0,
-        131.5,
-        15.0,
-        15.0
-      ],
-      "role": "icon",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 143.38,
-      "blur": 0.0,
-      "color": "#bebebeff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar/#1/#0/note-library-rows/note-library-all/#1",
-      "radius": 0.0,
-      "rect": [
-        109.0,
-        130.88,
-        151.0,
-        16.25
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "All Notes  9",
-      "textSize": [
-        70.45,
-        16.25
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 16.25,
-        "size": 13.0,
-        "tracking": 0.0,
-        "weight": 400.0
-      },
-      "truncate": true
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 175.5,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "inert": false,
-      "key": "note-library-trash",
-      "label": "Trash  0",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar/#1/#0/note-library-rows/note-library-trash",
-      "radius": 6.0,
-      "rect": [
-        78.0,
-        154.0,
-        190.0,
-        28.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "blur": 0.0,
-      "color": "#8b8b8bff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar/#1/#0/note-library-rows/note-library-trash/#0",
-      "radius": 0.0,
-      "rect": [
-        86.0,
-        160.5,
-        15.0,
-        15.0
-      ],
-      "role": "icon",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 172.38,
-      "blur": 0.0,
-      "color": "#bebebeff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar/#1/#0/note-library-rows/note-library-trash/#1",
-      "radius": 0.0,
-      "rect": [
-        109.0,
-        159.88,
-        151.0,
-        16.25
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "Trash  0",
-      "textSize": [
-        49.91,
-        16.25
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 16.25,
-        "size": 13.0,
-        "tracking": 0.0,
-        "weight": 400.0
-      },
-      "truncate": true
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 206.81,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar/#1/#1",
-      "radius": 0.0,
-      "rect": [
-        78.0,
-        192.0,
-        190.0,
-        80.0
-      ],
-      "role": "group",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 206.81,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "key": "note-folders-heading",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar/#1/#1/note-folders-heading",
-      "radius": 0.0,
-      "rect": [
-        78.0,
-        192.0,
-        190.0,
-        22.0
-      ],
-      "role": "group",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 206.81,
-      "blur": 0.0,
-      "color": "#696969ff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar/#1/#1/note-folders-heading/#0",
-      "radius": 0.0,
-      "rect": [
-        86.0,
-        195.81,
-        150.0,
-        14.38
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "FOLDERS",
-      "textSize": [
-        52.35,
-        14.38
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 14.38,
-        "size": 11.5,
-        "tracking": 0.0,
-        "weight": 600.0
-      }
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 210.0,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "help": "New folder",
-      "inert": false,
-      "key": "add-note-folder",
-      "label": "New folder",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar/#1/#1/note-folders-heading/add-note-folder",
-      "radius": 5.0,
-      "rect": [
-        236.0,
-        191.0,
-        24.0,
-        24.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "blur": 0.0,
-      "color": "#8b8b8bff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar/#1/#1/note-folders-heading/add-note-folder/#0",
-      "radius": 0.0,
-      "rect": [
-        241.0,
-        196.0,
-        14.0,
-        14.0
-      ],
-      "role": "icon",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 236.5,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "key": "note-folder-rows",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar/#1/#1/note-folder-rows",
-      "radius": 0.0,
-      "rect": [
-        78.0,
-        215.0,
-        190.0,
-        57.0
-      ],
-      "role": "group",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 236.5,
-      "blur": 0.0,
-      "fill": "#3c3c3cff",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "inert": false,
-      "key": "note-folder-1",
-      "label": "Development",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar/#1/#1/note-folder-rows/note-folder-1",
-      "radius": 6.0,
-      "rect": [
-        78.0,
-        215.0,
-        190.0,
-        28.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "blur": 0.0,
-      "color": "#579dd3ff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar/#1/#1/note-folder-rows/note-folder-1/#0",
-      "radius": 0.0,
-      "rect": [
-        86.0,
-        221.5,
-        15.0,
-        15.0
-      ],
-      "role": "icon",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 233.38,
-      "blur": 0.0,
-      "color": "#e1e1e1ff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar/#1/#1/note-folder-rows/note-folder-1/#1",
-      "radius": 0.0,
-      "rect": [
-        109.0,
-        220.88,
-        151.0,
-        16.25
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "Development",
-      "textSize": [
-        81.15,
-        16.25
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 16.25,
-        "size": 13.0,
-        "tracking": 0.0,
-        "weight": 400.0
-      },
-      "truncate": true
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 265.5,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "inert": false,
-      "key": "note-folder-2",
-      "label": "Architecture",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar/#1/#1/note-folder-rows/note-folder-2",
-      "radius": 6.0,
-      "rect": [
-        78.0,
-        244.0,
-        190.0,
-        28.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "blur": 0.0,
-      "color": "#8b8b8bff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar/#1/#1/note-folder-rows/note-folder-2/#0",
-      "radius": 0.0,
-      "rect": [
-        86.0,
-        250.5,
-        15.0,
-        15.0
-      ],
-      "role": "icon",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 262.38,
-      "blur": 0.0,
-      "color": "#bebebeff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar/#1/#1/note-folder-rows/note-folder-2/#1",
-      "radius": 0.0,
-      "rect": [
-        109.0,
-        249.88,
-        151.0,
-        16.25
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "Architecture",
-      "textSize": [
-        75.24,
-        16.25
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 16.25,
-        "size": 13.0,
-        "tracking": 0.0,
-        "weight": 400.0
-      },
-      "truncate": true
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 293.0,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar/#1/#2",
-      "radius": 0.0,
-      "rect": [
-        78.0,
-        282.0,
-        190.0,
-        80.0
-      ],
-      "role": "group",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 293.0,
-      "blur": 0.0,
-      "color": "#696969ff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar/#1/#2/#0",
-      "radius": 0.0,
-      "rect": [
-        78.0,
-        282.0,
-        190.0,
-        22.0
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "TAGS",
-      "textSize": [
-        30.59,
-        14.38
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 14.38,
-        "size": 11.5,
-        "tracking": 0.0,
-        "weight": 600.0
-      }
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 326.5,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "key": "note-tag-rows",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar/#1/#2/note-tag-rows",
-      "radius": 0.0,
-      "rect": [
-        78.0,
-        305.0,
-        190.0,
-        57.0
-      ],
-      "role": "group",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 326.5,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "inert": false,
-      "key": "note-tag-1",
-      "label": "devops",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar/#1/#2/note-tag-rows/note-tag-1",
-      "radius": 6.0,
-      "rect": [
-        78.0,
-        305.0,
-        190.0,
-        28.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "blur": 0.0,
-      "color": "#8b8b8bff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar/#1/#2/note-tag-rows/note-tag-1/#0",
-      "radius": 0.0,
-      "rect": [
-        86.0,
-        311.5,
-        15.0,
-        15.0
-      ],
-      "role": "icon",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 323.38,
-      "blur": 0.0,
-      "color": "#bebebeff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar/#1/#2/note-tag-rows/note-tag-1/#1",
-      "radius": 0.0,
-      "rect": [
-        109.0,
-        310.88,
-        151.0,
-        16.25
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "devops",
-      "textSize": [
-        44.96,
-        16.25
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 16.25,
-        "size": 13.0,
-        "tracking": 0.0,
-        "weight": 400.0
-      },
-      "truncate": true
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 355.5,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": true,
-      "inert": false,
-      "key": "note-tag-2",
-      "label": "reference",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar/#1/#2/note-tag-rows/note-tag-2",
-      "radius": 6.0,
-      "rect": [
-        78.0,
-        334.0,
-        190.0,
-        28.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "blur": 0.0,
-      "color": "#8b8b8bff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar/#1/#2/note-tag-rows/note-tag-2/#0",
-      "radius": 0.0,
-      "rect": [
-        86.0,
-        340.5,
-        15.0,
-        15.0
-      ],
-      "role": "icon",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 352.38,
-      "blur": 0.0,
-      "color": "#bebebeff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar/#1/#2/note-tag-rows/note-tag-2/#1",
-      "radius": 0.0,
-      "rect": [
-        109.0,
-        339.88,
-        151.0,
-        16.25
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "reference",
-      "textSize": [
-        59.21,
-        16.25
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 16.25,
-        "size": 13.0,
-        "tracking": 0.0,
-        "weight": 400.0
-      },
-      "truncate": true
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 745.5,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "key": "notes-version",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar/notes-version",
-      "radius": 0.0,
-      "rect": [
-        78.0,
-        734.0,
-        190.0,
-        18.0
-      ],
-      "role": "group",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 745.5,
-      "blur": 0.0,
-      "color": "#696969ff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-sidebar/notes-version/#0",
-      "radius": 0.0,
-      "rect": [
-        86.0,
-        734.0,
-        36.24,
-        18.0
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "v6.4.0",
-      "textSize": [
-        36.24,
-        15.0
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 15.0,
-        "size": 12.0,
-        "tracking": 0.0,
-        "weight": 500.0
-      }
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 760.0,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "help": "Drag to resize; double-click for the default width",
-      "inert": false,
-      "key": "sidebar-resize",
-      "label": "Resize sidebar",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/sidebar-resize",
-      "radius": 0.0,
-      "rect": [
-        273.0,
-        0.0,
-        7.0,
-        760.0
-      ],
-      "role": "separator",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "blur": 0.0,
-      "fill": "#333333ff",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/sidebar-resize/#0",
-      "radius": 0.0,
-      "rect": [
-        276.0,
-        0.0,
-        1.0,
-        760.0
-      ],
-      "role": "group",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 20.88,
-      "blur": 0.0,
-      "fill": "#212121ff",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "key": "notes-graph-view",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-graph-view",
-      "radius": 0.0,
-      "rect": [
-        280.0,
-        0.0,
-        900.0,
-        760.0
-      ],
-      "role": "group",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 20.88,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "key": "notes-graph-header",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-header",
-      "radius": 0.0,
-      "rect": [
-        280.0,
-        0.0,
-        900.0,
-        50.0
-      ],
-      "role": "group",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 20.88,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-header/#0",
-      "radius": 0.0,
-      "rect": [
-        296.0,
-        8.38,
-        717.16,
-        33.25
-      ],
-      "role": "group",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 20.88,
-      "blur": 0.0,
-      "color": "#e1e1e1ff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-header/#0/#0",
-      "radius": 0.0,
-      "rect": [
-        296.0,
-        8.38,
-        717.16,
-        16.25
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "Notes Graph",
-      "textSize": [
-        78.67,
-        16.25
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 16.25,
-        "size": 13.0,
-        "tracking": 0.0,
-        "weight": 600.0
-      }
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 38.13,
-      "blur": 0.0,
-      "color": "#696969ff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-header/#0/#1",
-      "radius": 0.0,
-      "rect": [
-        296.0,
-        26.63,
-        717.16,
-        15.0
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "Explore connections between notes and open them in the workspace.",
-      "textSize": [
-        399.23,
-        15.0
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 15.0,
-        "size": 12.0,
-        "tracking": 0.0,
-        "weight": 500.0
-      }
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 29.0,
-      "blur": 0.0,
-      "fill": "#333333ff",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "inert": false,
-      "key": "notes-graph-reset",
-      "label": "Reset notes graph viewport",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-header/notes-graph-reset",
-      "radius": 4.0,
-      "rect": [
-        1023.16,
-        12.0,
-        50.26,
-        26.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 29.0,
-      "blur": 0.0,
-      "color": "#bebebeff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-header/notes-graph-reset/#0",
-      "radius": 0.0,
-      "rect": [
-        1032.16,
-        17.5,
-        32.26,
-        15.0
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "Reset",
-      "textSize": [
-        32.26,
-        15.0
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 15.0,
-        "size": 12.0,
-        "tracking": 0.0,
-        "weight": 500.0
-      }
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 29.0,
-      "blur": 0.0,
-      "fill": "#333333ff",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "inert": false,
-      "key": "notes-graph-back",
-      "label": "Back to notes dashboard",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-header/notes-graph-back",
-      "radius": 4.0,
-      "rect": [
-        1083.41,
-        12.0,
-        80.59,
-        26.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 29.0,
-      "blur": 0.0,
-      "color": "#bebebeff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-header/notes-graph-back/#0",
-      "radius": 0.0,
-      "rect": [
-        1092.41,
-        17.5,
-        62.59,
-        15.0
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "Dashboard",
-      "textSize": [
-        62.59,
-        15.0
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 15.0,
-        "size": 12.0,
-        "tracking": 0.0,
-        "weight": 500.0
-      }
-    },
-    {
-      "backdropBlur": 0.0,
-      "blur": 0.0,
-      "fill": "#333333ff",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "key": "notes-graph-divider",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-divider",
-      "radius": 0.0,
-      "rect": [
-        280.0,
-        50.0,
-        900.0,
-        1.0
-      ],
-      "role": "group",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 657.0,
-      "blur": 0.0,
-      "clips": true,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "key": "notes-graph-scroll",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll",
-      "radius": 0.0,
-      "rect": [
-        280.0,
-        51.0,
-        900.0,
-        709.0
-      ],
-      "role": "group",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 657.0,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "key": "notes-graph-center",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center",
-      "radius": 0.0,
-      "rect": [
-        280.0,
-        51.0,
-        900.0,
-        622.0
-      ],
-      "role": "group",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "blur": 0.0,
-      "borderColor": "#333333ff",
-      "clips": true,
-      "fill": "#1f2022ff",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "key": "notes-graph-full",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full",
-      "radius": 7.0,
-      "rect": [
-        280.0,
-        67.0,
-        900.0,
-        590.0
-      ],
-      "role": "group",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "blur": 0.0,
-      "cursor": "default",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "key": "notes-graph-full-canvas",
-      "label": "Notes graph",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-canvas",
-      "radius": 0.0,
-      "rect": [
-        280.0,
-        67.0,
-        900.0,
-        590.0
-      ],
-      "role": "image",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "inert": false,
-      "key": "notes-graph-full-node-hit-2",
-      "label": "Open graph note API integration checklist",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-hit-2",
-      "radius": 12.0,
-      "rect": [
-        942.41,
-        274.05,
-        24.0,
-        24.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "inert": false,
-      "key": "notes-graph-full-node-hit-6",
-      "label": "Open graph note Feature Rollout Timeline",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-hit-6",
-      "radius": 12.0,
-      "rect": [
-        658.66,
-        440.34,
-        24.0,
-        24.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "inert": false,
-      "key": "notes-graph-full-node-hit-8",
-      "label": "Open graph note Git Workflow Guide",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-hit-8",
-      "radius": 12.0,
-      "rect": [
-        769.2,
-        191.35,
-        24.0,
-        24.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "inert": false,
-      "key": "notes-graph-full-node-hit-5",
-      "label": "Open graph note QA Smoke Test Matrix",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-hit-5",
-      "radius": 12.0,
-      "rect": [
-        829.9,
-        487.49,
-        24.0,
-        24.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "inert": false,
-      "key": "notes-graph-full-node-hit-7",
-      "label": "Open graph note Release Readiness Review",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-hit-7",
-      "radius": 12.0,
-      "rect": [
-        592.45,
-        326.84,
-        24.0,
-        24.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "inert": false,
-      "key": "notes-graph-full-node-hit-1",
-      "label": "Open graph note Release Rollout Matrix",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-hit-1",
-      "radius": 12.0,
-      "rect": [
-        743.69,
-        341.73,
-        24.0,
-        24.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "inert": false,
-      "key": "notes-graph-full-node-hit-3",
-      "label": "Open graph note Review onboarding checklist",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-hit-3",
-      "radius": 12.0,
-      "rect": [
-        610.79,
-        588.38,
-        24.0,
-        24.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "inert": false,
-      "key": "notes-graph-full-node-hit-4",
-      "label": "Open graph note Ship notes task properties",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-hit-4",
-      "radius": 12.0,
-      "rect": [
-        604.24,
-        181.38,
-        24.0,
-        24.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "inert": false,
-      "key": "notes-graph-full-node-hit-9",
-      "label": "Open graph note Weekly Ops Review",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-hit-9",
-      "radius": 12.0,
-      "rect": [
-        864.47,
-        385.25,
-        24.0,
-        24.0
-      ],
-      "role": "button",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 644.5,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "key": "notes-graph-hint",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-hint",
-      "radius": 0.0,
-      "rect": [
-        750.0,
-        632.0,
-        420.0,
-        17.0
-      ],
-      "role": "group",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "baseline": 644.5,
-      "blur": 0.0,
-      "color": "#696969ff",
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-hint/#0",
-      "radius": 0.0,
-      "rect": [
-        750.0,
-        633.0,
-        401.45,
-        15.0
-      ],
-      "role": "text",
-      "scale": 1.0,
-      "text": "Drag to pan, use the mouse wheel to zoom, and click a note to open it.",
-      "textSize": [
-        401.45,
-        15.0
-      ],
-      "textStyle": {
-        "family": "Inter",
-        "italic": false,
-        "lineHeight": 15.0,
-        "size": 12.0,
-        "tracking": 0.0,
-        "weight": 500.0
-      },
-      "truncate": true
-    }
-  ],
-  "pointer": {
-    "at": [
-      730.0,
-      362.0
-    ],
-    "cursor": "default"
-  },
-  "reduced_motion": false,
-  "scale": 2.0,
-  "t": 3.4000000000000004,
-  "time_scale": 1.0,
-  "title": "Scripta",
-  "viewport": [
-    1180.0,
-    760.0
-  ],
-  "warnings": []
+    ]
+  }
 }

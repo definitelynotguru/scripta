@@ -30,6 +30,13 @@ pub struct NotesGraphViewportTransform {
     pub zoom: f32,
 }
 
+pub fn notes_graph_node_radius(connected_count: usize, compact: bool) -> f32 {
+    let min_radius = if compact { 2.6 } else { 3.2 };
+    let max_radius = if compact { 8.0 } else { 12.0 };
+    let growth = (connected_count as f32).sqrt() * if compact { 1.0 } else { 1.35 };
+    (min_radius + growth).min(max_radius)
+}
+
 pub fn notes_graph_bounds(nodes: &[NotesGraphLayoutNode], padding: f32) -> NotesGraphBounds {
     if nodes.is_empty() {
         return NotesGraphBounds {

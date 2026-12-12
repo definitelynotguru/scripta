@@ -40,7 +40,8 @@ use scripta_core::{
     SnippetPatch, SnippetQuery, Vault, create_note_outline_move, evaluate_http_runtime,
     evaluate_math_lines, execute_http_request_with_cookie_control,
     export_notes_folder_site_with_previews, find_internal_links,
-    normalize_internal_link_lookup_key, notes_graph_reset_viewport_transform, notes_graph_zoom,
+    normalize_internal_link_lookup_key, notes_graph_node_radius,
+    notes_graph_reset_viewport_transform, notes_graph_zoom,
     promote_bare_backlinks_after_note_create, remap_collapsed_note_headings,
     resolve_internal_link_target, rewrite_backlinks_after_folder_update,
     rewrite_backlinks_after_note_update, run_note_editor_command, run_note_table_command,
@@ -1892,6 +1893,8 @@ struct State {
     notes_graph_pan_start: [f32; 2],
     notes_graph_zoom: f32,
     notes_graph_viewport_manipulated: bool,
+    notes_graph_node_positions: BTreeMap<Id, (f32, f32)>,
+    notes_graph_node_drag: Option<(Id, (f32, f32), bool)>,
     notes_graph_hover: Option<Id>,
     notes_dashboard_settings_open: bool,
     note_editor_mode: NotesEditorMode,
@@ -2463,6 +2466,8 @@ impl State {
             notes_graph_pan_start: [0.0, 0.0],
             notes_graph_zoom: 1.0,
             notes_graph_viewport_manipulated: false,
+            notes_graph_node_positions: BTreeMap::new(),
+            notes_graph_node_drag: None,
             notes_graph_hover: None,
             notes_dashboard_settings_open: false,
             note_editor_mode: persisted.note_editor_mode.unwrap_or_default(),
@@ -16297,13 +16302,10 @@ fn notes_graph_data(s: &State) -> (Vec<NotesGraphNode>, Vec<(Id, Id)>) {
 fn notes_graph_layout(
     nodes: &[NotesGraphNode],
     edges: &[(Id, Id)],
-    width: f32,
-    height: f32,
+    compact: bool,
 ) -> std::collections::HashMap<Id, (f32, f32)> {
     static CACHE: LazyLock<
-        Mutex<
-            std::collections::HashMap<(u64, u32, u32), std::collections::HashMap<Id, (f32, f32)>>,
-        >,
+        Mutex<std::collections::HashMap<(u64, bool), std::collections::HashMap<Id, (f32, f32)>>>,
     > = LazyLock::new(|| Mutex::new(std::collections::HashMap::new()));
     let mut hasher = DefaultHasher::new();
     for node in nodes {
@@ -16314,7 +16316,7 @@ fn notes_graph_layout(
         edge.hash(&mut hasher);
     }
     let fingerprint = hasher.finish();
-    let cache_key = (fingerprint, width.to_bits(), height.to_bits());
+    let cache_key = (fingerprint, compact);
     if let Some(layout) = CACHE
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -16324,23 +16326,57 @@ fn notes_graph_layout(
         return layout;
     }
 
-    let center_x = width / 2.0;
-    let center_y = height / 2.0;
-    let radius_x = (width / 2.0 - 70.0).max(40.0);
-    let radius_y = (height / 2.0 - 55.0).max(35.0);
+    if nodes.is_empty() {
+        return std::collections::HashMap::new();
+    }
+
+    let mut incoming = std::collections::HashMap::<Id, usize>::new();
+    let mut connected = std::collections::HashMap::<Id, std::collections::HashSet<Id>>::new();
+    for node in nodes {
+        connected.insert(node.id, std::collections::HashSet::new());
+    }
+    for (source, target) in edges {
+        *incoming.entry(*target).or_insert(0) += 1;
+        if let Some(ids) = connected.get_mut(source) {
+            ids.insert(*target);
+        }
+        if let Some(ids) = connected.get_mut(target) {
+            ids.insert(*source);
+        }
+    }
+
+    let estimated_width = if compact {
+        (340.0_f32).max((nodes.len() as f32).sqrt() * 96.0)
+    } else {
+        (760.0_f32).max((nodes.len() as f32).sqrt() * 136.0)
+    };
+    let estimated_height = if compact {
+        (220.0_f32).max((nodes.len() as f32).sqrt() * 76.0)
+    } else {
+        (520.0_f32).max((nodes.len() as f32).sqrt() * 112.0)
+    };
+    let seed_radius = if compact { 52.0 } else { 112.0 };
+    let center_x = estimated_width / 2.0;
+    let center_y = estimated_height / 2.0;
+    let radius_for = |id: Id| {
+        notes_graph_node_radius(
+            connected.get(&id).map_or(0, std::collections::HashSet::len),
+            compact,
+        )
+    };
     let mut positions = std::collections::HashMap::new();
     for (index, node) in nodes.iter().enumerate() {
-        let angle = index as f32 * 2.399_963_2;
-        let spread = 0.28 + 0.72 * ((index % 7) as f32 / 6.0).max(0.15);
+        let angle = index as f32 / nodes.len().max(1) as f32 * std::f32::consts::TAU;
         positions.insert(
             node.id,
             (
-                center_x + angle.cos() * radius_x * spread,
-                center_y + angle.sin() * radius_y * spread,
+                center_x + angle.cos() * seed_radius,
+                center_y + angle.sin() * seed_radius,
             ),
         );
     }
-    for _ in 0..110 {
+
+    for _ in 0..220 {
         let mut forces = nodes
             .iter()
             .map(|node| (node.id, (0.0_f32, 0.0_f32)))
@@ -16355,9 +16391,18 @@ fn notes_graph_layout(
                 };
                 let dx = lx - rx;
                 let dy = ly - ry;
-                let distance_sq = (dx * dx + dy * dy).max(80.0);
+                let distance_sq = (dx * dx + dy * dy).max(24.0);
                 let distance = distance_sq.sqrt();
-                let force = 15_000.0 / distance_sq;
+                let charge = if compact {
+                    26.0 + radius_for(left.id) * 2.0 + radius_for(right.id) * 2.0
+                } else {
+                    54.0 + radius_for(left.id) * 2.4
+                        + radius_for(right.id) * 2.4
+                        + (incoming.get(&left.id).copied().unwrap_or(0)
+                            + incoming.get(&right.id).copied().unwrap_or(0))
+                            as f32
+                };
+                let force = charge * 60.0 / distance_sq;
                 if let Some(value) = forces.get_mut(&left.id) {
                     value.0 += dx / distance * force;
                     value.1 += dy / distance * force;
@@ -16365,6 +16410,20 @@ fn notes_graph_layout(
                 if let Some(value) = forces.get_mut(&right.id) {
                     value.0 -= dx / distance * force;
                     value.1 -= dy / distance * force;
+                }
+
+                let collision =
+                    radius_for(left.id) + radius_for(right.id) + if compact { 3.6 } else { 8.0 };
+                if distance < collision {
+                    let push = (collision - distance) * 0.22;
+                    if let Some(value) = forces.get_mut(&left.id) {
+                        value.0 += dx / distance * push;
+                        value.1 += dy / distance * push;
+                    }
+                    if let Some(value) = forces.get_mut(&right.id) {
+                        value.0 -= dx / distance * push;
+                        value.1 -= dy / distance * push;
+                    }
                 }
             }
         }
@@ -16378,7 +16437,15 @@ fn notes_graph_layout(
             let dx = tx - sx;
             let dy = ty - sy;
             let distance = (dx * dx + dy * dy).sqrt().max(1.0);
-            let force = (distance - 115.0) * 0.035;
+            let desired = if compact {
+                16.0
+            } else {
+                34.0 + ((incoming.get(source).copied().unwrap_or(0)
+                    + incoming.get(target).copied().unwrap_or(0)) as f32
+                    * 1.4)
+                    .min(26.0)
+            };
+            let force = (distance - desired) * if compact { 0.032 } else { 0.024 };
             if let Some(value) = forces.get_mut(source) {
                 value.0 += dx / distance * force;
                 value.1 += dy / distance * force;
@@ -16395,17 +16462,32 @@ fn notes_graph_layout(
             let Some((fx, fy)) = forces.get(&node.id).copied() else {
                 continue;
             };
-            let step_x = ((fx + (center_x - x) * 0.005) * 0.72).clamp(-12.0, 12.0);
-            let step_y = ((fy + (center_y - y) * 0.005) * 0.72).clamp(-12.0, 12.0);
-            positions.insert(
-                node.id,
-                (
-                    (x + step_x).clamp(28.0, width - 28.0),
-                    (y + step_y).clamp(24.0, height - 24.0),
-                ),
-            );
+            let center_strength = if compact { 0.035 } else { 0.018 };
+            let step_x = ((fx + (center_x - x) * center_strength) * 0.72).clamp(-7.0, 7.0);
+            let step_y = ((fy + (center_y - y) * center_strength) * 0.72).clamp(-7.0, 7.0);
+            positions.insert(node.id, (x + step_x, y + step_y));
         }
     }
+
+    let padding = if compact { 14.0 } else { 24.0 };
+    let mut min_x = f32::INFINITY;
+    let mut min_y = f32::INFINITY;
+    for node in nodes {
+        if let Some(&(x, y)) = positions.get(&node.id) {
+            let radius = radius_for(node.id);
+            min_x = min_x.min(x - radius);
+            min_y = min_y.min(y - radius);
+        }
+    }
+    if min_x.is_finite() && min_y.is_finite() {
+        let offset_x = padding - min_x;
+        let offset_y = padding - min_y;
+        for position in positions.values_mut() {
+            position.0 += offset_x;
+            position.1 += offset_y;
+        }
+    }
+
     let mut cache = CACHE
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -16433,11 +16515,20 @@ fn notes_graph_shape(
     edges: &[(Id, Id)],
     layout: &std::collections::HashMap<Id, (f32, f32)>,
     active: Option<Id>,
+    compact: bool,
 ) -> Shape {
-    let mut degree = std::collections::HashMap::<Id, usize>::new();
-    for (source, target) in edges {
-        *degree.entry(*source).or_insert(0) += 1;
-        *degree.entry(*target).or_insert(0) += 1;
+    let degree = notes_graph_connected_counts(nodes, edges);
+    let max_connected = degree.values().copied().max().unwrap_or(0).max(1);
+    let mut active_neighbors = std::collections::HashSet::new();
+    if let Some(active_id) = active {
+        for (source, target) in edges {
+            if *source == active_id {
+                active_neighbors.insert(*target);
+            }
+            if *target == active_id {
+                active_neighbors.insert(*source);
+            }
+        }
     }
     let mut shape = Shape::new();
     for (source, target) in edges {
@@ -16448,15 +16539,24 @@ fn notes_graph_shape(
             continue;
         };
         let emphasized = active.is_some_and(|id| id == *source || id == *target);
+        let dimmed = active.is_some() && !emphasized;
         shape = shape.line(
             [a.0, a.1],
             [b.0, b.1],
-            if emphasized { 1.7 } else { 1.0 },
+            if emphasized {
+                if compact { 0.95 } else { 1.3 }
+            } else if compact {
+                0.5
+            } else {
+                0.55
+            },
             rune::LineCap::Round,
             if emphasized {
-                MC.accent.alpha(0.75)
+                MC.accent.alpha(0.9)
+            } else if dimmed {
+                MC.faint.alpha(0.08)
             } else {
-                MC.faint.alpha(0.28)
+                MC.text.alpha(0.14)
             },
         );
     }
@@ -16464,32 +16564,62 @@ fn notes_graph_shape(
         let Some(&position) = layout.get(&node.id) else {
             continue;
         };
-        let radius = notes_graph_node_radius(degree.get(&node.id).copied().unwrap_or(0));
+        let connected = degree.get(&node.id).copied().unwrap_or(0);
+        let base_radius = notes_graph_node_radius(connected, compact);
         let is_active = active == Some(node.id);
-        shape = shape.fill(
-            circle_points(position, radius + 5.0),
-            if is_active {
-                MC.accent.alpha(0.18)
+        let is_neighbor = active.is_some() && active_neighbors.contains(&node.id);
+        let is_dimmed = active.is_some() && !is_active && !is_neighbor;
+        let radius = base_radius
+            + if is_active {
+                if compact { 1.8 } else { 2.4 }
+            } else if is_neighbor {
+                if compact { 0.5 } else { 0.8 }
             } else {
-                Color::TRANSPARENT
-            },
-        );
-        shape = shape.fill(
-            circle_points(position, radius),
-            if is_active {
-                MC.accent
-            } else if degree.get(&node.id).copied().unwrap_or(0) > 2 {
-                MC.accent.alpha(0.72)
-            } else {
-                MC.faint.alpha(0.72)
-            },
-        );
+                0.0
+            };
+        let halo_color = if is_active {
+            MC.accent.alpha(0.22)
+        } else if is_neighbor {
+            MC.accent.alpha(0.1)
+        } else {
+            Color::TRANSPARENT
+        };
+        let fill = if is_active {
+            MC.accent
+        } else if is_neighbor {
+            MC.accent.alpha(0.5)
+        } else if is_dimmed {
+            MC.faint.alpha(0.34)
+        } else {
+            let ratio = connected as f32 / max_connected as f32;
+            MC.muted.alpha(0.34 + ratio * 0.28)
+        };
+        shape = shape.fill(circle_points(position, radius + 5.0), halo_color);
+        shape = shape.fill(circle_points(position, radius), fill);
     }
     shape
 }
 
-fn notes_graph_node_radius(degree: usize) -> f32 {
-    5.0 + degree.min(7) as f32 * 0.8
+fn notes_graph_connected_counts(
+    nodes: &[NotesGraphNode],
+    edges: &[(Id, Id)],
+) -> std::collections::HashMap<Id, usize> {
+    let mut connected = std::collections::HashMap::<Id, std::collections::HashSet<Id>>::new();
+    for node in nodes {
+        connected.insert(node.id, std::collections::HashSet::new());
+    }
+    for (source, target) in edges {
+        if let Some(ids) = connected.get_mut(source) {
+            ids.insert(*target);
+        }
+        if let Some(ids) = connected.get_mut(target) {
+            ids.insert(*source);
+        }
+    }
+    connected
+        .into_iter()
+        .map(|(id, ids)| (id, ids.len()))
+        .collect()
 }
 
 fn notes_graph_viewport(
@@ -16502,18 +16632,17 @@ fn notes_graph_viewport(
     compact: bool,
     interactive: bool,
 ) -> (f32, [f32; 2], f32) {
-    let mut degree = std::collections::HashMap::<Id, usize>::new();
-    for (source, target) in edges {
-        *degree.entry(*source).or_insert(0) += 1;
-        *degree.entry(*target).or_insert(0) += 1;
-    }
+    let degree = notes_graph_connected_counts(nodes, edges);
     let layout_nodes = nodes
         .iter()
         .filter_map(|node| {
             layout.get(&node.id).map(|&(x, y)| NotesGraphLayoutNode {
                 x,
                 y,
-                radius: notes_graph_node_radius(degree.get(&node.id).copied().unwrap_or(0)),
+                radius: notes_graph_node_radius(
+                    degree.get(&node.id).copied().unwrap_or(0),
+                    compact,
+                ),
             })
         })
         .collect::<Vec<_>>();
@@ -16531,12 +16660,30 @@ fn notes_graph_viewport(
     }
 }
 
+fn notes_graph_layout_with_overrides(
+    s: &State,
+    nodes: &[NotesGraphNode],
+    edges: &[(Id, Id)],
+    compact: bool,
+    interactive: bool,
+) -> std::collections::HashMap<Id, (f32, f32)> {
+    let mut layout = notes_graph_layout(nodes, edges, compact);
+    if interactive {
+        for node in nodes {
+            if let Some(position) = s.notes_graph_node_positions.get(&node.id) {
+                layout.insert(node.id, *position);
+            }
+        }
+    }
+    layout
+}
+
 fn notes_graph_hover_at(s: &State, width: f32, height: f32, x: f32, y: f32) -> Option<Id> {
     let (nodes, edges) = notes_graph_data(s);
-    let layout = notes_graph_layout(&nodes, &edges, width, height);
+    let compact = width < 500.0;
+    let layout = notes_graph_layout_with_overrides(s, &nodes, &edges, compact, true);
     let mut nearest = None;
     let mut nearest_distance = f32::INFINITY;
-    let compact = width < 500.0;
     let (zoom, pan, _) =
         notes_graph_viewport(s, &nodes, &edges, &layout, width, height, compact, true);
     for node in &nodes {
@@ -16562,8 +16709,8 @@ fn notes_graph_panel(
     interactive: bool,
 ) -> El {
     let (nodes, edges) = notes_graph_data(s);
-    let layout = notes_graph_layout(&nodes, &edges, width, height);
     let compact = width < 500.0;
+    let layout = notes_graph_layout_with_overrides(s, &nodes, &edges, compact, interactive);
     let (zoom, pan, fitted_zoom) = notes_graph_viewport(
         s,
         &nodes,
@@ -16583,7 +16730,7 @@ fn notes_graph_panel(
     } else {
         None
     };
-    let shape = notes_graph_shape(&nodes, &edges, &view_layout, active_node);
+    let shape = notes_graph_shape(&nodes, &edges, &view_layout, active_node, compact);
     let mut graph_canvas = canvas(shape)
         .key(format!("{key}-canvas"))
         .label("Notes graph")
@@ -16658,6 +16805,7 @@ fn notes_graph_panel(
             continue;
         };
         let id = node.id;
+        let node_world_position = layout.get(&node.id).copied().unwrap_or((x, y));
         if interactive {
             surface = surface.child(
                 row()
@@ -16671,7 +16819,43 @@ fn notes_graph_panel(
                     .on_hover_change(move |s: &mut State, inside, _| {
                         s.notes_graph_hover = inside.then_some(id);
                     })
-                    .on_press(move |s: &mut State, _: &mut Tx| s.select_note(id)),
+                    .on_drag(
+                        move |s: &mut State, drag: &mut Drag, tx: &mut Tx| match drag.phase {
+                            Phase::Down => {
+                                let start = s
+                                    .notes_graph_node_positions
+                                    .get(&id)
+                                    .copied()
+                                    .unwrap_or(node_world_position);
+                                s.notes_graph_node_drag = Some((id, start, false));
+                                s.notes_graph_hover = Some(id);
+                                s.notes_graph_zoom = zoom;
+                                s.notes_graph_pan = pan;
+                                s.notes_graph_viewport_manipulated = true;
+                            }
+                            Phase::Move => {
+                                if let Some((drag_id, start, _)) = s.notes_graph_node_drag
+                                    && drag_id == id
+                                {
+                                    let position =
+                                        (start.0 + drag.dx / zoom, start.1 + drag.dy / zoom);
+                                    s.notes_graph_node_positions.insert(id, position);
+                                    s.notes_graph_node_drag = Some((id, start, true));
+                                    tx.instant();
+                                }
+                            }
+                            Phase::Up => {
+                                let moved = s
+                                    .notes_graph_node_drag
+                                    .is_some_and(|(drag_id, _, moved)| drag_id == id && moved);
+                                s.notes_graph_node_drag = None;
+                                if !moved {
+                                    s.notes_graph_node_positions.clear();
+                                    s.select_note(id);
+                                }
+                            }
+                        },
+                    ),
             );
         }
         let show_label = active_node.is_some_and(|active| {
@@ -16715,7 +16899,7 @@ fn notes_graph_panel(
                 .center_y()
                 .child(
                     text(node.name.clone())
-                        .font(if is_active { type_::BODY } else { type_::LABEL })
+                        .font(if is_active { type_::TITLE } else { type_::BODY })
                         .color(if is_active { MC.text_strong } else { MC.muted })
                         .truncate(),
                 );
@@ -17024,7 +17208,11 @@ fn notes_dashboard(s: &State) -> El {
                         .radius(4.0)
                         .fill(MC.hover)
                         .hover(MC.selected)
-                        .on_press(|s: &mut State, _: &mut Tx| s.notes_view = NotesView::Graph)
+                        .on_press(|s: &mut State, _: &mut Tx| {
+                            s.notes_graph_node_positions.clear();
+                            s.notes_graph_node_drag = None;
+                            s.notes_view = NotesView::Graph;
+                        })
                         .child(text("Open").font(type_::LABEL).color(MC.accent)),
                 ),
         )
@@ -17318,7 +17506,11 @@ fn notes_graph_view(s: &State) -> El {
                         .radius(4.0)
                         .fill(MC.hover)
                         .hover(MC.selected)
-                        .on_press(|s: &mut State, _: &mut Tx| s.notes_view = NotesView::Dashboard)
+                        .on_press(|s: &mut State, _: &mut Tx| {
+                            s.notes_graph_node_positions.clear();
+                            s.notes_graph_node_drag = None;
+                            s.notes_view = NotesView::Dashboard;
+                        })
                         .child(text("Dashboard").font(type_::LABEL).color(MC.text)),
                 ),
         )

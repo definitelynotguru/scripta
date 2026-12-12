@@ -98,8 +98,8 @@ pub use notes_export::{
 };
 pub use notes_graph::{
     NotesGraphBounds, NotesGraphLayoutNode, NotesGraphViewportPadding, NotesGraphViewportTransform,
-    notes_graph_bounds, notes_graph_reset_viewport_transform, notes_graph_viewport_focus_point,
-    notes_graph_viewport_transform, notes_graph_zoom,
+    notes_graph_bounds, notes_graph_node_radius, notes_graph_reset_viewport_transform,
+    notes_graph_viewport_focus_point, notes_graph_viewport_transform, notes_graph_zoom,
 };
 pub use notes_inspect::{
     NoteAnnotation, NoteExternalLink, NoteOutlineHeading, NoteOutlineMove,

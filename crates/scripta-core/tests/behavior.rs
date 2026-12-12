@@ -4018,8 +4018,8 @@ fn note_editor_table_commands_preserve_escaped_pipes_and_detect_header() {
 #[test]
 fn notes_graph_viewport_matches_masscode_reset_math() {
     use scripta_core::{
-        NotesGraphLayoutNode, NotesGraphViewportPadding, notes_graph_reset_viewport_transform,
-        notes_graph_zoom,
+        NotesGraphLayoutNode, NotesGraphViewportPadding, notes_graph_node_radius,
+        notes_graph_reset_viewport_transform, notes_graph_zoom,
     };
 
     let transform = notes_graph_reset_viewport_transform(
@@ -4074,4 +4074,8 @@ fn notes_graph_viewport_matches_masscode_reset_math() {
     let fit = 0.0043;
     assert!(notes_graph_zoom(fit * 0.9, fit, true) < fit);
     assert_eq!(notes_graph_zoom(0.0, fit, true), fit * 0.5);
+    assert_eq!(notes_graph_node_radius(0, false), 3.2);
+    assert_eq!(notes_graph_node_radius(0, true), 2.6);
+    assert_eq!(notes_graph_node_radius(81, false), 12.0);
+    assert_eq!(notes_graph_node_radius(36, true), 8.0);
 }

@@ -2609,8 +2609,8 @@
       "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-hit-1",
       "role": "button",
       "rect": [
-        825.48,
-        417.76,
+        818.68,
+        385.95,
         24.0,
         24.0
       ],
@@ -2633,8 +2633,8 @@
       "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-hit-2",
       "role": "button",
       "rect": [
-        627.28,
-        543.7,
+        961.32,
+        510.83,
         24.0,
         24.0
       ],
@@ -2657,8 +2657,8 @@
       "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-hit-3",
       "role": "button",
       "rect": [
-        859.9,
-        189.28,
+        861.84,
+        581.21,
         24.0,
         24.0
       ],
@@ -2681,8 +2681,8 @@
       "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-hit-4",
       "role": "button",
       "rect": [
-        984.01,
-        633.2,
+        725.91,
+        559.69,
         24.0,
         24.0
       ],
@@ -2705,8 +2705,8 @@
       "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-hit-5",
       "role": "button",
       "rect": [
-        659.39,
-        392.13,
+        806.2,
+        478.7,
         24.0,
         24.0
       ],
@@ -2729,8 +2729,8 @@
       "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-hit-6",
       "role": "button",
       "rect": [
-        970.87,
-        333.58,
+        712.15,
+        412.48,
         24.0,
         24.0
       ],
@@ -2753,8 +2753,8 @@
       "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-hit-7",
       "role": "button",
       "rect": [
-        792.49,
-        573.88,
+        761.72,
+        307.63,
         24.0,
         24.0
       ],
@@ -2777,8 +2777,8 @@
       "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-hit-8",
       "role": "button",
       "rect": [
-        740.89,
-        292.94,
+        886.0,
+        309.32,
         24.0,
         24.0
       ],
@@ -2801,8 +2801,8 @@
       "path": "kit-root/app/notes-space/notes-graph-view/notes-graph-scroll/notes-graph-center/notes-graph-full/notes-graph-full-node-hit-9",
       "role": "button",
       "rect": [
-        969.37,
-        469.11,
+        920.6,
+        409.05,
         24.0,
         24.0
       ],
@@ -3685,13 +3685,12 @@
                                     "key": "notes-graph-full-node-hit-1",
                                     "name": "Open graph note Release Rollout Matrix",
                                     "actions": [
-                                      "click",
                                       "focus",
                                       "scroll-into-view"
                                     ],
                                     "bounds": [
-                                      825.5,
-                                      417.8,
+                                      818.7,
+                                      386.0,
                                       24.0,
                                       24.0
                                     ]
@@ -3701,13 +3700,12 @@
                                     "key": "notes-graph-full-node-hit-2",
                                     "name": "Open graph note API integration checklist",
                                     "actions": [
-                                      "click",
                                       "focus",
                                       "scroll-into-view"
                                     ],
                                     "bounds": [
-                                      627.3,
-                                      543.7,
+                                      961.3,
+                                      510.8,
                                       24.0,
                                       24.0
                                     ]
@@ -3717,13 +3715,12 @@
                                     "key": "notes-graph-full-node-hit-3",
                                     "name": "Open graph note Review onboarding checklist",
                                     "actions": [
-                                      "click",
                                       "focus",
                                       "scroll-into-view"
                                     ],
                                     "bounds": [
-                                      859.9,
-                                      189.3,
+                                      861.8,
+                                      581.2,
                                       24.0,
                                       24.0
                                     ]
@@ -3733,13 +3730,12 @@
                                     "key": "notes-graph-full-node-hit-4",
                                     "name": "Open graph note Ship notes task properties",
                                     "actions": [
-                                      "click",
                                       "focus",
                                       "scroll-into-view"
                                     ],
                                     "bounds": [
-                                      984.0,
-                                      633.2,
+                                      725.9,
+                                      559.7,
                                       24.0,
                                       24.0
                                     ]
@@ -3749,13 +3745,12 @@
                                     "key": "notes-graph-full-node-hit-5",
                                     "name": "Open graph note QA Smoke Test Matrix",
                                     "actions": [
-                                      "click",
                                       "focus",
                                       "scroll-into-view"
                                     ],
                                     "bounds": [
-                                      659.4,
-                                      392.1,
+                                      806.2,
+                                      478.7,
                                       24.0,
                                       24.0
                                     ]
@@ -3765,13 +3760,12 @@
                                     "key": "notes-graph-full-node-hit-6",
                                     "name": "Open graph note Feature Rollout Timeline",
                                     "actions": [
-                                      "click",
                                       "focus",
                                       "scroll-into-view"
                                     ],
                                     "bounds": [
-                                      970.9,
-                                      333.6,
+                                      712.2,
+                                      412.5,
                                       24.0,
                                       24.0
                                     ]
@@ -3781,13 +3775,12 @@
                                     "key": "notes-graph-full-node-hit-7",
                                     "name": "Open graph note Release Readiness Review",
                                     "actions": [
-                                      "click",
                                       "focus",
                                       "scroll-into-view"
                                     ],
                                     "bounds": [
-                                      792.5,
-                                      573.9,
+                                      761.7,
+                                      307.6,
                                       24.0,
                                       24.0
                                     ]
@@ -3797,13 +3790,12 @@
                                     "key": "notes-graph-full-node-hit-8",
                                     "name": "Open graph note Git Workflow Guide",
                                     "actions": [
-                                      "click",
                                       "focus",
                                       "scroll-into-view"
                                     ],
                                     "bounds": [
-                                      740.9,
-                                      292.9,
+                                      886.0,
+                                      309.3,
                                       24.0,
                                       24.0
                                     ]
@@ -3813,13 +3805,12 @@
                                     "key": "notes-graph-full-node-hit-9",
                                     "name": "Open graph note Weekly Ops Review",
                                     "actions": [
-                                      "click",
                                       "focus",
                                       "scroll-into-view"
                                     ],
                                     "bounds": [
-                                      969.4,
-                                      469.1,
+                                      920.6,
+                                      409.1,
                                       24.0,
                                       24.0
                                     ]
