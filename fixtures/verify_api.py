@@ -141,8 +141,17 @@ def main():
             expect(status == 200 and all(item["id"] != snippet_id for item in matches), "name-only search")
             status, body, _ = request("DELETE", f"/snippets/{snippet_id}/contents/{ids[0]}", token="test-session")
             expect(status == 200 and body["message"] == "Snippet content deleted", "snippet content deletion")
+            status, before_trash_counts, _ = request("GET", "/snippets/counts", token="test-session")
             status, body, _ = request("PATCH", f"/snippets/{snippet_id}", {"isDeleted": 1}, token="test-session")
             expect(status == 200, "snippet trash update")
+            status, counts, _ = request("GET", "/snippets/counts", token="test-session")
+            expect(
+                status == 200
+                and counts["total"] == before_trash_counts["total"]
+                and counts["trash"] == before_trash_counts["trash"] + 1,
+                "snippet counts include trash",
+            )
+            expect((vault / "code" / ".masscode" / "trash" / "Order API.md").exists(), "snippet trash physical file move")
             status, body, _ = request("DELETE", "/snippets/trash", token="test-session")
             expect(status == 200 and "1 snippet(s) deleted" in body["message"], "empty trash")
 
@@ -152,6 +161,111 @@ def main():
             expect(status == 200 and body["message"] == "Snippet deleted", "snippet deletion")
             status, _, _ = request("GET", f"/snippets/{permanent_id}", token="test-session")
             expect(status == 404, "deleted snippet absence")
+
+            status, _, _ = request("GET", "/notes", token="test-integration")
+            expect(status == 401, "integration token notes rejection")
+            status, notes, _ = request("GET", "/notes", token="test-session")
+            expect(status == 200 and notes and "content" not in notes[0], "notes list shape")
+            status, counts, _ = request("GET", "/notes/counts", token="test-session")
+            expect(status == 200 and isinstance(counts.get("total"), int) and isinstance(counts.get("trash"), int), "notes counts")
+
+            status, note_folder, _ = request("POST", "/note-folders", {"name": "API Notes"}, token="test-session")
+            expect(status == 200, "note folder creation")
+            note_folder_id = note_folder["id"]
+            status, body, _ = request("PATCH", f"/note-folders/{note_folder_id}", {"icon": "📝", "isOpen": 1}, token="test-session")
+            expect(status == 200 and body["message"] == "Folder updated", "note folder update")
+            status, tree, _ = request("GET", "/note-folders/tree", token="test-session")
+            expect(status == 200 and any(item["id"] == note_folder_id for item in tree), "note folder tree")
+
+            status, note_tag, _ = request("POST", "/note-tags", {"name": "api-note"}, token="test-session")
+            expect(status == 200, "note tag creation")
+            note_tag_id = note_tag["id"]
+            status, body, _ = request("PATCH", f"/note-tags/{note_tag_id}", {"name": "api-note-renamed"}, token="test-session")
+            expect(status == 200 and body["message"] == "Tag updated", "note tag rename")
+
+            status, note, _ = request(
+                "POST",
+                "/notes",
+                {
+                    "name": "API Note",
+                    "folderId": note_folder_id,
+                    "properties": {"type": "task", "status": "todo", "name": "system-key-should-not-stick"},
+                },
+                token="test-session",
+            )
+            expect(status == 200, "note creation")
+            note_id = note["id"]
+            status, detail, _ = request("GET", f"/notes/{note_id}", token="test-session")
+            expect(
+                status == 200
+                and detail["content"] == ""
+                and detail["properties"].get("type") == "task"
+                and detail["properties"].get("status") == "todo"
+                and "name" not in detail["properties"],
+                "note detail and filtered create properties",
+            )
+            status, body, _ = request("PATCH", f"/notes/{note_id}/content", {"content": "uniqueapi note body"}, token="test-session")
+            expect(status == 200 and body["message"] == "Note content updated", "note content update")
+            status, matches, _ = request("GET", "/notes?search=uniqueapi", token="test-session")
+            expect(status == 200 and any(item["id"] == note_id for item in matches), "note content search")
+            status, matches, _ = request("GET", "/notes?search=uniqueapi&searchNameOnly=1", token="test-session")
+            expect(status == 200 and all(item["id"] != note_id for item in matches), "note name-only search")
+            status, body, _ = request(
+                "PATCH",
+                f"/notes/{note_id}/properties",
+                {"properties": {"status": "doing", "priority": "high"}, "unset": ["type", "id"]},
+                token="test-session",
+            )
+            expect(status == 200 and body["message"] == "Note properties updated", "note properties update")
+            status, detail, _ = request("GET", f"/notes/{note_id}", token="test-session")
+            expect(
+                detail["properties"].get("status") == "doing"
+                and detail["properties"].get("priority") == "high"
+                and "type" not in detail["properties"],
+                "note properties persistence",
+            )
+
+            status, body, _ = request("POST", f"/notes/{note_id}/tags/{note_tag_id}", token="test-session")
+            expect(status == 200 and body["message"] == "Tag added to note", "note tag assignment")
+            status, detail, _ = request("GET", f"/notes/{note_id}", token="test-session")
+            expect(detail["tags"] == [{"id": note_tag_id, "name": "api-note-renamed"}], "note tag response")
+            status, body, _ = request("DELETE", f"/notes/{note_id}/tags/{note_tag_id}", token="test-session")
+            expect(status == 200 and body["message"] == "Tag removed from note", "note tag removal")
+
+            status, before_trash_counts, _ = request("GET", "/notes/counts", token="test-session")
+            status, body, _ = request("PATCH", f"/notes/{note_id}", {"isDeleted": 1}, token="test-session")
+            expect(status == 200 and body["message"] == "Note updated", "note trash update")
+            expect((vault / "notes" / ".masscode" / "trash" / "API Note.md").exists(), "note trash physical file move")
+            status, counts, _ = request("GET", "/notes/counts", token="test-session")
+            expect(
+                counts["total"] == before_trash_counts["total"] - 1
+                and counts["trash"] == before_trash_counts["trash"] + 1,
+                "notes counts exclude trash from total",
+            )
+
+            status, done_task, _ = request(
+                "POST",
+                "/notes",
+                {"name": "API Done Task", "properties": {"type": "task", "status": "done"}},
+                token="test-session",
+            )
+            expect(status == 200, "completed task creation")
+            done_task_id = done_task["id"]
+            status, cleanup, _ = request("POST", "/notes/tasks/cleanup", {}, token="test-session")
+            expect(status == 200 and cleanup.get("count", 0) >= 1, "notes task cleanup")
+            status, detail, _ = request("GET", f"/notes/{done_task_id}", token="test-session")
+            expect(status == 200 and detail["isDeleted"] == 1, "notes task cleanup trashed task")
+            status, body, _ = request("DELETE", "/notes/trash", token="test-session")
+            expect(status == 200 and "note(s) deleted" in body["message"], "notes empty trash")
+
+            status, permanent_note, _ = request("POST", "/notes", {"name": "Permanent Note"}, token="test-session")
+            permanent_note_id = permanent_note["id"]
+            status, body, _ = request("DELETE", f"/notes/{permanent_note_id}", token="test-session")
+            expect(status == 200 and body["message"] == "Note deleted", "note deletion")
+            status, _, _ = request("GET", f"/notes/{permanent_note_id}", token="test-session")
+            expect(status == 404, "deleted note absence")
+            status, body, _ = request("DELETE", f"/note-tags/{note_tag_id}", token="test-session")
+            expect(status == 200 and body["message"] == "Tag deleted", "note tag deletion")
 
             status, body, _ = request("POST", "/captures", {"target": "code", "text": "x"}, token="test-session")
             expect(status == 401 and body["message"] == "Unauthorized integration request", "capture session-token rejection")

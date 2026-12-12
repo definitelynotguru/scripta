@@ -10,8 +10,8 @@ use std::sync::{Arc, Mutex};
 
 use scripta_core::{
     ContentSortField, ContentSortOrder, CoreError, Folder, FolderPatch, FragmentPatch,
-    HttpRequestPatch, HttpVault, NewFragment, NotePatch, NotesVault, Snippet, SnippetPatch,
-    SnippetQuery, Vault,
+    HttpRequestPatch, HttpVault, NewFragment, Note, NotePatch, NoteQuery, NotesVault, Snippet,
+    SnippetPatch, SnippetQuery, Vault,
 };
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -275,6 +275,162 @@ fn folder_tree_json(folders: &[Folder], parent_id: Option<u64>) -> Vec<serde_jso
             value
         })
         .collect()
+}
+
+fn with_notes_vault<T>(
+    root: &PathBuf,
+    action: impl FnOnce(&mut NotesVault) -> Result<T, CoreError>,
+) -> Result<T, CoreError> {
+    let mut vault = NotesVault::open(root)?;
+    action(&mut vault)
+}
+
+fn yaml_to_json(value: &serde_yaml::Value) -> serde_json::Value {
+    serde_json::to_value(value).unwrap_or(serde_json::Value::Null)
+}
+
+fn json_to_yaml(value: &serde_json::Value) -> serde_yaml::Value {
+    serde_yaml::to_value(value).unwrap_or(serde_yaml::Value::Null)
+}
+
+fn note_json(notes: &NotesVault, note: &Note, include_content: bool) -> serde_json::Value {
+    let tags = note
+        .tags
+        .iter()
+        .filter_map(|id| notes.tags().iter().find(|tag| tag.id == *id))
+        .map(|tag| json!({ "id": tag.id, "name": tag.name }))
+        .collect::<Vec<_>>();
+    let folder = note.folder_id.and_then(|id| {
+        notes
+            .folders()
+            .iter()
+            .find(|folder| folder.id == id)
+            .map(|folder| json!({ "id": folder.id, "name": folder.name }))
+    });
+    let properties = note
+        .properties
+        .iter()
+        .map(|(key, value)| (key.clone(), yaml_to_json(value)))
+        .collect::<serde_json::Map<_, _>>();
+    let mut value = json!({
+        "id": note.id,
+        "name": note.name,
+        "description": note.description,
+        "properties": properties,
+        "tags": tags,
+        "folder": folder,
+        "isFavorites": note.is_favorites,
+        "isDeleted": note.is_deleted,
+        "createdAt": note.created_at,
+        "updatedAt": note.updated_at,
+    });
+    if include_content {
+        value["content"] = serde_json::Value::String(note.content.clone());
+    }
+    value
+}
+
+fn note_folder_json(folder: &Folder) -> serde_json::Value {
+    json!({
+        "id": folder.id,
+        "name": folder.name,
+        "createdAt": folder.created_at,
+        "updatedAt": folder.updated_at,
+        "icon": folder.icon,
+        "parentId": folder.parent_id,
+        "isOpen": folder.is_open,
+        "orderIndex": folder.order_index,
+    })
+}
+
+fn note_folder_tree_json(folders: &[Folder], parent_id: Option<u64>) -> Vec<serde_json::Value> {
+    let mut children = folders
+        .iter()
+        .filter(|folder| folder.parent_id == parent_id)
+        .collect::<Vec<_>>();
+    children.sort_by_key(|folder| (folder.order_index, folder.id));
+    children
+        .into_iter()
+        .map(|folder| {
+            let mut value = note_folder_json(folder);
+            value["children"] =
+                serde_json::Value::Array(note_folder_tree_json(folders, Some(folder.id)));
+            value
+        })
+        .collect()
+}
+
+fn note_system_frontmatter_key(key: &str) -> bool {
+    matches!(
+        key,
+        "createdAt"
+            | "description"
+            | "folderId"
+            | "id"
+            | "isDeleted"
+            | "isFavorites"
+            | "name"
+            | "tags"
+            | "updatedAt"
+    )
+}
+
+fn note_query_from_pairs(
+    query_pairs: &std::collections::HashMap<std::borrow::Cow<'_, str>, std::borrow::Cow<'_, str>>,
+) -> NoteQuery {
+    NoteQuery {
+        search: query_pairs.get("search").map(|value| value.to_string()),
+        search_name_only: parse_bool_number(
+            query_pairs
+                .get("searchNameOnly")
+                .map(|value| value.as_ref()),
+        ) == Some(1),
+        folder_id: query_pairs
+            .get("folderId")
+            .and_then(|value| value.parse().ok()),
+        tag_id: query_pairs
+            .get("tagId")
+            .and_then(|value| value.parse().ok()),
+        is_favorites: parse_bool_number(query_pairs.get("isFavorites").map(|value| value.as_ref())),
+        is_deleted: parse_bool_number(query_pairs.get("isDeleted").map(|value| value.as_ref())),
+        is_inbox: parse_bool_number(query_pairs.get("isInbox").map(|value| value.as_ref()))
+            .map(|value| value == 1),
+        property_type: query_pairs
+            .get("propertyType")
+            .map(|value| value.to_string()),
+        property_status: query_pairs
+            .get("propertyStatus")
+            .map(|value| value.to_string()),
+        property_status_not: query_pairs
+            .get("propertyStatusNot")
+            .map(|value| value.to_string()),
+        property_due: query_pairs
+            .get("propertyDue")
+            .and_then(|value| match value.as_ref() {
+                "today" | "upcoming" => Some(value.to_string()),
+                _ => None,
+            }),
+        hide_completed_tasks: parse_bool_number(
+            query_pairs
+                .get("hideCompletedTasks")
+                .map(|value| value.as_ref()),
+        ),
+        sort: query_pairs
+            .get("sort")
+            .and_then(|value| match value.as_ref() {
+                "name" => Some(ContentSortField::Name),
+                "updatedAt" => Some(ContentSortField::UpdatedAt),
+                "createdAt" => Some(ContentSortField::CreatedAt),
+                _ => None,
+            }),
+        order: query_pairs
+            .get("order")
+            .and_then(|value| match value.as_ref() {
+                "asc" => Some(ContentSortOrder::Asc),
+                "desc" => Some(ContentSortOrder::Desc),
+                _ => None,
+            }),
+    }
 }
 
 fn read_json_body(
@@ -753,12 +909,410 @@ fn handle_request(
             },
             Err(_) => error_response(404, "Tag not found"),
         },
+        ("GET", ["notes", "counts"]) => match with_notes_vault(root, |vault| {
+            Ok(json!({
+                "total": vault.notes().iter().filter(|note| note.is_deleted == 0).count(),
+                "trash": vault.notes().iter().filter(|note| note.is_deleted == 1).count(),
+            }))
+        }) {
+            Ok(value) => json_response(200, value),
+            Err(error) => core_error_response(error),
+        },
+        ("POST", ["notes", "tasks", "cleanup"]) => {
+            match with_notes_vault(root, |vault| vault.cleanup_completed_tasks()) {
+                Ok(count) => json_response(200, json!({ "count": count })),
+                Err(error) => core_error_response(error),
+            }
+        }
+        ("DELETE", ["notes", "trash"]) => {
+            match with_notes_vault(root, |vault| vault.empty_trash()) {
+                Ok(0) => error_response(404, "No notes in trash"),
+                Ok(deleted_count) => json_response(
+                    200,
+                    json!({ "message": format!("Successfully emptied trash: {deleted_count} note(s) deleted") }),
+                ),
+                Err(error) => core_error_response(error),
+            }
+        }
+        ("GET", ["notes"]) => {
+            let query_pairs = parsed
+                .query_pairs()
+                .collect::<std::collections::HashMap<_, _>>();
+            let query = note_query_from_pairs(&query_pairs);
+            match with_notes_vault(root, |vault| {
+                Ok(vault
+                    .search(&query)
+                    .iter()
+                    .map(|note| note_json(vault, note, false))
+                    .collect::<Vec<_>>())
+            }) {
+                Ok(items) => json_response(200, serde_json::Value::Array(items)),
+                Err(error) => core_error_response(error),
+            }
+        }
+        ("POST", ["notes"]) => match read_json_body(&mut request) {
+            Ok(body) => {
+                let name = body
+                    .get("name")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default();
+                let folder_id = body.get("folderId").and_then(|value| value.as_u64());
+                let result = with_notes_vault(root, |vault| {
+                    let id = vault.create_note(name, folder_id, None)?;
+                    if let Some(input_properties) =
+                        body.get("properties").and_then(|value| value.as_object())
+                    {
+                        let properties = input_properties
+                            .iter()
+                            .filter(|(key, _)| !note_system_frontmatter_key(key))
+                            .map(|(key, value)| (key.clone(), json_to_yaml(value)))
+                            .collect::<std::collections::BTreeMap<_, _>>();
+                        if !properties.is_empty() {
+                            vault.update_note(
+                                id,
+                                NotePatch {
+                                    properties: Some(properties),
+                                    ..NotePatch::default()
+                                },
+                            )?;
+                        }
+                    }
+                    Ok(id)
+                });
+                match result {
+                    Ok(id) => json_response(200, json!({ "id": id })),
+                    Err(error) => core_error_response(error),
+                }
+            }
+            Err(response) => response,
+        },
+        ("PATCH", ["notes", id, "content"]) => {
+            match (id.parse::<u64>(), read_json_body(&mut request)) {
+                (Ok(id), Ok(body)) => {
+                    let content = body
+                        .get("content")
+                        .and_then(|value| value.as_str())
+                        .unwrap_or_default()
+                        .to_string();
+                    match with_notes_vault(root, |vault| {
+                        vault.update_note(
+                            id,
+                            NotePatch {
+                                content: Some(content),
+                                ..NotePatch::default()
+                            },
+                        )
+                    }) {
+                        Ok(()) => json_response(200, json!({ "message": "Note content updated" })),
+                        Err(error) => core_error_response(error),
+                    }
+                }
+                (Err(_), _) => error_response(404, "Note not found"),
+                (_, Err(response)) => response,
+            }
+        }
+        ("PATCH", ["notes", id, "properties"]) => {
+            match (id.parse::<u64>(), read_json_body(&mut request)) {
+                (Ok(id), Ok(body)) => {
+                    match with_notes_vault(root, |vault| {
+                        let note = vault.note(id).ok_or(CoreError::NoteNotFound(id))?.clone();
+                        let mut properties = note.properties.clone();
+                        let mut has_any_field = false;
+                        if let Some(input_properties) =
+                            body.get("properties").and_then(|value| value.as_object())
+                        {
+                            for (key, value) in input_properties {
+                                if note_system_frontmatter_key(key) {
+                                    continue;
+                                }
+                                properties.insert(key.clone(), json_to_yaml(value));
+                                has_any_field = true;
+                            }
+                        }
+                        if let Some(unset) = body.get("unset").and_then(|value| value.as_array()) {
+                            for key in unset.iter().filter_map(|value| value.as_str()) {
+                                if note_system_frontmatter_key(key) {
+                                    continue;
+                                }
+                                if properties.remove(key).is_some() {
+                                    has_any_field = true;
+                                }
+                            }
+                        }
+                        if !has_any_field {
+                            return Err(CoreError::InvalidInput(
+                                "need at least one field to update",
+                            ));
+                        }
+                        vault.update_note(
+                            id,
+                            NotePatch {
+                                properties: Some(properties),
+                                ..NotePatch::default()
+                            },
+                        )
+                    }) {
+                        Ok(()) => {
+                            json_response(200, json!({ "message": "Note properties updated" }))
+                        }
+                        Err(error) => core_error_response(error),
+                    }
+                }
+                (Err(_), _) => error_response(404, "Note not found"),
+                (_, Err(response)) => response,
+            }
+        }
+        ("POST", ["notes", id, "tags", tag_id]) => {
+            match (id.parse::<u64>(), tag_id.parse::<u64>()) {
+                (Ok(id), Ok(tag_id)) => match with_notes_vault(root, |vault| {
+                    let note = vault.note(id).ok_or(CoreError::NoteNotFound(id))?.clone();
+                    if vault.tags().iter().all(|tag| tag.id != tag_id) {
+                        return Err(CoreError::TagNotFound(tag_id));
+                    }
+                    let mut tags = note.tags.clone();
+                    if !tags.contains(&tag_id) {
+                        tags.push(tag_id);
+                    }
+                    vault.update_note(
+                        id,
+                        NotePatch {
+                            tags: Some(tags),
+                            ..NotePatch::default()
+                        },
+                    )
+                }) {
+                    Ok(()) => json_response(200, json!({ "message": "Tag added to note" })),
+                    Err(error) => core_error_response(error),
+                },
+                _ => error_response(404, "Note not found"),
+            }
+        }
+        ("DELETE", ["notes", id, "tags", tag_id]) => {
+            match (id.parse::<u64>(), tag_id.parse::<u64>()) {
+                (Ok(id), Ok(tag_id)) => match with_notes_vault(root, |vault| {
+                    let note = vault.note(id).ok_or(CoreError::NoteNotFound(id))?.clone();
+                    if vault.tags().iter().all(|tag| tag.id != tag_id) {
+                        return Err(CoreError::TagNotFound(tag_id));
+                    }
+                    if !note.tags.contains(&tag_id) {
+                        return Ok(false);
+                    }
+                    let tags = note
+                        .tags
+                        .iter()
+                        .copied()
+                        .filter(|existing| *existing != tag_id)
+                        .collect::<Vec<_>>();
+                    vault.update_note(
+                        id,
+                        NotePatch {
+                            tags: Some(tags),
+                            ..NotePatch::default()
+                        },
+                    )?;
+                    Ok(true)
+                }) {
+                    Ok(true) => json_response(200, json!({ "message": "Tag removed from note" })),
+                    Ok(false) => error_response(404, "Tag is not associated with this note"),
+                    Err(error) => core_error_response(error),
+                },
+                _ => error_response(404, "Note not found"),
+            }
+        }
+        ("PATCH", ["notes", id]) => match (id.parse::<u64>(), read_json_body(&mut request)) {
+            (Ok(id), Ok(body)) => {
+                let mut patch = NotePatch {
+                    name: body
+                        .get("name")
+                        .and_then(|value| value.as_str())
+                        .map(str::to_string),
+                    description: body.get("description").map(|value| {
+                        if value.is_null() {
+                            None
+                        } else {
+                            value.as_str().map(str::to_string)
+                        }
+                    }),
+                    folder_id: body.get("folderId").map(|value| value.as_u64()),
+                    tags: None,
+                    is_favorites: body
+                        .get("isFavorites")
+                        .and_then(|value| value.as_u64())
+                        .map(|value| value.min(1) as u8),
+                    is_deleted: body
+                        .get("isDeleted")
+                        .and_then(|value| value.as_u64())
+                        .map(|value| value.min(1) as u8),
+                    content: None,
+                    properties: None,
+                };
+                match with_notes_vault(root, |vault| {
+                    let current_deleted = vault
+                        .note(id)
+                        .ok_or(CoreError::NoteNotFound(id))?
+                        .is_deleted;
+                    let requested_deleted = patch.is_deleted;
+                    if requested_deleted.is_some_and(|deleted| deleted != current_deleted) {
+                        patch.is_deleted = None;
+                        if patch != NotePatch::default() {
+                            vault.update_note(id, patch)?;
+                        }
+                        if requested_deleted == Some(1) {
+                            vault.trash_note(id)?;
+                        } else {
+                            vault.restore_note(id)?;
+                        }
+                    } else {
+                        vault.update_note(id, patch)?;
+                    }
+                    Ok(())
+                }) {
+                    Ok(()) => json_response(200, json!({ "message": "Note updated" })),
+                    Err(error) => core_error_response(error),
+                }
+            }
+            (Err(_), _) => error_response(404, "Note not found"),
+            (_, Err(response)) => response,
+        },
+        ("GET", ["notes", id]) => match id.parse::<u64>() {
+            Ok(id) => match with_notes_vault(root, |vault| {
+                vault
+                    .note(id)
+                    .map(|note| note_json(vault, note, true))
+                    .ok_or(CoreError::NoteNotFound(id))
+            }) {
+                Ok(value) => json_response(200, value),
+                Err(CoreError::NoteNotFound(_)) => error_response(404, "Note not found"),
+                Err(error) => core_error_response(error),
+            },
+            Err(_) => error_response(404, "Note not found"),
+        },
+        ("DELETE", ["notes", id]) => match id.parse::<u64>() {
+            Ok(id) => match with_notes_vault(root, |vault| vault.delete_note_permanently(id)) {
+                Ok(()) => json_response(200, json!({ "message": "Note deleted" })),
+                Err(error) => core_error_response(error),
+            },
+            Err(_) => error_response(404, "Note not found"),
+        },
+        ("GET", ["note-folders"]) => match with_notes_vault(root, |vault| {
+            let mut folders = vault.folders().to_vec();
+            folders.sort_by(|left, right| right.created_at.cmp(&left.created_at));
+            Ok(folders.iter().map(note_folder_json).collect::<Vec<_>>())
+        }) {
+            Ok(items) => json_response(200, serde_json::Value::Array(items)),
+            Err(error) => core_error_response(error),
+        },
+        ("GET", ["note-folders", "tree"]) => {
+            match with_notes_vault(root, |vault| {
+                Ok(note_folder_tree_json(vault.folders(), None))
+            }) {
+                Ok(items) => json_response(200, serde_json::Value::Array(items)),
+                Err(error) => core_error_response(error),
+            }
+        }
+        ("POST", ["note-folders"]) => match read_json_body(&mut request) {
+            Ok(body) => {
+                let name = body
+                    .get("name")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default();
+                let parent_id = body.get("parentId").and_then(|value| value.as_u64());
+                match with_notes_vault(root, |vault| vault.create_folder(name, parent_id)) {
+                    Ok(id) => json_response(200, json!({ "id": id })),
+                    Err(error) => core_error_response(error),
+                }
+            }
+            Err(response) => response,
+        },
+        ("PATCH", ["note-folders", id]) => {
+            match (id.parse::<u64>(), read_json_body(&mut request)) {
+                (Ok(id), Ok(body)) => {
+                    let patch = FolderPatch {
+                        name: body
+                            .get("name")
+                            .and_then(|value| value.as_str())
+                            .map(str::to_string),
+                        icon: body.get("icon").map(|value| {
+                            if value.is_null() {
+                                None
+                            } else {
+                                value.as_str().map(str::to_string)
+                            }
+                        }),
+                        parent_id: body.get("parentId").map(|value| value.as_u64()),
+                        is_open: body
+                            .get("isOpen")
+                            .and_then(|value| value.as_u64())
+                            .map(|value| value.min(1) as u8),
+                        default_language: None,
+                        order_index: body.get("orderIndex").and_then(|value| value.as_u64()),
+                    };
+                    match with_notes_vault(root, |vault| vault.update_folder(id, patch)) {
+                        Ok(()) => json_response(200, json!({ "message": "Folder updated" })),
+                        Err(error) => core_error_response(error),
+                    }
+                }
+                (Err(_), _) => error_response(404, "Folder not found"),
+                (_, Err(response)) => response,
+            }
+        }
+        ("DELETE", ["note-folders", id]) => match id.parse::<u64>() {
+            Ok(id) => match with_notes_vault(root, |vault| vault.delete_folder(id)) {
+                Ok(()) => json_response(200, json!({ "message": "Folder deleted" })),
+                Err(error) => core_error_response(error),
+            },
+            Err(_) => error_response(404, "Folder not found"),
+        },
+        ("GET", ["note-tags"]) => match with_notes_vault(root, |vault| {
+            Ok(vault
+                .tags()
+                .iter()
+                .map(|tag| json!({ "id": tag.id, "name": tag.name }))
+                .collect::<Vec<_>>())
+        }) {
+            Ok(items) => json_response(200, serde_json::Value::Array(items)),
+            Err(error) => core_error_response(error),
+        },
+        ("POST", ["note-tags"]) => match read_json_body(&mut request) {
+            Ok(body) => {
+                let name = body
+                    .get("name")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default();
+                match with_notes_vault(root, |vault| vault.create_tag(name)) {
+                    Ok(id) => json_response(200, json!({ "id": id })),
+                    Err(error) => core_error_response(error),
+                }
+            }
+            Err(response) => response,
+        },
+        ("PATCH", ["note-tags", id]) => match (id.parse::<u64>(), read_json_body(&mut request)) {
+            (Ok(id), Ok(body)) => {
+                let name = body
+                    .get("name")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default();
+                match with_notes_vault(root, |vault| vault.update_tag(id, name)) {
+                    Ok(()) => json_response(200, json!({ "message": "Tag updated" })),
+                    Err(error) => core_error_response(error),
+                }
+            }
+            (Err(_), _) => error_response(404, "Tag not found"),
+            (_, Err(response)) => response,
+        },
+        ("DELETE", ["note-tags", id]) => match id.parse::<u64>() {
+            Ok(id) => match with_notes_vault(root, |vault| vault.delete_tag(id)) {
+                Ok(()) => json_response(200, json!({ "message": "Tag deleted" })),
+                Err(error) => core_error_response(error),
+            },
+            Err(_) => error_response(404, "Tag not found"),
+        },
         ("GET", ["system", "storage-vault-path"]) => {
             json_response(200, json!({ "vaultPath": root }))
         }
         ("GET", ["snippets", "counts"]) => match with_vault(root, |vault| {
             Ok(json!({
-                "total": vault.snippets().iter().filter(|snippet| snippet.is_deleted == 0).count(),
+                "total": vault.snippets().len(),
                 "trash": vault.snippets().iter().filter(|snippet| snippet.is_deleted == 1).count(),
             }))
         }) {
@@ -846,7 +1400,7 @@ fn handle_request(
         },
         ("PATCH", ["snippets", id]) => match (id.parse::<u64>(), read_json_body(&mut request)) {
             (Ok(id), Ok(body)) => {
-                let patch = SnippetPatch {
+                let mut patch = SnippetPatch {
                     name: body
                         .get("name")
                         .and_then(|value| value.as_str())
@@ -868,7 +1422,27 @@ fn handle_request(
                         .and_then(|value| value.as_u64())
                         .map(|value| value.min(1) as u8),
                 };
-                match with_vault(root, |vault| vault.update_snippet(id, patch)) {
+                match with_vault(root, |vault| {
+                    let current_deleted = vault
+                        .snippet(id)
+                        .ok_or(CoreError::SnippetNotFound(id))?
+                        .is_deleted;
+                    let requested_deleted = patch.is_deleted;
+                    if requested_deleted.is_some_and(|deleted| deleted != current_deleted) {
+                        patch.is_deleted = None;
+                        if patch != SnippetPatch::default() {
+                            vault.update_snippet(id, patch)?;
+                        }
+                        if requested_deleted == Some(1) {
+                            vault.trash_snippet(id)?;
+                        } else {
+                            vault.restore_snippet(id)?;
+                        }
+                    } else {
+                        vault.update_snippet(id, patch)?;
+                    }
+                    Ok(())
+                }) {
                     Ok(()) => json_response(200, json!({ "message": "Snippet updated" })),
                     Err(error) => core_error_response(error),
                 }

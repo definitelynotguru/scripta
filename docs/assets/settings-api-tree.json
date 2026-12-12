@@ -1863,7 +1863,7 @@
       "inert": false,
       "loopPhase": null,
       "fill": "#00000000",
-      "text": "Implemented endpoints: snippet, folder, tag, system vault-path, and code/notes/HTTP captures.",
+      "text": "Implemented endpoints: snippets, folders, tags, notes, note folders/tags/tasks, system vault-path, and captures.",
       "color": "#696969ff",
       "textStyle": {
         "size": 12.0,
@@ -1874,7 +1874,7 @@
         "family": "Inter"
       },
       "textSize": [
-        550.22,
+        643.73,
         15.0
       ],
       "baseline": 284.75,
@@ -1901,7 +1901,7 @@
       "inert": false,
       "loopPhase": null,
       "fill": "#00000000",
-      "text": "MCP, Swagger, semantic search, notes/HTTP entity routes, import/internal-link routes, and the remaining upstream API surface are not ported yet.",
+      "text": "MCP, Swagger, semantic search, HTTP entity routes, import/internal-link/dashboard/graph routes, and the remaining upstream API surface are not ported yet.",
       "color": "#696969ff",
       "textStyle": {
         "size": 12.0,
@@ -1912,7 +1912,7 @@
         "family": "Inter"
       },
       "textSize": [
-        838.3,
+        905.61,
         15.0
       ],
       "baseline": 309.75,
@@ -2467,7 +2467,7 @@
                           },
                           {
                             "role": "label",
-                            "name": "Implemented endpoints: snippet, folder, tag, system vault-path, and code/notes/HTTP captures.",
+                            "name": "Implemented endpoints: snippets, folders, tags, notes, note folders/tags/tasks, system vault-path, and captures.",
                             "bounds": [
                               304.0,
                               273.3,
@@ -2477,7 +2477,7 @@
                           },
                           {
                             "role": "label",
-                            "name": "MCP, Swagger, semantic search, notes/HTTP entity routes, import/internal-link routes, and the remaining upstream API surface are not ported yet.",
+                            "name": "MCP, Swagger, semantic search, HTTP entity routes, import/internal-link/dashboard/graph routes, and the remaining upstream API surface are not ported yet.",
                             "bounds": [
                               304.0,
                               298.3,

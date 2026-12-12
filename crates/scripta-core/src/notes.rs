@@ -61,6 +61,7 @@ pub struct NoteQuery {
     pub is_deleted: Option<u8>,
     pub is_inbox: Option<bool>,
     pub search: Option<String>,
+    pub search_name_only: bool,
     pub property_type: Option<String>,
     pub property_status: Option<String>,
     pub property_status_not: Option<String>,
@@ -569,6 +570,31 @@ impl NotesVault {
         Ok(id)
     }
 
+    /// Rename a notes-space tag.
+    ///
+    /// # Errors
+    /// Returns an error when the tag is missing or the new name is invalid or duplicated.
+    pub fn update_tag(&mut self, id: Id, name: &str) -> Result<()> {
+        let name = validate_entry_name(name, "tag")?;
+        if self
+            .tags
+            .iter()
+            .any(|tag| tag.id != id && tag.name.to_lowercase() == name.to_lowercase())
+        {
+            return Err(CoreError::NameConflict(format!(
+                "tag named {name} already exists"
+            )));
+        }
+        let tag = self
+            .tags
+            .iter_mut()
+            .find(|tag| tag.id == id)
+            .ok_or(CoreError::TagNotFound(id))?;
+        tag.name = name;
+        tag.updated_at = now_ms();
+        self.persist()
+    }
+
     /// Delete a notes-space tag and remove it from every note.
     ///
     /// # Errors
@@ -771,13 +797,14 @@ impl NotesVault {
                     })
                     && needle.as_ref().is_none_or(|needle| {
                         note.name.to_lowercase().contains(needle)
-                            || note.content.to_lowercase().contains(needle)
-                            || note
-                                .description
-                                .as_deref()
-                                .unwrap_or_default()
-                                .to_lowercase()
-                                .contains(needle)
+                            || (!query.search_name_only
+                                && (note.content.to_lowercase().contains(needle)
+                                    || note
+                                        .description
+                                        .as_deref()
+                                        .unwrap_or_default()
+                                        .to_lowercase()
+                                        .contains(needle)))
                     })
             })
             .cloned()
