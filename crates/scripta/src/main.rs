@@ -1916,7 +1916,9 @@ struct State {
     note_outline_content: String,
     note_link_status_filter: String,
     note_link_space_filter: String,
-    note_task_due_edit: TextEdit,
+    note_due_button_rect: Option<[f32; 4]>,
+    note_due_calendar_open: bool,
+    note_due_calendar_month: Option<NaiveDate>,
     note_dirty: bool,
     note_dirty_deadline: Option<f64>,
     note_search_deadline: Option<f64>,
@@ -2476,7 +2478,9 @@ impl State {
             note_outline_content: String::new(),
             note_link_status_filter: "all".into(),
             note_link_space_filter: "all".into(),
-            note_task_due_edit: TextEdit::new(""),
+            note_due_button_rect: None,
+            note_due_calendar_open: false,
+            note_due_calendar_month: None,
             note_dirty: false,
             note_dirty_deadline: None,
             note_search_deadline: None,
@@ -2927,18 +2931,12 @@ impl State {
                 serde_yaml::to_string(&note.properties).unwrap_or_default()
             };
             self.note_properties_edit.replace_text(properties);
-            self.note_task_due_edit.replace_text(
-                note.properties
-                    .get("due")
-                    .and_then(|value| value.as_str())
-                    .unwrap_or_default(),
-            );
         } else {
             self.note_editor.replace_text("");
             self.note_name_edit.replace_text("");
             self.note_properties_edit.replace_text("");
-            self.note_task_due_edit.replace_text("");
         }
+        self.note_due_calendar_open = false;
         self.sync_note_editor_blocks();
         self.note_annotation_filter = "all".into();
         self.note_dirty = false;
@@ -3023,7 +3021,6 @@ impl State {
             self.note_editor.replace_text("");
             self.note_name_edit.replace_text("");
             self.note_properties_edit.replace_text("");
-            self.note_task_due_edit.replace_text("");
         } else {
             self.selected_note = Some(id);
             self.notes_view = NotesView::Workspace;
@@ -4101,12 +4098,37 @@ impl State {
         self.update_note_task_property(id, "priority", priority);
     }
 
-    fn commit_note_task_due(&mut self) {
-        let Some(id) = self.selected_note else {
-            return;
-        };
-        let due = self.note_task_due_edit.text.trim().to_string();
-        self.update_note_task_property(id, "due", (!due.is_empty()).then_some(due.as_str()));
+    fn open_note_due_calendar(&mut self, id: Id) {
+        let due = self
+            .notes
+            .note(id)
+            .and_then(|note| note.properties.get("due"))
+            .and_then(|value| value.as_str())
+            .and_then(|value| NaiveDate::parse_from_str(value.trim(), "%Y-%m-%d").ok());
+        let base = due.unwrap_or_else(|| Local::now().date_naive());
+        self.note_due_calendar_month = NaiveDate::from_ymd_opt(base.year(), base.month(), 1);
+        self.note_due_calendar_open = true;
+    }
+
+    fn shift_note_due_calendar_month(&mut self, delta: i32) {
+        let current = self
+            .note_due_calendar_month
+            .unwrap_or_else(|| Local::now().date_naive());
+        let month_index = current.year() * 12 + current.month0() as i32 + delta;
+        let year = month_index.div_euclid(12);
+        let month0 = month_index.rem_euclid(12) as u32;
+        self.note_due_calendar_month = NaiveDate::from_ymd_opt(year, month0 + 1, 1);
+    }
+
+    fn choose_note_due_date(&mut self, id: Id, date: NaiveDate) {
+        let value = date.format("%Y-%m-%d").to_string();
+        self.update_note_task_property(id, "due", Some(&value));
+        self.note_due_calendar_open = false;
+    }
+
+    fn clear_note_due_date(&mut self, id: Id) {
+        self.update_note_task_property(id, "due", None);
+        self.note_due_calendar_open = false;
     }
 
     fn convert_note_task(&mut self, id: Id, task: bool) {
@@ -17143,7 +17165,7 @@ fn note_link_picker_overlay(s: &State) -> Option<El> {
     )
 }
 
-fn note_task_metadata_bar(s: &State, note: &Note) -> El {
+fn note_task_metadata_bar(_s: &State, note: &Note) -> El {
     let id = note.id;
     let status = note
         .properties
@@ -17170,9 +17192,9 @@ fn note_task_metadata_bar(s: &State, note: &Note) -> El {
         _ => "Todo",
     };
     let priority_label = match priority {
-        "low" => "Low priority",
-        "medium" => "Medium priority",
-        "high" => "High priority",
+        "low" => "Low",
+        "medium" => "Medium",
+        "high" => "High",
         _ => "No priority",
     };
     row()
@@ -17185,32 +17207,6 @@ fn note_task_metadata_bar(s: &State, note: &Note) -> El {
         .fill(MC.list)
         .child(
             row()
-                .key("note-task-complete")
-                .role("checkbox")
-                .label(if done {
-                    "Mark task as not done"
-                } else {
-                    "Mark task as done"
-                })
-                .focusable(true)
-                .size(22.0, 22.0)
-                .center()
-                .radius(4.0)
-                .fill(if done {
-                    MC.accent.alpha(0.35)
-                } else {
-                    MC.hover
-                })
-                .hover(MC.selected)
-                .on_press(move |s: &mut State, _: &mut Tx| s.toggle_note_task_done(id))
-                .child(if done {
-                    icon(&icons::CHECK, 13.0).color(MC.text_strong)
-                } else {
-                    text("").font(type_::LABEL)
-                }),
-        )
-        .child(
-            row()
                 .key("note-task-status")
                 .role("button")
                 .label(format!(
@@ -17220,6 +17216,7 @@ fn note_task_metadata_bar(s: &State, note: &Note) -> El {
                 .h(24.0)
                 .px(8.0)
                 .center()
+                .gap(5.0)
                 .radius(4.0)
                 .fill(MC.hover)
                 .hover(MC.selected)
@@ -17227,7 +17224,7 @@ fn note_task_metadata_bar(s: &State, note: &Note) -> El {
                     let menu = PopupMenu::new()
                         .item(PopupItem::new("status-todo", "Todo").checked(status_is_todo))
                         .item(
-                            PopupItem::new("status-in-progress", "In Progress")
+                            PopupItem::new("status-in-progress", "In progress")
                                 .checked(status_is_in_progress),
                         )
                         .item(
@@ -17248,6 +17245,12 @@ fn note_task_metadata_bar(s: &State, note: &Note) -> El {
                         },
                     );
                 })
+                .child(icon(&icons::CHECK, 12.0).color(match status {
+                    "done" => MC.success,
+                    "blocked" => MC.danger,
+                    "inProgress" => MC.accent,
+                    _ => MC.muted,
+                }))
                 .child(text(status_label).font(type_::LABEL).color(match status {
                     "done" => MC.success,
                     "blocked" => MC.danger,
@@ -17264,26 +17267,21 @@ fn note_task_metadata_bar(s: &State, note: &Note) -> El {
                 .h(24.0)
                 .px(8.0)
                 .center()
+                .gap(5.0)
                 .radius(4.0)
                 .fill(MC.hover)
                 .hover(MC.selected)
                 .on_press(move |_s: &mut State, tx: &mut Tx| {
                     let menu = PopupMenu::new()
                         .item(
-                            PopupItem::new("priority-none", "No Priority")
+                            PopupItem::new("priority-none", "No priority")
                                 .checked(priority_is_none),
                         )
+                        .item(PopupItem::new("priority-low", "Low").checked(priority_is_low))
                         .item(
-                            PopupItem::new("priority-low", "Low Priority").checked(priority_is_low),
+                            PopupItem::new("priority-medium", "Medium").checked(priority_is_medium),
                         )
-                        .item(
-                            PopupItem::new("priority-medium", "Medium Priority")
-                                .checked(priority_is_medium),
-                        )
-                        .item(
-                            PopupItem::new("priority-high", "High Priority")
-                                .checked(priority_is_high),
-                        );
+                        .item(PopupItem::new("priority-high", "High").checked(priority_is_high));
                     tx.popup_menu(
                         menu,
                         rune::PointerPress { x: 950.0, y: 96.0 },
@@ -17298,32 +17296,65 @@ fn note_task_metadata_bar(s: &State, note: &Note) -> El {
                         },
                     );
                 })
+                .child(icon(&icons::FLAG, 12.0).color(match priority {
+                    "high" => MC.danger,
+                    "medium" => rgb(245, 158, 11),
+                    "low" => rgb(56, 189, 248),
+                    _ => MC.faint,
+                }))
                 .child(text(priority_label).font(type_::LABEL).color(MC.text)),
         )
-        .child(text("Due").font(type_::LABEL).color(MC.faint))
-        .child(
-            text_input(&s.note_task_due_edit, type_::LABEL.mono())
-                .key("note-task-due-input")
-                .label("Task due date")
-                .placeholder("YYYY-MM-DD", MC.faint)
-                .single_line()
-                .color(MC.text)
-                .w(96.0)
+        .child({
+            let due_text = note
+                .properties
+                .get("due")
+                .and_then(|value| value.as_str())
+                .unwrap_or_default()
+                .trim()
+                .to_string();
+            let due_label = NaiveDate::parse_from_str(&due_text, "%Y-%m-%d")
+                .map(|date| date.format("%b %-d, %Y").to_string())
+                .unwrap_or(if due_text.is_empty() {
+                    "Due".into()
+                } else {
+                    due_text.clone()
+                });
+            row()
+                .key("note-task-due-button")
+                .role("button")
+                .label(format!(
+                    "Task due date {due_label}; activate to open calendar"
+                ))
+                .focusable(true)
                 .h(24.0)
-                .px(6.0)
-                .fill(MC.editor)
-                .on_edit(|s: &mut State| &mut s.note_task_due_edit)
-                .on_input_change(|s: &mut State, _: &mut Tx| s.commit_note_task_due()),
-        )
-        .child(small_icon_button(
-            "note-task-clear-due".into(),
-            &icons::X,
-            "Clear due date",
-            move |s: &mut State, _: &mut Tx| {
-                s.note_task_due_edit.replace_text("");
-                s.update_note_task_property(id, "due", None);
-            },
-        ))
+                .px(8.0)
+                .center()
+                .gap(5.0)
+                .radius(4.0)
+                .fill(MC.hover)
+                .hover(MC.selected)
+                .on_layout_tx(|s: &mut State, rect, tx: &mut Tx| {
+                    if s.note_due_button_rect != Some(rect) {
+                        s.note_due_button_rect = Some(rect);
+                    }
+                    tx.live_only();
+                })
+                .on_press(move |s: &mut State, _: &mut Tx| s.open_note_due_calendar(id))
+                .child(icon(&icons::CALENDAR, 12.0).color(if due_text.is_empty() {
+                    MC.faint
+                } else {
+                    MC.text
+                }))
+                .child(
+                    text(due_label)
+                        .font(type_::LABEL)
+                        .color(if due_text.is_empty() {
+                            MC.faint
+                        } else {
+                            MC.text
+                        }),
+                )
+        })
         .into()
 }
 
@@ -25441,6 +25472,192 @@ fn http_history_dialog_overlay(s: &State, window_width: f32, window_height: f32)
     )
 }
 
+fn note_due_calendar_overlay(s: &State, window_width: f32, window_height: f32) -> Option<El> {
+    if !s.note_due_calendar_open {
+        return None;
+    }
+    let note = s.selected_note_obj().cloned()?;
+    let id = note.id;
+    let month = s
+        .note_due_calendar_month
+        .unwrap_or_else(|| Local::now().date_naive());
+    let first = NaiveDate::from_ymd_opt(month.year(), month.month(), 1)?;
+    let today = Local::now().date_naive();
+    let selected = note
+        .properties
+        .get("due")
+        .and_then(|value| value.as_str())
+        .and_then(|value| NaiveDate::parse_from_str(value.trim(), "%Y-%m-%d").ok());
+
+    let mut weekday_header = row().w_full().h(22.0).center_y();
+    for weekday in ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"] {
+        weekday_header = weekday_header.child(
+            row()
+                .w(34.0)
+                .center()
+                .child(text(weekday).font(type_::LABEL).color(MC.faint)),
+        );
+    }
+
+    let start_offset = first.weekday().num_days_from_sunday() as i64;
+    let mut grid = col().w_full().gap(2.0);
+    for week in 0..6 {
+        let mut line = row().w_full().h(28.0).center_y();
+        for weekday in 0..7 {
+            let offset = week * 7 + weekday;
+            let date = first + chrono::Duration::days(offset as i64 - start_offset);
+            let in_month = date.month() == first.month() && date.year() == first.year();
+            let is_selected = selected == Some(date);
+            let is_today = date == today;
+            let key_date = if in_month {
+                format!("note-due-day-{}", date.day())
+            } else {
+                format!("note-due-adjacent-{}", date.format("%Y-%m-%d"))
+            };
+            line =
+                line.child(
+                    row()
+                        .key(key_date)
+                        .role("button")
+                        .label(format!("Choose due date {}", date.format("%B %-d, %Y")))
+                        .focusable(true)
+                        .w(34.0)
+                        .h(26.0)
+                        .center()
+                        .radius(4.0)
+                        .fill(if is_selected {
+                            MC.accent.alpha(0.42)
+                        } else {
+                            Color::TRANSPARENT
+                        })
+                        .border(
+                            1.0,
+                            if is_today {
+                                MC.accent
+                            } else {
+                                Color::TRANSPARENT
+                            },
+                        )
+                        .hover(MC.hover)
+                        .on_press(move |s: &mut State, _: &mut Tx| {
+                            s.choose_note_due_date(id, date);
+                        })
+                        .child(text(date.day().to_string()).font(type_::LABEL).color(
+                            if is_selected {
+                                MC.text_strong
+                            } else if in_month {
+                                MC.text
+                            } else {
+                                MC.faint
+                            },
+                        )),
+                );
+        }
+        grid = grid.child(line);
+    }
+
+    let mut footer = row().w_full().h(28.0).center_y();
+    if selected.is_some() {
+        footer = footer.child(
+            row()
+                .key("note-due-clear")
+                .role("button")
+                .label("Clear due date")
+                .focusable(true)
+                .w_full()
+                .h(24.0)
+                .px(8.0)
+                .center_y()
+                .gap(5.0)
+                .radius(4.0)
+                .fill(Color::TRANSPARENT)
+                .hover(MC.hover)
+                .on_press(move |s: &mut State, _: &mut Tx| s.clear_note_due_date(id))
+                .child(icon(&icons::X, 11.0).color(MC.muted))
+                .child(text("Clear due date").font(type_::LABEL).color(MC.text)),
+        );
+    }
+
+    let dialog = col()
+        .key("note-due-calendar")
+        .role("dialog")
+        .label("Choose task due date")
+        .w(260.0)
+        .px(10.0)
+        .py(9.0)
+        .gap(6.0)
+        .radius(7.0)
+        .fill(MC.list)
+        .border(1.0, MC.border)
+        .on_press(|_: &mut State, _: &mut Tx| {})
+        .child(
+            row()
+                .w_full()
+                .h(28.0)
+                .center_y()
+                .child(
+                    row()
+                        .key("note-due-prev-month")
+                        .role("button")
+                        .label("Previous month")
+                        .focusable(true)
+                        .size(24.0, 24.0)
+                        .center()
+                        .radius(4.0)
+                        .hover(MC.hover)
+                        .on_press(|s: &mut State, _: &mut Tx| {
+                            s.shift_note_due_calendar_month(-1);
+                        })
+                        .child(text("‹").font(type_::BODY).color(MC.text)),
+                )
+                .child(
+                    text(first.format("%B %Y").to_string())
+                        .font(type_::TITLE)
+                        .color(MC.text_strong)
+                        .truncate()
+                        .grow(1.0),
+                )
+                .child(
+                    row()
+                        .key("note-due-next-month")
+                        .role("button")
+                        .label("Next month")
+                        .focusable(true)
+                        .size(24.0, 24.0)
+                        .center()
+                        .radius(4.0)
+                        .hover(MC.hover)
+                        .on_press(|s: &mut State, _: &mut Tx| {
+                            s.shift_note_due_calendar_month(1);
+                        })
+                        .child(text("›").font(type_::BODY).color(MC.text)),
+                ),
+        )
+        .child(weekday_header)
+        .child(grid)
+        .child(footer);
+
+    let anchor = s
+        .note_due_button_rect
+        .unwrap_or([window_width - 320.0, 84.0, 110.0, 24.0]);
+    let popup_width = 260.0;
+    let popup_height = 292.0;
+    let x = anchor[0].clamp(8.0, (window_width - popup_width - 8.0).max(8.0));
+    let y = (anchor[1] + anchor[3] + 6.0)
+        .min((window_height - popup_height - 8.0).max(8.0))
+        .max(8.0);
+
+    Some(
+        row()
+            .key("note-due-backdrop")
+            .absolute(0.0, 0.0)
+            .w(window_width)
+            .h(window_height)
+            .on_press(|s: &mut State, _: &mut Tx| s.note_due_calendar_open = false)
+            .child(dialog.absolute(x, y)),
+    )
+}
+
 fn note_import_dialog_overlay(s: &State, window_width: f32, window_height: f32) -> Option<El> {
     let dialog = s.note_import_dialog.as_ref()?;
     let file_names = dialog
@@ -27363,6 +27580,9 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     if let Some(picker) = language_picker_overlay(s, window_height) {
         overlays.push(picker);
+    }
+    if let Some(calendar) = note_due_calendar_overlay(s, window_width, window_height) {
+        overlays.push(calendar);
     }
     if let Some(import) = note_import_dialog_overlay(s, window_width, window_height) {
         overlays.push(import);

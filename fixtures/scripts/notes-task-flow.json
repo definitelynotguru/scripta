@@ -7,8 +7,8 @@
   {"t":1.7,"type":"menu-pick","id":"status-in-progress"},
   {"t":2.0,"type":"tap","key":"note-task-priority"},
   {"t":2.25,"type":"menu-pick","id":"priority-high"},
-  {"t":2.55,"type":"tap","key":"note-task-due-input"},
-  {"t":2.65,"type":"paste","text":"2026-12-15"},
-  {"t":2.95,"type":"tap","key":"note-task-row-toggle-2"},
-  {"t":3.3,"type":"mark","name":"done"}
+  {"t":2.55,"type":"tap","key":"note-task-due-button"},
+  {"t":2.9,"type":"tap","key":"note-due-day-15"},
+  {"t":3.2,"type":"tap","key":"note-task-row-toggle-10"},
+  {"t":3.55,"type":"mark","name":"done"}
 ]

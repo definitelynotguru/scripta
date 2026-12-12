@@ -1,0 +1,8 @@
+[
+  {"t":0.12,"type":"tap","key":"space-notes"},
+  {"t":0.35,"type":"tap","key":"new-note-kind-menu"},
+  {"t":0.7,"type":"menu-pick","id":"task"},
+  {"t":1.15,"type":"tap","key":"new-note"},
+  {"t":1.55,"type":"tap","key":"note-task-due-button"},
+  {"t":1.95,"type":"mark","name":"open"}
+]
