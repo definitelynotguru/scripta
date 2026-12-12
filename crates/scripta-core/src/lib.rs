@@ -119,7 +119,7 @@ pub use notes_inspect::{
 };
 pub use preferences::{AppPreferences, PreferencesStore};
 pub use semantic::{CorpusEntry, Embedder, FastEmbedder, SemanticIndex, keyword_score};
-pub use i18n::{locale_names, resolve_locale, system_locale, translate};
+pub use i18n::{locale_names, resolve_locale, system_locale, translate, translate_with};
 pub use cloud::{CloudDownloadQueue, CloudDownloadStatus, CloudProbe, FileAvailability, set_simulation_for_tests};
 pub use license::{LicensePayload, LicenseStore, StoredLicense, verify_license_key};
 pub use formatter::{FormatOutcome, format_code, format_json_native, is_formattable_language, parser_for_language};

@@ -4355,11 +4355,15 @@ mod semantic_support {
 
 
 mod i18n_support {
-    use scripta_core::{resolve_locale, translate};
+    use scripta_core::{resolve_locale, translate, translate_with};
 
     #[test]
     fn translates_catalog_keys_per_locale() {
         assert_eq!(translate("de_DE", "menu.edit.label"), "Bearbeiten");
+        assert_eq!(translate("de_DE", "ui.common.inbox"), "Posteingang");
+        assert_eq!(translate("de_DE", "ui.common.library"), "Bibliothek");
+        assert_eq!(translate("de_DE", "ui.spaces.code.allSnippets"), "Alle Snippets");
+        assert_eq!(translate_with("en_US", "ui.commandPalette.scopedPlaceholder", &[("space", "Code")]), "Search in Code...");
         assert_eq!(translate("en_US", "menu.edit.label"), "Edit");
     }
 

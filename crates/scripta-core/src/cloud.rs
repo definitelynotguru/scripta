@@ -164,7 +164,6 @@ struct ActiveDownload {
     reader: Option<Child>,
     started: Instant,
     previous_probe: Option<(u64, u64)>,
-    last_poll: Instant,
 }
 
 enum Completion {
@@ -309,7 +308,6 @@ impl CloudDownloadQueue {
                     reader,
                     started: now,
                     previous_probe: None,
-                    last_poll: now,
                 },
             );
         }

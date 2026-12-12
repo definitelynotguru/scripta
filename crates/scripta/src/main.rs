@@ -11713,7 +11713,7 @@ fn trash_sidebar_row(s: &State) -> El {
         })
         .child(icon(&icons::TRASH, 13.0).color(MC.muted))
         .child(
-            text("Trash")
+            text(tr(s, "ui.common.trash"))
                 .font(type_::BODY)
                 .color(if selected { MC.text_strong } else { MC.text })
                 .grow(1.0)
@@ -11734,14 +11734,14 @@ fn trash_sidebar_row(s: &State) -> El {
         )
 }
 
-fn sidebar_heading(label: &'static str, action_key: &'static str) -> El {
+fn sidebar_heading(label: &str, action_key: &'static str) -> El {
     row()
         .key(format!("heading-{label}"))
         .w_full()
         .h(24.0)
         .px(8.0)
         .center_y()
-        .child(text(label).font(type_::SECTION).color(MC.faint).grow(1.0))
+        .child(text(label.to_string()).font(type_::SECTION).color(MC.faint).grow(1.0))
         .child(small_icon_button(
             action_key.into(),
             &icons::PLUS,
@@ -12103,7 +12103,7 @@ fn sidebar(s: &State) -> El {
             sidebar_row(
                 "library-inbox".into(),
                 &icons::INBOX,
-                "Inbox".into(),
+                tr(s, "ui.common.inbox").into(),
                 s.selected_folder.is_none()
                     && s.selected_tag.is_none()
                     && s.library_mode == LibraryMode::Inbox,
@@ -12125,7 +12125,7 @@ fn sidebar(s: &State) -> El {
             sidebar_row(
                 "library-favorites".into(),
                 &icons::STAR,
-                "Favorites".into(),
+                tr(s, "ui.common.favorites").into(),
                 s.selected_folder.is_none()
                     && s.selected_tag.is_none()
                     && s.library_mode == LibraryMode::Favorites,
@@ -12143,7 +12143,7 @@ fn sidebar(s: &State) -> El {
             sidebar_row(
                 "library-all".into(),
                 &icons::LIBRARY,
-                "All Snippets".into(),
+                tr(s, "ui.spaces.code.allSnippets").into(),
                 s.selected_folder.is_none()
                     && s.selected_tag.is_none()
                     && s.library_mode == LibraryMode::All,
@@ -12192,7 +12192,7 @@ fn sidebar(s: &State) -> El {
                 .px(8.0)
                 .center_y()
                 .child(
-                    text("Code Snippets")
+                    text(tr(s, "ui.spaces.code.title"))
                         .font(type_::BODY)
                         .color(MC.text_strong)
                         .grow(1.0),
@@ -12216,7 +12216,7 @@ fn sidebar(s: &State) -> El {
                         .w_full()
                         .gap(1.0)
                         .child(
-                            text("LIBRARY")
+                            text(tr(s, "ui.common.library").to_uppercase())
                                 .font(type_::SECTION)
                                 .color(MC.faint)
                                 .px(8.0)
@@ -12228,7 +12228,7 @@ fn sidebar(s: &State) -> El {
                     col()
                         .w_full()
                         .gap(1.0)
-                        .child(sidebar_heading("FOLDERS", "add-folder"))
+                        .child(sidebar_heading(&tr(s, "ui.common.folders").to_uppercase(), "add-folder"))
                         .child(folder_col),
                 ),
         )
@@ -12240,7 +12240,7 @@ fn sidebar(s: &State) -> El {
                 .gap(1.0)
                 .py(4.0)
                 .child(
-                    text("TAGS")
+                    text(tr(s, "ui.common.tags").to_uppercase())
                         .font(type_::SECTION)
                         .color(MC.faint)
                         .px(8.0)
@@ -12335,7 +12335,6 @@ fn snippet_row_content(snippet: &scripta_core::Snippet, location: &str, compact:
                         .color(MC.faint),
                 );
         }
-        row_content = row_content;
         return row_content;
     }
     if compact {
@@ -12418,7 +12417,7 @@ fn snippet_row(s: &State, index: usize) -> El {
         .map_or_else(
             || {
                 if snippet.is_deleted == 1 {
-                    "Trash".into()
+                    tr(s, "ui.common.trash").into()
                 } else {
                     "Inbox".into()
                 }
@@ -15178,7 +15177,7 @@ fn notes_sidebar(s: &State) -> El {
                         .w_full()
                         .gap(1.0)
                         .child(
-                            text("LIBRARY")
+                            text(tr(s, "ui.common.library").to_uppercase())
                                 .font(type_::SECTION)
                                 .color(MC.faint)
                                 .px(8.0)
@@ -15228,7 +15227,7 @@ fn notes_sidebar(s: &State) -> El {
                         .w_full()
                         .gap(1.0)
                         .child(
-                            text("TAGS")
+                            text(tr(s, "ui.common.tags").to_uppercase())
                                 .font(type_::SECTION)
                                 .color(MC.faint)
                                 .px(8.0)
@@ -21081,7 +21080,7 @@ fn http_sidebar(s: &State) -> El {
             sidebar_row(
                 "http-library-trash".into(),
                 &icons::TRASH,
-                "Trash".into(),
+                tr(s, "ui.common.trash").into(),
                 s.http_library_mode == LibraryMode::Trash,
                 0.0,
                 MC.muted,
@@ -21234,7 +21233,7 @@ fn http_sidebar(s: &State) -> El {
                         .w_full()
                         .gap(1.0)
                         .child(
-                            text("LIBRARY")
+                            text(tr(s, "ui.common.library").to_uppercase())
                                 .font(type_::SECTION)
                                 .color(MC.faint)
                                 .px(8.0)

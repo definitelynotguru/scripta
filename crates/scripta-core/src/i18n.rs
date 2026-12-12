@@ -62,6 +62,16 @@ pub fn locale_names() -> &'static [(&'static str, &'static str)] {
 
 /// Translate `key` (already namespace-qualified like `menu.app.quit`) in
 /// `locale`, falling back per-key to en_US and finally to the key itself.
+/// Translate with `{{variable}}` interpolation, matching i18next's
+/// double-brace syntax massCode strings use.
+pub fn translate_with(locale: &str, key: &str, vars: &[(&str, &str)]) -> String {
+    let mut text = translate(locale, key);
+    for (name, value) in vars {
+        text = text.replace(&format!("{{{{{name}}}}}"), value);
+    }
+    text
+}
+
 pub fn translate(locale: &str, key: &str) -> String {
     let (ns, path) = key.split_once('.').unwrap_or(("ui", key));
     let cats = catalogs();
