@@ -22,3 +22,15 @@ sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "7f249a58d5981
 parley_engine = { git = "https://github.com/anomalyco/rune", rev = "7f249a58d598119ec15a6df28c124e6b2a9f012f" }
 wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "7f249a58d598119ec15a6df28c124e6b2a9f012f" }
 naga = { git = "https://github.com/anomalyco/rune", rev = "7f249a58d598119ec15a6df28c124e6b2a9f012f" }
+
+# Neural-inference crates are unusable in unoptimized dev builds (a batch of
+# embeddings takes minutes instead of seconds). Optimize just these packages
+# while keeping the rest of the dev profile fast to compile.
+[profile.dev.package.candle-core]
+opt-level = 3
+
+[profile.dev.package.candle-nn]
+opt-level = 3
+
+[profile.dev.package.candle-transformers]
+opt-level = 3

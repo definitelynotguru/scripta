@@ -175,7 +175,7 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 | Math | locale/decimals/date format | **partial**: persisted locale, decimal places, and date format exist with live previews and apply to math results; live rate settings missing |
 | HTTP | transport, history, wrapping, preview default, response focus, certificate validation | **partial**: persisted default timeout/max redirects/follow redirects/certificate verification/URL encoding apply to HTTP execution when requests do not override them; remaining panes/options missing |
 | AI | provider/model/key/settings/prompt history | **missing** |
-| Semantic search | embedding model/index management/status | **missing** |
+| Semantic search | embedding model/index management/status | **partial**: local neural index (all-MiniLM-L6-v2 via pure-Rust candle inference) with settings pane, enable toggle, status/reindex controls; embeddinggemma parity impossible — ONNX prebuilts need newer glibc |
 | API | local HTTP API port, MCP server enable/edit permissions, integrations token | **partial**: persisted loopback port, enable/disable integration access, SHA-256-token generation/preview/revocation, live authorization updates, MCP enable and MCP edit-permission toggles applying without restart, and server-status display exist; full upstream navigation placement and restart-free port rebind are missing |
 | Updates | auto update setting/version state | **missing** |
 | Supporter | license/donation state | **missing** |
@@ -192,7 +192,7 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 | System API | vault path/cache reset/vault doctor | **partial**: the loopback vault-path endpoint is implemented; cache reset, Vault Doctor mutation, storage-sync notifications, and remaining system routes are missing |
 | MCP server | streamable-HTTP `/mcp` with massCode's 24-tool registry, integration auth, origin/host validation, revision-checked editing permission model | **partial**: JSON-RPC initialize/ping/tools/list/tools/call over POST with all 24 upstream tools (search, get_item, list_structure, vault create/update/trash/restore/organize, note links, HTTP collections/requests/preview/history/execute), canonical sorted-key content revisions, 2 MiB request and result limits, entry-name validation, tag auto-creation, FOLDER_NOT_EMPTY/INVALID_PARENT/FRAGMENT_AMBIGUOUS/CONFLICT error taxonomy, and preferences-gated editing exist; verified end-to-end through the API harness. SSE stream sessions, upstream zod input validation messages, PsychoScript execution inside MCP runs, exact collection merge semantics in previews, cloud-download states, partial-write detection granularity, and exact upstream error message texts in all paths are missing |
 | Browser clipper integration | token-authenticated external capture endpoint | **partial**: CORS-enabled integration-token capture endpoint creates code snippets, notes, and HTTP requests with upstream name resolution/sanitization/source metadata; strict DTO validation, browser-extension UI, and exact cloud/error semantics are missing |
-| Semantic search | local embedding index and async semantic search | **missing** |
+| Semantic search | local embedding index and async semantic search | **partial**: background worker indexes snippets/notes/http with incremental content-hash sync, hybrid 0.65·meaning+0.35·keyword ranking blended into the command palette; no z-score statistics, no excerpt rendering, no per-folder filter scoping |
 
 ## Immediate implementation order
 

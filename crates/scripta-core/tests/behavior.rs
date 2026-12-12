@@ -4258,3 +4258,97 @@ fn notes_graph_viewport_matches_masscode_reset_math() {
     assert_eq!(notes_graph_node_radius(81, false), 12.0);
     assert_eq!(notes_graph_node_radius(36, true), 8.0);
 }
+
+mod semantic_support {
+    use scripta_core::{CorpusEntry, Embedder, SemanticIndex, keyword_score};
+
+    pub struct FakeEmbedder {
+        pub calls: usize,
+    }
+
+    impl Embedder for FakeEmbedder {
+        fn embed(&mut self, texts: &[String]) -> Result<Vec<Vec<f32>>, String> {
+            self.calls += 1;
+            Ok(texts
+                .iter()
+                .map(|text| {
+                    // Deterministic hashing embedder: vector component per byte bucket.
+                    let mut vector = vec![0.0f32; 384];
+                    for byte in text.bytes() {
+                        vector[(byte as usize) % 384] += 1.0;
+                    }
+                    vector
+                })
+                .collect())
+        }
+
+        fn dimensions(&self) -> usize {
+            384
+        }
+    }
+
+    #[test]
+    fn sync_embeds_only_new_or_changed_entries() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("index.json");
+        let mut index = SemanticIndex::open(&path).unwrap();
+        let mut embedder = FakeEmbedder { calls: 0 };
+        let entries = vec![
+            CorpusEntry::new("snippet", 1, "alpha", "first body"),
+            CorpusEntry::new("snippet", 2, "beta", "second body"),
+        ];
+        index
+            .sync(&entries, &mut embedder, |_, _| {})
+            .expect("first sync");
+        assert_eq!(index.len(), 2);
+        assert!(embedder.calls > 0);
+        let calls_after_first = embedder.calls;
+
+        index
+            .sync(&entries, &mut embedder, |_, _| {})
+            .expect("unchanged sync");
+        assert_eq!(embedder.calls, calls_after_first, "unchanged entries must not re-embed");
+
+        let changed = vec![
+            CorpusEntry::new("snippet", 1, "alpha", "first body"),
+            CorpusEntry::new("snippet", 2, "beta", "edited body"),
+        ];
+        index
+            .sync(&changed, &mut embedder, |_, _| {})
+            .expect("changed sync");
+        assert!(embedder.calls > calls_after_first, "edited entry must re-embed");
+
+        // Persistence round-trip.
+        let reopened = SemanticIndex::open(&path).unwrap();
+        assert_eq!(reopened.len(), 2);
+    }
+
+    #[test]
+    fn rank_orders_by_cosine_similarity() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("index.json");
+        let mut index = SemanticIndex::open(&path).unwrap();
+        let mut embedder = FakeEmbedder { calls: 0 };
+        let entries = vec![
+            CorpusEntry::new("snippet", 1, "rust helper", "aaaa"),
+            CorpusEntry::new("note", 2, "other", "zzzz"),
+        ];
+        index.sync(&entries, &mut embedder, |_, _| {}).unwrap();
+        let mut query_embedder = FakeEmbedder { calls: 0 };
+        let query = query_embedder.embed(&["aaaa".to_string()]).unwrap().remove(0);
+        let ranked = index.rank(&query, 10);
+        assert_eq!(ranked.len(), 2);
+        assert_eq!(ranked[0].0, "snippet:1", "identical text must rank first");
+        assert!(ranked[0].4 > ranked[1].4);
+    }
+
+    #[test]
+    fn keyword_score_weights_title_over_body() {
+        let title_hit = keyword_score("rust", "rust helpers", "unrelated");
+        let body_hit = keyword_score("rust", "helpers", "some rust code");
+        let miss = keyword_score("rust", "helpers", "unrelated");
+        assert!(title_hit > body_hit);
+        assert!(body_hit > miss);
+        assert_eq!(miss, 0.0);
+    }
+}

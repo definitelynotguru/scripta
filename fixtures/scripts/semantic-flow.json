@@ -1,0 +1,9 @@
+[
+  {"t":0.1,"type":"tap","key":"open-preferences"},
+  {"t":1.0,"type":"tap","key":"settings-section-9"},
+  {"t":2.0,"type":"tap","key":"setting-semantic-enabled"},
+  {"t":8.0,"type":"key","name":"k","cmd":true},
+  {"t":9.5,"type":"tap","key":"command-palette-search"},
+  {"t":10.5,"type":"paste","text":"retry logic for flaky network calls"},
+  {"t":22.0,"type":"mark","name":"done"}
+]

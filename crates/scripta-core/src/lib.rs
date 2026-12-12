@@ -24,6 +24,7 @@ mod notes_export;
 mod notes_graph;
 mod notes_inspect;
 mod preferences;
+mod semantic;
 mod snippet_import;
 mod vault;
 
@@ -111,6 +112,17 @@ pub use notes_inspect::{
     remap_collapsed_note_headings,
 };
 pub use preferences::{AppPreferences, PreferencesStore};
+pub use semantic::{CorpusEntry, Embedder, FastEmbedder, SemanticIndex, keyword_score};
+
+/// Install the aws-lc-rs rustls crypto provider once per process. With both
+/// `ring` and `aws-lc-rs` in the dependency tree (ureq 2.x via hf-hub uses
+/// ring, ureq 3.x uses aws-lc-rs), rustls cannot pick a default and panics.
+pub fn install_crypto_provider() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+    });
+}
 pub use snippet_import::{
     SnippetImportContent, SnippetImportFile, SnippetImportParseResult, SnippetImportPreview,
     SnippetImportSource, SnippetImportSummary, apply_snippet_import, apply_snippet_import_result,

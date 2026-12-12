@@ -1854,6 +1854,15 @@ struct State {
     http_runtime_evaluation: Option<HttpRuntimeEvaluation>,
     http_response_receiver: Option<std::sync::mpsc::Receiver<HttpJobResult>>,
     update_receiver: Option<std::sync::mpsc::Receiver<UpdateCheckResult>>,
+    semantic_sender: Option<std::sync::mpsc::Sender<SemanticJob>>,
+    semantic_event_receiver: Option<std::sync::mpsc::Receiver<SemanticEvent>>,
+    semantic_status: String,
+    semantic_indexed: usize,
+    semantic_progress_done: usize,
+    semantic_progress_total: usize,
+    semantic_palette_hits: Vec<(String, String, u64, String, f32)>,
+    semantic_last_query: String,
+    semantic_query_seq: u64,
     update_result: Option<UpdateCheckResult>,
     update_manual: bool,
     update_next_check: f64,
@@ -2468,6 +2477,15 @@ impl State {
             http_runtime_evaluation: None,
             http_response_receiver: None,
             update_receiver: None,
+            semantic_sender: None,
+            semantic_event_receiver: None,
+            semantic_status: "off".into(),
+            semantic_indexed: 0,
+            semantic_progress_done: 0,
+            semantic_progress_total: 0,
+            semantic_palette_hits: Vec::new(),
+            semantic_last_query: String::new(),
+            semantic_query_seq: 0,
             update_result: None,
             update_manual: false,
             update_next_check: 5.0,
@@ -2739,6 +2757,9 @@ impl State {
             state.restore_window_size = Some(size);
         }
         state.watch_fingerprint = vault_fingerprint(&state.root);
+        if state.preferences.preferences().semantic_search_enabled {
+            state.semantic_start();
+        }
         if let Some(width) = persisted.sidebar_width {
             state.sidebar_width = width.clamp(160.0, 420.0);
         }
@@ -5864,6 +5885,76 @@ runtime:
         self.update_preferences(|preferences| {
             preferences.notes_editor_line_numbers = !preferences.notes_editor_line_numbers;
         });
+    }
+
+    fn semantic_corpus(&self) -> Vec<scripta_core::CorpusEntry> {
+        let mut entries = Vec::new();
+        for snippet in self.vault.snippets() {
+            if snippet.is_deleted != 0 {
+                continue;
+            }
+            let mut text = snippet.description.clone().unwrap_or_default();
+            for fragment in &snippet.fragments {
+                text.push('\n');
+                text.push_str(&fragment.label);
+                text.push('\n');
+                text.push_str(fragment.value.chars().take(2000).collect::<String>().as_str());
+            }
+            entries.push(scripta_core::CorpusEntry::new("snippet", snippet.id, &snippet.name, &text));
+        }
+        for note in self.notes.notes() {
+            if note.is_deleted != 0 {
+                continue;
+            }
+            let text: String = note.content.chars().take(4000).collect();
+            entries.push(scripta_core::CorpusEntry::new("note", note.id, &note.name, &text));
+        }
+        for request in self.http.requests() {
+            let text = format!("{} {} {}", request.method, request.url, request.description.clone());
+            entries.push(scripta_core::CorpusEntry::new("http", request.id, &request.name, &text));
+        }
+        entries
+    }
+
+    fn semantic_start(&mut self) {
+        if self.semantic_sender.is_some() {
+            return;
+        }
+        let (sender, receiver) = spawn_semantic_worker();
+        let corpus = self.semantic_corpus();
+        let _ = sender.send(SemanticJob::Reindex(corpus));
+        self.semantic_sender = Some(sender);
+        self.semantic_event_receiver = Some(receiver);
+        self.semantic_status = "loading".into();
+    }
+
+    fn semantic_stop(&mut self) {
+        self.semantic_sender = None;
+        self.semantic_event_receiver = None;
+        self.semantic_status = "off".into();
+        self.semantic_palette_hits = Vec::new();
+    }
+
+    fn semantic_reindex(&mut self) {
+        if let Some(sender) = &self.semantic_sender {
+            let corpus = self.semantic_corpus();
+            let _ = sender.send(SemanticJob::Reindex(corpus));
+            if self.semantic_status == "ready" {
+                self.semantic_status = "indexing".into();
+            }
+        }
+    }
+
+    fn toggle_semantic_search(&mut self) {
+        let enabled = !self.preferences.preferences().semantic_search_enabled;
+        self.update_preferences(|preferences| {
+            preferences.semantic_search_enabled = enabled;
+        });
+        if enabled {
+            self.semantic_start();
+        } else {
+            self.semantic_stop();
+        }
     }
 
     fn toggle_compact_list_mode(&mut self) {
@@ -9059,6 +9150,32 @@ log: {log}"
             }
         }
 
+        if self.semantic_status == "ready"
+            && self.semantic_last_query == display_query
+            && !self.semantic_palette_hits.is_empty()
+        {
+            for (rank, (key, kind, id, title, meaning)) in self.semantic_palette_hits.iter().enumerate() {
+                if *meaning < 0.35 {
+                    continue;
+                }
+                let target = match kind.as_str() {
+                    "snippet" => CommandPaletteTarget::Snippet(*id),
+                    "note" => CommandPaletteTarget::Note(*id),
+                    "http" => CommandPaletteTarget::HttpRequest(*id),
+                    _ => continue,
+                };
+                let _ = key;
+                scored.push((
+                    6 + rank,
+                    CommandPaletteResult {
+                        title: title.clone(),
+                        subtitle: format!("✦ meaning match ({:.0}%)", meaning * 100.0),
+                        target,
+                    },
+                ));
+            }
+        }
+
         scored.sort_by(|(left_score, left), (right_score, right)| {
             left_score
                 .cmp(right_score)
@@ -11023,6 +11140,38 @@ fn space_rail(s: &State) -> El {
             s.active_space,
         ))
         .child(spacer())
+        .child(if s.semantic_status == "indexing" || s.semantic_status == "loading" || s.semantic_status.starts_with("error") {
+            let percent = if s.semantic_progress_total > 0 {
+                (s.semantic_progress_done * 100) / s.semantic_progress_total
+            } else {
+                0
+            };
+            let errored = s.semantic_status.starts_with("error");
+            col()
+                .key("rail-semantic")
+                .role("button")
+                .label("Semantic indexing")
+                .help(s.semantic_status.clone())
+                .focusable(true)
+                .w(42.0)
+                .center()
+                .gap(1.0)
+                .py(3.0)
+                .radius(10.0)
+                .hover(MC.hover)
+                .on_press(|s: &mut State, _: &mut Tx| {
+                    s.select_space(Space::Settings);
+                    s.settings_section = 9;
+                })
+                .child(icon(&icons::SEARCH, 15.0).color(if errored { MC.danger } else { MC.muted }))
+                .child(
+                    text(if errored { "err".to_string() } else if s.semantic_status == "loading" { "…".to_string() } else { format!("{percent}%") })
+                        .font(type_::LABEL)
+                        .color(if errored { MC.danger } else { MC.faint }),
+                )
+        } else {
+            col().key("rail-semantic-empty").size(1.0, 1.0)
+        })
         .child(
             col()
                 .key("rail-sponsor")
@@ -25188,7 +25337,7 @@ fn settings_menu_row(
 
 fn settings_space(s: &State) -> El {
     const SECTIONS: &[&str] = &[
-        "General", "HTTP", "Storage", "About", "Notes", "Math", "Editor", "API", "Appearance",
+        "General", "HTTP", "Storage", "About", "Notes", "Math", "Editor", "API", "Appearance", "Search",
     ];
     let mut section_rows = col().key("settings-sections").w_full().gap(1.0);
     for (index, name) in SECTIONS.iter().enumerate() {
@@ -26085,6 +26234,83 @@ fn settings_space(s: &State) -> El {
                 ))
                 .child(text("Custom community themes, per-mode system theme choices, and dock badge sources are not ported yet.").font(type_::LABEL).color(MC.faint))
                 .into()
+        }
+        9 => {
+            let status_text = if s.semantic_status.starts_with("error") {
+                s.semantic_status.clone()
+            } else {
+                match s.semantic_status.as_str() {
+                    "off" => "Disabled".to_string(),
+                    "loading" => "Downloading or loading the embedding model…".to_string(),
+                    "indexing" => format!("Indexing vault… {}/{}", s.semantic_progress_done, s.semantic_progress_total.max(1)),
+                    "ready" => format!("Ready — {} entries indexed", s.semantic_indexed),
+                    other => other.to_string(),
+                }
+            };
+            col()
+            .key("settings-search")
+            .w_full()
+            .gap(10.0)
+            .child(text("Semantic Search").font(type_::TITLE).color(MC.text_strong))
+            .child(text("Neural meaning search across snippets, notes, and HTTP requests, blended into the command palette. Uses a local all-MiniLM-L6-v2 embedding model downloaded on first enable; everything runs offline after that.").font(type_::LABEL).color(MC.faint))
+            .child(
+                row()
+                    .key("setting-semantic-enabled")
+                    .role("button")
+                    .label("Toggle semantic search")
+                    .focusable(true)
+                    .w_full()
+                    .h(42.0)
+                    .px(10.0)
+                    .center_y()
+                    .radius(5.0)
+                    .fill(MC.list)
+                    .hover(MC.hover)
+                    .on_press(|s: &mut State, _: &mut Tx| s.toggle_semantic_search())
+                    .child(
+                        col()
+                            .grow(1.0)
+                            .child(text("Enable semantic search").font(type_::BODY).color(MC.text))
+                            .child(text("Index the vault and blend meaning matches into the command palette").font(type_::LABEL).color(MC.faint)),
+                    )
+                    .child(
+                        text(if preferences.semantic_search_enabled { "On" } else { "Off" })
+                            .font(type_::LABEL)
+                            .color(if preferences.semantic_search_enabled { MC.success } else { MC.muted }),
+                    ),
+            )
+            .child(
+                row()
+                    .key("settings-semantic-status")
+                    .w_full()
+                    .h(34.0)
+                    .px(10.0)
+                    .center_y()
+                    .radius(5.0)
+                    .fill(MC.list)
+                    .child(
+                        col()
+                            .grow(1.0)
+                            .child(text("Index status").font(type_::BODY).color(MC.text))
+                            .child(text(status_text).font(type_::LABEL).color(MC.faint)),
+                    ),
+            )
+            .child(
+                row()
+                    .key("settings-semantic-reindex")
+                    .role("button")
+                    .label("Reindex the vault now")
+                    .focusable(true)
+                    .h(30.0)
+                    .px(10.0)
+                    .center_y()
+                    .radius(5.0)
+                    .fill(MC.list)
+                    .hover(MC.hover)
+                    .on_press(|s: &mut State, _: &mut Tx| s.semantic_reindex())
+                    .child(text("Reindex Now").font(type_::LABEL).color(MC.text)),
+            )
+            .into()
         }
         _ => col()
             .key("settings-about")
@@ -31097,6 +31323,9 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
                 if s.http.reload().is_ok() {
                     reloaded = true;
                 }
+                if reloaded {
+                    s.semantic_reindex();
+                }
                 s.watch_fingerprint = if reloaded {
                     s.status = "Vault reloaded after external changes".into();
                     vault_fingerprint(&s.root)
@@ -31140,6 +31369,61 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
                 update_changed = true;
             }
         }
+    }
+    let mut semantic_changed = false;
+    if let Some(receiver) = &s.semantic_event_receiver {
+        loop {
+            match receiver.try_recv() {
+                Ok(event) => {
+                    semantic_changed = true;
+                    match event {
+                        SemanticEvent::Loading => {
+                            s.semantic_status = "loading".into();
+                        }
+                        SemanticEvent::Indexing { done, total } => {
+                            s.semantic_status = "indexing".into();
+                            s.semantic_progress_done = done;
+                            s.semantic_progress_total = total;
+                        }
+                        SemanticEvent::Ready { count } => {
+                            s.semantic_status = "ready".into();
+                            s.semantic_indexed = count;
+                        }
+                        SemanticEvent::Results { id, hits } => {
+                            if id == s.semantic_query_seq {
+                                s.semantic_palette_hits = hits;
+                            }
+                        }
+                        SemanticEvent::Error(error) => {
+                            s.semantic_status = format!("error: {error}");
+                        }
+                    }
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    s.semantic_event_receiver = None;
+                    break;
+                }
+            }
+        }
+    }
+    if s.command_palette_open && s.semantic_status == "ready" {
+        let query = s.command_palette_query.text.trim().to_string();
+        if query.len() >= 3 && query != s.semantic_last_query {
+            s.semantic_last_query = query.clone();
+            s.semantic_query_seq += 1;
+            if let Some(sender) = &s.semantic_sender {
+                let _ = sender.send(SemanticJob::Query { id: s.semantic_query_seq, text: query });
+            }
+            semantic_changed = true;
+        } else if query.len() < 3 && !s.semantic_palette_hits.is_empty() {
+            s.semantic_palette_hits = Vec::new();
+            s.semantic_last_query.clear();
+            semantic_changed = true;
+        }
+    }
+    if semantic_changed {
+        return true;
     }
     let sponsor_index = ((clock / 15.0) as usize) % SPONSOR_PROMPTS.len();
     if sponsor_index != s.sponsor_index {
@@ -31816,6 +32100,54 @@ fn menu_font_reset(s: &mut State, _: &mut Tx) {
     });
 }
 
+fn menu_set_sort(s: &mut State, field: ContentSortField) {
+    match s.active_space {
+        Space::Notes => {
+            s.note_sort = field;
+            s.refresh_note_visible();
+        }
+        _ => {
+            s.sort = field;
+            s.refresh_visible();
+        }
+    }
+    s.persist_ui();
+}
+
+fn menu_set_order(s: &mut State, order: ContentSortOrder) {
+    match s.active_space {
+        Space::Notes => {
+            s.note_order = order;
+            s.refresh_note_visible();
+        }
+        _ => {
+            s.order = order;
+            s.refresh_visible();
+        }
+    }
+    s.persist_ui();
+}
+
+fn menu_sort_modified(s: &mut State, _: &mut Tx) {
+    menu_set_sort(s, ContentSortField::UpdatedAt);
+}
+
+fn menu_sort_created(s: &mut State, _: &mut Tx) {
+    menu_set_sort(s, ContentSortField::CreatedAt);
+}
+
+fn menu_sort_name(s: &mut State, _: &mut Tx) {
+    menu_set_sort(s, ContentSortField::Name);
+}
+
+fn menu_order_asc(s: &mut State, _: &mut Tx) {
+    menu_set_order(s, ContentSortOrder::Asc);
+}
+
+fn menu_order_desc(s: &mut State, _: &mut Tx) {
+    menu_set_order(s, ContentSortOrder::Desc);
+}
+
 fn menu_minimize(_: &mut State, tx: &mut Tx) {
     tx.minimize();
 }
@@ -31900,6 +32232,87 @@ const SPONSOR_PROMPTS: [&str; 12] = [
 
 const SPONSOR_URL: &str = "https://opencollective.com/masscode?ref=masscode-app";
 const UPDATE_CHECK_INTERVAL: f64 = 3.0 * 60.0 * 60.0;
+
+enum SemanticJob {
+    Reindex(Vec<scripta_core::CorpusEntry>),
+    Query { id: u64, text: String },
+}
+
+enum SemanticEvent {
+    Loading,
+    Indexing { done: usize, total: usize },
+    Ready { count: usize },
+    Results { id: u64, hits: Vec<(String, String, u64, String, f32)> },
+    Error(String),
+}
+
+fn semantic_cache_root() -> PathBuf {
+    std::env::var_os("SCRIPTA_SEMANTIC_CACHE")
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .map(PathBuf::from)
+                .map(|home| home.join(".cache/scripta/semantic"))
+        })
+        .unwrap_or_else(|| PathBuf::from(".cache/scripta/semantic"))
+}
+
+fn spawn_semantic_worker() -> (
+    std::sync::mpsc::Sender<SemanticJob>,
+    std::sync::mpsc::Receiver<SemanticEvent>,
+) {
+    let (job_sender, job_receiver) = std::sync::mpsc::channel::<SemanticJob>();
+    let (event_sender, event_receiver) = std::sync::mpsc::channel::<SemanticEvent>();
+    std::thread::spawn(move || {
+        let _ = event_sender.send(SemanticEvent::Loading);
+        let cache = semantic_cache_root();
+        let mut embedder = match scripta_core::FastEmbedder::load(&cache.join("models")) {
+            Ok(embedder) => embedder,
+            Err(error) => {
+                let _ = event_sender.send(SemanticEvent::Error(error));
+                return;
+            }
+        };
+        let mut index = match scripta_core::SemanticIndex::open(cache.join("index.json")) {
+            Ok(index) => index,
+            Err(error) => {
+                let _ = event_sender.send(SemanticEvent::Error(error.to_string()));
+                return;
+            }
+        };
+        while let Ok(job) = job_receiver.recv() {
+            match job {
+                SemanticJob::Reindex(entries) => {
+                    let progress_sender = event_sender.clone();
+                    let result = index.sync(&entries, &mut embedder, |done, total| {
+                        let _ = progress_sender.send(SemanticEvent::Indexing { done, total });
+                    });
+                    match result {
+                        Ok(()) => {
+                            let _ = event_sender.send(SemanticEvent::Ready { count: index.len() });
+                        }
+                        Err(error) => {
+                            let _ = event_sender.send(SemanticEvent::Error(error));
+                        }
+                    }
+                }
+                SemanticJob::Query { id, text } => {
+                    if index.is_empty() {
+                        continue;
+                    }
+                    let embedded = scripta_core::Embedder::embed(&mut embedder, &[text.clone()]);
+                    if let Ok(mut vectors) = embedded
+                        && let Some(vector) = vectors.pop()
+                    {
+                        let hits = index.rank_hybrid(&vector, &text, 12);
+                        let _ = event_sender.send(SemanticEvent::Results { id, hits });
+                    }
+                }
+            }
+        }
+    });
+    (job_sender, event_receiver)
+}
 
 #[derive(Clone, Debug)]
 enum UpdateCheckResult {
@@ -31990,6 +32403,14 @@ fn app_menu_items(s: &State) -> Vec<MenuItem<State>> {
         menu_entry("All Panels", menu_layout_all, "View", None, Some(layout == LayoutMode::AllPanels)),
         menu_entry("List + Editor", menu_layout_list_editor, "View", None, Some(layout == LayoutMode::ListEditor)),
         menu_entry("Editor Only", menu_layout_editor_only, "View", None, Some(layout == LayoutMode::EditorOnly)),
+        MenuItem::submenu("Sort By", vec![
+            menu_entry("Date Modified", menu_sort_modified, "View", None, Some((if s.active_space == Space::Notes { s.note_sort } else { s.sort }) == ContentSortField::UpdatedAt)),
+            menu_entry("Date Created", menu_sort_created, "View", None, Some((if s.active_space == Space::Notes { s.note_sort } else { s.sort }) == ContentSortField::CreatedAt)),
+            menu_entry("Name", menu_sort_name, "View", None, Some((if s.active_space == Space::Notes { s.note_sort } else { s.sort }) == ContentSortField::Name)),
+            MenuItem::separator().menu("View"),
+            menu_entry("Ascending", menu_order_asc, "View", None, Some((if s.active_space == Space::Notes { s.note_order } else { s.order }) == ContentSortOrder::Asc)),
+            menu_entry("Descending", menu_order_desc, "View", None, Some((if s.active_space == Space::Notes { s.note_order } else { s.order }) == ContentSortOrder::Desc)),
+        ]).menu("View"),
         MenuItem::separator().menu("View"),
         menu_entry("Compact Mode", menu_toggle_compact, "View", None, Some(s.preferences.preferences().compact_list_mode)),
         menu_entry("Hide Completed Tasks", menu_toggle_hide_completed, "View", None, Some(s.notes_hide_completed_tasks_in_folder)),

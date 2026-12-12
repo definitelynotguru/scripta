@@ -31,6 +31,12 @@ sha2 = "0.10"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 icu_decimal = "2.4.0"
 icu_locale_core = "2.4.0"
+candle-core = "0.9"
+candle-nn = "0.9"
+candle-transformers = "0.9"
+tokenizers = { version = "0.22", default-features = false, features = ["hf-hub", "onig"] }
+hf-hub = { version = "0.4", default-features = false, features = ["rustls-tls"] }
+rustls = { version = "0.23", features = ["aws-lc-rs"] }
 
 [dev-dependencies]
 tempfile = "3"

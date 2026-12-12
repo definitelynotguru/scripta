@@ -778,6 +778,7 @@ fn execute_http_request_inner(
 
     let agent = cookie_scope.map_or_else(
         || {
+            { crate::install_crypto_provider(); }
             ureq::Agent::config_builder()
                 .timeout_global(Some(Duration::from_millis(timeout_ms)))
                 .max_redirects(0)
@@ -1142,6 +1143,7 @@ fn http_cookie_agents() -> &'static Mutex<HashMap<String, HttpCookieAgent>> {
 }
 
 fn cookie_agent_for_scope(scope: &str) -> ureq::Agent {
+    crate::install_crypto_provider();
     let agents = http_cookie_agents();
     if let Some(agent) = agents
         .lock()

@@ -129,6 +129,7 @@ pub fn connect_http_websocket_with_headers(
             let config = WebSocketConfig::default()
                 .max_message_size(Some(WS_MESSAGE_LIMIT))
                 .max_frame_size(Some(WS_MESSAGE_LIMIT));
+            crate::install_crypto_provider();
             let socket = match connect_async_with_config(request, Some(config), false).await {
                 Ok((socket, _)) => {
                     let _ = event_sender.send(HttpWebSocketEvent::Connected);
