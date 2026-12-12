@@ -81,8 +81,9 @@ pub use notes_export::{
     note_html_document_with_previews, note_mermaid_code_blocks, note_pdf_bytes,
 };
 pub use notes_inspect::{
-    NoteAnnotation, NoteExternalLink, NoteOutlineHeading, note_annotations, note_external_links,
-    note_outline,
+    NoteAnnotation, NoteExternalLink, NoteOutlineHeading, NoteOutlineMove,
+    create_note_outline_move, note_annotations, note_external_links, note_outline,
+    remap_collapsed_note_headings,
 };
 pub use preferences::{AppPreferences, PreferencesStore};
 pub use snippet_import::{

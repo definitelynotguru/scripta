@@ -2248,19 +2248,22 @@ fn snippet_imports_preserve_fragments_folders_tags_and_descriptions() {
     );
 }
 
-
 #[test]
 fn obsidian_import_preserves_markdown_folders_tags_and_warnings() {
     let files = vec![
         scripta_core::NoteImportFile {
             name: "Rust Migration.md".into(),
             relative_path: "Vault/Projects/Rust Migration.md".into(),
-            content: include_str!("../../../fixtures/obsidian/Vault/Projects/Rust Migration.md").into(),
+            content: include_str!("../../../fixtures/obsidian/Vault/Projects/Rust Migration.md")
+                .into(),
         },
         scripta_core::NoteImportFile {
             name: "Drawing.excalidraw.md".into(),
             relative_path: "Vault/Sketches/Drawing.excalidraw.md".into(),
-            content: include_str!("../../../fixtures/obsidian/Vault/Sketches/Drawing.excalidraw.md").into(),
+            content: include_str!(
+                "../../../fixtures/obsidian/Vault/Sketches/Drawing.excalidraw.md"
+            )
+            .into(),
         },
     ];
     let preview = scripta_core::preview_obsidian_import(&files);
@@ -2311,7 +2314,8 @@ fn obsidian_import_preserves_markdown_folders_tags_and_warnings() {
         .unwrap();
     assert_eq!(note.folder_id, Some(folder.id));
     let markdown = std::fs::read_to_string(
-        temp.path().join("notes/Obsidian/Vault/Projects/Rust Migration.md"),
+        temp.path()
+            .join("notes/Obsidian/Vault/Projects/Rust Migration.md"),
     )
     .unwrap();
     assert!(markdown.contains("![diagram](attachments/diagram.png)"));
@@ -3414,6 +3418,169 @@ fn note_outline_and_annotations_match_masscode_inspector_semantics() {
             .collect::<Vec<_>>(),
         vec![("TODO", ""), ("TODO", "")]
     );
+}
+
+#[test]
+fn note_outline_move_shifts_sections_like_masscode() {
+    use scripta_core::{NoteOutlineMove, create_note_outline_move, note_outline};
+
+    let content = "Preamble
+
+# Root
+
+## A
+A body
+
+### Child
+child body
+
+## B
+B body
+";
+    let headings = note_outline(content);
+    let a = headings
+        .iter()
+        .find(|heading| heading.title == "A")
+        .unwrap();
+    let b = headings
+        .iter()
+        .find(|heading| heading.title == "B")
+        .unwrap();
+    let (moved, anchor) = create_note_outline_move(
+        content,
+        &NoteOutlineMove {
+            from: a.from,
+            target: b.from,
+            after: true,
+            inside: false,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        moved,
+        "Preamble
+
+# Root
+
+## B
+B body
+
+## A
+A body
+
+### Child
+child body
+
+"
+    );
+    assert_eq!(anchor, moved.find("## A").unwrap());
+    assert_eq!(
+        note_outline(&moved)
+            .iter()
+            .map(|heading| heading.title.as_str())
+            .collect::<Vec<_>>(),
+        vec!["Root", "B", "A", "Child"]
+    );
+
+    let nested_content = "# A
+
+## Child
+text
+
+# B
+body";
+    let nested = note_outline(nested_content);
+    let source = nested.iter().find(|heading| heading.title == "A").unwrap();
+    let target = nested.iter().find(|heading| heading.title == "B").unwrap();
+    let (nested_result, _) = create_note_outline_move(
+        nested_content,
+        &NoteOutlineMove {
+            from: source.from,
+            target: target.from,
+            after: false,
+            inside: true,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        note_outline(&nested_result)
+            .iter()
+            .map(|heading| (heading.title.as_str(), heading.level))
+            .collect::<Vec<_>>(),
+        vec![("B", 1), ("A", 2), ("Child", 3)]
+    );
+    assert!(nested_result.contains(
+        "body
+
+## A"
+    ));
+
+    assert!(
+        create_note_outline_move(
+            content,
+            &NoteOutlineMove {
+                from: headings[0].from,
+                target: a.from,
+                after: true,
+                inside: false,
+            },
+        )
+        .is_none()
+    );
+}
+
+#[test]
+fn note_outline_collapsed_positions_remap_across_edits() {
+    use scripta_core::{note_outline, remap_collapsed_note_headings};
+
+    let before = "# A
+body
+
+## Child
+text
+
+# B
+## Nested";
+    let collapsed = note_outline(before)
+        .iter()
+        .filter(|heading| heading.level == 1)
+        .map(|heading| heading.from)
+        .collect::<std::collections::BTreeSet<_>>();
+    let edited = before.replace("body", "longer body");
+    let remapped = remap_collapsed_note_headings(before, &edited, &collapsed);
+    assert_eq!(
+        remapped.iter().copied().collect::<Vec<_>>(),
+        note_outline(&edited)
+            .iter()
+            .filter(|heading| heading.level == 1)
+            .map(|heading| heading.from)
+            .collect::<Vec<_>>()
+    );
+
+    let prefixed = format!(
+        "Introduction
+
+{edited}"
+    );
+    let remapped = remap_collapsed_note_headings(&edited, &prefixed, &remapped);
+    assert_eq!(
+        remapped.iter().copied().collect::<Vec<_>>(),
+        note_outline(&prefixed)
+            .iter()
+            .filter(|heading| heading.level == 1)
+            .map(|heading| heading.from)
+            .collect::<Vec<_>>()
+    );
+
+    let retitled = prefixed.replacen("# A", "# Renamed", 1);
+    let remapped = remap_collapsed_note_headings(&prefixed, &retitled, &remapped);
+    assert_eq!(remapped.len(), 1);
+    let b_position = note_outline(&retitled)
+        .iter()
+        .find(|heading| heading.title == "B")
+        .unwrap()
+        .from;
+    assert!(remapped.contains(&b_position));
 }
 
 #[test]

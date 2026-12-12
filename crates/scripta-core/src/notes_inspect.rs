@@ -51,7 +51,9 @@ fn is_list_or_quote_prefix(line: &str) -> bool {
     let mut parts = trimmed.split_whitespace();
     if let Some(first) = parts.next()
         && first.ends_with('.')
-        && first[..first.len() - 1].chars().all(|ch| ch.is_ascii_digit())
+        && first[..first.len() - 1]
+            .chars()
+            .all(|ch| ch.is_ascii_digit())
     {
         return true;
     }
@@ -96,9 +98,8 @@ pub fn note_outline(content: &str) -> Vec<NoteOutlineHeading> {
             index += 1;
             continue;
         }
-        let parsed = atx_heading(line).map(|(level, title)| {
-            (level, title, line_from, line_from + line.len(), 1_usize)
-        });
+        let parsed = atx_heading(line)
+            .map(|(level, title)| (level, title, line_from, line_from + line.len(), 1_usize));
         let parsed = parsed.or_else(|| {
             let next = lines.get(index + 1).copied()?;
             let marker = next.1.trim();
@@ -112,7 +113,13 @@ pub fn note_outline(content: &str) -> Vec<NoteOutlineHeading> {
             if line.trim_start().starts_with('#') || is_list_or_quote_prefix(next.1) {
                 return None;
             }
-            Some((level, line.trim().to_string(), line_from, next.0 + next.1.len(), 2_usize))
+            Some((
+                level,
+                line.trim().to_string(),
+                line_from,
+                next.0 + next.1.len(),
+                2_usize,
+            ))
         });
         if let Some((level, title, from, to, consumed)) = parsed {
             while stack
@@ -140,6 +147,181 @@ pub fn note_outline(content: &str) -> Vec<NoteOutlineHeading> {
         index += 1;
     }
     headings
+}
+
+/// Remap collapsed heading positions across an edit, keeping a collapse only when the same
+/// heading title still exists at its shifted position. This mirrors massCode's
+/// `remapCollapsedHeadings` and intentionally drops collapses whose heading text was edited.
+pub fn remap_collapsed_note_headings(
+    previous: &str,
+    content: &str,
+    collapsed: &std::collections::BTreeSet<usize>,
+) -> std::collections::BTreeSet<usize> {
+    let previous_bytes = previous.as_bytes();
+    let content_bytes = content.as_bytes();
+    let mut start = 0_usize;
+    while start < previous_bytes.len()
+        && start < content_bytes.len()
+        && previous_bytes[start] == content_bytes[start]
+    {
+        start += 1;
+    }
+    let mut old_end = previous_bytes.len();
+    let mut new_end = content_bytes.len();
+    while old_end > start
+        && new_end > start
+        && previous_bytes[old_end - 1] == content_bytes[new_end - 1]
+    {
+        old_end -= 1;
+        new_end -= 1;
+    }
+    let previous_titles = note_outline(previous)
+        .into_iter()
+        .map(|heading| (heading.from, heading.title))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    let titles = note_outline(content)
+        .into_iter()
+        .map(|heading| (heading.from, heading.title))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    let mut result = std::collections::BTreeSet::new();
+    for from in collapsed {
+        let mapped = if *from >= old_end {
+            from.wrapping_add(new_end).wrapping_sub(old_end)
+        } else if *from <= start {
+            *from
+        } else {
+            continue;
+        };
+        if titles
+            .get(&mapped)
+            .is_some_and(|title| Some(title) == previous_titles.get(from))
+        {
+            result.insert(mapped);
+        }
+    }
+    result
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NoteOutlineMove {
+    pub from: usize,
+    pub target: usize,
+    pub after: bool,
+    pub inside: bool,
+}
+
+fn replace_range(source: &str, range: std::ops::Range<usize>, replacement: &str) -> String {
+    let mut result = String::with_capacity(source.len() + replacement.len());
+    result.push_str(&source[..range.start]);
+    result.push_str(replacement);
+    result.push_str(&source[range.end..]);
+    result
+}
+
+fn separate_section(text: &str) -> String {
+    if text.ends_with("\n\n") {
+        text.to_string()
+    } else if text.ends_with('\n') {
+        format!("{text}\n")
+    } else {
+        format!("{text}\n\n")
+    }
+}
+fn shift_atx_heading(raw: &str, level: usize) -> String {
+    let indent_len = raw.bytes().take_while(|byte| *byte == b' ').count();
+    let rest = &raw[indent_len..];
+    let hashes = rest.bytes().take_while(|byte| *byte == b'#').count();
+    format!(
+        "{}{}{}",
+        &raw[..indent_len],
+        "#".repeat(level),
+        &rest[hashes..]
+    )
+}
+
+/// Create massCode's outline section move, returning the rewritten content and caret anchor.
+///
+/// The move rejects drops inside their own section and level shifts that would leave Markdown's
+/// heading range, mirroring `createOutlineMove` in massCode's Notes inspector.
+pub fn create_note_outline_move(
+    content: &str,
+    outline_move: &NoteOutlineMove,
+) -> Option<(String, usize)> {
+    let headings = note_outline(content);
+    let source = headings
+        .iter()
+        .find(|item| item.from == outline_move.from)?;
+    let target = headings
+        .iter()
+        .find(|item| item.from == outline_move.target)?;
+    if source.from == target.from || (target.from > source.from && target.from < source.end) {
+        return None;
+    }
+    let destination = if outline_move.inside || outline_move.after {
+        target.end
+    } else {
+        target.from
+    };
+    let level = target.level + usize::from(outline_move.inside);
+    let delta = level as isize - source.level as isize;
+    let children = headings
+        .iter()
+        .filter(|item| item.from >= source.from && item.from < source.end)
+        .collect::<Vec<_>>();
+    if children.iter().any(|item| {
+        let shifted = item.level as isize + delta;
+        !(1..=6).contains(&shifted)
+    }) || (destination > source.from && destination < source.end)
+    {
+        return None;
+    }
+
+    let mut section = content[source.from..source.end].to_string();
+    if delta != 0 {
+        for heading in children.iter().rev() {
+            let raw = &content[heading.from..heading.to];
+            let shifted = (heading.level as isize + delta) as usize;
+            let replacement = if raw.trim_start().starts_with('#') {
+                shift_atx_heading(raw, shifted)
+            } else {
+                format!(
+                    "{} {}",
+                    "#".repeat(shifted),
+                    heading.title.replace('\n', " ")
+                )
+            };
+            let relative = heading.from - source.from..heading.to - source.from;
+            section = replace_range(&section, relative, &replacement);
+        }
+    }
+
+    let validate = |result: &str| (note_outline(result).len() == headings.len()).then_some(());
+    let (result, anchor) = if destination == source.from || destination == source.end {
+        if delta == 0 {
+            return None;
+        }
+        (
+            replace_range(content, source.from..source.end, &section),
+            source.from,
+        )
+    } else if destination < source.from {
+        let middle = &content[destination..source.from];
+        let insert = format!("{}{}", separate_section(&section), middle);
+        (
+            replace_range(content, destination..source.end, &insert),
+            destination,
+        )
+    } else {
+        let middle = &content[source.end..destination];
+        let before = separate_section(middle);
+        let insert = format!("{}{}", before, section);
+        (
+            replace_range(content, source.from..destination, &insert),
+            source.from + before.len(),
+        )
+    };
+    validate(&result)?;
+    Some((result, anchor))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -265,8 +447,7 @@ pub fn note_external_links(content: &str) -> Vec<NoteExternalLink> {
 
 fn parse_callout_marker(line: &str) -> Option<(String, usize)> {
     static CALLOUT: LazyLock<regex::Regex> = LazyLock::new(|| {
-        regex::Regex::new(r"(?i)^\s*>\s*\[!(NOTE|IMPORTANT|WARNING|TODO)\]")
-            .expect("callout regex")
+        regex::Regex::new(r"(?i)^\s*>\s*\[!(NOTE|IMPORTANT|WARNING|TODO)\]").expect("callout regex")
     });
     let found = CALLOUT.find(line)?;
     let kind = line[found.start()..found.end()]

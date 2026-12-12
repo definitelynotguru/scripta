@@ -116,6 +116,10 @@ pub static CHEVRON_DOWN: Icon = stroke(
     "chevron-down",
     r#"<path d="M6 9L12 15L18 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
 );
+pub static CHEVRON_RIGHT: Icon = stroke(
+    "chevron-right",
+    r#"<path d="M9 18L15 12L9 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+);
 
 pub static NETWORK: Icon = stroke(
     "network",

@@ -8,8 +8,8 @@ mod icons;
 mod languages;
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
 use std::collections::hash_map::DefaultHasher;
+use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{Hash, Hasher};
 use std::io::Read as _;
 use std::io::Write as _;
@@ -33,10 +33,11 @@ use scripta_core::{
     ContentSortField, ContentSortOrder, FolderPatch, FragmentPatch, HttpAuth, HttpHistorySnapshot,
     HttpImportFile, HttpImportPreview, HttpKeyValue, HttpRequest, HttpRequestPatch,
     HttpResponseSnapshot, HttpRuntimeEvaluation, HttpVault, Id, NewFragment, Note, NoteImportFile,
-    NoteImportParseResult, NoteImportPreview, NotePatch, NoteQuery, NotesVault, Snippet,
-    SnippetImportFile, SnippetImportParseResult, SnippetImportPreview, SnippetImportSource,
-    SnippetPatch, SnippetQuery, Vault, evaluate_http_runtime, evaluate_math_lines,
-    execute_http_request_with_cookie_control, export_notes_folder_site_with_previews,
+    NoteImportParseResult, NoteImportPreview, NoteOutlineMove, NotePatch, NoteQuery, NotesVault,
+    Snippet, SnippetImportFile, SnippetImportParseResult, SnippetImportPreview,
+    SnippetImportSource, SnippetPatch, SnippetQuery, Vault, create_note_outline_move,
+    evaluate_http_runtime, evaluate_math_lines, execute_http_request_with_cookie_control,
+    export_notes_folder_site_with_previews, remap_collapsed_note_headings,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -1279,6 +1280,12 @@ struct NoteDrag(Vec<Id>);
 #[derive(Clone, Debug)]
 struct NoteFolderDrag(Vec<Id>);
 
+#[derive(Clone, Debug)]
+struct NoteOutlineDrag {
+    from: usize,
+    content: String,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum FolderDropPosition {
     Before,
@@ -1900,6 +1907,8 @@ struct State {
     note_tag_backspace_armed: bool,
     note_tag_warning_index: Option<usize>,
     note_link_occurrence_indexes: BTreeMap<String, usize>,
+    note_outline_collapsed: BTreeSet<usize>,
+    note_outline_content: String,
     note_link_status_filter: String,
     note_link_space_filter: String,
     note_task_due_edit: TextEdit,
@@ -2157,6 +2166,35 @@ fn collect_note_import_path(
     } else {
         Ok(())
     }
+}
+
+fn move_note_outline_section(
+    s: &mut State,
+    drag: &NoteOutlineDrag,
+    target: usize,
+    after: bool,
+    inside: bool,
+    tx: &mut Tx,
+) {
+    if drag.content != s.note_editor.text {
+        s.status = "Outline drag is stale after note edits".into();
+        return;
+    }
+    let Some((content, anchor)) = create_note_outline_move(
+        &s.note_editor.text,
+        &NoteOutlineMove {
+            from: drag.from,
+            target,
+            after,
+            inside,
+        },
+    ) else {
+        s.status = "That outline section cannot be moved there".into();
+        return;
+    };
+    s.note_editor.replace_text(content);
+    s.note_editor.set_caret(anchor);
+    s.mark_note_dirty(tx);
 }
 
 impl State {
@@ -2429,6 +2467,8 @@ impl State {
             note_tag_backspace_armed: false,
             note_tag_warning_index: None,
             note_link_occurrence_indexes: BTreeMap::new(),
+            note_outline_collapsed: BTreeSet::new(),
+            note_outline_content: String::new(),
             note_link_status_filter: "all".into(),
             note_link_space_filter: "all".into(),
             note_task_due_edit: TextEdit::new(""),
@@ -2924,6 +2964,7 @@ impl State {
         }
         self.selected_note = Some(id);
         self.note_link_occurrence_indexes.clear();
+        self.note_outline_collapsed.clear();
         self.note_link_status_filter = "all".into();
         self.note_link_space_filter = "all".into();
         self.selected_note_ids = vec![id];
@@ -5112,6 +5153,14 @@ runtime:
     }
 
     fn sync_note_editor_blocks(&mut self) {
+        if self.note_outline_content != self.note_editor.text {
+            self.note_outline_collapsed = remap_collapsed_note_headings(
+                &self.note_outline_content,
+                &self.note_editor.text,
+                &self.note_outline_collapsed,
+            );
+            self.note_outline_content = self.note_editor.text.clone();
+        }
         let lines = 1 + self
             .note_editor
             .text
@@ -15369,35 +15418,169 @@ fn note_inspector(s: &State, note: &Note) -> El {
                         .px(2.0),
                 );
             }
-            for heading in headings {
+            let active = headings
+                .iter()
+                .filter(|heading| heading.from <= s.note_editor.focus)
+                .last()
+                .map(|heading| heading.from);
+            let children_of = |position: usize| {
+                headings
+                    .iter()
+                    .any(|heading| heading.parent == Some(position))
+            };
+            let collapsed_ancestor = |heading: &scripta_core::NoteOutlineHeading| {
+                let mut parent = heading.parent;
+                while let Some(position) = parent {
+                    if s.note_outline_collapsed.contains(&position) {
+                        return true;
+                    }
+                    parent = headings
+                        .iter()
+                        .find(|candidate| candidate.from == position)
+                        .and_then(|candidate| candidate.parent);
+                }
+                false
+            };
+            for heading in &headings {
+                if collapsed_ancestor(heading) {
+                    continue;
+                }
                 let position = heading.from;
+                let has_children = children_of(position);
+                let collapsed = s.note_outline_collapsed.contains(&position);
                 let title = if heading.title.is_empty() {
                     "Untitled heading".to_string()
                 } else {
                     heading.title.clone()
                 };
-                rows = rows.child(
+                let is_active = active == Some(position);
+                let toggle: El = if has_children {
                     row()
-                        .key(format!("note-outline-{position}"))
+                        .key(format!("note-outline-toggle-{position}"))
                         .role("button")
-                        .label(format!("Reveal heading {title}"))
+                        .label(format!(
+                            "{} heading {title}",
+                            if collapsed { "Expand" } else { "Collapse" }
+                        ))
                         .focusable(true)
-                        .w_full()
-                        .h(24.0)
-                        .px(6.0)
-                        .pl(6.0 + heading.depth as f32 * 13.0)
-                        .center_y()
-                        .radius(4.0)
+                        .w(18.0)
+                        .h(18.0)
+                        .center()
+                        .radius(3.0)
                         .fill(Color::TRANSPARENT)
                         .hover(MC.hover)
-                        .on_press(move |s: &mut State, tx: &mut Tx| {
-                            s.reveal_note_editor_position(position, tx);
+                        .on_press(move |s: &mut State, _: &mut Tx| {
+                            if !s.note_outline_collapsed.remove(&position) {
+                                s.note_outline_collapsed.insert(position);
+                            }
                         })
                         .child(
-                            text(format!("H{} {}", heading.level, title))
-                                .font(type_::LABEL)
-                                .color(MC.text)
-                                .truncate(),
+                            icon(
+                                if collapsed {
+                                    &icons::CHEVRON_RIGHT
+                                } else {
+                                    &icons::CHEVRON_DOWN
+                                },
+                                10.0,
+                            )
+                            .color(MC.faint),
+                        )
+                        .into()
+                } else {
+                    row().w(18.0).h(18.0).into()
+                };
+                rows = rows.child(
+                    row()
+                        .key(format!("note-outline-row-{position}"))
+                        .w_full()
+                        .h(24.0)
+                        .pl(heading.depth as f32 * 13.0)
+                        .center_y()
+                        .gap(1.0)
+                        .accepts_payload(|_: &State, payload: &DragPayload| {
+                            payload.is::<NoteOutlineDrag>()
+                        })
+                        .on_payload_drop_as(
+                            move |s: &mut State, drag: &NoteOutlineDrag, point, tx: &mut Tx| {
+                                let inside = point.y >= point.h * 0.25 && point.y <= point.h * 0.75;
+                                let after = point.y > point.h * 0.75;
+                                move_note_outline_section(s, drag, position, after, inside, tx);
+                            },
+                        )
+                        .on_drag_payload(move |s: &State| {
+                            s.note_editor_mode.editable().then(|| {
+                                DragPayload::tagged(
+                                    "masscode/note-outline",
+                                    NoteOutlineDrag {
+                                        from: position,
+                                        content: s.note_editor.text.clone(),
+                                    },
+                                )
+                            })
+                        })
+                        .child(toggle)
+                        .child(
+                            row()
+                                .key(format!("note-outline-{position}"))
+                                .role("button")
+                                .label(format!("Reveal heading {title}"))
+                                .focusable(true)
+                                .w(0.0)
+                                .grow(1.0)
+                                .h(22.0)
+                                .px(4.0)
+                                .center_y()
+                                .gap(4.0)
+                                .radius(4.0)
+                                .fill(if is_active {
+                                    MC.selected
+                                } else {
+                                    Color::TRANSPARENT
+                                })
+                                .hover(MC.hover)
+                                .accepts_payload(|_: &State, payload: &DragPayload| {
+                                    payload.is::<NoteOutlineDrag>()
+                                })
+                                .on_payload_drop_as(
+                                    move |s: &mut State,
+                                          drag: &NoteOutlineDrag,
+                                          point,
+                                          tx: &mut Tx| {
+                                        let inside =
+                                            point.y >= point.h * 0.25 && point.y <= point.h * 0.75;
+                                        let after = point.y > point.h * 0.75;
+                                        move_note_outline_section(
+                                            s, drag, position, after, inside, tx,
+                                        );
+                                    },
+                                )
+                                .on_drag_payload(move |s: &State| {
+                                    s.note_editor_mode.editable().then(|| {
+                                        DragPayload::tagged(
+                                            "masscode/note-outline",
+                                            NoteOutlineDrag {
+                                                from: position,
+                                                content: s.note_editor.text.clone(),
+                                            },
+                                        )
+                                    })
+                                })
+                                .on_press(move |s: &mut State, tx: &mut Tx| {
+                                    s.reveal_note_editor_position(position, tx);
+                                })
+                                .child(
+                                    text(format!("H{}", heading.level))
+                                        .font(type_::SECTION)
+                                        .color(MC.faint)
+                                        .shrink(),
+                                )
+                                .child(
+                                    text(title)
+                                        .font(type_::LABEL)
+                                        .color(if is_active { MC.text_strong } else { MC.text })
+                                        .grow(1.0)
+                                        .truncate(),
+                                ),
                         ),
                 );
             }
