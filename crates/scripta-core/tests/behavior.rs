@@ -1886,7 +1886,7 @@ fn notes_folder_site_export_writes_linked_static_pages() {
             source,
             scripta_core::NotePatch {
                 content: Some(
-                    "# Guide\n\nSee [[Target Note|the target]].\n\n- [x] shipped\n\n![sketch](masscode://drawing/Sketch)\n\n```mermaid\ngraph TD\nA-->B\n```"
+                    "# Guide\n\nSee [[Target Note|the target]].\n\n- [x] shipped\n\n![asset](masscode://notes-asset/abcdefghijklmnop.png)\n\n![vector](masscode://notes-asset/qrstuvwxyzabcdef.svg)\n\n![sketch](masscode://drawing/Sketch)\n\n```mermaid\ngraph TD\nA-->B\n```"
                         .into(),
                 ),
                 ..scripta_core::NotePatch::default()
@@ -1894,6 +1894,18 @@ fn notes_folder_site_export_writes_linked_static_pages() {
         )
         .unwrap();
 
+    let assets = notes.notes_root().join(".masscode").join("assets");
+    fs::create_dir_all(&assets).unwrap();
+    fs::write(
+        assets.join("abcdefghijklmnop.png"),
+        include_bytes!("../../../fixtures/markdown/paste-source.png"),
+    )
+    .unwrap();
+    fs::write(
+        assets.join("qrstuvwxyzabcdef.svg"),
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="2" height="3"><rect width="2" height="3"/></svg>"#,
+    )
+    .unwrap();
     let drawings = scripta_core::DrawingsVault::open(temp.path()).unwrap();
     fs::write(
         temp.path().join("drawings").join("Sketch.excalidraw"),
@@ -1943,9 +1955,36 @@ fn notes_folder_site_export_writes_linked_static_pages() {
     );
     assert!(guide.contains(">the target</a>"));
     assert!(guide.contains("checked"));
+    assert_eq!(guide.matches("class=\"managed-image\"").count(), 2);
     assert!(guide.contains("class=\"drawing-preview\""));
     assert!(guide.contains("class=\"diagram-preview\""));
+    assert!(guide.contains("src=\"assets/images/0a8b7ba40777fb877954.png\""));
+    assert!(guide.contains("src=\"assets/drawings/0f9b002dd25fed1b628a.svg\""));
     assert!(guide.contains("data:image/svg+xml;base64,"));
+    assert!(!guide.contains("masscode://notes-asset/abcdefghijklmnop.png"));
+    assert!(!guide.contains("masscode://notes-asset/qrstuvwxyzabcdef.svg"));
+    assert!(!guide.contains("masscode://drawing/Sketch"));
+    assert!(
+        export
+            .destination
+            .join("assets/images/0a8b7ba40777fb877954.png")
+            .exists()
+    );
+    assert_eq!(
+        export
+            .destination
+            .join("assets/images")
+            .read_dir()
+            .unwrap()
+            .count(),
+        1
+    );
+    assert!(
+        export
+            .destination
+            .join("assets/drawings/0f9b002dd25fed1b628a.svg")
+            .exists()
+    );
     assert!(guide.contains("const notes="));
     let index = fs::read_to_string(export.destination.join("index.html")).unwrap();
     assert!(index.contains("Target Note"));

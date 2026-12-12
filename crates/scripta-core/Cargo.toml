@@ -27,6 +27,7 @@ walkdir = "2"
 base64 = "0.22"
 resvg = "0.50"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
+sha2 = "0.10"
 
 [dev-dependencies]
 tempfile = "3"

@@ -120,6 +120,7 @@ fn notes_asset_mime(name: &str) -> Option<&'static str> {
     }
 }
 
+#[derive(Clone)]
 struct EmbeddedImage {
     source: String,
     width: Option<u32>,
@@ -150,7 +151,7 @@ fn image_dimensions(mime: &str, bytes: &[u8]) -> Option<(u32, u32)> {
         .map(|image| (image.width(), image.height()))
 }
 
-fn notes_asset_data_uri(notes: &NotesVault, name: &str) -> Option<EmbeddedImage> {
+fn notes_asset_bytes(notes: &NotesVault, name: &str) -> Option<(&'static str, Vec<u8>)> {
     if !valid_notes_asset_name(name) {
         return None;
     }
@@ -163,6 +164,11 @@ fn notes_asset_data_uri(notes: &NotesVault, name: &str) -> Option<EmbeddedImage>
     let path = if primary.exists() { primary } else { legacy };
     let bytes = std::fs::read(path).ok()?;
     let mime = notes_asset_mime(name)?;
+    Some((mime, bytes))
+}
+
+fn notes_asset_data_uri(notes: &NotesVault, name: &str) -> Option<EmbeddedImage> {
+    let (mime, bytes) = notes_asset_bytes(notes, name)?;
     let dimensions = image_dimensions(mime, &bytes);
     Some(EmbeddedImage {
         source: format!(
@@ -237,10 +243,24 @@ fn embed_mermaid_diagrams(rendered: String, diagrams: Option<&BTreeMap<String, S
         .into_owned()
 }
 
+fn drawing_svg_image(svg: String) -> EmbeddedImage {
+    let dimensions = svg_dimensions(svg.as_bytes());
+    EmbeddedImage {
+        source: format!(
+            "data:image/svg+xml;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(&svg)
+        ),
+        width: dimensions.map(|dimensions| dimensions.0),
+        height: dimensions.map(|dimensions| dimensions.1),
+    }
+}
+
 fn embed_export_images(
     rendered: String,
     notes: &NotesVault,
     drawings: Option<&DrawingsVault>,
+    asset_sources: Option<&BTreeMap<String, EmbeddedImage>>,
+    drawing_sources: Option<&BTreeMap<String, EmbeddedImage>>,
 ) -> String {
     static ASSET_IMAGE: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r#"<img src="masscode://notes-asset/([^"]+)"([^>]*)>"#)
@@ -253,7 +273,10 @@ fn embed_export_images(
     let with_assets = ASSET_IMAGE.replace_all(&rendered, |capture: &regex::Captures<'_>| {
         let name = capture.get(1).map_or("", |part| part.as_str());
         let after = capture.get(2).map_or("", |part| part.as_str());
-        notes_asset_data_uri(notes, name).map_or_else(
+        let image = asset_sources
+            .and_then(|sources| sources.get(name).cloned())
+            .or_else(|| notes_asset_data_uri(notes, name));
+        image.map_or_else(
             || capture.get(0).map_or("", |part| part.as_str()).to_string(),
             |image| {
                 let dimensions = image.dimensions();
@@ -262,32 +285,29 @@ fn embed_export_images(
             },
         )
     });
-    let Some(drawings) = drawings else {
+    if drawings.is_none() && drawing_sources.is_none() {
         return with_assets.into_owned();
-    };
+    }
     DRAWING_IMAGE
         .replace_all(&with_assets, |capture: &regex::Captures<'_>| {
             let encoded_id = capture.get(1).map_or("", |part| part.as_str());
             let after = capture.get(2).map_or("", |part| part.as_str());
             let id = percent_decode(encoded_id);
-            let image = drawings
-                .drawing_path(&id)
-                .ok()
-                .and_then(|path| std::fs::read_to_string(path).ok())
-                .map(|content| parse_drawing_strokes(&content))
-                .map(|strokes| drawing_strokes_svg(&strokes));
+            let image = drawing_sources
+                .and_then(|sources| sources.get(&id).cloned())
+                .or_else(|| {
+                    drawings.and_then(|drawings| {
+                        drawings
+                            .drawing_path(&id)
+                            .ok()
+                            .and_then(|path| std::fs::read_to_string(path).ok())
+                            .map(|content| parse_drawing_strokes(&content))
+                            .map(|strokes| drawing_svg_image(drawing_strokes_svg(&strokes)))
+                    })
+                });
             image.map_or_else(
                 || capture.get(0).map_or("", |part| part.as_str()).to_string(),
-                |svg| {
-                    let dimensions = svg_dimensions(svg.as_bytes());
-                    let image = EmbeddedImage {
-                        source: format!(
-                            "data:image/svg+xml;base64,{}",
-                            base64::engine::general_purpose::STANDARD.encode(&svg)
-                        ),
-                        width: dimensions.map(|dimensions| dimensions.0),
-                        height: dimensions.map(|dimensions| dimensions.1),
-                    };
+                |image| {
                     let dimensions = image.dimensions();
                     let source = image.source;
                     format!("<img src=\"{source}\" class=\"drawing-preview\"{dimensions}{after}>")
@@ -297,11 +317,13 @@ fn embed_export_images(
         .into_owned()
 }
 
-fn render_markdown(
+fn render_markdown_with_image_sources(
     content: &str,
     notes: &NotesVault,
     drawings: Option<&DrawingsVault>,
     diagrams: Option<&BTreeMap<String, String>>,
+    asset_sources: Option<&BTreeMap<String, EmbeddedImage>>,
+    drawing_sources: Option<&BTreeMap<String, EmbeddedImage>>,
 ) -> String {
     let linked = export_link_markdown(content, notes);
     let mut options = Options::empty();
@@ -313,7 +335,22 @@ fn render_markdown(
     let parser = Parser::new_ext(&linked, options);
     let mut rendered = String::new();
     html::push_html(&mut rendered, parser);
-    embed_export_images(embed_mermaid_diagrams(rendered, diagrams), notes, drawings)
+    embed_export_images(
+        embed_mermaid_diagrams(rendered, diagrams),
+        notes,
+        drawings,
+        asset_sources,
+        drawing_sources,
+    )
+}
+
+fn render_markdown(
+    content: &str,
+    notes: &NotesVault,
+    drawings: Option<&DrawingsVault>,
+    diagrams: Option<&BTreeMap<String, String>>,
+) -> String {
+    render_markdown_with_image_sources(content, notes, drawings, diagrams, None, None)
 }
 
 /// Extract trimmed Mermaid code blocks using the same Markdown parser as note export.
@@ -493,9 +530,13 @@ fn available_site_destination(parent: &std::path::Path, folder_name: &str) -> st
 }
 
 fn site_plain_text(markdown: &str) -> String {
+    static MASSCODE_URLS: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"\bmasscode://[^\s)]+").expect("massCode URL plain-text regex")
+    });
+    let without_urls = MASSCODE_URLS.replace_all(markdown, " ");
     let mut plain = Regex::new(r"[`*_#>\[\]()]|<!--|--|\{\{|\}\}")
         .expect("site plain regex")
-        .replace_all(markdown, " ")
+        .replace_all(&without_urls, " ")
         .replace(char::is_whitespace, " ");
     while plain.contains("  ") {
         plain = plain.replace("  ", " ");
@@ -613,6 +654,116 @@ fn site_nav(
     output
 }
 
+fn export_hash20(value: &str) -> String {
+    use sha2::Digest as _;
+
+    let digest = sha2::Sha256::digest(value.as_bytes());
+    digest[..10]
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+fn collect_export_url_names(contents: impl Iterator<Item = String>, scheme: &str) -> Vec<String> {
+    let pattern = format!(r#"masscode://{scheme}/([^\s)<>'"]+)"#);
+    let regex = Regex::new(&pattern).expect("export URL scan regex");
+    let mut names = Vec::new();
+    for content in contents {
+        for capture in regex.captures_iter(&content) {
+            let encoded = capture.get(1).map_or("", |part| part.as_str());
+            let decoded = percent_decode(encoded);
+            if !names.contains(&decoded) {
+                names.push(decoded);
+            }
+        }
+    }
+    names
+}
+
+fn site_asset_sources(
+    notes: &NotesVault,
+    contents: impl Iterator<Item = String>,
+    images_path: &std::path::Path,
+) -> Result<BTreeMap<String, EmbeddedImage>> {
+    std::fs::create_dir_all(images_path).map_err(|error| CoreError::io(images_path, error))?;
+    let mut sources = BTreeMap::new();
+    for name in collect_export_url_names(contents, "notes-asset") {
+        let Some((mime, bytes)) = notes_asset_bytes(notes, &name) else {
+            continue;
+        };
+        let dimensions = image_dimensions(mime, &bytes);
+        let source = if mime == "image/svg+xml" {
+            let Ok(svg) = String::from_utf8(bytes) else {
+                continue;
+            };
+            if !safe_export_svg(&svg) {
+                continue;
+            }
+            format!(
+                "data:image/svg+xml;base64,{}",
+                base64::engine::general_purpose::STANDARD.encode(svg)
+            )
+        } else {
+            let Some((_, extension)) = name.rsplit_once('.') else {
+                continue;
+            };
+            let output_name = format!("{}.{extension}", export_hash20(&name));
+            let output_path = images_path.join(&output_name);
+            std::fs::write(&output_path, &bytes)
+                .map_err(|error| CoreError::io(&output_path, error))?;
+            format!("assets/images/{output_name}")
+        };
+        sources.insert(
+            name,
+            EmbeddedImage {
+                source,
+                width: dimensions.map(|dimensions| dimensions.0),
+                height: dimensions.map(|dimensions| dimensions.1),
+            },
+        );
+    }
+    Ok(sources)
+}
+
+fn site_drawing_sources(
+    drawings: Option<&DrawingsVault>,
+    contents: impl Iterator<Item = String>,
+    drawings_path: &std::path::Path,
+) -> Result<BTreeMap<String, EmbeddedImage>> {
+    std::fs::create_dir_all(drawings_path).map_err(|error| CoreError::io(drawings_path, error))?;
+    let mut sources = BTreeMap::new();
+    let Some(drawings) = drawings else {
+        return Ok(sources);
+    };
+    for id in collect_export_url_names(contents, "drawing") {
+        if id.contains('/') || id.contains('\\') {
+            continue;
+        }
+        let image = drawings
+            .drawing_path(&id)
+            .ok()
+            .and_then(|path| std::fs::read_to_string(path).ok())
+            .map(|content| parse_drawing_strokes(&content))
+            .map(|strokes| drawing_strokes_svg(&strokes));
+        let Some(svg) = image else {
+            continue;
+        };
+        let dimensions = svg_dimensions(svg.as_bytes());
+        let output_name = format!("{}.svg", export_hash20(&id));
+        let output_path = drawings_path.join(&output_name);
+        std::fs::write(&output_path, svg).map_err(|error| CoreError::io(&output_path, error))?;
+        sources.insert(
+            id,
+            EmbeddedImage {
+                source: format!("assets/drawings/{output_name}"),
+                width: dimensions.map(|dimensions| dimensions.0),
+                height: dimensions.map(|dimensions| dimensions.1),
+            },
+        );
+    }
+    Ok(sources)
+}
+
 /// Export a Notes folder subtree as a static HTML site.
 ///
 /// The generated site has one HTML page per non-deleted note, an `index.html`,
@@ -680,6 +831,17 @@ pub fn export_notes_folder_site_with_previews(
 
     let destination = available_site_destination(parent, &root_folder.name);
     std::fs::create_dir_all(&destination).map_err(|error| CoreError::io(&destination, error))?;
+    let assets_path = destination.join("assets");
+    let asset_sources = site_asset_sources(
+        notes,
+        scope_notes.iter().map(|note| note.content.clone()),
+        &assets_path.join("images"),
+    )?;
+    let drawing_sources = site_drawing_sources(
+        drawings,
+        scope_notes.iter().map(|note| note.content.clone()),
+        &assets_path.join("drawings"),
+    )?;
 
     let page_files = scope_notes
         .iter()
@@ -713,11 +875,13 @@ pub fn export_notes_folder_site_with_previews(
             continue;
         };
         let nav = site_nav(notes, folder_id, folder_id, &page_files, note.id, 0);
-        let body = render_markdown(
+        let body = render_markdown_with_image_sources(
             &site_internal_links(&note.content, &page_by_name),
             notes,
             drawings,
             diagrams,
+            Some(&asset_sources),
+            Some(&drawing_sources),
         );
         let folder_label = folder_path_label(notes, note.folder_id, folder_id);
         let breadcrumbs = if folder_label.is_empty() {
