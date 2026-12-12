@@ -32,7 +32,7 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 | Layout modes | `all-panels`, `list-editor`, `editor-only`; panel widths/heights persisted | **partial**: space-scoped code/notes/HTTP modes exist, command-palette layout commands and Cmd/Ctrl+B primary-sidebar toggle persist, and panel widths persist; native View-menu items/accelerators and exact per-space panel ratio restoration missing |
 | Resizable panels | Sidebar/list/editor drag handles with minimum widths and persisted dimensions | **partial**: drag/double-click reset exists and dimensions persist across restarts |
 | Native menus | Electron application/context menus, edit roles, platform shortcuts | **missing** |
-| Deep links | `masscode://goto?snippetId=...` and related navigation | **missing** |
+| Deep links | `masscode://goto?snippetId=...` and related navigation | **partial**: `masscode://goto?snippetId/noteId/httpRequestId` (with optional legacy folderId) and `masscode://drawing/<id>` deep links navigate cross-space into the correct selection through Rune's `on_open_url` hook, clearing search and switching the library to All like upstream; `masscode://activate` is acknowledged but supporter licensing is not ported. Registered `masscode` URL scheme and single-instance forwarding through `rune::single_instance` (skipped in scripted headless runs) exist; xdg desktop-file/mime registration is installer scope and missing. Verified in `fixtures/scripts/deep-link-flow.json` |
 | Tray/dock/window state | Window bounds, devtools state, dock badge sources | **missing** |
 | Auto updates | Update preferences, release notes toast, update checks | **missing** |
 | Localization | i18next locale files and runtime locale switching | **missing** |

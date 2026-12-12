@@ -1,0 +1,8 @@
+[
+ {"t":0.1,"open_url":"masscode://goto?noteId=1"},
+ {"t":0.9,"type":"mark","name":"note-open"},
+ {"t":1.0,"open_url":"masscode://goto?snippetId=5"},
+ {"t":1.8,"type":"mark","name":"snippet-open"},
+ {"t":1.9,"open_url":"masscode://goto?httpRequestId=1"},
+ {"t":2.7,"type":"mark","name":"done"}
+]

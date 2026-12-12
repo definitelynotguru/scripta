@@ -2920,6 +2920,77 @@ impl State {
         self.refresh_visible();
     }
 
+    fn navigate_deep_link(&mut self, url: &str, tx: &mut Tx) {
+        let Some(rest) = url.strip_prefix("masscode://") else {
+            self.status = format!("Ignored external link {url}");
+            return;
+        };
+        let (host, query) = rest.split_once('?').unwrap_or((rest, ""));
+        if host == "activate" {
+            self.status = "Supporter licensing is not ported yet".into();
+            return;
+        }
+        if host == "drawing" {
+            let drawing = rest.strip_prefix("drawing/").unwrap_or("");
+            let drawing = drawing.split('?').next().unwrap_or("");
+            if !drawing.is_empty() {
+                self.select_space(Space::Drawings);
+                self.drawing_selected = Some(percent_decode(drawing));
+                self.persist_ui();
+            }
+            return;
+        }
+        let params: Vec<(&str, &str)> = query
+            .split('&')
+            .filter_map(|pair| pair.split_once('='))
+            .collect();
+        let param = |name: &str| params.iter().find(|(key, _)| *key == name).map(|(_, value)| *value);
+        if let Some(snippet_id) = param("snippetId").and_then(|value| value.parse::<Id>().ok()) {
+            if self.vault.snippet(snippet_id).is_some() {
+                self.select_space(Space::Code);
+                self.library_mode = LibraryMode::All;
+                self.query.replace_text(String::new());
+                if let Some(folder_id) = param("folderId").and_then(|value| value.parse::<Id>().ok())
+                    && self.vault.folders().iter().any(|folder| folder.id == folder_id)
+                {
+                    self.selected_folder = Some(folder_id);
+                } else {
+                    self.selected_folder = None;
+                }
+                self.select_snippet(snippet_id);
+                self.persist_ui();
+            } else {
+                self.status = format!("Deep link snippet {snippet_id} does not exist");
+            }
+            return;
+        }
+        if let Some(note_id) = param("noteId").and_then(|value| value.parse::<Id>().ok()) {
+            if self.notes.note(note_id).is_some() {
+                self.select_space(Space::Notes);
+                self.note_library_mode = NoteLibraryMode::All;
+                self.note_query.replace_text(String::new());
+                self.select_note(note_id);
+                self.persist_ui();
+            } else {
+                self.status = format!("Deep link note {note_id} does not exist");
+            }
+            return;
+        }
+        if let Some(request_id) = param("httpRequestId").and_then(|value| value.parse::<Id>().ok()) {
+            if self.http.request(request_id).is_some() {
+                self.select_space(Space::Http);
+                self.http_library_mode = LibraryMode::All;
+                self.select_http_request(request_id);
+                self.persist_ui();
+            } else {
+                self.status = format!("Deep link HTTP request {request_id} does not exist");
+            }
+            return;
+        }
+        self.status = format!("Unsupported deep link {url}");
+        let _ = tx;
+    }
+
     fn select_space(&mut self, space: Space) {
         if self.dirty {
             self.save_current();
@@ -31349,8 +31420,34 @@ fn quit_request(s: &mut State, _: &mut Tx) -> rune::QuitResponse {
     }
 }
 
+fn percent_decode(value: &str) -> String {
+    let bytes = value.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%'
+            && index + 2 < bytes.len()
+            && let Ok(byte) = u8::from_str_radix(&value[index + 1..index + 3], 16)
+        {
+            out.push(byte);
+            index += 3;
+        } else {
+            out.push(bytes[index]);
+            index += 1;
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 fn main() {
     rune::set_app_id(APP_ID);
+    rune::url_schemes(["masscode"]);
+    let scripted = std::env::args().any(|arg| {
+        arg == "--script" || arg == "--snap" || arg == "--tree" || arg.starts_with("--script=")
+    });
+    if !scripted && !rune::single_instance(APP_ID) {
+        return;
+    }
     rune::App::new(AppSpec::<State> {
         scenes: &[("demo", seed_demo)],
         setup: Some(setup),
@@ -31361,6 +31458,9 @@ fn main() {
     .on_modifiers(note_link_modifiers)
     .on_popup_menu(|s: &mut State, request, _: &mut Tx| {
         s.popup_menu = Some(request);
+    })
+    .on_open_url(|s: &mut State, url: &str, tx: &mut Tx| {
+        s.navigate_deep_link(url, tx);
     })
     .on_close_request(close_request)
     .on_quit_request(quit_request)
