@@ -14,7 +14,8 @@ use scripta_core::{
     HttpKeyValue, HttpRequest, HttpRequestPatch, HttpRequestQuery, HttpVault,
     InternalLinkLookupItem, InternalLinkTargetKind, NewFragment, Note, NoteImportFile, NotePatch,
     NoteQuery, NotesVault, Snippet, SnippetImportFile, SnippetImportSource, SnippetPatch,
-    SnippetQuery, Vault, apply_http_import_files, apply_obsidian_import, apply_snippet_import_result, build_internal_link_markdown, detect_snippet_import_source,
+    SnippetQuery, Vault, apply_http_import_files, apply_obsidian_import, apply_vault_doctor,
+    apply_vault_doctor_duplicate_decision, scan_vault_doctor, apply_snippet_import_result, build_internal_link_markdown, detect_snippet_import_source,
     fetch_github_gist_import, find_internal_links, preview_http_import_files,
     preview_obsidian_import, preview_snippet_import_result,
     resolve_internal_link_target,
@@ -1531,6 +1532,8 @@ fn openapi_spec() -> serde_json::Value {
         ("post", "/captures", "Captures", "Capture external content"),
         ("get", "/system/storage-vault-path", "System", "Storage vault path"),
         ("post", "/system/storage-cache/reset", "System", "Reset storage cache"),
+        ("post", "/system/vault-doctor/preview", "System", "Preview vault doctor scan"),
+        ("post", "/system/vault-doctor/apply", "System", "Apply vault doctor repairs"),
     ];
     let mut paths = serde_json::Map::new();
     for (method, path, tag, summary) in endpoints {
@@ -2525,6 +2528,47 @@ fn handle_request(
             // long-lived runtime cache to invalidate; the route is kept for client
             // compatibility and always reports a successful reset.
             json_response(200, json!({ "reset": true }))
+        }
+        ("POST", ["system", "vault-doctor", "preview"]) => {
+            let report = scan_vault_doctor(root);
+            json_response(
+                200,
+                serde_json::to_value(report).unwrap_or_else(|_| json!({ "error": "scan failed" })),
+            )
+        }
+        ("POST", ["system", "vault-doctor", "apply"]) => match read_json_body(&mut request) {
+            Ok(body) => {
+                let decisions = body
+                    .get("decisions")
+                    .and_then(|value| value.as_array())
+                    .cloned()
+                    .unwrap_or_default();
+                let report = if decisions.is_empty() {
+                    apply_vault_doctor(root)
+                } else {
+                    let mut report = scan_vault_doctor(root);
+                    for decision in decisions {
+                        let group_id = decision
+                            .get("groupId")
+                            .and_then(|value| value.as_str())
+                            .unwrap_or_default();
+                        let keep_path = decision
+                            .get("keepPath")
+                            .and_then(|value| value.as_str())
+                            .unwrap_or_default();
+                        if !group_id.is_empty() && !keep_path.is_empty() {
+                            report = apply_vault_doctor_duplicate_decision(root, group_id, keep_path);
+                        }
+                    }
+                    report
+                };
+                json_response(
+                    200,
+                    serde_json::to_value(report)
+                        .unwrap_or_else(|_| json!({ "error": "apply failed" })),
+                )
+            }
+            Err(response) => response,
         }
         ("GET", ["snippets", "counts"]) => match with_vault(root, |vault| {
             Ok(json!({

@@ -463,6 +463,14 @@ def main():
 
             status, html, headers = request("GET", "/swagger")
             expect(status == 200 and "text/html" in headers.get("content-type", "") and "swagger-ui" in html, "swagger html without auth")
+            status, doctor, _ = request("POST", "/system/vault-doctor/preview", {}, token="test-session")
+            expect(status == 200 and "items" in doctor and "conflictGroups" in doctor and "summary" in doctor and "warnings" in doctor, "vault doctor preview shape")
+            expect(isinstance(doctor["items"], list) and isinstance(doctor["conflictGroups"], list), "vault doctor lists")
+            status, doctor_apply, _ = request("POST", "/system/vault-doctor/apply", {}, token="test-session")
+            expect(status == 200 and "summary" in doctor_apply, "vault doctor apply shape")
+            status, doctor_decision, _ = request("POST", "/system/vault-doctor/apply", {"decisions": [{"groupId": "missing", "keepPath": "/missing"}]}, token="test-session")
+            expect(status == 200 and "summary" in doctor_decision, "vault doctor decision tolerance")
+
             status, spec, _ = request("GET", "/swagger/json")
             expect(status == 200 and spec["openapi"] == "3.1.0", "swagger json without auth")
             expect("/http-requests/{id}/runtime" in spec["paths"] and "/imports/apply" in spec["paths"], "swagger spec paths")
