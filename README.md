@@ -15,7 +15,7 @@ Scripta is a native Rust + [Rune](https://github.com/anomalyco/rune) rewrite of 
 - Folder/tag/inbox/trash filtering, favorite flags, Unicode-insensitive content search.
 - Rune desktop UI with virtualized snippet rows, direct mutable state, keyboard shortcuts, scenes, PNG snapshots, and accessibility-tree export.
 - Fixture vault in `fixtures/demo-vault` for repeatable local runs.
-- Loopback integration API for snippets, notes, folders, tags, and tasks plus token-authenticated code, notes, and HTTP captures.
+- Loopback integration API for snippets, notes, folders, tags, tasks, and HTTP requests/collections/environments/history plus token-authenticated code, notes, and HTTP captures.
 
 ## Run
 

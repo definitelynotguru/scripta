@@ -287,6 +287,99 @@ def main():
             request_files = list((vault / "http").rglob("POST widgets.md"))
             expect(request_files and "url: https://api.example.com/widgets" in request_files[0].read_text(), "HTTP capture Markdown content")
 
+            status, requests_list, _ = request("GET", "/http-requests", token="test-session")
+            expect(status == 200 and isinstance(requests_list, list), "http request list")
+            expect(not any("body" in item for item in requests_list), "http list omits bodies")
+
+            status, created_hf, _ = request("POST", "/http-folders", {"name": "API Collection", "icon": "🚀"}, token="test-session")
+            expect(status == 200, "http folder creation")
+            hf_id = created_hf["id"]
+            status, hf_tree, _ = request("GET", "/http-folders/tree", token="test-session")
+            expect(status == 200 and any(item["id"] == hf_id and item["icon"] == "🚀" for item in hf_tree), "http folder tree")
+            status, body, _ = request("PATCH", f"/http-folders/{hf_id}", {"collectionConfig": {"documentation": "docs", "version": "1", "headers": [], "variables": [], "auth": {"type": "none"}}}, token="test-session")
+            expect(status == 200 and body["message"] == "Folder updated", "http folder config update")
+            status, hf_list, _ = request("GET", "/http-folders", token="test-session")
+            folder_entry = next((item for item in hf_list if item["id"] == hf_id), {})
+            expect(folder_entry.get("collectionConfigState") == "ready" and folder_entry.get("collectionConfig", {}).get("version") == "1", "http folder config roundtrip")
+
+            status, created_req, _ = request("POST", "/http-requests", {"name": "API Widgets", "folderId": hf_id, "method": "POST", "url": "https://api.example.com/widgets"}, token="test-session")
+            expect(status == 200, "http request creation")
+            req_id = created_req["id"]
+            status, detail, _ = request("GET", f"/http-requests/{req_id}", token="test-session")
+            expect(status == 200 and detail["method"] == "POST" and detail["body"] is None, "http request detail")
+            expect(detail["runtimeState"] == "ready" and detail["runtimeRevision"] == "missing", "http runtime missing revision")
+            expect(isinstance(detail["contentRevision"], str) and len(detail["contentRevision"]) == 64, "http content revision")
+            expect(detail["filePath"].endswith(".md"), "http request filePath")
+
+            status, body, _ = request("PATCH", f"/http-requests/{req_id}", {"url": "https://api.example.com/v2/widgets", "headers": [{"key": "X-Test", "value": "1"}]}, token="test-session")
+            expect(status == 200 and body["message"] == "Request updated" and len(body["contentRevision"]) == 64, "http request update")
+            updated_revision = body["contentRevision"]
+            status, body, _ = request("PATCH", f"/http-requests/{req_id}", {"url": "https://stale.example.com", "expectedRevision": detail["contentRevision"]}, token="test-session")
+            expect(status == 409, "http stale content revision conflict")
+            status, body, _ = request("PATCH", f"/http-requests/{req_id}", {"url": "https://api.example.com/v3/widgets", "expectedRevision": updated_revision}, token="test-session")
+            expect(status == 200, "http expected revision update")
+            status, body, _ = request("PATCH", f"/http-requests/{req_id}", {}, token="test-session")
+            expect(status == 400 and "at least one field" in body["message"], "http empty update rejection")
+
+            runtime = {"version": 1, "extractions": [{"name": "token", "source": "json", "path": "/token"}], "assertions": [{"name": "ok", "source": "status", "operator": "eq", "expected": 200}]}
+            status, body, _ = request("PUT", f"/http-requests/{req_id}/runtime", {"runtime": runtime, "expectedRevision": "missing"}, token="test-session")
+            expect(status == 200 and len(body["runtimeRevision"]) == 64, "http runtime save")
+            saved_runtime_revision = body["runtimeRevision"]
+            status, detail2, _ = request("GET", f"/http-requests/{req_id}", token="test-session")
+            expect(detail2["runtime"]["extractions"][0]["name"] == "token" and detail2["runtimeRevision"] == saved_runtime_revision, "http runtime roundtrip")
+            status, body, _ = request("PUT", f"/http-requests/{req_id}/runtime", {"runtime": runtime, "expectedRevision": "missing"}, token="test-session")
+            expect(status == 409, "http runtime revision conflict")
+            status, body, _ = request("PUT", f"/http-requests/{req_id}/runtime", {"runtime": {"version": 1}, "expectedRevision": saved_runtime_revision}, token="test-session")
+            expect(status == 400 and body["message"] == "Invalid runtime rules", "http invalid runtime rejection")
+
+            status, body, _ = request("PATCH", f"/http-requests/{req_id}", {"isDeleted": 1}, token="test-session")
+            expect(status == 200, "http request trash flag")
+            status, active_list, _ = request("GET", "/http-requests", token="test-session")
+            expect(not any(item["id"] == req_id for item in active_list), "http default list excludes trash")
+            status, trash_list, _ = request("GET", "/http-requests?isDeleted=1", token="test-session")
+            expect(any(item["id"] == req_id for item in trash_list), "http trash list")
+
+            status, created_env, _ = request("POST", "/http-environments", {"name": "API Env", "variables": {"host": "api.example.com"}}, token="test-session")
+            expect(status == 200, "http environment creation")
+            env_id = created_env["id"]
+            status, envs, _ = request("GET", "/http-environments", token="test-session")
+            env_entry = next((item for item in envs["items"] if item["id"] == env_id), {})
+            expect(env_entry.get("variables", {}).get("host") == "api.example.com" and env_entry.get("secretKeys") == [], "http environment roundtrip")
+            status, body, _ = request("PATCH", f"/http-environments/{env_id}", {"name": "API Env Renamed"}, token="test-session")
+            expect(status == 200 and body["message"] == "Environment updated", "http environment update")
+            status, body, _ = request("POST", "/http-environments/active", {"id": None}, token="test-session")
+            expect(status == 200, "http environment deactivate")
+            status, envs2, _ = request("GET", "/http-environments", token="test-session")
+            expect(envs2["activeId"] is None, "http active environment cleared")
+            status, body, _ = request("POST", "/http-environments/active", {"id": env_id}, token="test-session")
+            expect(status == 200, "http environment activate")
+            status, body, _ = request("POST", "/http-environments/active", {"id": 999999}, token="test-session")
+            expect(status == 404, "http missing environment activation rejection")
+
+            status, hist, _ = request("GET", "/http-history", token="test-session")
+            expect(status == 200 and isinstance(hist, list), "http history list")
+            status, body, _ = request("DELETE", "/http-history", token="test-session")
+            expect(status == 200 and body["message"] == "History cleared", "http history clear")
+
+            status, body, _ = request("DELETE", "/http-requests/trash", token="test-session")
+            expect(status == 200 and "request(s) deleted" in body["message"], "http empty trash")
+            status, body, _ = request("DELETE", "/http-requests/trash", token="test-session")
+            expect(status == 404 and body["message"] == "No HTTP requests in trash", "http empty trash absence")
+            status, _, _ = request("GET", f"/http-requests/{req_id}", token="test-session")
+            expect(status == 404, "http trashed request permanently deleted")
+
+            status, created_req2, _ = request("POST", "/http-requests", {"name": "Ephemeral"}, token="test-session")
+            ephemeral_id = created_req2["id"]
+            status, body, _ = request("DELETE", f"/http-requests/{ephemeral_id}", token="test-session")
+            expect(status == 200 and body["message"] == "Request deleted", "http request deletion")
+            status, _, _ = request("GET", f"/http-requests/{ephemeral_id}", token="test-session")
+            expect(status == 404, "http deleted request absence")
+
+            status, body, _ = request("DELETE", f"/http-environments/{env_id}", token="test-session")
+            expect(status == 200 and body["message"] == "Environment deleted", "http environment deletion")
+            status, body, _ = request("DELETE", f"/http-folders/{hf_id}", token="test-session")
+            expect(status == 200 and body["message"] == "Folder deleted", "http folder deletion")
+
             status, body, _ = request("GET", "/system/storage-vault-path", token="test-session")
             expect(status == 200 and body["vaultPath"] == str(vault), "system vault path")
             print("api verification passed")

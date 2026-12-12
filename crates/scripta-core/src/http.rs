@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use walkdir::WalkDir;
 
 use crate::error::{CoreError, Result};
-use crate::model::Id;
+use crate::model::{ContentSortField, ContentSortOrder, Id};
 
 const HTTP_SPACE: &str = "http";
 const STATE_FILE: &str = ".state.yaml";
@@ -140,6 +140,9 @@ pub struct HttpRequestQuery {
     pub is_deleted: Option<u8>,
     pub is_inbox: Option<bool>,
     pub search: Option<String>,
+    pub search_name_only: bool,
+    pub sort: Option<ContentSortField>,
+    pub order: Option<ContentSortOrder>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -2219,18 +2222,75 @@ impl HttpVault {
                         .is_none_or(|inbox| request.folder_id.is_none() == inbox)
                     && needle.as_ref().is_none_or(|needle| {
                         request.name.to_lowercase().contains(needle)
-                            || request.url.to_lowercase().contains(needle)
+                            || (!query.search_name_only
+                                && request.url.to_lowercase().contains(needle))
                     })
             })
             .cloned()
             .collect::<Vec<_>>();
+        let sort = query.sort.unwrap_or(ContentSortField::CreatedAt);
+        let order = query.order.unwrap_or(ContentSortOrder::Desc);
         result.sort_by(|left, right| {
-            right
-                .updated_at
-                .cmp(&left.updated_at)
-                .then(left.name.cmp(&right.name))
+            let ordering = match sort {
+                ContentSortField::CreatedAt => left.created_at.cmp(&right.created_at),
+                ContentSortField::UpdatedAt => left.updated_at.cmp(&right.updated_at),
+                ContentSortField::Name => left.name.to_lowercase().cmp(&right.name.to_lowercase()),
+            };
+            let ordering = match order {
+                ContentSortOrder::Asc => ordering,
+                ContentSortOrder::Desc => ordering.reverse(),
+            };
+            ordering.then(left.name.cmp(&right.name))
         });
         result
+    }
+
+    /// Read every persisted HTTP history record in reverse chronological order.
+    #[must_use]
+    pub fn all_history_entries(&self) -> Vec<HttpHistoryRecord> {
+        let root = self.http_root.join(HISTORY_DIR);
+        let mut entries = Vec::new();
+        if let Ok(children) = fs::read_dir(root) {
+            for child in children.flatten() {
+                if !child.file_type().is_ok_and(|kind| kind.is_dir()) {
+                    continue;
+                }
+                let index = child.path().join("index.yaml");
+                if let Ok(source) = fs::read_to_string(index)
+                    && let Ok(mut group) = serde_yaml::from_str::<Vec<HttpHistoryRecord>>(&source)
+                {
+                    entries.append(&mut group);
+                }
+            }
+        }
+        let limit = self.history_limit as usize;
+        if limit != 0 {
+            let mut counts = HashMap::<Option<Id>, usize>::new();
+            entries.retain(|entry| {
+                let count = counts.entry(entry.request_id).or_insert(0);
+                *count += 1;
+                *count <= limit
+            });
+        }
+        entries.sort_by(|left, right| {
+            right
+                .requested_at
+                .cmp(&left.requested_at)
+                .then(right.id.cmp(&left.id))
+        });
+        entries
+    }
+
+    /// Clear all persisted HTTP history metadata and snapshots.
+    ///
+    /// # Errors
+    /// Returns an error when the history directory cannot be removed.
+    pub fn clear_history(&mut self) -> Result<()> {
+        let root = self.http_root.join(HISTORY_DIR);
+        if root.exists() {
+            fs::remove_dir_all(&root).map_err(|error| CoreError::io(&root, error))?;
+        }
+        Ok(())
     }
 
     /// Read a request's history index in reverse chronological order.

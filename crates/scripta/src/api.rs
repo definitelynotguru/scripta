@@ -10,8 +10,9 @@ use std::sync::{Arc, Mutex};
 
 use scripta_core::{
     ContentSortField, ContentSortOrder, CoreError, Folder, FolderPatch, FragmentPatch,
-    HttpRequestPatch, HttpVault, NewFragment, Note, NotePatch, NoteQuery, NotesVault, Snippet,
-    SnippetPatch, SnippetQuery, Vault,
+    HttpAuth, HttpFolder, HttpFolderPatch, HttpFormDataEntry, HttpKeyValue, HttpRequest,
+    HttpRequestPatch, HttpRequestQuery, HttpVault, NewFragment, Note, NotePatch, NoteQuery,
+    NotesVault, Snippet, SnippetPatch, SnippetQuery, Vault,
 };
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -415,21 +416,226 @@ fn note_query_from_pairs(
                 .get("hideCompletedTasks")
                 .map(|value| value.as_ref()),
         ),
-        sort: query_pairs
-            .get("sort")
-            .and_then(|value| match value.as_ref() {
-                "name" => Some(ContentSortField::Name),
-                "updatedAt" => Some(ContentSortField::UpdatedAt),
-                "createdAt" => Some(ContentSortField::CreatedAt),
-                _ => None,
-            }),
-        order: query_pairs
-            .get("order")
-            .and_then(|value| match value.as_ref() {
-                "asc" => Some(ContentSortOrder::Asc),
-                "desc" => Some(ContentSortOrder::Desc),
-                _ => None,
-            }),
+        sort: query_sort_field(query_pairs.get("sort").map(|value| value.as_ref())),
+        order: query_sort_order(query_pairs.get("order").map(|value| value.as_ref())),
+    }
+}
+
+fn with_http_vault<T>(
+    root: &PathBuf,
+    action: impl FnOnce(&mut HttpVault) -> Result<T, CoreError>,
+) -> Result<T, CoreError> {
+    let mut vault = HttpVault::open(root)?;
+    action(&mut vault)
+}
+
+fn json_sha256(value: &serde_json::Value) -> String {
+    let serialized = serde_json::to_string(value).unwrap_or_default();
+    format!("{:x}", Sha256::digest(serialized.as_bytes()))
+}
+
+fn http_request_content_revision(request: &HttpRequest) -> String {
+    json_sha256(&json!({
+        "id": request.id,
+        "createdAt": request.created_at,
+        "name": request.name,
+        "folderId": request.folder_id,
+        "protocol": request.protocol.clone().unwrap_or_else(|| "http".into()),
+        "method": request.method,
+        "url": request.url,
+        "headers": request.headers,
+        "query": request.query,
+        "bodyType": request.body_type,
+        "body": request.body,
+        "formData": request.form_data,
+        "auth": request.auth,
+        "description": request.description,
+        "isDeleted": request.is_deleted,
+    }))
+}
+
+fn empty_http_runtime_json() -> serde_json::Value {
+    json!({ "version": 1, "extractions": [], "assertions": [] })
+}
+
+fn http_runtime_revision(value: &serde_yaml::Value) -> String {
+    let serialized = serde_yaml::to_string(value).unwrap_or_default();
+    format!("{:x}", Sha256::digest(serialized.as_bytes()))
+}
+
+fn http_runtime_read(request: &HttpRequest) -> (serde_json::Value, &'static str, Option<String>) {
+    let Some(runtime) = &request.runtime else {
+        return (
+            empty_http_runtime_json(),
+            "ready",
+            Some("missing".into()),
+        );
+    };
+    let version = runtime
+        .as_mapping()
+        .and_then(|mapping| {
+            mapping.get(serde_yaml::Value::String("version".into()))
+        })
+        .and_then(|value| value.as_u64().or_else(|| value.as_i64().map(|value| value as u64)));
+    if version.is_some_and(|version| version != 1 && version != 2) {
+        return (serde_json::Value::Null, "unsupported", None);
+    }
+    if version.is_none() {
+        return (serde_json::Value::Null, "invalid", None);
+    }
+    (
+        yaml_to_json(runtime),
+        "ready",
+        Some(http_runtime_revision(runtime)),
+    )
+}
+
+fn http_request_json(request: &HttpRequest, include_content: bool) -> serde_json::Value {
+    let path = request.path.to_string_lossy().replace('\\', "/");
+    let mut value = json!({
+        "id": request.id,
+        "name": request.name,
+        "folderId": request.folder_id,
+        "method": request.method,
+        "url": request.url,
+        "headers": request.headers,
+        "query": request.query,
+        "bodyType": request.body_type,
+        "formData": request.form_data,
+        "auth": request.auth,
+        "description": request.description,
+        "filePath": path,
+        "isFavorites": request.is_favorites,
+        "isDeleted": request.is_deleted,
+        "createdAt": request.created_at,
+        "updatedAt": request.updated_at,
+    });
+    if let Some(protocol) = &request.protocol {
+        value["protocol"] = serde_json::Value::String(protocol.clone());
+    }
+    if include_content {
+        let (runtime, runtime_state, runtime_revision) = http_runtime_read(request);
+        value["contentRevision"] = serde_json::Value::String(http_request_content_revision(request));
+        value["runtimeRevision"] = runtime_revision
+            .map(serde_json::Value::String)
+            .unwrap_or(serde_json::Value::Null);
+        value["runtime"] = runtime;
+        value["runtimeState"] = serde_json::Value::String(runtime_state.into());
+        value["body"] = request
+            .body
+            .clone()
+            .map(serde_json::Value::String)
+            .unwrap_or(serde_json::Value::Null);
+    }
+    value
+}
+
+fn valid_http_runtime_shape(value: &serde_json::Value) -> bool {
+    let Some(object) = value.as_object() else {
+        return false;
+    };
+    let version_valid = matches!(object.get("version").and_then(|value| value.as_u64()), Some(1 | 2));
+    let extractions_valid = object
+        .get("extractions")
+        .and_then(|value| value.as_array())
+        .is_some_and(|items| {
+            items.len() <= 100
+                && items.iter().all(|item| {
+                    item.get("name").and_then(|value| value.as_str()).is_some_and(|value| !value.trim().is_empty())
+                        && matches!(item.get("source").and_then(|value| value.as_str()), Some("json" | "header"))
+                        && item.get("path").and_then(|value| value.as_str()).is_some()
+                })
+        });
+    let assertions_valid = object
+        .get("assertions")
+        .and_then(|value| value.as_array())
+        .is_some_and(|items| {
+            items.len() <= 100
+                && items.iter().all(|item| {
+                    item.get("name").and_then(|value| value.as_str()).is_some_and(|value| !value.trim().is_empty())
+                        && matches!(
+                            item.get("source").and_then(|value| value.as_str()),
+                            Some("json" | "header" | "status" | "durationMs")
+                        )
+                        && item.get("operator").and_then(|value| value.as_str()).is_some()
+                })
+        });
+    let scripts_valid = !object.contains_key("scripts")
+        || matches!(object.get("version").and_then(|value| value.as_u64()), Some(2));
+    version_valid && extractions_valid && assertions_valid && scripts_valid
+}
+
+fn http_folder_json(folder: &HttpFolder) -> serde_json::Value {
+    let mut value = json!({
+        "id": folder.id,
+        "name": folder.name,
+        "icon": folder.icon,
+        "createdAt": folder.created_at,
+        "updatedAt": folder.updated_at,
+        "parentId": folder.parent_id,
+        "isOpen": folder.is_open,
+        "orderIndex": folder.order_index,
+    });
+    if let Some(config) = &folder.collection_config {
+        value["collectionConfig"] = yaml_to_json(config);
+        value["collectionConfigState"] = serde_json::Value::String(
+            if config.as_mapping().is_some() { "ready" } else { "invalid" }.into(),
+        );
+    }
+    value
+}
+
+fn http_folder_tree_json(folders: &[HttpFolder], parent_id: Option<u64>) -> Vec<serde_json::Value> {
+    let mut children = folders
+        .iter()
+        .filter(|folder| folder.parent_id == parent_id)
+        .collect::<Vec<_>>();
+    children.sort_by_key(|folder| (folder.order_index, folder.id));
+    children
+        .into_iter()
+        .map(|folder| {
+            let mut value = http_folder_json(folder);
+            value["children"] =
+                serde_json::Value::Array(http_folder_tree_json(folders, Some(folder.id)));
+            value
+        })
+        .collect()
+}
+
+fn http_environment_json(environment: &scripta_core::HttpEnvironment) -> serde_json::Value {
+    json!({
+        "id": environment.id,
+        "name": environment.name,
+        "variables": environment.variables,
+        "secretKeys": environment.secret_keys,
+        "missingSecretKeys": [],
+        "createdAt": environment.created_at,
+        "updatedAt": environment.updated_at,
+    })
+}
+
+fn http_query_from_pairs(
+    query_pairs: &std::collections::HashMap<std::borrow::Cow<'_, str>, std::borrow::Cow<'_, str>>,
+) -> HttpRequestQuery {
+    HttpRequestQuery {
+        folder_id: query_pairs
+            .get("folderId")
+            .and_then(|value| value.parse().ok()),
+        is_favorites: parse_bool_number(
+            query_pairs.get("isFavorites").map(|value| value.as_ref()),
+        ),
+        is_deleted: parse_bool_number(query_pairs.get("isDeleted").map(|value| value.as_ref()))
+            .or(Some(0)),
+        is_inbox: parse_bool_number(query_pairs.get("isInbox").map(|value| value.as_ref()))
+            .map(|value| value == 1),
+        search: query_pairs.get("search").map(|value| value.to_string()),
+        search_name_only: parse_bool_number(
+            query_pairs
+                .get("searchNameOnly")
+                .map(|value| value.as_ref()),
+        ) == Some(1),
+        sort: query_sort_field(query_pairs.get("sort").map(|value| value.as_ref())),
+        order: query_sort_order(query_pairs.get("order").map(|value| value.as_ref())),
     }
 }
 
@@ -455,6 +661,23 @@ fn parse_bool_number(value: Option<&str>) -> Option<u8> {
         "0" | "false" => Some(0),
         _ => None,
     })
+}
+
+fn query_sort_field(value: Option<&str>) -> Option<ContentSortField> {
+    match value {
+        Some("name") => Some(ContentSortField::Name),
+        Some("updatedAt") => Some(ContentSortField::UpdatedAt),
+        Some("createdAt") => Some(ContentSortField::CreatedAt),
+        _ => None,
+    }
+}
+
+fn query_sort_order(value: Option<&str>) -> Option<ContentSortOrder> {
+    match value {
+        Some("ASC") | Some("asc") => Some(ContentSortOrder::Asc),
+        Some("DESC") | Some("desc") => Some(ContentSortOrder::Desc),
+        _ => None,
+    }
 }
 
 fn trimmed_body_string<'a>(body: &'a serde_json::Value, key: &str) -> Option<&'a str> {
@@ -1341,24 +1564,12 @@ fn handle_request(
                 ),
                 is_deleted: parse_bool_number(
                     query_pairs.get("isDeleted").map(|value| value.as_ref()),
-                ),
+                )
+                .or(Some(0)),
                 is_inbox: parse_bool_number(query_pairs.get("isInbox").map(|value| value.as_ref()))
                     .map(|value| value == 1),
-                sort: query_pairs
-                    .get("sort")
-                    .and_then(|value| match value.as_ref() {
-                        "name" => Some(ContentSortField::Name),
-                        "updatedAt" => Some(ContentSortField::UpdatedAt),
-                        "createdAt" => Some(ContentSortField::CreatedAt),
-                        _ => None,
-                    }),
-                order: query_pairs
-                    .get("order")
-                    .and_then(|value| match value.as_ref() {
-                        "asc" => Some(ContentSortOrder::Asc),
-                        "desc" => Some(ContentSortOrder::Desc),
-                        _ => None,
-                    }),
+                sort: query_sort_field(query_pairs.get("sort").map(|value| value.as_ref())),
+                order: query_sort_order(query_pairs.get("order").map(|value| value.as_ref())),
             };
             match with_vault(root, |vault| {
                 Ok(vault
@@ -1737,6 +1948,481 @@ fn handle_request(
             }
             Err(response) => response,
         },
+        ("GET", ["http-requests"]) => {
+            let query_pairs = parsed
+                .query_pairs()
+                .collect::<std::collections::HashMap<_, _>>();
+            let query = http_query_from_pairs(&query_pairs);
+            match with_http_vault(root, |vault| {
+                Ok(vault
+                    .search(&query)
+                    .iter()
+                    .map(|request| http_request_json(request, false))
+                    .collect::<Vec<_>>())
+            }) {
+                Ok(items) => json_response(200, serde_json::Value::Array(items)),
+                Err(error) => core_error_response(error),
+            }
+        }
+        ("GET", ["http-requests", id]) => match id.parse::<u64>() {
+            Ok(id) => match with_http_vault(root, |vault| {
+                vault
+                    .request(id)
+                    .map(|request| http_request_json(request, true))
+                    .ok_or(CoreError::InvalidInput("request not found"))
+            }) {
+                Ok(value) => json_response(200, value),
+                Err(CoreError::InvalidInput(_)) => error_response(404, "Request not found"),
+                Err(error) => core_error_response(error),
+            },
+            Err(_) => error_response(404, "Request not found"),
+        },
+        ("POST", ["http-requests"]) => match read_json_body(&mut request) {
+            Ok(body) => {
+                let name = body
+                    .get("name")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default();
+                let folder_id = body.get("folderId").and_then(|value| value.as_u64());
+                let mut patch = HttpRequestPatch::default();
+                if let Some(protocol) = body.get("protocol").and_then(|value| value.as_str()) {
+                    patch.protocol = Some(Some(protocol.to_string()));
+                }
+                if let Some(method) = body.get("method").and_then(|value| value.as_str()) {
+                    patch.method = Some(method.to_string());
+                }
+                if let Some(url) = body.get("url").and_then(|value| value.as_str()) {
+                    patch.url = Some(url.to_string());
+                }
+                match with_http_vault(root, |vault| {
+                    let id = vault.create_request(name, folder_id)?;
+                    if patch != HttpRequestPatch::default() {
+                        vault.update_request(id, patch)?;
+                    }
+                    Ok(id)
+                }) {
+                    Ok(id) => json_response(200, json!({ "id": id })),
+                    Err(error) => core_error_response(error),
+                }
+            }
+            Err(response) => response,
+        },
+        ("PUT", ["http-requests", id, "runtime"]) => {
+            match (id.parse::<u64>(), read_json_body(&mut request)) {
+                (Ok(id), Ok(body)) => {
+                    let runtime_json = body
+                        .get("runtime")
+                        .cloned()
+                        .unwrap_or(serde_json::Value::Null);
+                    if !valid_http_runtime_shape(&runtime_json) {
+                        error_response(400, "Invalid runtime rules")
+                    } else {
+                        let expected = body
+                            .get("expectedRevision")
+                            .and_then(|value| value.as_str())
+                            .unwrap_or_default()
+                            .to_string();
+                        match with_http_vault(root, |vault| {
+                            let Some(existing) = vault.request(id) else {
+                                return Ok(Err(404u16));
+                            };
+                            let (_runtime, state, revision) = http_runtime_read(existing);
+                            if state != "ready"
+                                || revision.as_deref() != Some(expected.as_str())
+                            {
+                                return Ok(Err(409));
+                            }
+                            let runtime_yaml = json_to_yaml(&runtime_json);
+                            vault.update_request(
+                                id,
+                                HttpRequestPatch {
+                                    runtime: Some(Some(runtime_yaml.clone())),
+                                    ..HttpRequestPatch::default()
+                                },
+                            )?;
+                            Ok(Ok(http_runtime_revision(&runtime_yaml)))
+                        }) {
+                            Ok(Ok(runtime_revision)) => {
+                                json_response(200, json!({ "runtimeRevision": runtime_revision }))
+                            }
+                            Ok(Err(404)) => error_response(404, "Request not found"),
+                            Ok(Err(_)) => {
+                                error_response(409, "Runtime unavailable or changed on disk")
+                            }
+                            Err(error) => core_error_response(error),
+                        }
+                    }
+                }
+                (Err(_), _) => error_response(404, "Request not found"),
+                (_, Err(response)) => response,
+            }
+        }
+        ("PATCH", ["http-requests", id]) => {
+            match (id.parse::<u64>(), read_json_body(&mut request)) {
+                (Ok(id), Ok(body)) => {
+                    let mut patch = HttpRequestPatch::default();
+                    if let Some(name) = body.get("name").and_then(|value| value.as_str()) {
+                        patch.name = Some(name.to_string());
+                    }
+                    if body.get("folderId").is_some() {
+                        patch.folder_id = Some(body["folderId"].as_u64());
+                    }
+                    if let Some(protocol) = body.get("protocol").and_then(|value| value.as_str()) {
+                        patch.protocol = Some(Some(protocol.to_string()));
+                    }
+                    if let Some(method) = body.get("method").and_then(|value| value.as_str()) {
+                        patch.method = Some(method.to_string());
+                    }
+                    if let Some(url) = body.get("url").and_then(|value| value.as_str()) {
+                        patch.url = Some(url.to_string());
+                    }
+                    if let Some(headers) = body.get("headers") {
+                        patch.headers = serde_json::from_value::<Vec<HttpKeyValue>>(headers.clone()).ok();
+                    }
+                    if let Some(query) = body.get("query") {
+                        patch.query = serde_json::from_value::<Vec<HttpKeyValue>>(query.clone()).ok();
+                    }
+                    if let Some(body_type) = body.get("bodyType").and_then(|value| value.as_str()) {
+                        patch.body_type = Some(body_type.to_string());
+                    }
+                    if body.get("body").is_some() {
+                        patch.body = Some(
+                            body["body"].as_str().map(|value| value.to_string()),
+                        );
+                    }
+                    if let Some(form_data) = body.get("formData") {
+                        patch.form_data =
+                            serde_json::from_value::<Vec<HttpFormDataEntry>>(form_data.clone()).ok();
+                    }
+                    if let Some(auth) = body.get("auth") {
+                        patch.auth = serde_json::from_value::<HttpAuth>(auth.clone()).ok();
+                    }
+                    if let Some(description) =
+                        body.get("description").and_then(|value| value.as_str())
+                    {
+                        patch.description = Some(description.to_string());
+                    }
+                    if let Some(is_favorites) =
+                        body.get("isFavorites").and_then(|value| value.as_u64())
+                    {
+                        patch.is_favorites = Some(is_favorites as u8);
+                    }
+                    if let Some(is_deleted) = body.get("isDeleted").and_then(|value| value.as_u64())
+                    {
+                        patch.is_deleted = Some(is_deleted as u8);
+                    }
+                    if patch == HttpRequestPatch::default() {
+                        error_response(400, "Need at least one field to update")
+                    } else {
+                        let expected_revision = body
+                            .get("expectedRevision")
+                            .and_then(|value| value.as_str())
+                            .map(|value| value.to_string());
+                        match with_http_vault(root, |vault| {
+                            let Some(existing) = vault.request(id) else {
+                                return Ok(Err(404u16));
+                            };
+                            if let Some(expected) = &expected_revision
+                                && http_request_content_revision(existing) != *expected
+                            {
+                                return Ok(Err(409));
+                            }
+                            vault.update_request(id, patch)?;
+                            let revision = vault
+                                .request(id)
+                                .map(http_request_content_revision)
+                                .unwrap_or_default();
+                            Ok(Ok(revision))
+                        }) {
+                            Ok(Ok(content_revision)) => json_response(
+                                200,
+                                json!({ "message": "Request updated", "contentRevision": content_revision }),
+                            ),
+                            Ok(Err(404)) => error_response(404, "Request not found"),
+                            Ok(Err(_)) => error_response(409, "Request changed on disk"),
+                            Err(error) => core_error_response(error),
+                        }
+                    }
+                }
+                (Err(_), _) => error_response(404, "Request not found"),
+                (_, Err(response)) => response,
+            }
+        }
+        ("DELETE", ["http-requests", "trash"]) => {
+            match with_http_vault(root, |vault| {
+                let trashed = vault
+                    .requests()
+                    .iter()
+                    .filter(|request| request.is_deleted == 1)
+                    .map(|request| request.id)
+                    .collect::<Vec<_>>();
+                for id in &trashed {
+                    vault.delete_request_permanently(*id)?;
+                }
+                Ok(trashed.len())
+            }) {
+                Ok(0) => error_response(404, "No HTTP requests in trash"),
+                Ok(count) => json_response(
+                    200,
+                    json!({ "message": format!("Successfully emptied trash: {count} request(s) deleted") }),
+                ),
+                Err(error) => core_error_response(error),
+            }
+        }
+        ("DELETE", ["http-requests", id]) => match id.parse::<u64>() {
+            Ok(id) => match with_http_vault(root, |vault| {
+                if vault.request(id).is_none() {
+                    return Err(CoreError::InvalidInput("request not found"));
+                }
+                vault.delete_request_permanently(id)
+            }) {
+                Ok(()) => json_response(200, json!({ "message": "Request deleted" })),
+                Err(CoreError::InvalidInput(_)) => error_response(404, "Request not found"),
+                Err(error) => core_error_response(error),
+            },
+            Err(_) => error_response(404, "Request not found"),
+        },
+        ("GET", ["http-folders"]) => match with_http_vault(root, |vault| {
+            Ok(vault
+                .folders()
+                .iter()
+                .map(http_folder_json)
+                .collect::<Vec<_>>())
+        }) {
+            Ok(items) => json_response(200, serde_json::Value::Array(items)),
+            Err(error) => core_error_response(error),
+        },
+        ("GET", ["http-folders", "tree"]) => {
+            match with_http_vault(root, |vault| Ok(http_folder_tree_json(vault.folders(), None))) {
+                Ok(items) => json_response(200, serde_json::Value::Array(items)),
+                Err(error) => core_error_response(error),
+            }
+        }
+        ("POST", ["http-folders"]) => match read_json_body(&mut request) {
+            Ok(body) => {
+                let name = body
+                    .get("name")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default();
+                let parent_id = body.get("parentId").and_then(|value| value.as_u64());
+                let icon = body
+                    .get("icon")
+                    .and_then(|value| value.as_str())
+                    .map(|value| value.to_string());
+                match with_http_vault(root, |vault| {
+                    let id = vault.create_folder(name, parent_id)?;
+                    if let Some(icon) = icon {
+                        vault.update_folder(
+                            id,
+                            HttpFolderPatch {
+                                icon: Some(Some(icon)),
+                                ..HttpFolderPatch::default()
+                            },
+                        )?;
+                    }
+                    Ok(id)
+                }) {
+                    Ok(id) => json_response(200, json!({ "id": id })),
+                    Err(error) => core_error_response(error),
+                }
+            }
+            Err(response) => response,
+        },
+        ("PATCH", ["http-folders", id]) => {
+            match (id.parse::<u64>(), read_json_body(&mut request)) {
+                (Ok(id), Ok(body)) => {
+                    let mut patch = HttpFolderPatch::default();
+                    if let Some(name) = body.get("name").and_then(|value| value.as_str()) {
+                        patch.name = Some(name.to_string());
+                    }
+                    if body.get("icon").is_some() {
+                        patch.icon =
+                            Some(body["icon"].as_str().map(|value| value.to_string()));
+                    }
+                    if body.get("parentId").is_some() {
+                        patch.parent_id = Some(body["parentId"].as_u64());
+                    }
+                    if let Some(is_open) = body.get("isOpen").and_then(|value| value.as_u64()) {
+                        patch.is_open = Some(is_open as u8);
+                    }
+                    if let Some(order_index) =
+                        body.get("orderIndex").and_then(|value| value.as_u64())
+                    {
+                        patch.order_index = Some(order_index);
+                    }
+                    if let Some(config) = body.get("collectionConfig") {
+                        patch.collection_config = if config.is_null() {
+                            Some(None)
+                        } else {
+                            Some(Some(json_to_yaml(config)))
+                        };
+                    }
+                    if patch == HttpFolderPatch::default() {
+                        error_response(400, "Need at least one field to update")
+                    } else {
+                        match with_http_vault(root, |vault| vault.update_folder(id, patch)) {
+                            Ok(()) => {
+                                json_response(200, json!({ "message": "Folder updated" }))
+                            }
+                            Err(error) => core_error_response(error),
+                        }
+                    }
+                }
+                (Err(_), _) => error_response(404, "Folder not found"),
+                (_, Err(response)) => response,
+            }
+        }
+        ("DELETE", ["http-folders", id]) => match id.parse::<u64>() {
+            Ok(id) => match with_http_vault(root, |vault| vault.delete_folder(id)) {
+                Ok(()) => json_response(200, json!({ "message": "Folder deleted" })),
+                Err(error) => core_error_response(error),
+            },
+            Err(_) => error_response(404, "Folder not found"),
+        },
+        ("GET", ["http-environments"]) => match with_http_vault(root, |vault| {
+            Ok(json!({
+                "activeId": vault.active_environment_id(),
+                "items": vault
+                    .environments()
+                    .iter()
+                    .map(http_environment_json)
+                    .collect::<Vec<_>>(),
+            }))
+        }) {
+            Ok(value) => json_response(200, value),
+            Err(error) => core_error_response(error),
+        },
+        ("POST", ["http-environments"]) => match read_json_body(&mut request) {
+            Ok(body) => {
+                let name = body
+                    .get("name")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default();
+                let variables = body
+                    .get("variables")
+                    .and_then(|value| value.as_object())
+                    .map(|object| {
+                        object
+                            .iter()
+                            .filter_map(|(key, value)| {
+                                value.as_str().map(|value| (key.clone(), value.to_string()))
+                            })
+                            .collect::<std::collections::BTreeMap<_, _>>()
+                    })
+                    .unwrap_or_default();
+                match with_http_vault(root, |vault| vault.create_environment(name, variables)) {
+                    Ok(id) => json_response(200, json!({ "id": id })),
+                    Err(error) => core_error_response(error),
+                }
+            }
+            Err(response) => response,
+        },
+        ("PATCH", ["http-environments", id]) => {
+            match (id.parse::<u64>(), read_json_body(&mut request)) {
+                (Ok(id), Ok(body)) => {
+                    let name = body
+                        .get("name")
+                        .and_then(|value| value.as_str())
+                        .map(|value| value.to_string());
+                    let variables = body
+                        .get("variables")
+                        .and_then(|value| value.as_object())
+                        .map(|object| {
+                            object
+                                .iter()
+                                .filter_map(|(key, value)| {
+                                    value.as_str().map(|value| (key.clone(), value.to_string()))
+                                })
+                                .collect::<std::collections::BTreeMap<_, _>>()
+                        });
+                    if name.is_none() && variables.is_none() {
+                        error_response(400, "Need at least one field to update")
+                    } else {
+                        match with_http_vault(root, |vault| {
+                            vault.update_environment(id, name, variables)
+                        }) {
+                            Ok(()) => {
+                                json_response(200, json!({ "message": "Environment updated" }))
+                            }
+                            Err(CoreError::InvalidInput(_)) => {
+                                error_response(404, "Environment not found")
+                            }
+                            Err(error) => core_error_response(error),
+                        }
+                    }
+                }
+                (Err(_), _) => error_response(404, "Environment not found"),
+                (_, Err(response)) => response,
+            }
+        }
+        ("DELETE", ["http-environments", id]) => match id.parse::<u64>() {
+            Ok(id) => match with_http_vault(root, |vault| vault.delete_environment(id)) {
+                Ok(()) => json_response(200, json!({ "message": "Environment deleted" })),
+                Err(CoreError::InvalidInput(_)) => error_response(404, "Environment not found"),
+                Err(error) => core_error_response(error),
+            },
+            Err(_) => error_response(404, "Environment not found"),
+        },
+        ("POST", ["http-environments", "active"]) => match read_json_body(&mut request) {
+            Ok(body) => {
+                let id = if body.get("id").is_some_and(|value| value.is_null()) {
+                    None
+                } else {
+                    body.get("id").and_then(|value| value.as_u64())
+                };
+                let missing = body.get("id").is_some() && !body["id"].is_null() && id.is_none();
+                if missing {
+                    error_response(404, "Environment not found")
+                } else {
+                    match with_http_vault(root, |vault| vault.select_environment(id)) {
+                        Ok(()) => {
+                            json_response(200, json!({ "message": "Active environment set" }))
+                        }
+                        Err(CoreError::InvalidInput(_)) => {
+                            error_response(404, "Environment not found")
+                        }
+                        Err(error) => core_error_response(error),
+                    }
+                }
+            }
+            Err(response) => response,
+        },
+        ("GET", ["http-history"]) => match with_http_vault(root, |vault| {
+            Ok(vault
+                .all_history_entries()
+                .iter()
+                .map(|entry| {
+                    let mut value = json!({
+                        "id": entry.id,
+                        "requestId": entry.request_id,
+                        "method": entry.method,
+                        "url": entry.url,
+                        "status": entry.status,
+                        "durationMs": entry.duration_ms,
+                        "sizeBytes": entry.size_bytes,
+                        "requestedAt": entry.requested_at,
+                        "hasResponse": entry.snapshot_file.is_some() && entry.status.is_some(),
+                    });
+                    if let Some(error) = &entry.error {
+                        value["error"] = serde_json::Value::String(error.clone());
+                    }
+                    if let Some(snapshot_file) = &entry.snapshot_file {
+                        value["snapshotFile"] =
+                            serde_json::Value::String(snapshot_file.clone());
+                    }
+                    value
+                })
+                .collect::<Vec<_>>())
+        }) {
+            Ok(items) => json_response(200, serde_json::Value::Array(items)),
+            Err(error) => core_error_response(error),
+        },
+        ("DELETE", ["http-history"]) => {
+            match with_http_vault(root, |vault| vault.clear_history()) {
+                Ok(()) => json_response(200, json!({ "message": "History cleared" })),
+                Err(error) => core_error_response(error),
+            }
+        }
         _ => error_response(404, "Not found"),
     };
     let _ = request.respond(response);
