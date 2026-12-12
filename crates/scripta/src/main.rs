@@ -5603,6 +5603,17 @@ runtime:
         self.sync_mcp_config();
     }
 
+    fn set_theme(&mut self, theme: &'static str, tx: &mut Tx) {
+        self.update_preferences(move |preferences| {
+            preferences.theme = theme.into();
+        });
+        tx.set_color_scheme(match theme {
+            "light" => rune::ColorScheme::Light,
+            "dark" => rune::ColorScheme::Dark,
+            _ => rune::ColorScheme::System,
+        });
+    }
+
     fn save_api_settings(&mut self) {
         if let Ok(port) = self.settings_api_port_edit.text.trim().parse::<u32>()
             && (1024..=65535).contains(&port)
@@ -10674,7 +10685,7 @@ fn rgb(r: u8, g: u8, b: u8) -> Color {
     }
 }
 
-static MC: LazyLock<Mc> = LazyLock::new(|| Mc {
+static MC_DARK: LazyLock<Mc> = LazyLock::new(|| Mc {
     app_bg: rgb(33, 33, 33),
     rail: rgb(33, 33, 33),
     sidebar: rgb(33, 33, 33),
@@ -10691,6 +10702,42 @@ static MC: LazyLock<Mc> = LazyLock::new(|| Mc {
     success: rgb(91, 184, 114),
     danger: rgb(218, 98, 98),
 });
+
+static MC_LIGHT: LazyLock<Mc> = LazyLock::new(|| Mc {
+    app_bg: rgb(255, 255, 255),
+    rail: rgb(255, 255, 255),
+    sidebar: rgb(255, 255, 255),
+    list: rgb(246, 246, 246),
+    editor: rgb(255, 255, 255),
+    border: rgb(228, 228, 228),
+    hover: rgb(236, 236, 236),
+    selected: rgb(224, 224, 224),
+    text: rgb(88, 88, 88),
+    text_strong: rgb(40, 40, 40),
+    muted: rgb(120, 120, 120),
+    faint: rgb(165, 165, 165),
+    accent: rgb(0, 102, 204),
+    success: rgb(46, 138, 76),
+    danger: rgb(196, 66, 66),
+});
+
+static MC_IS_DARK: AtomicBool = AtomicBool::new(true);
+
+fn mc_is_dark() -> bool {
+    MC_IS_DARK.load(Ordering::Relaxed)
+}
+
+struct McDispatch;
+
+impl std::ops::Deref for McDispatch {
+    type Target = Mc;
+
+    fn deref(&self) -> &Mc {
+        if mc_is_dark() { &MC_DARK } else { &MC_LIGHT }
+    }
+}
+
+static MC: McDispatch = McDispatch;
 
 fn resize_handle(key: &'static str, sidebar: bool) -> El {
     row()
@@ -11902,28 +11949,29 @@ fn snippet_list(s: &State) -> El {
 }
 
 fn syntax_color(token: &str) -> Color {
+    let dark = mc_is_dark();
     if token.starts_with("comment") {
-        rgb(106, 153, 85)
+        if dark { rgb(106, 153, 85) } else { rgb(0, 128, 0) }
     } else if token.starts_with("string") {
-        rgb(206, 145, 120)
+        if dark { rgb(206, 145, 120) } else { rgb(163, 21, 21) }
     } else if token.starts_with("number") || token.starts_with("constant") {
-        rgb(181, 206, 168)
+        if dark { rgb(181, 206, 168) } else { rgb(9, 134, 88) }
     } else if token.starts_with("keyword") || token.starts_with("control") {
-        rgb(87, 157, 211)
+        if dark { rgb(87, 157, 211) } else { rgb(0, 0, 205) }
     } else if token.starts_with("type")
         || token.starts_with("entity")
         || token.starts_with("constructor")
     {
-        rgb(78, 201, 176)
+        if dark { rgb(78, 201, 176) } else { rgb(38, 127, 153) }
     } else if token.starts_with("function") || token.starts_with("support.function") {
-        rgb(220, 220, 170)
+        if dark { rgb(220, 220, 170) } else { rgb(121, 94, 38) }
     } else if token.starts_with("property")
         || token.starts_with("attribute")
         || token.starts_with("variable")
     {
-        rgb(156, 220, 254)
+        if dark { rgb(156, 220, 254) } else { rgb(0, 16, 128) }
     } else if token.starts_with("operator") || token.starts_with("punctuation") {
-        rgb(212, 212, 212)
+        if dark { rgb(212, 212, 212) } else { rgb(70, 70, 70) }
     } else {
         MC.text
     }
@@ -24967,7 +25015,7 @@ fn settings_menu_row(
     description: &'static str,
     current: &str,
     items: &'static [(&'static str, &'static str)],
-    on_pick: impl Fn(&mut State, &'static str) + Copy + 'static,
+    on_pick: impl Fn(&mut State, &'static str, &mut Tx) + Copy + 'static,
 ) -> El {
     let current_value = current.to_string();
     let display_value = current.to_string();
@@ -24990,11 +25038,11 @@ fn settings_menu_row(
             tx.popup_menu(
                 menu,
                 rune::PointerPress { x: 720.0, y: 260.0 },
-                move |s: &mut State, picked, _: &mut Tx| {
+                move |s: &mut State, picked, tx: &mut Tx| {
                     if let Some(value) = picked.as_deref()
                         && let Some((value, _)) = items.iter().find(|(candidate, _)| *candidate == value)
                     {
-                        on_pick(s, value);
+                        on_pick(s, value, tx);
                     }
                 },
             );
@@ -25010,7 +25058,7 @@ fn settings_menu_row(
 
 fn settings_space(s: &State) -> El {
     const SECTIONS: &[&str] = &[
-        "General", "HTTP", "Storage", "About", "Notes", "Math", "Editor", "API",
+        "General", "HTTP", "Storage", "About", "Notes", "Math", "Editor", "API", "Appearance",
     ];
     let mut section_rows = col().key("settings-sections").w_full().gap(1.0);
     for (index, name) in SECTIONS.iter().enumerate() {
@@ -25639,7 +25687,7 @@ fn settings_space(s: &State) -> El {
                     "Number and date formatting locale",
                     locale_label,
                     MATH_LOCALES,
-                    |s: &mut State, value| {
+                    |s: &mut State, value, _: &mut Tx| {
                         s.update_preferences(move |preferences| {
                             preferences.math_locale = value.into();
                         });
@@ -25656,7 +25704,7 @@ fn settings_space(s: &State) -> El {
                     "Maximum fraction digits in math results",
                     &preferences.math_decimal_places.to_string(),
                     MATH_DECIMALS,
-                    |s: &mut State, value| {
+                    |s: &mut State, value, _: &mut Tx| {
                         s.update_preferences(move |preferences| {
                             preferences.math_decimal_places = value.parse().unwrap_or(6);
                         });
@@ -25673,7 +25721,7 @@ fn settings_space(s: &State) -> El {
                     "Formatting style for date results",
                     date_label,
                     MATH_DATE_FORMATS,
-                    |s: &mut State, value| {
+                    |s: &mut State, value, _: &mut Tx| {
                         s.update_preferences(move |preferences| {
                             preferences.math_date_format = value.into();
                         });
@@ -25850,6 +25898,32 @@ fn settings_space(s: &State) -> El {
                 })
                 .child(text("Implemented endpoints: snippets, folders, tags, notes plus dashboard/graph, note folders/tags/tasks, internal links, HTTP requests/folders/environments/history, HTTP/snippet/note imports, system vault-path/cache-reset/vault-doctor, and captures.").font(type_::LABEL).color(MC.faint))
                 .child(text("MCP serves 24 massCode-compatible tools at /mcp. Semantic search and strict upstream validation/error taxonomy are not ported yet. Swagger serves a shallow OpenAPI document.").font(type_::LABEL).color(MC.faint))
+                .into()
+        }
+        8 => {
+            const THEME_OPTIONS: &[(&str, &str)] = &[
+                ("auto", "System"),
+                ("light", "Light"),
+                ("dark", "Dark"),
+            ];
+            let theme_label = THEME_OPTIONS
+                .iter()
+                .find(|(value, _)| *value == preferences.theme)
+                .map_or("System", |(_, label)| *label);
+            col()
+                .key("settings-appearance")
+                .w_full()
+                .gap(10.0)
+                .child(text("Appearance").font(type_::TITLE).color(MC.text_strong))
+                .child(settings_menu_row(
+                    "settings-theme",
+                    "Theme",
+                    "Light, dark, or system-following appearance",
+                    theme_label,
+                    THEME_OPTIONS,
+                    |s: &mut State, value, tx: &mut Tx| s.set_theme(value, tx),
+                ))
+                .child(text("Custom community themes, per-mode system theme choices, and dock badge sources are not ported yet.").font(type_::LABEL).color(MC.faint))
                 .into()
         }
         _ => col()
@@ -30086,6 +30160,14 @@ fn confirmation_overlay(s: &State, window_width: f32, window_height: f32) -> Opt
 }
 
 fn view(s: &State, cx: &mut Cx<State>) -> El {
+    MC_IS_DARK.store(
+        match s.preferences.preferences().theme.as_str() {
+            "light" => false,
+            "dark" => true,
+            _ => cx.system_dark(),
+        },
+        Ordering::Relaxed,
+    );
     let content = if s.active_space == Space::Notes {
         notes_space(s)
     } else if s.active_space == Space::Http {

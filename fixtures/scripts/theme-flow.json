@@ -1,0 +1,57 @@
+[
+ {
+  "t": 0.1,
+  "type": "tap",
+  "key": "open-preferences"
+ },
+ {
+  "t": 0.5,
+  "type": "tap",
+  "key": "settings-section-8"
+ },
+ {
+  "t": 0.9,
+  "type": "tap",
+  "key": "settings-theme"
+ },
+ {
+  "t": 1.3,
+  "type": "tap",
+  "key": "masscode-popup-menu-item-light"
+ },
+ {
+  "t": 1.9,
+  "type": "tap",
+  "key": "space-code"
+ },
+ {
+  "t": 2.3,
+  "type": "mark",
+  "name": "light-ready"
+ },
+ {
+  "t": 2.4,
+  "type": "tap",
+  "key": "open-preferences"
+ },
+ {
+  "t": 2.8,
+  "type": "tap",
+  "key": "settings-theme"
+ },
+ {
+  "t": 3.2,
+  "type": "tap",
+  "key": "masscode-popup-menu-item-dark"
+ },
+ {
+  "t": 3.8,
+  "type": "tap",
+  "key": "space-code"
+ },
+ {
+  "t": 4.2,
+  "type": "mark",
+  "name": "done"
+ }
+]
