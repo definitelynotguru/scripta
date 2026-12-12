@@ -10,19 +10,24 @@
     "key": "import-http"
   },
   {
-    "t": 0.55,
+    "t": 0.65,
+    "type": "tap",
+    "key": "http-import-choose-files"
+  },
+  {
+    "t": 0.95,
     "type": "file-dialog",
     "paths": [
       "/home/ubuntu/repos/scripta/fixtures/http/postman-shop.zip"
     ]
   },
   {
-    "t": 1.05,
+    "t": 1.45,
     "type": "tap",
     "key": "http-import-apply"
   },
   {
-    "t": 1.8,
+    "t": 2.15,
     "type": "mark",
     "name": "done"
   }

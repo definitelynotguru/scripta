@@ -1563,7 +1563,7 @@ enum CommandPaletteTarget {
     ToggleCompactList,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 struct HttpImportDialogState {
     files: Vec<HttpImportFile>,
     preview: HttpImportPreview,
@@ -1947,6 +1947,51 @@ fn http_wrapped_editor(input: El, wrap_lines: bool) -> El {
         input.wrap()
     } else {
         input.nowrap()
+    }
+}
+
+fn collect_http_import_dir(
+    root: &std::path::Path,
+    current: &std::path::Path,
+    root_name: &str,
+    output: &mut Vec<(String, Vec<u8>)>,
+) -> std::io::Result<()> {
+    let mut entries = std::fs::read_dir(current)?.collect::<std::io::Result<Vec<_>>>()?;
+    entries.sort_by_key(|entry| entry.file_name());
+    for entry in entries {
+        let path = entry.path();
+        if path.is_dir() {
+            collect_http_import_dir(root, &path, root_name, output)?;
+        } else if path.is_file() {
+            let relative = path.strip_prefix(root).unwrap_or(&path);
+            let relative = relative
+                .components()
+                .map(|component| component.as_os_str().to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+                .join("/");
+            output.push((format!("{root_name}/{relative}"), std::fs::read(&path)?));
+        }
+    }
+    Ok(())
+}
+
+fn collect_http_import_path(
+    path: &std::path::Path,
+    output: &mut Vec<(String, Vec<u8>)>,
+) -> std::io::Result<()> {
+    if path.is_dir() {
+        let root_name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "folder".into());
+        collect_http_import_dir(path, path, &root_name, output)
+    } else {
+        let name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "import".into());
+        output.push((name, std::fs::read(path)?));
+        Ok(())
     }
 }
 
@@ -5267,6 +5312,50 @@ runtime:
         self.tool_output.replace_text(output);
     }
 
+    fn open_http_import_dialog(&mut self) {
+        self.http_import_dialog = Some(HttpImportDialogState::default());
+        self.status = "Choose HTTP import files".into();
+    }
+
+    fn preview_http_import_data(&mut self, picked: Vec<(String, Vec<u8>)>) {
+        if picked.is_empty() {
+            return;
+        }
+        if picked.len() > 1000 {
+            self.status = "Import failed: file count or size limit exceeded".into();
+            return;
+        }
+        let mut total_bytes = 0_usize;
+        let mut files = Vec::new();
+        for (name, bytes) in picked {
+            total_bytes += bytes.len();
+            let is_zip = name.to_ascii_lowercase().ends_with(".zip");
+            if total_bytes > 16 * 1024 * 1024 || (!is_zip && bytes.len() > 2 * 1024 * 1024) {
+                self.status = "Import failed: file count or size limit exceeded".into();
+                return;
+            }
+            files.push(scripta_core::http_import_file_from_bytes(name, &bytes));
+        }
+        match scripta_core::preview_http_import_files(&files) {
+            Ok(preview) => {
+                self.http_import_dialog = Some(HttpImportDialogState { files, preview });
+                self.status = "Import preview ready".into();
+            }
+            Err(error) => self.status = format!("HTTP import failed: {error}"),
+        }
+    }
+
+    fn import_http_dropped_files(&mut self, paths: &[PathBuf]) {
+        let mut picked = Vec::new();
+        for path in paths {
+            if let Err(error) = collect_http_import_path(path, &mut picked) {
+                self.status = format!("Import read failed: {error}");
+                return;
+            }
+        }
+        self.preview_http_import_data(picked);
+    }
+
     fn import_http_documents(&mut self, tx: &mut Tx) {
         tx.pick_files(
             FileDialogOptions {
@@ -5286,50 +5375,27 @@ runtime:
                         return;
                     }
                 };
-                let mut files = Vec::new();
-                let mut total_bytes = 0_usize;
+                let mut input = Vec::new();
                 for file in picked {
-                    let bytes = match file.read_bytes() {
-                        Ok(bytes) => bytes,
+                    match file.read_bytes() {
+                        Ok(bytes) => input.push((file.name().to_string(), bytes)),
                         Err(error) => {
                             s.status = format!("Import read failed: {error}");
                             return;
                         }
-                    };
-                    total_bytes += bytes.len();
-                    let is_zip = file.name().to_ascii_lowercase().ends_with(".zip");
-                    if files.len() >= 1000
-                        || total_bytes > 16 * 1024 * 1024
-                        || (!is_zip && bytes.len() > 2 * 1024 * 1024)
-                    {
-                        s.status = "Import failed: file count or size limit exceeded".into();
-                        return;
                     }
-                    files.push(scripta_core::http_import_file_from_bytes(
-                        file.name().to_string(),
-                        &bytes,
-                    ));
                 }
-                if files.is_empty() {
-                    return;
-                }
-                match scripta_core::preview_http_import_files(&files) {
-                    Ok(preview) => {
-                        s.http_import_dialog = Some(HttpImportDialogState { files, preview });
-                        s.status = "Import preview ready".into();
-                    }
-                    Err(error) => s.status = format!("HTTP import failed: {error}"),
-                }
+                s.preview_http_import_data(input);
             },
         );
     }
 
-    fn import_http_postman(&mut self, tx: &mut Tx) {
-        self.import_http_documents(tx);
+    fn import_http_postman(&mut self, _: &mut Tx) {
+        self.open_http_import_dialog();
     }
 
-    fn import_http_openapi(&mut self, tx: &mut Tx) {
-        self.import_http_documents(tx);
+    fn import_http_openapi(&mut self, _: &mut Tx) {
+        self.open_http_import_dialog();
     }
 
     fn close_http_import_dialog(&mut self) {
@@ -5622,8 +5688,8 @@ runtime:
         self.status = format!("Running {count} collection requests…");
     }
 
-    fn import_http_bruno(&mut self, tx: &mut Tx) {
-        self.import_http_documents(tx);
+    fn import_http_bruno(&mut self, _: &mut Tx) {
+        self.open_http_import_dialog();
     }
 
     fn load_http_environment_editor(&mut self) {
@@ -16707,7 +16773,7 @@ fn http_sidebar(s: &State) -> El {
                     "import-http".into(),
                     &icons::UPLOAD,
                     "Import HTTP collections",
-                    |s: &mut State, tx: &mut Tx| s.import_http_documents(tx),
+                    |s: &mut State, _: &mut Tx| s.open_http_import_dialog(),
                 ))
                 .child(small_icon_button(
                     "new-http-request".into(),
@@ -23038,6 +23104,7 @@ fn http_import_dialog_overlay(s: &State, window_width: f32, window_height: f32) 
     body = body.child(
         row()
             .key("http-import-dropzone")
+            .on_drop_files(|s: &mut State, files, _| s.import_http_dropped_files(files))
             .w_full()
             .h(58.0)
             .px(10.0)
@@ -23077,7 +23144,8 @@ fn http_import_dialog_overlay(s: &State, window_width: f32, window_height: f32) 
             ),
     );
 
-    body = body.child(
+    if !dialog.files.is_empty() {
+        body = body.child(
         col()
             .key("http-import-source")
             .w_full()
@@ -23102,200 +23170,201 @@ fn http_import_dialog_overlay(s: &State, window_width: f32, window_height: f32) 
             ),
     );
 
-    let total_requests = dialog
-        .preview
-        .collections
-        .iter()
-        .map(|collection| collection.requests)
-        .sum::<usize>();
-    let stat = |key: &'static str, label: &'static str, value: usize| {
-        col()
-            .key(key)
-            .grow(1.0)
-            .px(9.0)
-            .py(7.0)
-            .gap(1.0)
-            .radius(5.0)
-            .fill(MC.editor)
-            .child(text(label).font(type_::LABEL).color(MC.faint))
-            .child(
-                text(value.to_string())
-                    .font(type_::TITLE)
-                    .color(MC.text_strong),
-            )
-    };
-    body = body.child(
-        row()
-            .key("http-import-summary")
-            .w_full()
-            .gap(7.0)
-            .child(stat(
-                "http-import-summary-collections",
-                "Collections",
-                dialog.preview.collections.len(),
-            ))
-            .child(stat(
-                "http-import-summary-requests",
-                "Requests",
-                total_requests,
-            ))
-            .child(stat(
-                "http-import-summary-environments",
-                "Environments",
-                dialog.preview.environments.len(),
-            )),
-    );
-
-    body = body.child(text("Collections").font(type_::LABEL).color(MC.text_strong));
-    if dialog.preview.collections.is_empty() {
-        body = body.child(
-            text("No collections will be imported.")
-                .font(type_::BODY)
-                .color(MC.faint),
-        );
-    }
-    for (index, collection) in dialog.preview.collections.iter().enumerate() {
-        body = body.child(
+        let total_requests = dialog
+            .preview
+            .collections
+            .iter()
+            .map(|collection| collection.requests)
+            .sum::<usize>();
+        let stat = |key: &'static str, label: &'static str, value: usize| {
             col()
-                .key(format!("http-import-collection-{index}"))
-                .w_full()
+                .key(key)
+                .grow(1.0)
                 .px(9.0)
                 .py(7.0)
-                .gap(4.0)
+                .gap(1.0)
                 .radius(5.0)
                 .fill(MC.editor)
+                .child(text(label).font(type_::LABEL).color(MC.faint))
                 .child(
-                    row()
-                        .w_full()
-                        .center_y()
-                        .child(
-                            text(collection.name.clone())
-                                .font(type_::BODY)
-                                .color(MC.text_strong)
-                                .truncate()
-                                .grow(1.0),
-                        )
-                        .child(
-                            text(format!(
-                                "{} folders · {} requests",
-                                collection.folders, collection.requests
-                            ))
-                            .font(type_::LABEL)
-                            .color(MC.faint),
-                        ),
-                ),
-        );
-    }
-
-    body = body.child(
-        text("Environments")
-            .font(type_::LABEL)
-            .color(MC.text_strong),
-    );
-    if dialog.preview.environments.is_empty() {
-        body = body.child(
-            text("No environments will be imported.")
-                .font(type_::BODY)
-                .color(MC.faint),
-        );
-    }
-    for (index, environment) in dialog.preview.environments.iter().enumerate() {
+                    text(value.to_string())
+                        .font(type_::TITLE)
+                        .color(MC.text_strong),
+                )
+        };
         body = body.child(
             row()
-                .key(format!("http-import-environment-{index}"))
+                .key("http-import-summary")
                 .w_full()
-                .h(28.0)
-                .px(8.0)
-                .center_y()
-                .radius(4.0)
-                .fill(MC.editor)
-                .child(
-                    text(environment.name.clone())
-                        .font(type_::BODY)
-                        .color(MC.text)
-                        .truncate()
-                        .grow(1.0),
-                )
-                .child(
-                    text(format!("{} variables", environment.variables))
-                        .font(type_::LABEL)
-                        .color(MC.faint),
-                ),
+                .gap(7.0)
+                .child(stat(
+                    "http-import-summary-collections",
+                    "Collections",
+                    dialog.preview.collections.len(),
+                ))
+                .child(stat(
+                    "http-import-summary-requests",
+                    "Requests",
+                    total_requests,
+                ))
+                .child(stat(
+                    "http-import-summary-environments",
+                    "Environments",
+                    dialog.preview.environments.len(),
+                )),
         );
-    }
 
-    if !dialog.preview.environments.is_empty() {
+        body = body.child(text("Collections").font(type_::LABEL).color(MC.text_strong));
+        if dialog.preview.collections.is_empty() {
+            body = body.child(
+                text("No collections will be imported.")
+                    .font(type_::BODY)
+                    .color(MC.faint),
+            );
+        }
+        for (index, collection) in dialog.preview.collections.iter().enumerate() {
+            body = body.child(
+                col()
+                    .key(format!("http-import-collection-{index}"))
+                    .w_full()
+                    .px(9.0)
+                    .py(7.0)
+                    .gap(4.0)
+                    .radius(5.0)
+                    .fill(MC.editor)
+                    .child(
+                        row()
+                            .w_full()
+                            .center_y()
+                            .child(
+                                text(collection.name.clone())
+                                    .font(type_::BODY)
+                                    .color(MC.text_strong)
+                                    .truncate()
+                                    .grow(1.0),
+                            )
+                            .child(
+                                text(format!(
+                                    "{} folders · {} requests",
+                                    collection.folders, collection.requests
+                                ))
+                                .font(type_::LABEL)
+                                .color(MC.faint),
+                            ),
+                    ),
+            );
+        }
+
         body = body.child(
+            text("Environments")
+                .font(type_::LABEL)
+                .color(MC.text_strong),
+        );
+        if dialog.preview.environments.is_empty() {
+            body = body.child(
+                text("No environments will be imported.")
+                    .font(type_::BODY)
+                    .color(MC.faint),
+            );
+        }
+        for (index, environment) in dialog.preview.environments.iter().enumerate() {
+            body = body.child(
+                row()
+                    .key(format!("http-import-environment-{index}"))
+                    .w_full()
+                    .h(28.0)
+                    .px(8.0)
+                    .center_y()
+                    .radius(4.0)
+                    .fill(MC.editor)
+                    .child(
+                        text(environment.name.clone())
+                            .font(type_::BODY)
+                            .color(MC.text)
+                            .truncate()
+                            .grow(1.0),
+                    )
+                    .child(
+                        text(format!("{} variables", environment.variables))
+                            .font(type_::LABEL)
+                            .color(MC.faint),
+                    ),
+            );
+        }
+
+        if !dialog.preview.environments.is_empty() {
+            body = body.child(
             text("Environment values are imported as plain text. Review secrets before sharing the vault.")
                 .font(type_::LABEL)
                 .color(MC.faint),
         );
-    }
+        }
 
-    let runtime_rows = dialog
-        .preview
-        .collections
-        .iter()
-        .flat_map(|collection| {
-            collection
-                .runtime
-                .iter()
-                .map(move |request| (collection.name.clone(), request))
-        })
-        .collect::<Vec<_>>();
-    if !runtime_rows.is_empty() {
-        body = body.child(
-            text("Runtime review")
-                .font(type_::LABEL)
-                .color(MC.text_strong),
-        );
-        for (index, (collection, request)) in runtime_rows.iter().enumerate() {
+        let runtime_rows = dialog
+            .preview
+            .collections
+            .iter()
+            .flat_map(|collection| {
+                collection
+                    .runtime
+                    .iter()
+                    .map(move |request| (collection.name.clone(), request))
+            })
+            .collect::<Vec<_>>();
+        if !runtime_rows.is_empty() {
             body = body.child(
-                col()
-                    .key(format!("http-import-runtime-{index}"))
-                    .w_full()
-                    .px(8.0)
-                    .py(6.0)
-                    .gap(1.0)
-                    .radius(4.0)
-                    .fill(MC.editor)
-                    .child(
-                        text(format!("{collection} / {}", request.name))
+                text("Runtime review")
+                    .font(type_::LABEL)
+                    .color(MC.text_strong),
+            );
+            for (index, (collection, request)) in runtime_rows.iter().enumerate() {
+                body = body.child(
+                    col()
+                        .key(format!("http-import-runtime-{index}"))
+                        .w_full()
+                        .px(8.0)
+                        .py(6.0)
+                        .gap(1.0)
+                        .radius(4.0)
+                        .fill(MC.editor)
+                        .child(
+                            text(format!("{collection} / {}", request.name))
+                                .font(type_::LABEL)
+                                .color(MC.text)
+                                .truncate(),
+                        )
+                        .child(
+                            text(format!(
+                                "Assertions: {} · scripts: {}",
+                                request.assertions, request.scripts
+                            ))
                             .font(type_::LABEL)
-                            .color(MC.text)
-                            .truncate(),
-                    )
-                    .child(
-                        text(format!(
-                            "Assertions: {} · scripts: {}",
-                            request.assertions, request.scripts
-                        ))
-                        .font(type_::LABEL)
-                        .color(if request.scripts == "blocked" {
-                            rgb(185, 120, 30)
-                        } else {
-                            MC.faint
-                        }),
-                    ),
+                            .color(if request.scripts == "blocked" {
+                                rgb(185, 120, 30)
+                            } else {
+                                MC.faint
+                            }),
+                        ),
+                );
+            }
+            body = body.child(
+                text("Imported scripts stay untrusted until you explicitly trust each request.")
+                    .font(type_::LABEL)
+                    .color(MC.faint),
             );
         }
-        body = body.child(
-            text("Imported scripts stay untrusted until you explicitly trust each request.")
-                .font(type_::LABEL)
-                .color(MC.faint),
-        );
-    }
 
-    if !dialog.preview.warnings.is_empty() {
-        body = body.child(text("Warnings").font(type_::LABEL).color(MC.text_strong));
-        for (index, warning) in dialog.preview.warnings.iter().enumerate() {
-            body = body.child(
-                text(format!("• {warning}"))
-                    .key(format!("http-import-warning-{index}"))
-                    .font(type_::LABEL)
-                    .color(rgb(185, 120, 30))
-                    .w_full(),
-            );
+        if !dialog.preview.warnings.is_empty() {
+            body = body.child(text("Warnings").font(type_::LABEL).color(MC.text_strong));
+            for (index, warning) in dialog.preview.warnings.iter().enumerate() {
+                body = body.child(
+                    text(format!("• {warning}"))
+                        .key(format!("http-import-warning-{index}"))
+                        .font(type_::LABEL)
+                        .color(rgb(185, 120, 30))
+                        .w_full(),
+                );
+            }
         }
     }
 
@@ -23372,7 +23441,9 @@ fn http_import_dialog_overlay(s: &State, window_width: f32, window_height: f32) 
                         .on_press(|s: &mut State, _: &mut Tx| s.close_http_import_dialog())
                         .child(text("Cancel").font(type_::LABEL).color(MC.text)),
                 )
-                .child(
+                .child({
+                    let importable = !dialog.preview.collections.is_empty()
+                        || !dialog.preview.environments.is_empty();
                     row()
                         .key("http-import-apply")
                         .role("button")
@@ -23382,11 +23453,19 @@ fn http_import_dialog_overlay(s: &State, window_width: f32, window_height: f32) 
                         .px(12.0)
                         .center()
                         .radius(5.0)
-                        .fill(MC.accent)
-                        .hover(MC.accent)
-                        .on_press(|s: &mut State, _: &mut Tx| s.apply_http_import_dialog())
-                        .child(text("Import").font(type_::LABEL).color(rgb(255, 255, 255))),
-                ),
+                        .fill(if importable { MC.accent } else { MC.hover })
+                        .hover(if importable { MC.accent } else { MC.hover })
+                        .on_press(move |s: &mut State, _: &mut Tx| {
+                            if importable {
+                                s.apply_http_import_dialog();
+                            }
+                        })
+                        .child(text("Import").font(type_::LABEL).color(if importable {
+                            rgb(255, 255, 255)
+                        } else {
+                            MC.faint
+                        }))
+                }),
         );
 
     Some(

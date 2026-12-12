@@ -205,10 +205,7 @@
                                 ],
                                 "key": "import-http",
                                 "name": "Import HTTP collections",
-                                "role": "button",
-                                "states": [
-                                  "focused"
-                                ]
+                                "role": "button"
                               },
                               {
                                 "actions": [
@@ -2040,7 +2037,10 @@
                                 ],
                                 "key": "http-import-choose-files",
                                 "name": "Choose HTTP import files",
-                                "role": "button"
+                                "role": "button",
+                                "states": [
+                                  "focused"
+                                ]
                               }
                             ],
                             "key": "http-import-dropzone",
@@ -2635,7 +2635,7 @@
     "name": "Scripta",
     "role": "window"
   },
-  "anim_t": 2.3000000000000007,
+  "anim_t": 2.700000000000001,
   "animating": false,
   "dark_system": true,
   "elements": [
@@ -3239,7 +3239,7 @@
       "fill": "#00000000",
       "focusVisible": false,
       "focusable": true,
-      "focused": true,
+      "focused": false,
       "help": "Import HTTP collections",
       "inert": false,
       "key": "import-http",
@@ -7939,7 +7939,6 @@
       "backdropBlur": 0.0,
       "baseline": 149.88,
       "blur": 0.0,
-      "cursor": "default",
       "fill": "#00000073",
       "focusVisible": false,
       "focusable": false,
@@ -8283,10 +8282,12 @@
       "backdropBlur": 0.0,
       "baseline": 202.0,
       "blur": 0.0,
+      "cursor": "default",
       "fill": "#333333ff",
       "focusVisible": false,
       "focusable": true,
-      "focused": false,
+      "focused": true,
+      "hover": 1.0,
       "inert": false,
       "key": "http-import-choose-files",
       "label": "Choose HTTP import files",
@@ -9770,14 +9771,14 @@
   ],
   "pointer": {
     "at": [
-      224.0,
-      22.0
+      870.31,
+      198.0
     ],
     "cursor": "default"
   },
   "reduced_motion": false,
   "scale": 2.0,
-  "t": 2.3000000000000003,
+  "t": 2.7,
   "time_scale": 1.0,
   "title": "Scripta",
   "viewport": [
