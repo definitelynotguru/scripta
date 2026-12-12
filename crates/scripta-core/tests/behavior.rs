@@ -4666,3 +4666,112 @@ mod prompt_history_support {
         assert_eq!(history.entries(), &["two", "three", "four"]);
     }
 }
+
+mod workspace_ai_support {
+    use scripta_core::{
+        ai_apply_undo, execute_workspace_write, workspace_write_tools_schema, NotesVault, Vault,
+    };
+
+    fn vaults() -> (tempfile::TempDir, Vault, NotesVault) {
+        let root = tempfile::tempdir().expect("tempdir");
+        let vault = Vault::open(root.path()).expect("vault");
+        let notes = NotesVault::open(root.path()).expect("notes");
+        (root, vault, notes)
+    }
+
+    #[test]
+    fn write_tools_schema_advertises_both_tools() {
+        let tools = workspace_write_tools_schema();
+        let array = tools.as_array().expect("array");
+        assert_eq!(array.len(), 2);
+        assert_eq!(array[0]["function"]["name"], "create_workspace_items");
+        assert_eq!(array[1]["function"]["name"], "propose_workspace_changes");
+        // upstream-shaped required contract
+        assert_eq!(
+            array[1]["function"]["parameters"]["required"],
+            serde_json::json!(["summary", "operations"])
+        );
+    }
+
+    #[test]
+    fn create_items_makes_snippet_and_note_with_undo() {
+        let (_root, mut vault, mut notes) = vaults();
+        let outcome = execute_workspace_write(
+            &mut vault,
+            &mut notes,
+            "create_workspace_items",
+            r##"{"items":[
+                {"space":"code","name":"AI helper","content":"fn help() {}","language":"rust"},
+                {"space":"notes","name":"Release plan","content":"# Plan\nbody"}
+            ]}"##,
+        );
+        let created = outcome.result["created"].as_array().expect("created");
+        assert_eq!(created.len(), 2);
+        assert_eq!(outcome.undo.len(), 2);
+        let snippet_id = created[0]["id"].as_u64().unwrap();
+        let snippet = vault.snippet(snippet_id).expect("snippet");
+        assert_eq!(snippet.fragments[0].value, "fn help() {}");
+        assert_eq!(snippet.fragments[0].language, "rust");
+        let note_id = created[1]["id"].as_u64().unwrap();
+        assert_eq!(notes.note(note_id).expect("note").content, "# Plan\nbody");
+        // undo trashes the created items
+        let restored = ai_apply_undo(&mut vault, &mut notes, &outcome.undo);
+        assert_eq!(restored, 2);
+        assert_eq!(vault.snippet(snippet_id).unwrap().is_deleted, 1);
+        assert_eq!(notes.note(note_id).unwrap().is_deleted, 1);
+    }
+
+    #[test]
+    fn propose_update_trash_restore_roundtrip_with_undo() {
+        let (_root, mut vault, mut notes) = vaults();
+        let id = vault.create_snippet("Original", None, None).unwrap();
+        vault
+            .create_fragment(
+                id,
+                scripta_core::NewFragment {
+                    label: "one".into(),
+                    language: "rust".into(),
+                    value: "original body".into(),
+                },
+            )
+            .unwrap();
+        let outcome = execute_workspace_write(
+            &mut vault,
+            &mut notes,
+            "propose_workspace_changes",
+            &format!(
+                r#"{{"summary":"rename and rewrite","operations":[
+                    {{"space":"code","kind":"item","action":"update","id":{id},"fields":{{"name":"Renamed","content":"updated body","isFavorites":true}}}},
+                    {{"space":"code","kind":"item","action":"trash","id":{id}}}
+                ]}}"#
+            ),
+        );
+        assert_eq!(outcome.result["applied"].as_array().unwrap().len(), 2);
+        let snippet = vault.snippet(id).unwrap();
+        assert_eq!(snippet.name, "Renamed");
+        assert_eq!(snippet.is_favorites, 1);
+        assert_eq!(snippet.is_deleted, 1);
+        assert_eq!(snippet.fragments[0].value, "updated body");
+        // undo reverses the whole batch in order: restore then un-update
+        let restored = ai_apply_undo(&mut vault, &mut notes, &outcome.undo);
+        assert_eq!(restored, 2);
+        let snippet = vault.snippet(id).unwrap();
+        assert_eq!(snippet.name, "Original");
+        assert_eq!(snippet.is_deleted, 0);
+    }
+
+    #[test]
+    fn invalid_json_and_unknown_target_follow_upstream_error_shape() {
+        let (_root, mut vault, mut notes) = vaults();
+        let bad = execute_workspace_write(&mut vault, &mut notes, "propose_workspace_changes", "{not json");
+        assert_eq!(bad.result["error"], "INVALID_JSON");
+        let missing = execute_workspace_write(
+            &mut vault,
+            &mut notes,
+            "propose_workspace_changes",
+            r#"{"summary":"x","operations":[{"space":"code","kind":"item","action":"update","id":999,"fields":{"name":"n"}}]}"#,
+        );
+        assert_eq!(missing.result["error"], "INVALID_WORKSPACE_OPERATION");
+        assert!(missing.result["hint"].as_str().unwrap().contains("TARGET_UNAVAILABLE"));
+    }
+}

@@ -1874,6 +1874,9 @@ struct State {
     ai_input: TextEdit,
     ai_conversation: scripta_core::AiConversation,
     ai_stream_receiver: Option<std::sync::mpsc::Receiver<AiStreamEvent>>,
+    ai_write_sender: std::sync::mpsc::Sender<AiWriteRequest>,
+    ai_write_receiver: std::sync::mpsc::Receiver<AiWriteRequest>,
+    ai_undo_stack: Vec<Vec<scripta_core::UndoEntry>>,
     ai_streaming: bool,
     ai_status: String,
     semantic_query_seq: u64,
@@ -2340,6 +2343,7 @@ fn move_note_outline_section(
 
 impl State {
     fn open() -> Self {
+        let (write_sender, write_receiver) = std::sync::mpsc::channel::<AiWriteRequest>();
         let root = std::env::var_os("MASSCODE_VAULT")
             .map(PathBuf::from)
             .or_else(|| {
@@ -2511,6 +2515,9 @@ impl State {
             ai_input: TextEdit::new(""),
             ai_conversation: scripta_core::AiConversation::default(),
             ai_stream_receiver: None,
+            ai_write_sender: write_sender,
+            ai_write_receiver: write_receiver,
+            ai_undo_stack: Vec::new(),
             ai_streaming: false,
             ai_status: String::new(),
             semantic_status: "off".into(),
@@ -2932,6 +2939,11 @@ impl State {
                 let _ = std::fs::rename(temporary, path);
             }
         }
+    }
+
+    fn refresh_after_vault_mutation(&mut self) {
+        self.refresh_visible();
+        self.semantic_reindex();
     }
 
     fn refresh_visible(&mut self) {
@@ -6204,12 +6216,16 @@ Current vault context:
 
         let snapshot = self.ai_workspace_snapshot();
         let (sender, receiver) = std::sync::mpsc::channel::<AiStreamEvent>();
+        let write_sender = self.ai_write_sender.clone();
         std::thread::spawn(move || {
             // massCode's agentic loop: the model calls vault tools, the app
             // executes them against saved storage and resends the growing
             // history until the model answers with plain text. Tool inputs
             // are untrusted model output; reads are snapshot-isolated.
-            let tools = scripta_core::vault_tools_schema();
+            let mut tools = scripta_core::vault_tools_schema();
+            if let (Some(array), serde_json::Value::Array(writes)) = (tools.as_array_mut(), scripta_core::workspace_write_tools_schema()) {
+                array.extend(writes);
+            }
             let mut history = messages.clone();
             let mut additions: Vec<scripta_core::AiMessage> = Vec::new();
             for round in 0..8 {
@@ -6250,7 +6266,23 @@ Current vault context:
                 additions.push(assistant);
                 for call in &outcome.tool_calls {
                     let _ = sender.send(AiStreamEvent::ToolActivity(format!("{}…", call.name.replace('_', " "))));
-                    let result_json = scripta_core::execute_vault_tool(&snapshot, &call.name, &call.arguments);
+                    let result_json = if call.name == "create_workspace_items" || call.name == "propose_workspace_changes" {
+                        let (respond_tx, respond_rx) = std::sync::mpsc::channel::<serde_json::Value>();
+                        let request = AiWriteRequest {
+                            name: call.name.clone(),
+                            arguments: call.arguments.clone(),
+                            respond: respond_tx,
+                        };
+                        if write_sender.send(request).is_ok() {
+                            respond_rx
+                                .recv_timeout(std::time::Duration::from_secs(60))
+                                .unwrap_or_else(|_| serde_json::json!({ "error": "WRITE_TIMEOUT", "hint": "The application did not confirm the write. Do not claim success." }))
+                        } else {
+                            serde_json::json!({ "error": "WRITE_UNAVAILABLE", "hint": "Workspace writes are unavailable in this session." })
+                        }
+                    } else {
+                        scripta_core::execute_vault_tool(&snapshot, &call.name, &call.arguments)
+                    };
                     let mut tool_message = scripta_core::AiMessage::text("tool", result_json.to_string());
                     tool_message.tool_call_id = Some(call.id.clone());
                     tool_message.name = Some(call.name.clone());
@@ -6265,6 +6297,14 @@ Current vault context:
             let _ = sender.send(AiStreamEvent::Done(additions));
         });
         self.ai_stream_receiver = Some(receiver);
+    }
+
+    fn ai_undo_last_write(&mut self) {
+        if let Some(batch) = self.ai_undo_stack.pop() {
+            let restored = scripta_core::ai_apply_undo(&mut self.vault, &mut self.notes, &batch);
+            self.refresh_after_vault_mutation();
+            self.ai_status = format!("Undid {restored} AI change(s)");
+        }
     }
 
     fn ai_clear_conversation(&mut self) {
@@ -31663,6 +31703,25 @@ fn ai_panel_overlay(s: &State, window_width: f32, window_height: f32) -> Option<
                 .center_y()
                 .child(text(header_label).font(type_::BODY).color(MC.text_strong))
                 .child(spacer())
+                .child(if s.ai_undo_stack.is_empty() {
+                    col().key("ai-undo-empty").size(1.0, 1.0)
+                } else {
+                    col().key("ai-undo-wrap").child(
+                        row()
+                            .key("ai-undo")
+                            .role("button")
+                            .label("Undo the last AI workspace changes")
+                            .focusable(true)
+                            .h(24.0)
+                            .px(8.0)
+                            .center()
+                            .radius(5.0)
+                            .mr(6.0)
+                            .hover(MC.hover)
+                            .on_press(|s: &mut State, _: &mut Tx| s.ai_undo_last_write())
+                            .child(text("Undo").font(type_::LABEL).color(MC.accent)),
+                    )
+                })
                 .child(
                     row()
                         .key("ai-panel-close")
@@ -32417,6 +32476,20 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
                 s.ai_models_receiver = None;
             }
         }
+    }
+    loop {
+        let request = match s.ai_write_receiver.try_recv() {
+            Ok(request) => request,
+            Err(_) => break,
+        };
+        let outcome = scripta_core::execute_workspace_write(&mut s.vault, &mut s.notes, &request.name, &request.arguments);
+        if !outcome.undo.is_empty() {
+            s.ai_undo_stack.push(outcome.undo);
+            s.ai_status = format!("Applied AI workspace changes — Undo is in the AI panel header");
+        }
+        let _ = request.respond.send(outcome.result);
+        s.refresh_after_vault_mutation();
+        ai_changed = true;
     }
     if let Some(receiver) = &s.ai_stream_receiver {
         loop {
@@ -33287,6 +33360,13 @@ const SPONSOR_PROMPTS: [&str; 12] = [
 
 const SPONSOR_URL: &str = "https://opencollective.com/masscode?ref=masscode-app";
 const UPDATE_CHECK_INTERVAL: f64 = 3.0 * 60.0 * 60.0;
+
+struct AiWriteRequest {
+    name: String,
+    arguments: String,
+    respond: std::sync::mpsc::Sender<serde_json::Value>,
+}
+
 
 enum AiStreamEvent {
     Delta(String),

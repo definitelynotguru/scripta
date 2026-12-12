@@ -1,0 +1,509 @@
+//! AI workspace write tools: massCode's `create_workspace_items` and a
+//! documented subset of `propose_workspace_changes`, executed against the
+//! saved vault with reversible undo capture.
+//!
+//! Upstream's full schema surface (folders operations, HTTP definitions,
+//! environments, tags, runtime patches) is substantially larger; unsupported
+//! operations return upstream-shaped errors instead of silently succeeding.
+
+use crate::model::{FragmentPatch, NewFragment, SnippetPatch};
+use crate::notes::{NotePatch, NotesVault};
+use crate::vault::Vault;
+use serde_json::{json, Value};
+
+/// JSON schemas for the workspace write tools, modeled on massCode's
+/// `workspaceTools.ts` descriptions (condensed but semantically aligned).
+pub fn workspace_write_tools_schema() -> Value {
+    json!([
+        {
+            "type": "function",
+            "function": {
+                "name": "create_workspace_items",
+                "description": "Create new saved snippets or notes in the user's vault. Use this for pure creation requests. Read the structure first when placing items into folders; use null folderId for inbox/root. Do not invent IDs. Creation is reversible through the app's task Undo.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "items": {
+                            "type": "array",
+                            "minItems": 1,
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "space": { "type": "string", "enum": ["code", "notes"] },
+                                    "name": { "type": "string", "description": "Vault-safe item name: no slash, backslash, colon, quotes or brackets." },
+                                    "folderId": { "type": ["integer", "null"], "description": "Existing folder ID; null means inbox/root." },
+                                    "content": { "type": "string", "description": "Note Markdown or the snippet's first fragment content." },
+                                    "language": { "type": "string", "description": "Snippet fragment language, e.g. typescript, python." },
+                                    "label": { "type": "string", "description": "Snippet fragment label; defaults to the item name plus extension." }
+                                },
+                                "required": ["space", "name"]
+                            }
+                        }
+                    },
+                    "required": ["items"]
+                }
+            }
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "propose_workspace_changes",
+                "description": "Apply requested reversible changes to EXISTING saved snippets and notes. Read items first with search_vault/read_vault_item. Supported actions: update (fields name, description, content, isFavorites, folderId), trash and restore. For code, content updates the snippet's first fragment. Reversible effects are collected by task Undo. Permanent deletion, folder operations and HTTP definition edits are not supported here; tell the user instead of guessing.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "summary": { "type": "string", "description": "One-sentence summary of the batch for the user." },
+                        "operations": {
+                            "type": "array",
+                            "minItems": 1,
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "space": { "type": "string", "enum": ["code", "notes"] },
+                                    "kind": { "type": "string", "enum": ["item"] },
+                                    "action": { "type": "string", "enum": ["update", "trash", "restore"] },
+                                    "id": { "type": "integer", "description": "Existing saved item ID." },
+                                    "fields": {
+                                        "type": "object",
+                                        "properties": {
+                                            "name": { "type": "string" },
+                                            "description": { "type": ["string", "null"] },
+                                            "content": { "type": "string" },
+                                            "isFavorites": { "type": "boolean" },
+                                            "folderId": { "type": ["integer", "null"] }
+                                        }
+                                    }
+                                },
+                                "required": ["space", "kind", "action", "id"]
+                            }
+                        }
+                    },
+                    "required": ["summary", "operations"]
+                }
+            }
+        }
+    ])
+}
+
+/// One reversible mutation, captured before application so the app can undo
+/// the whole batch the way massCode's task Undo reverses AI writes.
+#[derive(Clone, Debug)]
+pub enum UndoEntry {
+    Snippet {
+        before: crate::model::Snippet,
+    },
+    Note {
+        before: crate::notes::Note,
+    },
+    CreatedSnippet {
+        id: crate::model::Id,
+    },
+    CreatedNote {
+        id: crate::model::Id,
+    },
+}
+
+#[derive(Clone, Debug)]
+pub struct WriteOutcome {
+    pub result: Value,
+    pub undo: Vec<UndoEntry>,
+    pub summary: String,
+}
+
+fn error_result(code: &str, hint: &str) -> Value {
+    json!({ "error": code, "hint": hint })
+}
+
+fn invalid_args(hint: &str) -> WriteOutcome {
+    WriteOutcome {
+        result: error_result("INVALID_ARGUMENTS", hint),
+        undo: Vec::new(),
+        summary: String::new(),
+    }
+}
+
+/// Execute one write tool call against saved storage, capturing undo entries.
+pub fn execute_workspace_write(
+    vault: &mut Vault,
+    notes: &mut NotesVault,
+    name: &str,
+    arguments: &str,
+) -> WriteOutcome {
+    let args: Value = match serde_json::from_str(arguments) {
+        Ok(value) => value,
+        Err(_) => {
+            return WriteOutcome {
+                result: error_result(
+                    "INVALID_JSON",
+                    "Return valid JSON arguments matching the tool schema. Do not wrap them in Markdown.",
+                ),
+                undo: Vec::new(),
+                summary: String::new(),
+            }
+        }
+    };
+    match name {
+        "create_workspace_items" => create_items(vault, notes, &args),
+        "propose_workspace_changes" => propose_changes(vault, notes, &args),
+        _ => invalid_args("Unknown workspace write tool."),
+    }
+}
+
+fn create_items(vault: &mut Vault, notes: &mut NotesVault, args: &Value) -> WriteOutcome {
+    let Some(items) = args.get("items").and_then(Value::as_array) else {
+        return invalid_args("Correct these arguments to match the tool schema.");
+    };
+    let mut undo = Vec::new();
+    let mut created = Vec::new();
+    for item in items {
+        let space = item.get("space").and_then(Value::as_str).unwrap_or("");
+        let name = item.get("name").and_then(Value::as_str).unwrap_or("");
+        if name.is_empty() {
+            return WriteOutcome {
+                result: error_result(
+                    "INVALID_NAME",
+                    "Use a vault-safe item name: no slash, backslash, colon, quotes, brackets or other filesystem-reserved characters.",
+                ),
+                undo,
+                summary: String::new(),
+            };
+        }
+        let folder_id = item
+            .get("folderId")
+            .and_then(Value::as_i64)
+            .map(|value| value as crate::model::Id);
+        let content = item
+            .get("content")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        match space {
+            "code" => {
+                let id = match vault.create_snippet(name, folder_id, None) {
+                    Ok(id) => id,
+                    Err(error) => {
+                        return WriteOutcome {
+                            result: error_result("INVALID_WORKSPACE_OPERATION", &error.to_string()),
+                            undo,
+                            summary: String::new(),
+                        }
+                    }
+                };
+                let language = item
+                    .get("language")
+                    .and_then(Value::as_str)
+                    .unwrap_or("plain_text")
+                    .to_string();
+                let label = item
+                    .get("label")
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+                    .unwrap_or_else(|| format!("{name}.txt"));
+                if !content.is_empty() || item.get("language").is_some() {
+                    let _ = vault.create_fragment(
+                        id,
+                        NewFragment {
+                            label,
+                            language,
+                            value: content.clone(),
+                        },
+                    );
+                }
+                undo.push(UndoEntry::CreatedSnippet { id });
+                created.push(json!({ "space": "code", "id": id, "name": name }));
+            }
+            "notes" => {
+                let id = match notes.create_note(name, folder_id, None) {
+                    Ok(id) => id,
+                    Err(error) => {
+                        return WriteOutcome {
+                            result: error_result("INVALID_WORKSPACE_OPERATION", &error.to_string()),
+                            undo,
+                            summary: String::new(),
+                        }
+                    }
+                };
+                if !content.is_empty() {
+                    let _ = notes.update_note(
+                        id,
+                        NotePatch {
+                            content: Some(content.clone()),
+                            ..Default::default()
+                        },
+                    );
+                }
+                undo.push(UndoEntry::CreatedNote { id });
+                created.push(json!({ "space": "notes", "id": id, "name": name }));
+            }
+            _ => return invalid_args("space must be code or notes."),
+        }
+    }
+    WriteOutcome {
+        result: json!({ "created": created }),
+        undo,
+        summary: format!("Created {} item(s)", created.len()),
+    }
+}
+
+fn propose_changes(vault: &mut Vault, notes: &mut NotesVault, args: &Value) -> WriteOutcome {
+    let summary = args
+        .get("summary")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    let Some(operations) = args.get("operations").and_then(Value::as_array) else {
+        return invalid_args("Correct these arguments to match the tool schema.");
+    };
+    let mut undo = Vec::new();
+    let mut applied = Vec::new();
+    for operation in operations {
+        let space = operation.get("space").and_then(Value::as_str).unwrap_or("");
+        let action = operation.get("action").and_then(Value::as_str).unwrap_or("");
+        let id = operation
+            .get("id")
+            .and_then(Value::as_i64)
+            .unwrap_or(0) as crate::model::Id;
+        if id == 0 {
+            return WriteOutcome {
+                result: error_result(
+                    "INVALID_TARGET",
+                    "Creation requires a name and no ID. Updates require an existing ID.",
+                ),
+                undo,
+                summary,
+            };
+        }
+        let outcome = match (space, action) {
+            ("code", "trash") => apply_snippet(vault, id, &mut undo, |vault, id| {
+                vault.trash_snippet(id).map_err(|error| error.to_string())
+            }),
+            ("code", "restore") => apply_snippet(vault, id, &mut undo, |vault, id| {
+                vault.restore_snippet(id).map_err(|error| error.to_string())
+            }),
+            ("code", "update") => {
+                let fields = operation.get("fields").cloned().unwrap_or_else(|| json!({}));
+                apply_snippet(vault, id, &mut undo, |vault, id| {
+                    update_snippet_fields(vault, id, &fields)
+                })
+            }
+            ("notes", "trash") => apply_note(notes, id, &mut undo, |notes, id| {
+                notes.trash_note(id).map_err(|error| error.to_string())
+            }),
+            ("notes", "restore") => apply_note(notes, id, &mut undo, |notes, id| {
+                notes.restore_note(id).map_err(|error| error.to_string())
+            }),
+            ("notes", "update") => {
+                let fields = operation.get("fields").cloned().unwrap_or_else(|| json!({}));
+                apply_note(notes, id, &mut undo, |notes, id| {
+                    update_note_fields(notes, id, &fields)
+                })
+            }
+            _ => Err(format!(
+                "Unsupported operation {space}/{action}: only item update, trash and restore are implemented for code and notes."
+            )),
+        };
+        match outcome {
+            Ok(()) => applied.push(json!({ "space": space, "action": action, "id": id })),
+            Err(message) => {
+                return WriteOutcome {
+                    result: error_result("INVALID_WORKSPACE_OPERATION", &message),
+                    undo,
+                    summary,
+                }
+            }
+        }
+    }
+    WriteOutcome {
+        result: json!({ "applied": applied }),
+        undo,
+        summary,
+    }
+}
+
+fn apply_snippet(
+    vault: &mut Vault,
+    id: crate::model::Id,
+    undo: &mut Vec<UndoEntry>,
+    apply: impl FnOnce(&mut Vault, crate::model::Id) -> Result<(), String>,
+) -> Result<(), String> {
+    let Some(before) = vault.snippet(id).cloned() else {
+        return Err("TARGET_UNAVAILABLE: read a live local target before proposing changes.".into());
+    };
+    apply(vault, id)?;
+    undo.push(UndoEntry::Snippet { before });
+    Ok(())
+}
+
+fn apply_note(
+    notes: &mut NotesVault,
+    id: crate::model::Id,
+    undo: &mut Vec<UndoEntry>,
+    apply: impl FnOnce(&mut NotesVault, crate::model::Id) -> Result<(), String>,
+) -> Result<(), String> {
+    let Some(before) = notes.note(id).cloned() else {
+        return Err("TARGET_UNAVAILABLE: read a live local target before proposing changes.".into());
+    };
+    apply(notes, id)?;
+    undo.push(UndoEntry::Note { before });
+    Ok(())
+}
+
+fn update_snippet_fields(vault: &mut Vault, id: crate::model::Id, fields: &Value) -> Result<(), String> {
+    let mut patch = SnippetPatch::default();
+    if let Some(name) = fields.get("name").and_then(Value::as_str) {
+        patch.name = Some(name.to_string());
+    }
+    if let Some(description) = fields.get("description") {
+        patch.description = Some(if description.is_null() {
+            None
+        } else {
+            description.as_str().map(str::to_string)
+        });
+    }
+    if let Some(favorite) = fields.get("isFavorites").and_then(Value::as_bool) {
+        patch.is_favorites = Some(u8::from(favorite));
+    }
+    if fields.get("folderId").is_some() {
+        let folder = fields
+            .get("folderId")
+            .and_then(Value::as_i64)
+            .map(|value| value as crate::model::Id);
+        patch.folder_id = Some(folder);
+    }
+    vault
+        .update_snippet(id, patch)
+        .map_err(|error| error.to_string())?;
+    if let Some(content) = fields.get("content").and_then(Value::as_str) {
+        let fragment_id = vault
+            .snippet(id)
+            .and_then(|snippet| snippet.fragments.first().map(|fragment| fragment.id));
+        if let Some(fragment_id) = fragment_id {
+            vault
+                .update_fragment(
+                    id,
+                    fragment_id,
+                    FragmentPatch {
+                        value: Some(content.to_string()),
+                        ..Default::default()
+                    },
+                )
+                .map_err(|error| error.to_string())?;
+        } else {
+            let name = vault.snippet(id).map(|snippet| snippet.name.clone()).unwrap_or_default();
+            vault
+                .create_fragment(
+                    id,
+                    NewFragment {
+                        label: format!("{name}.txt"),
+                        language: "plain_text".into(),
+                        value: content.to_string(),
+                    },
+                )
+                .map_err(|error| error.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+fn update_note_fields(notes: &mut NotesVault, id: crate::model::Id, fields: &Value) -> Result<(), String> {
+    let mut patch = NotePatch::default();
+    if let Some(name) = fields.get("name").and_then(Value::as_str) {
+        patch.name = Some(name.to_string());
+    }
+    if let Some(description) = fields.get("description") {
+        patch.description = Some(if description.is_null() {
+            None
+        } else {
+            description.as_str().map(str::to_string)
+        });
+    }
+    if let Some(content) = fields.get("content").and_then(Value::as_str) {
+        patch.content = Some(content.to_string());
+    }
+    if let Some(favorite) = fields.get("isFavorites").and_then(Value::as_bool) {
+        patch.is_favorites = Some(u8::from(favorite));
+    }
+    if fields.get("folderId").is_some() {
+        let folder = fields
+            .get("folderId")
+            .and_then(Value::as_i64)
+            .map(|value| value as crate::model::Id);
+        patch.folder_id = Some(folder);
+    }
+    notes
+        .update_note(id, patch)
+        .map_err(|error| error.to_string())
+}
+
+/// Apply a captured undo batch in reverse order, mirroring massCode's task
+/// Undo restoring pre-write state for reversible operations.
+pub fn apply_undo(vault: &mut Vault, notes: &mut NotesVault, entries: &[UndoEntry]) -> usize {
+    let mut restored = 0;
+    for entry in entries.iter().rev() {
+        let ok = match entry {
+            UndoEntry::CreatedSnippet { id } => vault.trash_snippet(*id).is_ok(),
+            UndoEntry::CreatedNote { id } => notes.trash_note(*id).is_ok(),
+            UndoEntry::Snippet { before } => restore_snippet(vault, before).is_ok(),
+            UndoEntry::Note { before } => restore_note(notes, before).is_ok(),
+        };
+        if ok {
+            restored += 1;
+        }
+    }
+    restored
+}
+
+fn restore_snippet(vault: &mut Vault, before: &crate::model::Snippet) -> Result<(), String> {
+    vault
+        .update_snippet(
+            before.id,
+            SnippetPatch {
+                name: Some(before.name.clone()),
+                folder_id: Some(before.folder_id),
+                description: Some(before.description.clone()),
+                is_deleted: Some(before.is_deleted),
+                is_favorites: Some(before.is_favorites),
+            },
+        )
+        .map_err(|error| error.to_string())?;
+    if let Some(current) = vault.snippet(before.id) {
+        let pairs: Vec<(crate::model::Id, crate::model::Id)> = before
+            .fragments
+            .iter()
+            .zip(current.fragments.iter())
+            .map(|(old, new)| (old.id, new.id))
+            .collect();
+        for (old_id, new_id) in pairs {
+            if let Some(old_fragment) = before.fragments.iter().find(|fragment| fragment.id == old_id) {
+                let _ = vault.update_fragment(
+                    before.id,
+                    new_id,
+                    FragmentPatch {
+                        label: Some(old_fragment.label.clone()),
+                        language: Some(old_fragment.language.clone()),
+                        value: Some(old_fragment.value.clone()),
+                    },
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+fn restore_note(notes: &mut NotesVault, before: &crate::notes::Note) -> Result<(), String> {
+    notes
+        .update_note(
+            before.id,
+            NotePatch {
+                name: Some(before.name.clone()),
+                description: Some(before.description.clone()),
+                folder_id: Some(before.folder_id),
+                tags: Some(before.tags.clone()),
+                is_favorites: Some(before.is_favorites),
+                is_deleted: Some(before.is_deleted),
+                content: Some(before.content.clone()),
+                properties: None,
+            },
+        )
+        .map_err(|error| error.to_string())
+}
