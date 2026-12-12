@@ -1,0 +1,13 @@
+[
+  {"t":0.12,"type":"tap","key":"space-notes"},
+  {"t":0.35,"type":"tap","key":"new-note-kind-menu"},
+  {"t":0.7,"type":"menu-pick","id":"task"},
+  {"t":1.15,"type":"tap","key":"new-note"},
+  {"t":1.55,"type":"tap","key":"note-task-due-button"},
+  {"t":1.95,"type":"tap","key":"note-due-month-select"},
+  {"t":2.35,"type":"menu-pick","id":"0"},
+  {"t":2.75,"type":"tap","key":"note-due-year-select"},
+  {"t":3.15,"type":"menu-pick","id":"2024"},
+  {"t":3.55,"type":"tap","key":"note-due-day-15"},
+  {"t":3.95,"type":"mark","name":"done"}
+]

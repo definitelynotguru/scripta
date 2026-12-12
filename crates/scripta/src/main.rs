@@ -1918,6 +1918,8 @@ struct State {
     note_link_space_filter: String,
     note_inspector_help_open: bool,
     note_due_button_rect: Option<[f32; 4]>,
+    note_due_month_rect: Option<[f32; 4]>,
+    note_due_year_rect: Option<[f32; 4]>,
     note_due_calendar_open: bool,
     note_due_calendar_month: Option<NaiveDate>,
     note_dirty: bool,
@@ -2481,6 +2483,8 @@ impl State {
             note_link_space_filter: "all".into(),
             note_inspector_help_open: false,
             note_due_button_rect: None,
+            note_due_month_rect: None,
+            note_due_year_rect: None,
             note_due_calendar_open: false,
             note_due_calendar_month: None,
             note_dirty: false,
@@ -4120,6 +4124,10 @@ impl State {
         let month_index = current.year() * 12 + current.month0() as i32 + delta;
         let year = month_index.div_euclid(12);
         let month0 = month_index.rem_euclid(12) as u32;
+        self.set_note_due_calendar_month(year, month0);
+    }
+
+    fn set_note_due_calendar_month(&mut self, year: i32, month0: u32) {
         self.note_due_calendar_month = NaiveDate::from_ymd_opt(year, month0 + 1, 1);
     }
 
@@ -25833,11 +25841,128 @@ fn note_due_calendar_overlay(s: &State, window_width: f32, window_height: f32) -
                         .child(text("‹").font(type_::BODY).color(MC.text)),
                 )
                 .child(
-                    text(first.format("%B %Y").to_string())
-                        .font(type_::TITLE)
-                        .color(MC.text_strong)
-                        .truncate()
-                        .grow(1.0),
+                    row()
+                        .grow(1.0)
+                        .center()
+                        .gap(2.0)
+                        .child({
+                            let month0 = first.month0();
+                            let year = first.year();
+                            row()
+                                .key("note-due-month-select")
+                                .role("button")
+                                .label("Choose calendar month")
+                                .focusable(true)
+                                .h(24.0)
+                                .px(5.0)
+                                .center()
+                                .gap(2.0)
+                                .radius(4.0)
+                                .hover(MC.hover)
+                                .on_layout_tx(|s: &mut State, rect, tx: &mut Tx| {
+                                    if s.note_due_month_rect != Some(rect) {
+                                        s.note_due_month_rect = Some(rect);
+                                    }
+                                    tx.live_only();
+                                })
+                                .on_press(move |s: &mut State, tx: &mut Tx| {
+                                    let mut menu = PopupMenu::new();
+                                    for item_month in 0..12 {
+                                        let date = NaiveDate::from_ymd_opt(2000, item_month + 1, 1)
+                                            .expect("valid calendar month");
+                                        menu = menu.item(
+                                            PopupItem::new(
+                                                item_month.to_string(),
+                                                date.format("%b").to_string(),
+                                            )
+                                            .checked(item_month == month0),
+                                        );
+                                    }
+                                    let rect =
+                                        s.note_due_month_rect.unwrap_or([0.0, 0.0, 0.0, 0.0]);
+                                    tx.popup_menu(
+                                        menu,
+                                        rune::PointerPress {
+                                            x: rect[0],
+                                            y: rect[1] + rect[3] + 2.0,
+                                        },
+                                        move |s: &mut State, picked, _: &mut Tx| {
+                                            if let Some(item_month) =
+                                                picked.and_then(|value| value.parse::<u32>().ok())
+                                            {
+                                                s.set_note_due_calendar_month(year, item_month);
+                                            }
+                                        },
+                                    );
+                                })
+                                .child(
+                                    text(first.format("%b").to_string())
+                                        .font(type_::TITLE)
+                                        .color(MC.text_strong),
+                                )
+                                .child(icon(&icons::CHEVRON_DOWN, 9.0).color(MC.muted))
+                        })
+                        .child({
+                            let year = first.year();
+                            let base_year = today.year();
+                            row()
+                                .key("note-due-year-select")
+                                .role("button")
+                                .label("Choose calendar year")
+                                .focusable(true)
+                                .h(24.0)
+                                .px(5.0)
+                                .center()
+                                .gap(2.0)
+                                .radius(4.0)
+                                .hover(MC.hover)
+                                .on_layout_tx(|s: &mut State, rect, tx: &mut Tx| {
+                                    if s.note_due_year_rect != Some(rect) {
+                                        s.note_due_year_rect = Some(rect);
+                                    }
+                                    tx.live_only();
+                                })
+                                .on_press(move |s: &mut State, tx: &mut Tx| {
+                                    let mut menu = PopupMenu::new();
+                                    for item_year in (base_year - 100)..=(base_year + 10) {
+                                        menu = menu.item(
+                                            PopupItem::new(
+                                                item_year.to_string(),
+                                                item_year.to_string(),
+                                            )
+                                            .checked(item_year == year),
+                                        );
+                                    }
+                                    let rect = s.note_due_year_rect.unwrap_or([0.0, 0.0, 0.0, 0.0]);
+                                    tx.popup_menu(
+                                        menu,
+                                        rune::PointerPress {
+                                            x: rect[0],
+                                            y: rect[1] + rect[3] + 2.0,
+                                        },
+                                        move |s: &mut State, picked, _: &mut Tx| {
+                                            if let Some(item_year) =
+                                                picked.and_then(|value| value.parse::<i32>().ok())
+                                            {
+                                                s.set_note_due_calendar_month(
+                                                    item_year,
+                                                    s.note_due_calendar_month
+                                                        .unwrap_or_else(|| {
+                                                            Local::now().date_naive()
+                                                        })
+                                                        .month0(),
+                                                );
+                                            }
+                                        },
+                                    );
+                                })
+                                .child(
+                                    text(first.year().to_string())
+                                        .font(type_::TITLE)
+                                        .color(MC.text_strong),
+                                )
+                                .child(icon(&icons::CHEVRON_DOWN, 9.0).color(MC.muted))
+                        }),
                 )
                 .child(
                     row()
