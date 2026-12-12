@@ -2687,4 +2687,14 @@ fn notes_property_filters_match_task_library_semantics() {
             .iter()
             .any(|note| note.id == completed_before_cleanup)
     );
+    assert_eq!(notes.empty_trash().unwrap(), 1);
+    assert!(notes.note(completed_before_cleanup).is_none());
+    assert!(
+        notes
+            .search(&scripta_core::NoteQuery {
+                is_deleted: Some(1),
+                ..scripta_core::NoteQuery::default()
+            })
+            .is_empty()
+    );
 }

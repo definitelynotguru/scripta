@@ -357,6 +357,7 @@
                                 "actions": [
                                   "click",
                                   "focus",
+                                  "context-menu",
                                   "scroll-into-view"
                                 ],
                                 "bounds": [
@@ -657,7 +658,7 @@
                                         "bounds": [
                                           313.0,
                                           61.0,
-                                          255.0,
+                                          237.0,
                                           16.3
                                         ],
                                         "name": "Untitled task",
@@ -949,11 +950,11 @@
                                 "bounds": [
                                   631.0,
                                   59.0,
-                                  46.2,
+                                  46.8,
                                   24.0
                                 ],
                                 "key": "note-task-status",
-                                "name": "Task status Done; activate to cycle",
+                                "name": "Task status Done; activate to choose status",
                                 "role": "button"
                               },
                               {
@@ -962,18 +963,18 @@
                                   "focus"
                                 ],
                                 "bounds": [
-                                  685.2,
+                                  685.8,
                                   59.0,
-                                  76.9,
+                                  87.2,
                                   24.0
                                 ],
                                 "key": "note-task-priority",
-                                "name": "No priority; activate to cycle",
+                                "name": "High priority; activate to choose priority",
                                 "role": "button"
                               },
                               {
                                 "bounds": [
-                                  770.1,
+                                  781.0,
                                   63.5,
                                   22.9,
                                   15.0
@@ -990,7 +991,7 @@
                                   "set-text-selection"
                                 ],
                                 "bounds": [
-                                  801.0,
+                                  812.0,
                                   59.0,
                                   96.0,
                                   24.0
@@ -1013,7 +1014,7 @@
                                   "focus"
                                 ],
                                 "bounds": [
-                                  905.0,
+                                  916.0,
                                   59.0,
                                   24.0,
                                   24.0
@@ -1133,12 +1134,12 @@
                                         "placeholder": "key: value",
                                         "role": "multiline-text-input",
                                         "selection": [
-                                          4,
+                                          5,
                                           0,
-                                          4,
+                                          5,
                                           0
                                         ],
-                                        "value": "due: 2026-12-15\nstatus: done\ntype: task\n"
+                                        "value": "due: 2026-12-15\npriority: high\nstatus: done\ntype: task\n"
                                       }
                                     ],
                                     "key": "note-properties-section",
@@ -1330,7 +1331,7 @@
     "name": "Scripta",
     "role": "window"
   },
-  "anim_t": 2.199999999999997,
+  "anim_t": 3.299999999999993,
   "animating": true,
   "dark_system": true,
   "elements": [
@@ -3539,7 +3540,7 @@
       "rect": [
         313.0,
         61.0,
-        255.0,
+        237.0,
         16.25
       ],
       "role": "text",
@@ -3558,6 +3559,29 @@
         "weight": 400.0
       },
       "truncate": true
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#da6262ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/app/notes-space/notes-workspace-columns/notes-list/#2/note-rows/note-2/#0/#0/#2",
+      "radius": 0.0,
+      "rect": [
+        556.0,
+        63.13,
+        12.0,
+        12.0
+      ],
+      "role": "icon",
+      "scale": 1.0
     },
     {
       "backdropBlur": 0.0,
@@ -4464,7 +4488,7 @@
       "focused": false,
       "inert": false,
       "key": "note-task-status",
-      "label": "Task status Done; activate to cycle",
+      "label": "Task status Done; activate to choose status",
       "layerOpacity": 1.0,
       "loopPhase": null,
       "moving": true,
@@ -4474,7 +4498,7 @@
       "rect": [
         631.0,
         59.0,
-        46.16,
+        46.81,
         24.0
       ],
       "role": "button",
@@ -4505,7 +4529,7 @@
       "rect": [
         639.0,
         63.5,
-        30.16,
+        30.81,
         15.0
       ],
       "role": "text",
@@ -4540,7 +4564,7 @@
       "focused": false,
       "inert": false,
       "key": "note-task-priority",
-      "label": "No priority; activate to cycle",
+      "label": "High priority; activate to choose priority",
       "layerOpacity": 1.0,
       "loopPhase": null,
       "moving": true,
@@ -4548,9 +4572,9 @@
       "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-task-metadata/note-task-priority",
       "radius": 4.0,
       "rect": [
-        685.16,
+        685.81,
         59.0,
-        76.94,
+        87.23,
         24.0
       ],
       "role": "button",
@@ -4558,7 +4582,7 @@
       "target": [
         685.18,
         59.0,
-        76.94,
+        87.23,
         24.0
       ]
     },
@@ -4579,9 +4603,9 @@
       "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-task-metadata/note-task-priority/#0",
       "radius": 0.0,
       "rect": [
-        693.16,
+        693.81,
         63.5,
-        60.94,
+        71.23,
         15.0
       ],
       "role": "text",
@@ -4589,12 +4613,12 @@
       "target": [
         693.18,
         63.5,
-        60.94,
+        71.23,
         15.0
       ],
-      "text": "No priority",
+      "text": "High priority",
       "textSize": [
-        60.94,
+        71.23,
         15.0
       ],
       "textStyle": {
@@ -4623,7 +4647,7 @@
       "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-task-metadata/#3",
       "radius": 0.0,
       "rect": [
-        770.09,
+        781.04,
         63.5,
         22.93,
         15.0
@@ -4631,7 +4655,7 @@
       "role": "text",
       "scale": 1.0,
       "target": [
-        770.12,
+        780.41,
         63.5,
         22.93,
         15.0
@@ -4669,7 +4693,7 @@
       "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-task-metadata/note-task-due-input",
       "radius": 0.0,
       "rect": [
-        801.02,
+        811.97,
         59.0,
         96.0,
         24.0
@@ -4677,7 +4701,7 @@
       "role": "textbox",
       "scale": 1.0,
       "target": [
-        801.05,
+        811.34,
         59.0,
         96.0,
         24.0
@@ -4715,7 +4739,7 @@
       "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-task-metadata/note-task-clear-due",
       "radius": 5.0,
       "rect": [
-        905.02,
+        915.97,
         59.0,
         24.0,
         24.0
@@ -4723,7 +4747,7 @@
       "role": "button",
       "scale": 1.0,
       "target": [
-        905.05,
+        915.34,
         59.0,
         24.0,
         24.0
@@ -4745,7 +4769,7 @@
       "path": "kit-root/app/notes-space/notes-workspace-columns/note-detail/note-task-metadata/note-task-clear-due/#0",
       "radius": 0.0,
       "rect": [
-        910.02,
+        920.97,
         64.0,
         14.0,
         14.0
@@ -4753,7 +4777,7 @@
       "role": "icon",
       "scale": 1.0,
       "target": [
-        910.05,
+        920.34,
         64.0,
         14.0,
         14.0
@@ -4994,10 +5018,10 @@
       ],
       "role": "textbox",
       "scale": 1.0,
-      "text": "due: 2026-12-15\nstatus: done\ntype: task\n",
+      "text": "due: 2026-12-15\npriority: high\nstatus: done\ntype: task\n",
       "textSize": [
         108.38,
-        60.0
+        75.0
       ],
       "textStyle": {
         "family": "DejaVu Sans Mono",
@@ -5323,7 +5347,7 @@
   },
   "reduced_motion": false,
   "scale": 2.0,
-  "t": 2.2,
+  "t": 3.3,
   "time_scale": 1.0,
   "title": "Scripta",
   "viewport": [

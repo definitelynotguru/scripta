@@ -3,8 +3,12 @@
   {"t":0.35,"type":"tap","key":"new-note-kind-menu"},
   {"t":0.7,"type":"menu-pick","id":"task"},
   {"t":1.15,"type":"tap","key":"new-note"},
-  {"t":1.45,"type":"tap","key":"note-task-due-input"},
-  {"t":1.55,"type":"paste","text":"2026-12-15"},
-  {"t":1.85,"type":"tap","key":"note-task-row-toggle-2"},
-  {"t":2.2,"type":"mark","name":"done"}
+  {"t":1.45,"type":"tap","key":"note-task-status"},
+  {"t":1.7,"type":"menu-pick","id":"status-in-progress"},
+  {"t":2.0,"type":"tap","key":"note-task-priority"},
+  {"t":2.25,"type":"menu-pick","id":"priority-high"},
+  {"t":2.55,"type":"tap","key":"note-task-due-input"},
+  {"t":2.65,"type":"paste","text":"2026-12-15"},
+  {"t":2.95,"type":"tap","key":"note-task-row-toggle-2"},
+  {"t":3.3,"type":"mark","name":"done"}
 ]

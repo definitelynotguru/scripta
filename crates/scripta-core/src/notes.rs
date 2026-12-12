@@ -691,6 +691,23 @@ impl NotesVault {
         self.move_note_to_storage_state(id, false)
     }
 
+    /// Permanently delete every note currently in trash.
+    ///
+    /// # Errors
+    /// Returns the first filesystem removal error encountered.
+    pub fn empty_trash(&mut self) -> Result<usize> {
+        let ids = self
+            .notes
+            .iter()
+            .filter(|note| note.is_deleted == 1)
+            .map(|note| note.id)
+            .collect::<Vec<_>>();
+        for id in &ids {
+            self.delete_note_permanently(*id)?;
+        }
+        Ok(ids.len())
+    }
+
     /// Permanently delete a note Markdown file.
     ///
     /// # Errors

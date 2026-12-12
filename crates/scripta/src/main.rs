@@ -182,6 +182,7 @@ enum ConfirmAction {
     DeleteNote(Id),
     DeleteNoteFolder(Id),
     CleanupCompletedTasks,
+    EmptyNoteTrash,
     DeleteHttpEnvironment(Id),
 }
 
@@ -1813,6 +1814,26 @@ impl State {
         }
     }
 
+    fn empty_note_trash(&mut self) {
+        match self.notes.empty_trash() {
+            Ok(count) => {
+                if self
+                    .selected_note
+                    .is_some_and(|id| self.notes.note(id).is_none())
+                {
+                    self.selected_note = None;
+                }
+                self.refresh_note_visible();
+                self.status = if count == 1 {
+                    "Permanently deleted 1 note".into()
+                } else {
+                    format!("Permanently deleted {count} notes")
+                };
+            }
+            Err(error) => self.status = format!("Empty note trash failed: {error}"),
+        }
+    }
+
     fn toggle_note_favorite(&mut self, id: Id) {
         let Some(note) = self.notes.note(id).cloned() else {
             return;
@@ -1933,35 +1954,12 @@ impl State {
         self.update_note_task_property(id, "status", Some(if done { "todo" } else { "done" }));
     }
 
-    fn cycle_note_task_status(&mut self, id: Id) {
-        let status = self
-            .notes
-            .note(id)
-            .and_then(|note| note.properties.get("status"))
-            .and_then(|value| value.as_str())
-            .unwrap_or("todo");
-        let next = match status {
-            "todo" => "inProgress",
-            "inProgress" => "blocked",
-            "blocked" => "done",
-            _ => "todo",
-        };
-        self.update_note_task_property(id, "status", Some(next));
+    fn set_note_task_status(&mut self, id: Id, status: &'static str) {
+        self.update_note_task_property(id, "status", Some(status));
     }
 
-    fn cycle_note_task_priority(&mut self, id: Id) {
-        let priority = self
-            .notes
-            .note(id)
-            .and_then(|note| note.properties.get("priority"))
-            .and_then(|value| value.as_str());
-        let next = match priority {
-            None => Some("low"),
-            Some("low") => Some("medium"),
-            Some("medium") => Some("high"),
-            _ => None,
-        };
-        self.update_note_task_property(id, "priority", next);
+    fn set_note_task_priority(&mut self, id: Id, priority: Option<&'static str>) {
+        self.update_note_task_property(id, "priority", priority);
     }
 
     fn commit_note_task_due(&mut self) {
@@ -7328,6 +7326,11 @@ log: {log}"
                 "Clean up completed tasks?".into(),
                 "Completed tasks will be moved to trash. This action cannot be undone.".into(),
             ),
+            ConfirmAction::EmptyNoteTrash => (
+                "Empty notes trash?".into(),
+                "All notes in trash will be permanently deleted. This action cannot be undone."
+                    .into(),
+            ),
             ConfirmAction::DeleteHttpEnvironment(id) => {
                 let name = self
                     .http
@@ -7381,6 +7384,7 @@ log: {log}"
             }
             ConfirmAction::DeleteNoteFolder(id) => self.delete_note_folder(id),
             ConfirmAction::CleanupCompletedTasks => self.cleanup_completed_tasks(),
+            ConfirmAction::EmptyNoteTrash => self.empty_note_trash(),
             ConfirmAction::DeleteHttpEnvironment(id) => self.delete_http_environment(id),
         }
     }
@@ -9347,6 +9351,28 @@ fn detail(s: &State) -> El {
     detail.child(editor).child(editor_footer(s, &snippet))
 }
 
+fn note_library_context_menu() -> PopupMenu {
+    PopupMenu::new()
+        .item(PopupItem::new(
+            "cleanup-completed",
+            "Clean Up Completed Tasks",
+        ))
+        .separator()
+        .item(PopupItem::new("empty-trash", "Empty Trash"))
+}
+
+fn note_library_context_pick(s: &mut State, picked: Option<&str>) {
+    match picked.as_deref() {
+        Some("cleanup-completed") => {
+            s.confirm_action = Some(ConfirmAction::CleanupCompletedTasks);
+        }
+        Some("empty-trash") => {
+            s.confirm_action = Some(ConfirmAction::EmptyNoteTrash);
+        }
+        _ => {}
+    }
+}
+
 fn note_library_rows(s: &State) -> El {
     col()
         .key("note-library-rows")
@@ -9425,15 +9451,11 @@ fn note_library_rows(s: &State) -> El {
                 |s: &mut State, _: &mut Tx| s.select_note_library(NoteLibraryMode::Tasks),
             )
             .on_secondary_press(|_: &mut State, press, tx: &mut Tx| {
-                let menu = PopupMenu::new().item(PopupItem::new(
-                    "cleanup-completed",
-                    "Clean Up Completed Tasks",
-                ));
-                tx.popup_menu(menu, press, |s: &mut State, picked, _: &mut Tx| {
-                    if picked.as_deref() == Some("cleanup-completed") {
-                        s.confirm_action = Some(ConfirmAction::CleanupCompletedTasks);
-                    }
-                });
+                tx.popup_menu(
+                    note_library_context_menu(),
+                    press,
+                    |s: &mut State, picked, _: &mut Tx| note_library_context_pick(s, picked),
+                );
             }),
         )
         .child(sidebar_row(
@@ -9495,23 +9517,32 @@ fn note_library_rows(s: &State) -> El {
             MC.muted,
             |s: &mut State, _: &mut Tx| s.select_note_library(NoteLibraryMode::Completed),
         ))
-        .child(sidebar_row(
-            "note-library-trash".into(),
-            &icons::TRASH,
-            format!(
-                "Trash  {}",
-                s.notes
-                    .search(&NoteQuery {
-                        is_deleted: Some(1),
-                        ..NoteQuery::default()
-                    })
-                    .len()
-            ),
-            s.note_library_mode == NoteLibraryMode::Trash,
-            0.0,
-            MC.muted,
-            |s: &mut State, _: &mut Tx| s.select_note_library(NoteLibraryMode::Trash),
-        ))
+        .child(
+            sidebar_row(
+                "note-library-trash".into(),
+                &icons::TRASH,
+                format!(
+                    "Trash  {}",
+                    s.notes
+                        .search(&NoteQuery {
+                            is_deleted: Some(1),
+                            ..NoteQuery::default()
+                        })
+                        .len()
+                ),
+                s.note_library_mode == NoteLibraryMode::Trash,
+                0.0,
+                MC.muted,
+                |s: &mut State, _: &mut Tx| s.select_note_library(NoteLibraryMode::Trash),
+            )
+            .on_secondary_press(|_: &mut State, press, tx: &mut Tx| {
+                tx.popup_menu(
+                    note_library_context_menu(),
+                    press,
+                    |s: &mut State, picked, _: &mut Tx| note_library_context_pick(s, picked),
+                );
+            }),
+        )
 }
 
 fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32) -> El {
@@ -12716,6 +12747,13 @@ fn note_task_metadata_bar(s: &State, note: &Note) -> El {
         .and_then(|value| value.as_str())
         .unwrap_or("none");
     let done = status == "done";
+    let status_is_todo = status == "todo";
+    let status_is_in_progress = status == "inProgress";
+    let status_is_blocked = status == "blocked";
+    let priority_is_none = priority == "none";
+    let priority_is_low = priority == "low";
+    let priority_is_medium = priority == "medium";
+    let priority_is_high = priority == "high";
     let status_label = match status {
         "inProgress" => "In progress",
         "blocked" => "Blocked",
@@ -12766,7 +12804,9 @@ fn note_task_metadata_bar(s: &State, note: &Note) -> El {
             row()
                 .key("note-task-status")
                 .role("button")
-                .label(format!("Task status {status_label}; activate to cycle"))
+                .label(format!(
+                    "Task status {status_label}; activate to choose status"
+                ))
                 .focusable(true)
                 .h(24.0)
                 .px(8.0)
@@ -12774,7 +12814,31 @@ fn note_task_metadata_bar(s: &State, note: &Note) -> El {
                 .radius(4.0)
                 .fill(MC.hover)
                 .hover(MC.selected)
-                .on_press(move |s: &mut State, _: &mut Tx| s.cycle_note_task_status(id))
+                .on_press(move |_s: &mut State, tx: &mut Tx| {
+                    let menu = PopupMenu::new()
+                        .item(PopupItem::new("status-todo", "Todo").checked(status_is_todo))
+                        .item(
+                            PopupItem::new("status-in-progress", "In Progress")
+                                .checked(status_is_in_progress),
+                        )
+                        .item(
+                            PopupItem::new("status-blocked", "Blocked").checked(status_is_blocked),
+                        )
+                        .item(PopupItem::new("status-done", "Done").checked(done));
+                    tx.popup_menu(
+                        menu,
+                        rune::PointerPress { x: 870.0, y: 96.0 },
+                        move |s: &mut State, picked, _: &mut Tx| match picked.as_deref() {
+                            Some("status-todo") => s.set_note_task_status(id, "todo"),
+                            Some("status-in-progress") => {
+                                s.set_note_task_status(id, "inProgress");
+                            }
+                            Some("status-blocked") => s.set_note_task_status(id, "blocked"),
+                            Some("status-done") => s.set_note_task_status(id, "done"),
+                            _ => {}
+                        },
+                    );
+                })
                 .child(text(status_label).font(type_::LABEL).color(match status {
                     "done" => MC.success,
                     "blocked" => MC.danger,
@@ -12786,7 +12850,7 @@ fn note_task_metadata_bar(s: &State, note: &Note) -> El {
             row()
                 .key("note-task-priority")
                 .role("button")
-                .label(format!("{priority_label}; activate to cycle"))
+                .label(format!("{priority_label}; activate to choose priority"))
                 .focusable(true)
                 .h(24.0)
                 .px(8.0)
@@ -12794,7 +12858,37 @@ fn note_task_metadata_bar(s: &State, note: &Note) -> El {
                 .radius(4.0)
                 .fill(MC.hover)
                 .hover(MC.selected)
-                .on_press(move |s: &mut State, _: &mut Tx| s.cycle_note_task_priority(id))
+                .on_press(move |_s: &mut State, tx: &mut Tx| {
+                    let menu = PopupMenu::new()
+                        .item(
+                            PopupItem::new("priority-none", "No Priority")
+                                .checked(priority_is_none),
+                        )
+                        .item(
+                            PopupItem::new("priority-low", "Low Priority").checked(priority_is_low),
+                        )
+                        .item(
+                            PopupItem::new("priority-medium", "Medium Priority")
+                                .checked(priority_is_medium),
+                        )
+                        .item(
+                            PopupItem::new("priority-high", "High Priority")
+                                .checked(priority_is_high),
+                        );
+                    tx.popup_menu(
+                        menu,
+                        rune::PointerPress { x: 950.0, y: 96.0 },
+                        move |s: &mut State, picked, _: &mut Tx| match picked.as_deref() {
+                            Some("priority-none") => s.set_note_task_priority(id, None),
+                            Some("priority-low") => s.set_note_task_priority(id, Some("low")),
+                            Some("priority-medium") => {
+                                s.set_note_task_priority(id, Some("medium"));
+                            }
+                            Some("priority-high") => s.set_note_task_priority(id, Some("high")),
+                            _ => {}
+                        },
+                    );
+                })
                 .child(text(priority_label).font(type_::LABEL).color(MC.text)),
         )
         .child(text("Due").font(type_::LABEL).color(MC.faint))
