@@ -1883,6 +1883,7 @@ struct State {
     sponsor_index: usize,
     cloud_next_check: f64,
     cloud_last_busy: usize,
+    ai_prompt_history: scripta_core::PromptHistory,
     license_store: Option<scripta_core::LicenseStore>,
     license_input: TextEdit,
     license_feedback: Option<String>,
@@ -2525,6 +2526,7 @@ impl State {
             sponsor_index: usize::MAX,
             cloud_next_check: 2.0,
             cloud_last_busy: 0,
+            ai_prompt_history: scripta_core::PromptHistory::new(load_ai_prompt_history()),
             license_store: scripta_core::LicenseStore::open_default().ok(),
             license_input: TextEdit::default(),
             license_feedback: None,
@@ -6142,6 +6144,10 @@ runtime:
         if prompt.is_empty() {
             return;
         }
+        // upstream remembers on send regardless of whether a model is set up
+        self.ai_prompt_history
+            .remember(&prompt, scripta_core::AI_PROMPT_HISTORY_DEFAULT_LIMIT);
+        save_ai_prompt_history(self.ai_prompt_history.entries());
         self.ai_persist_edits();
         let (base_url, api_key, model, instructions) = {
             let settings = self.ai_store().settings();
@@ -6157,7 +6163,9 @@ runtime:
             self.ai_status = "Choose a model in Settings → AI first".into();
             return;
         }
-        self.ai_input = TextEdit::new("");
+        self.ai_input.replace_text_recorded("");
+        self.ai_input.anchor = 0;
+        self.ai_input.focus = 0;
         self.ai_conversation
             .messages
             .push(scripta_core::AiMessage::text("user", prompt.clone()));
@@ -15196,7 +15204,7 @@ fn notes_sidebar(s: &State) -> El {
                                 .px(8.0)
                                 .center_y()
                                 .child(
-                                    text("FOLDERS")
+                                    text(tr(s, "ui.common.folders").to_uppercase())
                                         .font(type_::SECTION)
                                         .color(MC.faint)
                                         .grow(1.0),
@@ -15207,7 +15215,7 @@ fn notes_sidebar(s: &State) -> El {
                                     "New folder",
                                     |s: &mut State, _: &mut Tx| match s
                                         .notes
-                                        .create_folder("New folder", s.selected_note_folder)
+                                        .create_folder(&tr(s, "ui.folder.untitled"), s.selected_note_folder)
                                     {
                                         Ok(id) => {
                                             s.selected_note_folder = Some(id);
@@ -21063,7 +21071,7 @@ fn http_sidebar(s: &State) -> El {
             sidebar_row(
                 "http-library-all".into(),
                 &icons::LIBRARY,
-                "All Requests".into(),
+                tr(s, "ui.spaces.http.allRequests").into(),
                 s.http_selected_folder.is_none() && s.http_library_mode == LibraryMode::All,
                 0.0,
                 MC.muted,
@@ -31566,7 +31574,34 @@ fn ai_panel_overlay(s: &State, window_width: f32, window_height: f32) -> Option<
                 .border(1.0, MC.border)
                 .radius(6.0)
                 .color(MC.text)
-                .on_edit(|s: &mut State| &mut s.ai_input)
+                .on_edit(|s: &mut State| {
+                    let text = s.ai_input.text.clone();
+                    s.ai_prompt_history.on_input(&text);
+                    &mut s.ai_input
+                })
+                // massCode prompt-history browsing: ArrowUp/ArrowDown recall
+                // sent prompts newest-first with the unfinished draft saved,
+                // suspended after editing until the field clears
+                .on_key(|s: &mut State, ev: &KeyEvent, _: &mut Tx| {
+                    let up = match &ev.key {
+                        Key::Up => true,
+                        Key::Down => false,
+                        _ => return false,
+                    };
+                    let modifier = ev.mods.shift || ev.mods.cmd || ev.mods.alt;
+                    let draft = s.ai_input.text.clone();
+                    let cursor = s.ai_input.focus;
+                    let has_selection = s.ai_input.anchor != s.ai_input.focus;
+                    if let Some(value) = s.ai_prompt_history.navigate(up, &draft, cursor, has_selection, modifier) {
+                        s.ai_input.replace_text_recorded(&value);
+                        // caret to the end, mirroring upstream's setSelectionRange
+                        let end = value.len();
+                        s.ai_input.anchor = end;
+                        s.ai_input.focus = end;
+                        return true;
+                    }
+                    false
+                })
                 .on_submit(|s: &mut State, _: &mut Tx| s.ai_send()),
         )
         .child(
@@ -33409,6 +33444,30 @@ fn start_update_check(s: &mut State, manual: bool) {
 /// Translate a massCode catalog key in the active locale: the stored
 /// `localization.locale` preference, falling back to the system language,
 /// then per-key to en_US inside the catalogs themselves.
+fn ai_prompt_history_path() -> std::path::PathBuf {
+    std::env::var_os("HOME")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from("."))
+        .join(".config/scripta/ai-prompt-history.json")
+}
+
+fn load_ai_prompt_history() -> Vec<String> {
+    std::fs::read_to_string(ai_prompt_history_path())
+        .ok()
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default()
+}
+
+fn save_ai_prompt_history(entries: &[String]) {
+    let path = ai_prompt_history_path();
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(json) = serde_json::to_string(entries) {
+        let _ = std::fs::write(path, json);
+    }
+}
+
 fn tr(s: &State, key: &str) -> String {
     let stored = s.preferences.preferences().localization_locale.clone();
     let resolved = if stored.is_empty() {

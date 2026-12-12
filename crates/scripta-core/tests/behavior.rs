@@ -4609,3 +4609,60 @@ mod ai_tools_support {
         assert_eq!(execute_vault_tool(&snapshot, "bogus_tool", r#"{}"#)["error"], "UNKNOWN_TOOL");
     }
 }
+
+mod prompt_history_support {
+    use scripta_core::PromptHistory;
+
+    // behaviors mirrored case-by-case from massCode's usePromptHistory tests
+    #[test]
+    fn browses_newest_first_and_restores_draft() {
+        let mut history = PromptHistory::new(vec!["first".into(), "second".into()]);
+        let draft = "unfinished";
+        let value = history.navigate(true, draft, draft.len(), false, false).expect("up");
+        assert_eq!(value, "second");
+        let value = history.navigate(true, &value, value.len(), false, false).expect("up again");
+        assert_eq!(value, "first");
+        let value = history.navigate(false, &value, value.len(), false, false).expect("down");
+        assert_eq!(value, "second");
+        let value = history.navigate(false, &value, value.len(), false, false).expect("down to draft");
+        assert_eq!(value, "unfinished");
+    }
+
+    #[test]
+    fn editing_recalled_prompt_suspends_until_cleared() {
+        let mut history = PromptHistory::new(vec!["second".into()]);
+        let value = history.navigate(true, "", 0, false, false).expect("up");
+        assert_eq!(value, "second");
+        history.on_input("second edited");
+        assert!(history.navigate(true, "second edited", 0, false, false).is_none());
+        assert!(history.navigate(false, "second edited", 0, false, false).is_none());
+        history.on_input("");
+        let value = history.navigate(true, "", 0, false, false).expect("re-armed");
+        assert_eq!(value, "second");
+    }
+
+    #[test]
+    fn multiline_selection_and_modifiers_pass_through() {
+        let mut history = PromptHistory::new(vec!["p".into()]);
+        let draft = "line one\nline two";
+        // caret on the first line with more lines below: arrow down stays
+        assert!(history.navigate(false, draft, 0, false, false).is_none());
+        // caret past the newline going up stays with the input
+        assert!(history.navigate(true, draft, draft.len(), false, false).is_none());
+        // selections and modifiers never browse
+        assert!(history.navigate(true, "", 0, true, false).is_none());
+        assert!(history.navigate(true, "", 0, false, true).is_none());
+    }
+
+    #[test]
+    fn remember_skips_duplicates_and_caps() {
+        let mut history = PromptHistory::new(Vec::new());
+        history.remember("one", 3);
+        history.remember("one", 3);
+        history.remember("  ", 3);
+        history.remember("two", 3);
+        history.remember("three", 3);
+        history.remember("four", 3);
+        assert_eq!(history.entries(), &["two", "three", "four"]);
+    }
+}

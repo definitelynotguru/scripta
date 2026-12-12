@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Build Linux installer artifacts for Scripta: an AppImage mirroring
+# massCode's upstream Linux target, plus a .deb since Debian packaging is
+# ubiquitous. Expects `cargo build --release -p scripta` to have completed.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+VERSION="$(grep -m1 '^version' "$ROOT/crates/scripta/Cargo.toml" | sed 's/[^0-9.]//g')"
+VERSION="${VERSION:-0.1.0}"
+BINARY="$ROOT/target/release/scripta"
+OUT="$ROOT/dist"
+APPDIR="$OUT/Scripta.AppDir"
+
+if [ ! -x "$BINARY" ]; then
+  echo "release binary missing: run cargo build --release -p scripta first" >&2
+  exit 1
+fi
+
+rm -rf "$APPDIR"
+mkdir -p "$APPDIR/usr/bin" "$APPDIR/usr/share/applications" "$APPDIR/usr/share/icons/hicolor/256x256/apps" "$OUT"
+
+cp "$BINARY" "$APPDIR/usr/bin/scripta"
+strip "$APPDIR/usr/bin/scripta" 2>/dev/null || true
+cp "$ROOT/packaging/scripta.desktop" "$APPDIR/usr/share/applications/scripta.desktop"
+cp "$ROOT/packaging/icon.png" "$APPDIR/usr/share/icons/hicolor/256x256/apps/scripta.png"
+
+# AppDir root needs the desktop file, icon, and AppRun entrypoint.
+cp "$ROOT/packaging/scripta.desktop" "$APPDIR/scripta.desktop"
+cp "$ROOT/packaging/icon.png" "$APPDIR/scripta.png"
+cat > "$APPDIR/AppRun" <<'EOF'
+#!/bin/sh
+exec "$(dirname "$(readlink -f "$0")")/usr/bin/scripta" "$@"
+EOF
+chmod +x "$APPDIR/AppRun"
+
+# --- AppImage -------------------------------------------------------------
+APPIMAGETOOL="$OUT/appimagetool"
+if [ ! -x "$APPIMAGETOOL" ]; then
+  echo "downloading appimagetool..."
+  curl -fsSL -o "$APPIMAGETOOL" \
+    "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
+  chmod +x "$APPIMAGETOOL"
+fi
+# appimagetool is itself an AppImage; extract-and-run where FUSE is absent.
+if "$APPIMAGETOOL" --appimage-extract-and-run --version >/dev/null 2>&1; then
+  RUNNER=("$APPIMAGETOOL" --appimage-extract-and-run)
+else
+  RUNNER=("$APPIMAGETOOL")
+fi
+ARCH=x86_64 "${RUNNER[@]}" "$APPDIR" "$OUT/Scripta-${VERSION}-x86_64.AppImage"
+echo "built $OUT/Scripta-${VERSION}-x86_64.AppImage"
+
+# --- .deb -----------------------------------------------------------------
+DEBDIR="$OUT/deb/scripta"
+rm -rf "$DEBDIR"
+mkdir -p "$DEBDIR/DEBIAN" "$DEBDIR/usr/bin" "$DEBDIR/usr/share/applications" "$DEBDIR/usr/share/icons/hicolor/256x256/apps"
+cp "$APPDIR/usr/bin/scripta" "$DEBDIR/usr/bin/scripta"
+cp "$ROOT/packaging/scripta.desktop" "$DEBDIR/usr/share/applications/scripta.desktop"
+cp "$ROOT/packaging/icon.png" "$DEBDIR/usr/share/icons/hicolor/256x256/apps/scripta.png"
+cat > "$DEBDIR/DEBIAN/control" <<EOF
+Package: scripta
+Version: ${VERSION}
+Section: utils
+Priority: optional
+Architecture: amd64
+Maintainer: definitelynotguru
+Description: Local-first snippets, notes, and developer workspaces
+ A native Rust + Rune rewrite of massCode: offline markdown-vault snippet
+ management, notes, HTTP client workspaces, math sheets, and devtools.
+EOF
+dpkg-deb --build "$DEBDIR" "$OUT/scripta_${VERSION}_amd64.deb"
+echo "built $OUT/scripta_${VERSION}_amd64.deb"

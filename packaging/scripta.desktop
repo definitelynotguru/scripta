@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Scripta
+Comment=Local-first snippets, notes, and developer workspaces
+Comment[de]=Lokale Snippets, Notizen und Entwickler-Arbeitsbereiche
+Exec=scripta %u
+Icon=scripta
+Terminal=false
+Categories=Development;Utility;
+MimeType=x-scheme-handler/masscode;
+Keywords=snippets;notes;markdown;http;api;
+StartupWMClass=scripta
