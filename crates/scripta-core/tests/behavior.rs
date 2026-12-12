@@ -4590,7 +4590,7 @@ mod ai_tools_support {
         // upstream-mandated descriptions and required fields
         assert!(array[0]["function"]["description"].as_str().unwrap().contains("Never substitute unrelated records"));
         assert_eq!(array[0]["function"]["parameters"]["required"], serde_json::json!(["query", "type"]));
-        assert_eq!(array[2]["function"]["parameters"]["required"], serde_json::json!(["type", "id"]));
+        assert_eq!(array[1]["function"]["parameters"]["required"], serde_json::json!(["type", "id"]));
     }
 
     #[test]
