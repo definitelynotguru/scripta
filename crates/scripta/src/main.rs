@@ -4286,11 +4286,25 @@ impl State {
         });
     }
 
+    fn ensure_planned_http_collection(&mut self) -> scripta_core::Result<Id> {
+        if let Some(id) = self
+            .http
+            .folders()
+            .iter()
+            .find(|folder| folder.parent_id.is_none() && folder.name == "Inbox")
+            .map(|folder| folder.id)
+        {
+            return Ok(id);
+        }
+        self.http.create_folder("Inbox", None)
+    }
+
     fn unique_inbox_name(
         &self,
         requested: &str,
         fallback: &str,
         kind: InternalLinkTargetKind,
+        http_folder_id: Option<Id>,
     ) -> String {
         let base = if requested.trim().is_empty() {
             fallback
@@ -4316,7 +4330,7 @@ impl State {
                 .http
                 .requests()
                 .iter()
-                .filter(|request| request.is_deleted == 0 && request.folder_id.is_none())
+                .filter(|request| request.is_deleted == 0 && request.folder_id == http_folder_id)
                 .map(|request| request.name.clone())
                 .collect::<Vec<_>>(),
         };
@@ -4381,7 +4395,18 @@ impl State {
             InternalLinkTargetKind::Snippet => "Untitled snippet",
             InternalLinkTargetKind::HttpRequest => "Untitled request",
         };
-        let name = self.unique_inbox_name(&requested_name, fallback, target_kind);
+        let http_folder_id = if target_kind == InternalLinkTargetKind::HttpRequest {
+            match self.ensure_planned_http_collection() {
+                Ok(id) => Some(id),
+                Err(error) => {
+                    self.status = format!("Planned HTTP collection failed: {error}");
+                    return;
+                }
+            }
+        } else {
+            None
+        };
+        let name = self.unique_inbox_name(&requested_name, fallback, target_kind, http_folder_id);
         let created = match target_kind {
             InternalLinkTargetKind::Note => self.create_note_with_backlinks(&name, None, None),
             InternalLinkTargetKind::Snippet => {
@@ -4397,7 +4422,7 @@ impl State {
                     Ok(id)
                 })
             }
-            InternalLinkTargetKind::HttpRequest => self.http.create_request(&name, None),
+            InternalLinkTargetKind::HttpRequest => self.http.create_request(&name, http_folder_id),
         };
         let id = match created {
             Ok(id) => id,
@@ -18004,17 +18029,16 @@ fn note_detail(s: &State) -> El {
             .min_h(0.0)
             .scroll(ScrollSpec::default())
             .child(preview_content);
+        let preview_shell = col()
+            .key("note-preview-with-link-hover")
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .child(preview);
         if let Some(hover) = note_link_hover_overlay(s, !note.tags.is_empty()) {
-            col()
-                .key("note-preview-with-link-hover")
-                .w_full()
-                .grow(1.0)
-                .min_h(0.0)
-                .child(preview)
-                .child(hover)
-                .into()
+            preview_shell.child(hover).into()
         } else {
-            preview.into()
+            preview_shell.into()
         }
     };
 
