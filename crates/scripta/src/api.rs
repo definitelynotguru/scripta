@@ -94,6 +94,13 @@ fn session_authorized(request: &tiny_http::Request, session_token: &str) -> bool
     })
 }
 
+pub fn integration_authorized_pub(
+    request: &tiny_http::Request,
+    integration: &Arc<Mutex<ApiIntegrationConfig>>,
+) -> bool {
+    integration_authorized(request, integration)
+}
+
 fn integration_authorized(
     request: &tiny_http::Request,
     integration: &Arc<Mutex<ApiIntegrationConfig>>,
@@ -126,7 +133,7 @@ fn allowed_host(request: &tiny_http::Request, port: u16) -> bool {
     host == format!("127.0.0.1:{port}") || host == format!("localhost:{port}")
 }
 
-fn json_response(status: u16, value: serde_json::Value) -> Response<std::io::Cursor<Vec<u8>>> {
+pub fn json_response(status: u16, value: serde_json::Value) -> Response<std::io::Cursor<Vec<u8>>> {
     Response::from_string(value.to_string())
         .with_status_code(StatusCode(status))
         .with_header(
@@ -185,7 +192,7 @@ fn json_cors_response(status: u16, value: serde_json::Value) -> Response<std::io
         )
 }
 
-fn error_response(status: u16, message: impl Into<String>) -> Response<std::io::Cursor<Vec<u8>>> {
+pub fn error_response(status: u16, message: impl Into<String>) -> Response<std::io::Cursor<Vec<u8>>> {
     json_response(status, json!({ "message": message.into() }))
 }
 
@@ -1599,6 +1606,7 @@ fn handle_request(
     port: u16,
     session_token: &str,
     integration: &Arc<Mutex<ApiIntegrationConfig>>,
+    mcp_config: &Arc<Mutex<crate::mcp::McpConfig>>,
 ) {
     let method = request.method().clone();
     let raw_url = request.url().to_string();
@@ -1614,6 +1622,10 @@ fn handle_request(
     }
     if !allowed_host(&request, port) {
         let _ = request.respond(error_response(403, "Forbidden request host"));
+        return;
+    }
+    if path == "/mcp" {
+        crate::mcp::handle_mcp_request(request, root, port, integration, mcp_config);
         return;
     }
     if is_capture {
@@ -3749,6 +3761,7 @@ pub fn start_api_server(
     port: u16,
     session_token: String,
     integration: Arc<Mutex<ApiIntegrationConfig>>,
+    mcp_config: Arc<Mutex<crate::mcp::McpConfig>>,
 ) -> ApiServerHandle {
     let address = format!("127.0.0.1:{port}");
     match Server::http(&address) {
@@ -3760,9 +3773,17 @@ pub fn start_api_server(
                 .next()
                 .and_then(|port| port.parse::<u16>().ok());
             let listener_integration = Arc::clone(&integration);
+            let listener_mcp = Arc::clone(&mcp_config);
             std::thread::spawn(move || {
                 for request in server.incoming_requests() {
-                    handle_request(request, &root, port, &session_token, &listener_integration);
+                    handle_request(
+                        request,
+                        &root,
+                        port,
+                        &session_token,
+                        &listener_integration,
+                        &listener_mcp,
+                    );
                 }
             });
             ApiServerHandle {

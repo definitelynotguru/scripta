@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 mod api;
+mod mcp;
 mod http_scripts;
 mod icons;
 mod languages;
@@ -1889,6 +1890,7 @@ struct State {
     http_search_deadline: Option<f64>,
     preferences: scripta_core::PreferencesStore,
     api_integration: Arc<Mutex<api::ApiIntegrationConfig>>,
+    mcp_config: Arc<Mutex<mcp::McpConfig>>,
     api_bound_port: Option<u16>,
     api_error: Option<String>,
     generated_api_token: String,
@@ -2333,6 +2335,10 @@ impl State {
             enabled: preference_snapshot.api_integrations_enabled,
             token_hash: preference_snapshot.api_integrations_token_hash.clone(),
         }));
+        let mcp_config = Arc::new(Mutex::new(mcp::McpConfig {
+            enabled: preference_snapshot.api_mcp_enabled,
+            allow_edits: preference_snapshot.api_mcp_allow_edits,
+        }));
         let api_session_token = std::env::var("SCRIPTA_API_TOKEN")
             .ok()
             .map(|token| token.trim().to_string())
@@ -2348,6 +2354,7 @@ impl State {
             api_port,
             api_session_token,
             Arc::clone(&api_integration),
+            Arc::clone(&mcp_config),
         );
         let persisted = load_persisted_ui(&root);
         let palette_history = load_command_palette_history(&root);
@@ -2487,6 +2494,7 @@ impl State {
             http_search_deadline: None,
             preferences,
             api_integration,
+            mcp_config: Arc::clone(&mcp_config),
             api_bound_port: api_server.bound_port,
             api_error: api_server.error,
             generated_api_token: String::new(),
@@ -5571,6 +5579,28 @@ runtime:
             enabled: preferences.api_integrations_enabled,
             token_hash: preferences.api_integrations_token_hash.clone(),
         };
+    }
+
+    fn sync_mcp_config(&self) {
+        let preferences = self.preferences.preferences();
+        *self.mcp_config.lock().expect("MCP config") = mcp::McpConfig {
+            enabled: preferences.api_mcp_enabled,
+            allow_edits: preferences.api_mcp_allow_edits,
+        };
+    }
+
+    fn toggle_api_mcp(&mut self) {
+        self.update_preferences(|preferences| {
+            preferences.api_mcp_enabled = !preferences.api_mcp_enabled;
+        });
+        self.sync_mcp_config();
+    }
+
+    fn toggle_api_mcp_edits(&mut self) {
+        self.update_preferences(|preferences| {
+            preferences.api_mcp_allow_edits = !preferences.api_mcp_allow_edits;
+        });
+        self.sync_mcp_config();
     }
 
     fn save_api_settings(&mut self) {
@@ -25735,6 +25765,20 @@ fn settings_space(s: &State) -> El {
                     preferences.api_integrations_enabled,
                     |s: &mut State| s.toggle_api_integrations(),
                 ))
+                .child(settings_toggle_row(
+                    "settings-api-mcp-enabled",
+                    "Enable MCP server",
+                    "Expose massCode-compatible MCP tools at /mcp for local AI clients",
+                    preferences.api_mcp_enabled,
+                    |s: &mut State| s.toggle_api_mcp(),
+                ))
+                .child(settings_toggle_row(
+                    "settings-api-mcp-edits",
+                    "Allow MCP to modify existing items",
+                    "Permit MCP update, trash, move and organize tools to change vault content",
+                    preferences.api_mcp_allow_edits,
+                    |s: &mut State| s.toggle_api_mcp_edits(),
+                ))
                 .child(
                     row()
                         .key("settings-api-token-row")
@@ -25805,7 +25849,7 @@ fn settings_space(s: &State) -> El {
                     col().key("settings-api-token-revoke-empty").h(0.0).into()
                 })
                 .child(text("Implemented endpoints: snippets, folders, tags, notes plus dashboard/graph, note folders/tags/tasks, internal links, HTTP requests/folders/environments/history, HTTP/snippet/note imports, system vault-path/cache-reset/vault-doctor, and captures.").font(type_::LABEL).color(MC.faint))
-                .child(text("MCP, semantic search, and strict upstream validation/error taxonomy are not ported yet. Swagger serves a shallow OpenAPI document.").font(type_::LABEL).color(MC.faint))
+                .child(text("MCP serves 24 massCode-compatible tools at /mcp. Semantic search and strict upstream validation/error taxonomy are not ported yet. Swagger serves a shallow OpenAPI document.").font(type_::LABEL).color(MC.faint))
                 .into()
         }
         _ => col()

@@ -56,6 +56,8 @@ def main():
             "apiIntegrationsEnabled": True,
             "apiIntegrationsTokenHash": hashlib.sha256(b"test-integration").hexdigest(),
             "apiIntegrationsTokenPreview": "mc_te...test",
+            "apiMcpEnabled": True,
+            "apiMcpAllowEdits": True,
         }))
         env = os.environ.copy()
         env.update({
@@ -475,6 +477,134 @@ def main():
             expect(status == 200 and spec["openapi"] == "3.1.0", "swagger json without auth")
             expect("/http-requests/{id}/runtime" in spec["paths"] and "/imports/apply" in spec["paths"], "swagger spec paths")
             expect("get" in spec["paths"]["/snippets"] and "patch" in spec["paths"]["/notes/{id}"], "swagger spec methods")
+            # MCP surface
+            def mcp(method, params=None, token="test-integration", expect_status=200):
+                payload = {"jsonrpc": "2.0", "id": 1, "method": method}
+                if params is not None:
+                    payload["params"] = params
+                status, body, _ = request("POST", "/mcp", payload, token=token)
+                expect(status == expect_status, f"mcp {method} status {status}")
+                return body
+
+            def mcp_call(name, arguments=None, token="test-integration"):
+                body = mcp("tools/call", {"name": name, "arguments": arguments or {}}, token=token)
+                expect("result" in body, f"mcp call {name} result")
+                content = body["result"].get("content", [])
+                expect(bool(content), f"mcp call {name} content")
+                text = content[0]["text"]
+                try:
+                    parsed = json.loads(text)
+                except json.JSONDecodeError:
+                    parsed = text
+                return body["result"], parsed
+
+            status, body, _ = request("POST", "/mcp", {"jsonrpc": "2.0", "id": 1, "method": "ping"}, token="bad")
+            expect(status == 401, "mcp rejects bad integration token")
+
+            initialized = mcp("initialize", {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "verify", "version": "0"}})
+            expect(initialized["result"]["serverInfo"]["name"] == "massCode", "mcp initialize serverInfo")
+            expect(initialized["result"]["protocolVersion"] == "2025-03-26", "mcp protocol echo")
+
+            listed = mcp("tools/list")
+            tool_names = [tool["name"] for tool in listed["result"]["tools"]]
+            expected_tools = {
+                "search", "get_item", "list_structure", "create_snippet", "create_note",
+                "update_snippet", "update_note", "trash_item", "get_note_links", "list_items",
+                "create_folder", "update_folder", "delete_folder", "move_items", "restore_item",
+                "list_http_collections", "list_http_requests", "create_http_collection",
+                "create_http_request", "execute_http_request", "update_http_request",
+                "preview_http_request", "list_http_history", "get_http_history",
+            }
+            expect(expected_tools.issubset(set(tool_names)), "mcp tool registry completeness")
+            expect(len(tool_names) == 24, "mcp tool count")
+
+            _, search_result = mcp_call("search", {"query": "Plugin", "type": "snippet"})
+            expect(search_result["items"] and search_result["items"][0]["type"] == "snippet", "mcp search snippets")
+            expect("hasMore" in search_result and "nextOffset" in search_result, "mcp search pagination fields")
+
+            _, structure = mcp_call("list_structure", {"space": "code"})
+            expect("folders" in structure and "tags" in structure, "mcp list_structure shape")
+
+            _, created = mcp_call("create_snippet", {
+                "name": "MCP Created", "content": "fn main() {}", "language": "rust",
+                "tags": ["mcp", "Verify"],
+            })
+            snippet_id = created["id"]
+            expect(created["contentRevision"] and sorted(created["createdTags"]) == ["Verify", "mcp"], "mcp create_snippet result")
+
+            _, fetched = mcp_call("get_item", {"type": "snippet", "id": snippet_id})
+            expect(fetched["contents"][0]["value"] == "fn main() {}", "mcp get_item fragment content")
+            expect(fetched["contentRevision"] == created["contentRevision"], "mcp revision stability")
+
+            result, updated = mcp_call("update_snippet", {
+                "id": snippet_id, "expectedRevision": created["contentRevision"],
+                "patch": {"name": "MCP Renamed", "fragment": {"content": "fn updated() {}"}},
+            })
+            expect(not result.get("isError") and updated["name"] == "MCP Renamed", "mcp update_snippet")
+            expect(updated["contentRevision"] != created["contentRevision"], "mcp revision rotation")
+
+            conflict, conflict_body = mcp_call("update_snippet", {
+                "id": snippet_id, "expectedRevision": created["contentRevision"],
+                "patch": {"name": "Stale"},
+            })
+            expect(conflict.get("isError") and conflict_body["code"] == "CONFLICT", "mcp stale revision conflict")
+
+            _, note_created = mcp_call("create_note", {"name": "MCP Note", "content": "See [[MCP Renamed]]"})
+            note_id = note_created["id"]
+            _, links = mcp_call("get_note_links", {"id": note_id})
+            expect(links["outgoing"] and links["outgoing"][0]["type"] == "snippet", "mcp note outgoing link type")
+            expect(links["outgoing"][0]["status"] == "resolved" and links["outgoing"][0]["id"] == snippet_id, "mcp note link resolution")
+
+            _, items = mcp_call("list_items", {"space": "code", "tag": "mcp"})
+            expect(any(item["id"] == snippet_id for item in items["items"]), "mcp list_items tag filter")
+
+            _, folder = mcp_call("create_folder", {"space": "code", "name": "MCP Folder"})
+            folder_id = folder["id"]
+            _, moved = mcp_call("move_items", {"space": "code", "ids": [snippet_id], "folderId": folder_id})
+            expect(moved["results"][0]["ok"] is True, "mcp move_items")
+
+            not_empty, not_empty_body = mcp_call("delete_folder", {"space": "code", "id": folder_id})
+            expect(not_empty.get("isError") and not_empty_body["code"] == "FOLDER_NOT_EMPTY", "mcp delete non-empty folder")
+
+            _, before_trash = mcp_call("get_item", {"type": "snippet", "id": snippet_id})
+            expect(before_trash["folderId"] == folder_id, "mcp move_items applied folder")
+            _, trashed = mcp_call("trash_item", {"type": "snippet", "id": snippet_id, "expectedRevision": before_trash["contentRevision"]})
+            expect(trashed["trashed"] is True, "mcp trash_item")
+            _, restored = mcp_call("restore_item", {"type": "snippet", "id": snippet_id})
+            expect(restored["contentRevision"], "mcp restore_item revision")
+            _, after_restore = mcp_call("get_item", {"type": "snippet", "id": snippet_id})
+            expect(after_restore["isDeleted"] == 0, "mcp restored item active")
+
+            _, collection = mcp_call("create_http_collection", {"name": "MCP Collection"})
+            collection_id = collection["id"]
+            _, collections = mcp_call("list_http_collections")
+            expect(any(item["id"] == collection_id for item in collections), "mcp collections tree")
+
+            _, request_created = mcp_call("create_http_request", {
+                "name": "MCP Request", "url": "https://example.test/api", "method": "POST",
+                "folderId": collection_id, "bodyType": "json", "body": "{\"a\": 1}",
+                "headers": [{"key": "X-Test", "value": "1"}],
+            })
+            mcp_request_id = request_created["id"]
+            _, request_items = mcp_call("list_http_requests", {"folderId": collection_id})
+            expect(any(item["id"] == mcp_request_id for item in request_items["items"]), "mcp list_http_requests folder")
+
+            _, request_detail = mcp_call("get_item", {"type": "http_request", "id": mcp_request_id})
+            expect(request_detail["body"] == "{\"a\": 1}", "mcp http detail body")
+
+            http_updated_result, http_updated = mcp_call("update_http_request", {
+                "id": mcp_request_id, "expectedRevision": request_detail["contentRevision"],
+                "patch": {"url": "https://example.test/v2"},
+            })
+            expect(not http_updated_result.get("isError") and http_updated["contentRevision"] != request_detail["contentRevision"], "mcp update_http_request")
+
+            _, preview = mcp_call("preview_http_request", {"id": mcp_request_id})
+            expect(preview["url"] == "https://example.test/v2", "mcp preview resolved url")
+            expect("body" not in json.dumps(preview.get("auth", {})), "mcp preview masks auth")
+
+            _, history = mcp_call("list_http_history", {})
+            expect("items" in history and "hasMore" in history, "mcp history list shape")
+
             print("api verification passed")
         finally:
             try:
