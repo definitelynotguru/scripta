@@ -37,7 +37,7 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 | Auto updates | Update preferences, release notes toast, update checks | **missing** |
 | Localization | i18next locale files and runtime locale switching | **missing** |
 | Themes | built-in light/dark plus community themes, custom editor themes | **missing** |
-| Command palette | fuzzy search across spaces/content/commands, recent/use-frequency ranking, keyboard navigation | **partial**: Cmd/Ctrl+K modal searches/snippets notes HTTP requests drawings tools spaces and create/import/preference commands, with keyboard navigation, jump execution, and session recents; persisted usage/frecency, exact grouped sections/action panel, semantic search, cloud-download handling, and contextual create fallbacks missing |
+| Command palette | fuzzy search across spaces/content/commands, recent/use-frequency ranking, keyboard navigation | **partial**: Cmd/Ctrl+K modal searches snippets, notes, HTTP requests, drawings, tools, spaces, and create/import/preference commands, with keyboard navigation, jump execution, vault-scoped persisted recents/usage boosting, duplicate suppression, and `>` command mode; exact upstream frecency/grouped sections/action panel, semantic search, cloud-download handling, filter tokens/scoped search, and contextual create fallbacks missing |
 | Toaster/dialogs | sonner-style toast notifications, modal forms, confirmation dialogs | **partial** through ad-hoc status text only |
 | Donation/support prompts | usage milestone tracking and supporter flows | **missing** |
 

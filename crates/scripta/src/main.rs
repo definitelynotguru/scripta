@@ -396,7 +396,7 @@ struct HttpTerminalSession {
     parser: vt100::Parser,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 enum CommandPaletteTarget {
     Space(Space),
     Snippet(Id),
@@ -421,6 +421,13 @@ struct CommandPaletteResult {
     title: String,
     subtitle: String,
     target: CommandPaletteTarget,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct CommandPaletteHistory {
+    recent: Vec<CommandPaletteTarget>,
+    usage: BTreeMap<String, u32>,
 }
 
 struct State {
@@ -519,6 +526,7 @@ struct State {
     command_palette_query: TextEdit,
     command_palette_index: usize,
     command_palette_recent: Vec<CommandPaletteTarget>,
+    command_palette_usage: BTreeMap<String, u32>,
     command_palette_focus_pending: bool,
     http_runner_cancel: Option<Arc<AtomicBool>>,
     http_runner_prepared_folder: Option<Id>,
@@ -633,6 +641,31 @@ struct State {
     status: String,
 }
 
+fn command_palette_history_path(root: &std::path::Path) -> PathBuf {
+    let digest = Sha256::digest(root.to_string_lossy().as_bytes());
+    let suffix = digest
+        .iter()
+        .take(8)
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join(".config/scripta")
+        .join(format!("command-palette-{suffix}.json"))
+}
+
+fn load_command_palette_history(root: &std::path::Path) -> CommandPaletteHistory {
+    std::fs::read(command_palette_history_path(root))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default()
+}
+
+fn command_palette_target_key(target: &CommandPaletteTarget) -> String {
+    serde_json::to_string(target).unwrap_or_else(|_| format!("{target:?}"))
+}
+
 fn load_persisted_ui(root: &std::path::Path) -> PersistedUi {
     std::fs::read(root.join("code").join(".masscode").join("ui-state.json"))
         .ok()
@@ -689,6 +722,7 @@ impl State {
             .unwrap_or_else(|error| panic!("could not open Scripta preferences: {error}"));
         let preference_snapshot = preferences.preferences().clone();
         let persisted = load_persisted_ui(&root);
+        let palette_history = load_command_palette_history(&root);
         let mut state = Self {
             root,
             vault,
@@ -784,7 +818,8 @@ impl State {
             command_palette_open: false,
             command_palette_query: TextEdit::new(""),
             command_palette_index: 0,
-            command_palette_recent: Vec::new(),
+            command_palette_recent: palette_history.recent,
+            command_palette_usage: palette_history.usage,
             command_palette_focus_pending: false,
             http_runner_cancel: None,
             http_runner_prepared_folder: None,
@@ -4887,7 +4922,13 @@ log: {log}"
     }
 
     fn command_palette_results(&self) -> Vec<CommandPaletteResult> {
-        let query = self.command_palette_query.text.trim().to_lowercase();
+        let raw_query = self.command_palette_query.text.trim().to_lowercase();
+        let command_mode = raw_query.starts_with('>');
+        let query = if command_mode {
+            raw_query.trim_start_matches('>').trim().to_string()
+        } else {
+            raw_query
+        };
         let score = |text: &str| -> Option<usize> {
             if query.is_empty() {
                 return Some(100);
@@ -4923,14 +4964,19 @@ log: {log}"
             .flatten()
             .min();
             if let Some(score) = best {
-                scored.push((score, result));
+                let usage = self
+                    .command_palette_usage
+                    .get(&command_palette_target_key(&result.target))
+                    .copied()
+                    .unwrap_or(0);
+                scored.push((score.saturating_sub((usage.min(25) * 3) as usize), result));
             }
         };
 
-        if query.is_empty() {
-            for target in &self.command_palette_recent {
+        if query.is_empty() && !command_mode {
+            for (index, target) in self.command_palette_recent.iter().enumerate() {
                 if let Some(result) = self.command_palette_result_for_target(target) {
-                    scored.push((0, result));
+                    scored.push((index, result));
                 }
             }
         }
@@ -4951,16 +4997,21 @@ log: {log}"
                 push(result, &mut scored);
             }
         }
-        for space in [
-            Space::Code,
-            Space::Notes,
-            Space::Http,
-            Space::Math,
-            Space::Drawings,
-            Space::Tools,
-        ] {
+        for space in if command_mode {
+            [].as_slice()
+        } else {
+            [
+                Space::Code,
+                Space::Notes,
+                Space::Http,
+                Space::Math,
+                Space::Drawings,
+                Space::Tools,
+            ]
+            .as_slice()
+        } {
             if let Some(result) =
-                self.command_palette_result_for_target(&CommandPaletteTarget::Space(space))
+                self.command_palette_result_for_target(&CommandPaletteTarget::Space(*space))
             {
                 push(result, &mut scored);
             }
@@ -4969,7 +5020,7 @@ log: {log}"
             .vault
             .snippets()
             .iter()
-            .filter(|snippet| snippet.is_deleted == 0)
+            .filter(|snippet| snippet.is_deleted == 0 && !command_mode)
         {
             push(
                 CommandPaletteResult {
@@ -4987,7 +5038,7 @@ log: {log}"
             .notes
             .notes()
             .iter()
-            .filter(|note| note.is_deleted == 0)
+            .filter(|note| note.is_deleted == 0 && !command_mode)
         {
             push(
                 CommandPaletteResult {
@@ -5002,7 +5053,7 @@ log: {log}"
             .http
             .requests()
             .iter()
-            .filter(|request| request.is_deleted == 0)
+            .filter(|request| request.is_deleted == 0 && !command_mode)
         {
             push(
                 CommandPaletteResult {
@@ -5014,6 +5065,9 @@ log: {log}"
             );
         }
         for drawing in &self.drawing_items {
+            if command_mode {
+                break;
+            }
             push(
                 CommandPaletteResult {
                     title: drawing.name.clone(),
@@ -5024,6 +5078,9 @@ log: {log}"
             );
         }
         for (index, name) in DEV_TOOLS.iter().enumerate() {
+            if command_mode {
+                break;
+            }
             push(
                 CommandPaletteResult {
                     title: (*name).to_string(),
@@ -5038,10 +5095,12 @@ log: {log}"
                 .cmp(right_score)
                 .then_with(|| left.title.to_lowercase().cmp(&right.title.to_lowercase()))
         });
+        let mut seen = std::collections::HashSet::new();
         scored
             .into_iter()
-            .take(if query.is_empty() { 12 } else { 18 })
             .map(|(_, result)| result)
+            .filter(|result| seen.insert(command_palette_target_key(&result.target)))
+            .take(if query.is_empty() { 12 } else { 18 })
             .collect()
     }
 
@@ -5062,13 +5121,39 @@ log: {log}"
         self.execute_command_palette_target(result.target, tx);
     }
 
+    fn save_command_palette_history(&mut self) {
+        let path = command_palette_history_path(&self.root);
+        if let Some(parent) = path.parent()
+            && std::fs::create_dir_all(parent).is_err()
+        {
+            self.status = "Command palette history save failed".into();
+            return;
+        }
+        let history = CommandPaletteHistory {
+            recent: self.command_palette_recent.clone(),
+            usage: self.command_palette_usage.clone(),
+        };
+        if serde_json::to_vec_pretty(&history)
+            .ok()
+            .and_then(|bytes| std::fs::write(&path, bytes).ok())
+            .is_none()
+        {
+            self.status = "Command palette history save failed".into();
+        }
+    }
+
     fn execute_command_palette_target(&mut self, target: CommandPaletteTarget, tx: &mut Tx) {
         self.close_command_palette();
+        *self
+            .command_palette_usage
+            .entry(command_palette_target_key(&target))
+            .or_insert(0) += 1;
         if !matches!(target, CommandPaletteTarget::Space(_)) {
             self.command_palette_recent.retain(|entry| *entry != target);
             self.command_palette_recent.insert(0, target.clone());
             self.command_palette_recent.truncate(8);
         }
+        self.save_command_palette_history();
         match target {
             CommandPaletteTarget::Space(space) => self.select_space(space),
             CommandPaletteTarget::Snippet(id) => {
