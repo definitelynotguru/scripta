@@ -9968,6 +9968,54 @@ log: {log}"
         }
     }
 
+    /// massCode's editor Format action: prettier-parser mapping with stale
+    /// fragment protection, applied into the live editor and flushed.
+    fn format_current_fragment(&mut self) {
+        if self.active_space != Space::Code {
+            return;
+        }
+        let Some(snippet_id) = self.selected_snippet else { return };
+        let Some(fragment_id) = self.selected_fragment else {
+            self.status = "Select a fragment to format".into();
+            return;
+        };
+        let Some(fragment) = self.vault.snippet(snippet_id).and_then(|snippet| {
+            snippet.fragments.iter().find(|fragment| fragment.id == fragment_id)
+        }) else { return };
+        let language = fragment.language.clone();
+        if !scripta_core::is_formattable_language(&language) {
+            self.status = format!("Formatting is unavailable for {language}");
+            return;
+        }
+        let before = self.editor.text.clone();
+        match scripta_core::format_code(&before, &language) {
+            scripta_core::FormatOutcome::Formatted(formatted) => {
+                if formatted == before {
+                    self.status = "Already formatted".into();
+                    return;
+                }
+                // Stale-update protection mirrors upstream: bail if the user
+                // moved to another fragment mid-format.
+                if self.selected_snippet != Some(snippet_id) || self.selected_fragment != Some(fragment_id) {
+                    return;
+                }
+                self.editor.replace_text_recorded(formatted);
+                self.dirty = true;
+                self.save_current();
+                self.status = "Formatted".into();
+            }
+            scripta_core::FormatOutcome::Unavailable => {
+                self.status = format!("Formatting is unavailable for {language}");
+            }
+            scripta_core::FormatOutcome::MissingEngine => {
+                self.status = "Install prettier for this language (JSON formats natively)".into();
+            }
+            scripta_core::FormatOutcome::Failed(error) => {
+                self.status = format!("Format failed: {error}");
+            }
+        }
+    }
+
     fn save_current(&mut self) {
         if !self.dirty {
             return;
@@ -13743,9 +13791,28 @@ fn editor_footer(s: &State, snippet: &Snippet) -> El {
                                 tx.focus("language-search", false);
                             }
                         })
-                        .child(text(language).font(type_::LABEL).color(MC.faint).grow(1.0)),
+                        .child(text(language.clone()).font(type_::LABEL).color(MC.faint).grow(1.0)),
                 )
                 .child(spacer())
+                .child({
+                    let formattable = scripta_core::is_formattable_language(&language_value);
+                    row()
+                        .key("editor-format")
+                        .role("button")
+                        .label("Format document")
+                        .focusable(true)
+                        .h(20.0)
+                        .px(5.0)
+                        .center_y()
+                        .radius(3.0)
+                        .hover(MC.hover)
+                        .on_press(|s: &mut State, _: &mut Tx| s.format_current_fragment())
+                        .child(
+                            text("Format")
+                                .font(type_::LABEL)
+                                .color(if formattable { MC.faint } else { MC.faint.alpha(0.45) }),
+                        )
+                })
                 .child(
                     text(format!("Ln {line}, Col {column}"))
                         .font(type_::LABEL)
@@ -32718,6 +32785,10 @@ fn menu_copy_snippet(s: &mut State, tx: &mut Tx) {
     }
 }
 
+fn menu_format(s: &mut State, _: &mut Tx) {
+    s.format_current_fragment();
+}
+
 fn menu_send_request(s: &mut State, _: &mut Tx) {
     if s.active_space == Space::Http {
         s.send_http_request();
@@ -33107,6 +33178,8 @@ fn app_menu_items(s: &State) -> Vec<MenuItem<State>> {
         menu_entry(&tr(s, "menu.view.hideCompletedTasks"), menu_toggle_hide_completed, &m_view, None, Some(s.notes_hide_completed_tasks_in_folder)),
         menu_entry(&tr(s, "menu.editor.copySnippet"), menu_copy_snippet, &m_editor, None, None)
             .enabled((s.active_space == Space::Code && s.selected_snippet.is_some()) || (s.active_space == Space::Notes && s.selected_note.is_some())),
+        menu_entry(&tr(s, "menu.editor.format"), menu_format, &m_editor, Some("mod+shift+f"), None)
+            .enabled(s.active_space == Space::Code && s.selected_fragment.is_some()),
         menu_entry(&tr(s, "menu.editor.sendRequest"), menu_send_request, &m_editor, None, None)
             .enabled(s.active_space == Space::Http),
         MenuItem::separator().menu(&m_editor),

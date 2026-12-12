@@ -4391,3 +4391,42 @@ mod i18n_support {
         assert_eq!(resolve_locale(None), "en_US");
     }
 }
+
+
+mod formatter_support {
+    use scripta_core::{format_json_native, is_formattable_language, parser_for_language};
+
+    #[test]
+    fn parser_mapping_matches_masscode_code_formatter() {
+        assert_eq!(parser_for_language("json"), Some("json"));
+        assert_eq!(parser_for_language("javascript"), Some("babel"));
+        assert_eq!(parser_for_language("typescript"), Some("typescript"));
+        assert_eq!(parser_for_language("graphqlschema"), Some("graphql"));
+        assert_eq!(parser_for_language("yaml"), Some("yaml"));
+        assert_eq!(parser_for_language("markdown"), Some("markdown"));
+        assert_eq!(parser_for_language("css"), Some("css"));
+        assert_eq!(parser_for_language("html"), Some("html"));
+        assert_eq!(parser_for_language("json5"), Some("json5"));
+        assert_eq!(parser_for_language("less"), Some("less"));
+        assert_eq!(parser_for_language("scss"), Some("scss"));
+        assert_eq!(parser_for_language("plaintext"), None);
+        assert!(!is_formattable_language("rust"));
+        assert!(is_formattable_language("json"));
+    }
+
+    #[test]
+    fn native_json_format_matches_prettier_shape() {
+        let compact = r#"{"name":"demo","items":[1,2,{"z":true}],"nested":{"a":1}}"#;
+        let formatted = format_json_native(compact).expect("formats");
+        assert!(formatted.contains("\n  \"name\": \"demo\","));
+        assert!(formatted.ends_with("\n"));
+        // Key order is preserved like prettier, not sorted.
+        assert!(formatted.find("\"name\"").unwrap() < formatted.find("\"items\"").unwrap());
+        assert!(formatted.find("\"items\"").unwrap() < formatted.find("\"nested\"").unwrap());
+    }
+
+    #[test]
+    fn native_json_format_reports_invalid_input() {
+        assert!(format_json_native("{not json").is_err());
+    }
+}
