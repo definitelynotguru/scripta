@@ -27,7 +27,7 @@ use rune::{
     canvas, col, icon, row, secret_input, spacer, text, text_input,
 };
 use rune_highlights::{Highlighter, Lang};
-use rune_kit::{InputEdit, InputTransform, Kit, Markdown, Menu};
+use rune_kit::{InputEdit, InputTransform, Kit, Markdown, MarkdownStyle, Menu};
 use scripta_core::{
     ContentSortField, ContentSortOrder, FolderPatch, FragmentPatch, HttpAuth, HttpKeyValue,
     HttpRequest, HttpRequestPatch, HttpResponseSnapshot, HttpRuntimeEvaluation, HttpVault, Id,
@@ -226,6 +226,238 @@ fn markdown_external_url_at(content: &str, offset: usize) -> Option<String> {
     None
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum MarkdownLiveBlockKind {
+    Table,
+    Mermaid,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct MarkdownLiveBlock {
+    range: std::ops::Range<usize>,
+    anchor: usize,
+    source: String,
+    kind: MarkdownLiveBlockKind,
+}
+
+fn markdown_table_cells(line: &str) -> Option<Vec<String>> {
+    let trimmed = line.trim();
+    if !trimmed.contains('|') {
+        return None;
+    }
+    let inner = trimmed
+        .strip_prefix('|')
+        .unwrap_or(trimmed)
+        .strip_suffix('|')
+        .unwrap_or_else(|| trimmed.strip_prefix('|').unwrap_or(trimmed));
+    let cells = inner
+        .split('|')
+        .map(|cell| cell.trim().to_string())
+        .collect::<Vec<_>>();
+    (cells.len() >= 2).then_some(cells)
+}
+
+fn markdown_table_separator(line: &str) -> bool {
+    let Some(cells) = markdown_table_cells(line) else {
+        return false;
+    };
+    cells.iter().all(|cell| {
+        let hyphens = cell.chars().filter(|ch| *ch == '-').count();
+        let without_alignment = cell
+            .strip_prefix(':')
+            .unwrap_or(cell)
+            .strip_suffix(':')
+            .unwrap_or_else(|| cell.strip_prefix(':').unwrap_or(cell));
+        hyphens >= 3
+            && cell.chars().all(|ch| matches!(ch, '-' | ':'))
+            && cell.chars().filter(|ch| *ch == ':').count() <= 2
+            && without_alignment.chars().all(|ch| ch == '-')
+    })
+}
+
+fn markdown_live_block_caret_active(caret: usize, range: &std::ops::Range<usize>) -> bool {
+    caret != usize::MAX && caret >= range.start && caret <= range.end
+}
+
+fn markdown_live_blocks(content: &str, caret: usize) -> Vec<MarkdownLiveBlock> {
+    struct Line<'a> {
+        start: usize,
+        end: usize,
+        text: &'a str,
+    }
+
+    let mut lines = Vec::new();
+    let mut offset = 0;
+    for raw_line in content.split_inclusive('\n') {
+        let line = raw_line.strip_suffix('\n').unwrap_or(raw_line);
+        lines.push(Line {
+            start: offset,
+            end: offset + line.len(),
+            text: line,
+        });
+        offset += raw_line.len();
+    }
+    if content.is_empty() || !content.ends_with('\n') {
+        // split_inclusive already represented the final unterminated line.
+    }
+
+    let mut blocks = Vec::new();
+    let mut index = 0;
+    let mut in_fence = false;
+    while index < lines.len() {
+        let line = lines[index].text;
+        let trimmed = line.trim_start();
+        let fence = trimmed
+            .strip_prefix("```")
+            .or_else(|| trimmed.strip_prefix("~~~"));
+        if let Some(info) = fence {
+            if in_fence {
+                in_fence = false;
+                index += 1;
+                continue;
+            }
+            let language = info.trim().to_ascii_lowercase();
+            in_fence = true;
+            if language == "mermaid" {
+                let mut close = index + 1;
+                while close < lines.len() {
+                    let closing = lines[close].text.trim_start();
+                    if closing.starts_with("```") || closing.starts_with("~~~") {
+                        break;
+                    }
+                    close += 1;
+                }
+                if close < lines.len() {
+                    let range = lines[index].start..lines[close].end;
+                    if !markdown_live_block_caret_active(caret, &range) {
+                        let source = lines[index + 1..close]
+                            .iter()
+                            .map(|line| line.text)
+                            .collect::<Vec<_>>()
+                            .join("\n");
+                        blocks.push(MarkdownLiveBlock {
+                            range,
+                            anchor: lines[index].start,
+                            source,
+                            kind: MarkdownLiveBlockKind::Mermaid,
+                        });
+                    }
+                    index = close + 1;
+                    in_fence = false;
+                    continue;
+                }
+            }
+            index += 1;
+            continue;
+        }
+        if in_fence {
+            index += 1;
+            continue;
+        }
+        if index + 1 < lines.len()
+            && markdown_table_cells(line).is_some()
+            && markdown_table_separator(lines[index + 1].text)
+        {
+            let mut end = index + 2;
+            while end < lines.len() && markdown_table_cells(lines[end].text).is_some() {
+                end += 1;
+            }
+            let range = lines[index].start..lines[end - 1].end;
+            if !markdown_live_block_caret_active(caret, &range) {
+                blocks.push(MarkdownLiveBlock {
+                    range: range.clone(),
+                    anchor: lines[index].start,
+                    source: content[range].to_string(),
+                    kind: MarkdownLiveBlockKind::Table,
+                });
+            }
+            index = end;
+            continue;
+        }
+        index += 1;
+    }
+    blocks
+}
+
+fn markdown_live_table_widget(source: &str, key: usize) -> Option<(f32, El)> {
+    static KIT: LazyLock<Kit> = LazyLock::new(|| Kit::neutral(true));
+    let rows = source.lines().count().saturating_sub(1).max(1) as f32;
+    let height = rows * 24.0 + 8.0;
+    let source_key = source.to_string();
+    let widget = rune::memo(
+        format!("notes-live-table-{key}"),
+        source_key.clone(),
+        move || {
+            col()
+                .key(format!("notes-live-table-{key}"))
+                .w_full()
+                .py(4.0)
+                .child(Markdown::new(source_key).build(&KIT))
+        },
+    );
+    Some((height, widget))
+}
+
+fn markdown_live_mermaid_widget(source: &str, key: usize, width: f32) -> Option<(f32, El)> {
+    thread_local! {
+        static DRAWINGS: RefCell<BTreeMap<String, (f32, Color, Color, El)>> =
+            RefCell::new(BTreeMap::new());
+    }
+    let width = ((width * 2.0).round() / 2.0).clamp(160.0, 680.0);
+    let cache_key = format!("{width:.1}\n{source}");
+    let (drawing_height, surface, surface_border, drawing_el) = DRAWINGS.with(|drawings| {
+        let mut drawings = drawings.borrow_mut();
+        if !drawings.contains_key(&cache_key) {
+            let mut style = rune_mermaid::DiagramStyle::neutral(true).min_scale(0.0);
+            style.max_width = width;
+            let drawing = rune_mermaid::try_render_drawing(
+                source,
+                &style,
+                rune_mermaid::Hover::Off,
+                style.text,
+            )
+            .ok()?;
+            if drawings.len() >= 64 {
+                drawings.clear();
+            }
+            drawings.insert(
+                cache_key.clone(),
+                (
+                    drawing.size[1],
+                    drawing.surface,
+                    drawing.surface_border,
+                    drawing.el.clone(),
+                ),
+            );
+        }
+        drawings.get(&cache_key).cloned()
+    })?;
+    let height = drawing_height + 34.0;
+    let source_key = source.to_string();
+    let width_bits = width.to_bits();
+    let widget = rune::memo(
+        format!("notes-live-mermaid-{key}"),
+        (source_key, width_bits),
+        move || {
+            col()
+                .key(format!("notes-live-mermaid-{key}"))
+                .w_full()
+                .py(4.0)
+                .child(
+                    col()
+                        .w_full()
+                        .fill(surface)
+                        .border(1.0, surface_border)
+                        .radius(8.0)
+                        .px(16.0)
+                        .py(16.0)
+                        .child(drawing_el),
+                )
+        },
+    );
+    Some((height, widget))
+}
+
 fn markdown_live_preview_projection(
     content: &str,
     caret: usize,
@@ -239,6 +471,10 @@ fn markdown_live_preview_projection(
         LazyLock::new(|| regex::Regex::new(r"\*\*([^*\n]+)\*\*").expect("bold regex"));
     static LINK: LazyLock<regex::Regex> =
         LazyLock::new(|| regex::Regex::new(r"\[[^\]\n]+\]\([^\)\n]+\)").expect("link regex"));
+    static CALLOUT: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(r"(?i)^\s*>\s*(\[!(NOTE|IMPORTANT|WARNING|TODO)\])")
+            .expect("callout regex")
+    });
 
     let mut concealed = Vec::new();
     let mut replacements = Vec::new();
@@ -249,7 +485,7 @@ fn markdown_live_preview_projection(
         let start = offset;
         let line_end = start + line.len();
         let raw_end = start + raw_line.len();
-        let active = caret >= start && caret <= line_end;
+        let active = caret != usize::MAX && caret >= start && caret <= line_end;
         let trimmed = line.trim_start();
         let indent = line.len() - trimmed.len();
         if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
@@ -272,6 +508,24 @@ fn markdown_live_preview_projection(
             if trimmed.starts_with('>') {
                 let marker_len = 1 + usize::from(trimmed.chars().nth(1) == Some(' '));
                 concealed.push(start + indent..start + indent + marker_len);
+                if let Some(captures) = CALLOUT.captures(line)
+                    && let Some(marker) = captures.get(1)
+                {
+                    let title = match captures
+                        .get(2)
+                        .map(|kind| kind.as_str().to_ascii_uppercase())
+                        .as_deref()
+                    {
+                        Some("TODO") => "Todo",
+                        Some("IMPORTANT") => "Important",
+                        Some("WARNING") => "Warning",
+                        _ => "Note",
+                    };
+                    replacements.push((
+                        start + marker.start()..start + marker.end(),
+                        title.to_string(),
+                    ));
+                }
             }
             for (marker, replacement) in [
                 ("- [ ] ", "☐ "),
@@ -988,6 +1242,8 @@ struct State {
     notes_graph_hover: Option<Id>,
     notes_dashboard_settings_open: bool,
     note_editor_mode: NotesEditorMode,
+    note_live_widget_width: f32,
+    note_preview_width: f32,
     note_mindmap_open: bool,
     note_mindmap_zoom: f32,
     note_presentation_open: bool,
@@ -1333,6 +1589,8 @@ impl State {
             notes_graph_hover: None,
             notes_dashboard_settings_open: false,
             note_editor_mode: persisted.note_editor_mode.unwrap_or_default(),
+            note_live_widget_width: 680.0,
+            note_preview_width: 680.0,
             note_mindmap_open: false,
             note_mindmap_zoom: 1.0,
             note_presentation_open: false,
@@ -11851,14 +12109,33 @@ fn note_link_transform(s: &State) -> (InputTransform, String) {
     let item_count = items.len();
     let key = format!("links:{item_count}");
     let transform = InputTransform::new(move |source| {
-        find_internal_links(source)
-            .into_iter()
-            .map(|link| {
-                let replacement =
-                    internal_link_markdown_replacement(&link, &items, &linker_folder_path);
-                InputEdit::new(link.from..link.to, replacement)
-            })
-            .collect()
+        static CALLOUT: LazyLock<regex::Regex> = LazyLock::new(|| {
+            regex::Regex::new(r"(?im)^\s*>\s*(\[!(NOTE|IMPORTANT|WARNING|TODO)\])")
+                .expect("callout transform regex")
+        });
+        let mut edits = Vec::new();
+        for link in find_internal_links(source) {
+            let replacement =
+                internal_link_markdown_replacement(&link, &items, &linker_folder_path);
+            edits.push(InputEdit::new(link.from..link.to, replacement));
+        }
+        for captures in CALLOUT.captures_iter(source) {
+            let Some(marker) = captures.get(1) else {
+                continue;
+            };
+            let title = match captures
+                .get(2)
+                .map(|kind| kind.as_str().to_ascii_uppercase())
+                .as_deref()
+            {
+                Some("TODO") => "Todo",
+                Some("IMPORTANT") => "Important",
+                Some("WARNING") => "Warning",
+                _ => "Note",
+            };
+            edits.push(InputEdit::new(marker.start()..marker.end(), title));
+        }
+        edits
     })
     .key(key.clone());
     (transform, key)
@@ -14366,9 +14643,35 @@ fn note_detail(s: &State) -> El {
             } else {
                 usize::MAX
             };
-            let (concealed, replacements) =
+            let (mut concealed, replacements) =
                 markdown_live_preview_projection(&s.note_editor.text, caret);
-            editor.conceal(concealed).replace_ranges(replacements)
+            let blocks = markdown_live_blocks(&s.note_editor.text, caret);
+            for block in &blocks {
+                concealed.push(block.range.clone());
+            }
+            let mut editor = editor.conceal(concealed).replace_ranges(replacements);
+            for (index, block) in blocks.iter().enumerate() {
+                let widget = match block.kind {
+                    MarkdownLiveBlockKind::Table => {
+                        markdown_live_table_widget(&block.source, index)
+                    }
+                    MarkdownLiveBlockKind::Mermaid => {
+                        markdown_live_mermaid_widget(&block.source, index, s.note_live_widget_width)
+                    }
+                };
+                if let Some((height, child)) = widget {
+                    let position = block.anchor;
+                    let child = child
+                        .on_press(move |s: &mut State, tx: &mut Tx| {
+                            s.reveal_note_editor_position(position, tx);
+                        })
+                        .on_layout_tx(|s: &mut State, rect, _| {
+                            s.note_live_widget_width = rect[2];
+                        });
+                    editor = editor.line_widget(block.anchor, height, child);
+                }
+            }
+            editor
         } else {
             editor
         };
@@ -14392,66 +14695,75 @@ fn note_detail(s: &State) -> El {
             editor
         }
     } else {
+        let notes_editor_preferences = s.preferences.preferences();
+        let markdown_width = (s.note_preview_width - 36.0).clamp(120.0, 680.0);
+        let markdown_style = MarkdownStyle::from_kit(&KIT).diagram_max_width(markdown_width);
+        let preview_content = col()
+            .key("note-preview-content")
+            .w_full()
+            .px(18.0)
+            .py(16.0)
+            .on_layout_tx(|s: &mut State, rect, _| {
+                s.note_preview_width = rect[2];
+            })
+            .child(
+                Markdown::new(s.note_editor.text.clone())
+                    .style(markdown_style)
+                    .input_transform(link_transform)
+                    .link_pill(|url| {
+                        (url.starts_with("masscode-note:")
+                            || url.starts_with("masscode-snippet:")
+                            || url.starts_with("masscode-http:")
+                            || url.starts_with("masscode-planned:"))
+                        .then(|| {
+                            (
+                                if url.starts_with("masscode-note:missing:") {
+                                    PillStyle::new()
+                                        .bg(MC.danger.alpha(0.14))
+                                        .ring(MC.danger.alpha(0.42), 1.0)
+                                        .radius(999.0)
+                                } else {
+                                    PillStyle::new()
+                                        .bg(MC.accent.alpha(0.22))
+                                        .ring(MC.accent.alpha(0.45), 1.0)
+                                        .radius(999.0)
+                                },
+                                None,
+                            )
+                        })
+                    })
+                    .link_pill_key(link_key)
+                    .selectable(true)
+                    .on_link_hover(|s: &mut State, url, rect, _: &mut Tx| {
+                        s.note_link_hover =
+                            url.zip(rect).map(|(url, rect)| (url.to_string(), rect));
+                    })
+                    .on_link_hover_key("notes-internal-links")
+                    .on_link(|s: &mut State, url| s.open_internal_url(url))
+                    .on_task(|s: &mut State, _: &str, offset: usize, checked: bool| {
+                        let marker = offset + 1;
+                        if marker < s.note_editor.text.len() {
+                            let mut source = s.note_editor.text.clone();
+                            source
+                                .replace_range(marker..marker + 1, if checked { "x" } else { " " });
+                            s.note_editor.replace_text(source);
+                            s.note_dirty = true;
+                        }
+                    })
+                    .build(&KIT),
+            );
+        let preview_content = if notes_editor_preferences.notes_editor_limit_width {
+            preview_content.max_w(700.0).self_center()
+        } else {
+            preview_content
+        };
         let preview = col()
             .key("note-preview-scroll")
             .w_full()
             .grow(1.0)
             .min_h(0.0)
             .scroll(ScrollSpec::default())
-            .child(
-                col()
-                    .key("note-preview-content")
-                    .w_full()
-                    .px(18.0)
-                    .py(16.0)
-                    .child(
-                        Markdown::new(s.note_editor.text.clone())
-                            .input_transform(link_transform)
-                            .link_pill(|url| {
-                                (url.starts_with("masscode-note:")
-                                    || url.starts_with("masscode-snippet:")
-                                    || url.starts_with("masscode-http:")
-                                    || url.starts_with("masscode-planned:"))
-                                .then(|| {
-                                    (
-                                        if url.starts_with("masscode-note:missing:") {
-                                            PillStyle::new()
-                                                .bg(MC.danger.alpha(0.14))
-                                                .ring(MC.danger.alpha(0.42), 1.0)
-                                                .radius(999.0)
-                                        } else {
-                                            PillStyle::new()
-                                                .bg(MC.accent.alpha(0.22))
-                                                .ring(MC.accent.alpha(0.45), 1.0)
-                                                .radius(999.0)
-                                        },
-                                        None,
-                                    )
-                                })
-                            })
-                            .link_pill_key(link_key)
-                            .selectable(true)
-                            .on_link_hover(|s: &mut State, url, rect, _: &mut Tx| {
-                                s.note_link_hover =
-                                    url.zip(rect).map(|(url, rect)| (url.to_string(), rect));
-                            })
-                            .on_link_hover_key("notes-internal-links")
-                            .on_link(|s: &mut State, url| s.open_internal_url(url))
-                            .on_task(|s: &mut State, _: &str, offset: usize, checked: bool| {
-                                let marker = offset + 1;
-                                if marker < s.note_editor.text.len() {
-                                    let mut source = s.note_editor.text.clone();
-                                    source.replace_range(
-                                        marker..marker + 1,
-                                        if checked { "x" } else { " " },
-                                    );
-                                    s.note_editor.replace_text(source);
-                                    s.note_dirty = true;
-                                }
-                            })
-                            .build(&KIT),
-                    ),
-            );
+            .child(preview_content);
         if let Some(hover) = note_link_hover_overlay(s, !note.tags.is_empty()) {
             col()
                 .key("note-preview-with-link-hover")
