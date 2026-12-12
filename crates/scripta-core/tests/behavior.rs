@@ -4590,7 +4590,7 @@ mod ai_tools_support {
         // upstream-mandated descriptions and required fields
         assert!(array[0]["function"]["description"].as_str().unwrap().contains("Never substitute unrelated records"));
         assert_eq!(array[0]["function"]["parameters"]["required"], serde_json::json!(["query", "type"]));
-        assert_eq!(array[1]["function"]["parameters"]["required"], serde_json::json!(["type", "id"]));
+        assert_eq!(array[2]["function"]["parameters"]["required"], serde_json::json!(["type", "id"]));
     }
 
     #[test]
@@ -4683,12 +4683,13 @@ mod workspace_ai_support {
     fn write_tools_schema_advertises_both_tools() {
         let tools = workspace_write_tools_schema();
         let array = tools.as_array().expect("array");
-        assert_eq!(array.len(), 2);
+        assert_eq!(array.len(), 3);
         assert_eq!(array[0]["function"]["name"], "create_workspace_items");
-        assert_eq!(array[1]["function"]["name"], "propose_workspace_changes");
+        assert_eq!(array[1]["function"]["name"], "propose_edit");
+        assert_eq!(array[2]["function"]["name"], "propose_workspace_changes");
         // upstream-shaped required contract
         assert_eq!(
-            array[1]["function"]["parameters"]["required"],
+            array[2]["function"]["parameters"]["required"],
             serde_json::json!(["summary", "operations"])
         );
     }

@@ -1877,6 +1877,7 @@ struct State {
     ai_write_sender: std::sync::mpsc::Sender<AiWriteRequest>,
     ai_write_receiver: std::sync::mpsc::Receiver<AiWriteRequest>,
     ai_undo_stack: Vec<Vec<scripta_core::UndoEntry>>,
+    ai_pending_edit: Option<AiPendingEdit>,
     ai_streaming: bool,
     ai_cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     ai_status: String,
@@ -2519,6 +2520,7 @@ impl State {
             ai_write_sender: write_sender,
             ai_write_receiver: write_receiver,
             ai_undo_stack: Vec::new(),
+            ai_pending_edit: None,
             ai_streaming: false,
             ai_cancel: None,
             ai_status: String::new(),
@@ -6276,7 +6278,7 @@ Current vault context:
                 additions.push(assistant);
                 for call in &outcome.tool_calls {
                     let _ = sender.send(AiStreamEvent::ToolActivity(format!("{}…", call.name.replace('_', " "))));
-                    let result_json = if call.name == "create_workspace_items" || call.name == "propose_workspace_changes" {
+                    let result_json = if call.name == "create_workspace_items" || call.name == "propose_workspace_changes" || call.name == "propose_edit" {
                         let (respond_tx, respond_rx) = std::sync::mpsc::channel::<serde_json::Value>();
                         let request = AiWriteRequest {
                             name: call.name.clone(),
@@ -6307,6 +6309,29 @@ Current vault context:
             let _ = sender.send(AiStreamEvent::Done(additions));
         });
         self.ai_stream_receiver = Some(receiver);
+    }
+
+    fn ai_apply_pending_edit(&mut self) {
+        if let Some(pending) = self.ai_pending_edit.take() {
+            match self.active_space {
+                Space::Code => {
+                    self.editor.replace_text_recorded(&pending.content);
+                    self.dirty = true;
+                }
+                Space::Notes => {
+                    self.note_editor.replace_text_recorded(&pending.content);
+                    self.note_dirty = true;
+                }
+                _ => {}
+            }
+            self.ai_status = "Applied the proposed edit".into();
+        }
+    }
+
+    fn ai_discard_pending_edit(&mut self) {
+        if self.ai_pending_edit.take().is_some() {
+            self.ai_status = "Discarded the proposed edit".into();
+        }
     }
 
     fn ai_undo_last_write(&mut self) {
@@ -31605,12 +31630,67 @@ fn ai_panel_overlay(s: &State, window_width: f32, window_height: f32) -> Option<
         .scroll(ScrollSpec::default())
         .child(messages_col);
 
-    let composer = col()
+    let mut composer = col()
         .key("ai-composer")
         .w_full()
         .gap(6.0)
         .px(10.0)
-        .py(8.0)
+        .py(8.0);
+
+    if let Some(pending) = &s.ai_pending_edit {
+        composer = composer.child(
+            col()
+                .key("ai-edit-review")
+                .w_full()
+                .radius(6.0)
+                .fill(MC.hover)
+                .border(1.0, MC.accent)
+                .px(8.0)
+                .py(6.0)
+                .gap(4.0)
+                .child(
+                    text(format!("Proposed edit to {}: {}", pending.target, pending.summary))
+                        .font(type_::LABEL)
+                        .color(MC.text),
+                )
+                .child(
+                    row()
+                        .key("ai-edit-review-actions")
+                        .gap(8.0)
+                        .child(
+                            row()
+                                .key("ai-edit-apply")
+                                .role("button")
+                                .label("Apply the proposed edit to the live editor")
+                                .focusable(true)
+                                .h(24.0)
+                                .px(10.0)
+                                .center()
+                                .radius(5.0)
+                                .fill(MC.accent)
+                                .hover(MC.selected)
+                                .on_press(|s: &mut State, _: &mut Tx| s.ai_apply_pending_edit())
+                                .child(text("Apply").font(type_::LABEL).color(MC.text_strong)),
+                        )
+                        .child(
+                            row()
+                                .key("ai-edit-discard")
+                                .role("button")
+                                .label("Discard the proposed edit")
+                                .focusable(true)
+                                .h(24.0)
+                                .px(10.0)
+                                .center()
+                                .radius(5.0)
+                                .hover(MC.selected)
+                                .on_press(|s: &mut State, _: &mut Tx| s.ai_discard_pending_edit())
+                                .child(text("Discard").font(type_::LABEL).color(MC.muted)),
+                        ),
+                ),
+        );
+    }
+
+    let composer = composer
         .child(
             text_input(&s.ai_input, type_::BODY)
                 .key("ai-input")
@@ -32500,6 +32580,27 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             Ok(request) => request,
             Err(_) => break,
         };
+        if request.name == "propose_edit" {
+            let args: serde_json::Value = serde_json::from_str(&request.arguments).unwrap_or_else(|_| serde_json::json!({}));
+            let content = args.get("content").and_then(serde_json::Value::as_str).unwrap_or("").to_string();
+            let summary = args.get("summary").and_then(serde_json::Value::as_str).unwrap_or("Proposed edit").to_string();
+            let target = match s.active_space {
+                Space::Code => s.selected_snippet.and_then(|id| s.vault.snippet(id)).map(|snippet| snippet.name.clone()),
+                Space::Notes => s.selected_note_obj().map(|note| note.name.clone()),
+                _ => None,
+            };
+            let result = if content.is_empty() {
+                serde_json::json!({ "error": "INVALID_ARGUMENTS", "hint": "content is required." })
+            } else if let Some(target_name) = target {
+                s.ai_pending_edit = Some(AiPendingEdit { target: target_name, content, summary });
+                serde_json::json!({ "status": "pending_review", "hint": "The user is reviewing the proposal. Do not claim it was applied." })
+            } else {
+                serde_json::json!({ "error": "TARGET_UNAVAILABLE", "hint": "No live editor draft is open. Read a saved target and use propose_workspace_changes instead." })
+            };
+            let _ = request.respond.send(result);
+            ai_changed = true;
+            continue;
+        }
         let outcome = scripta_core::execute_workspace_write(&mut s.vault, &mut s.notes, &request.name, &request.arguments);
         if !outcome.undo.is_empty() {
             s.ai_undo_stack.push(outcome.undo);
@@ -33378,6 +33479,12 @@ const SPONSOR_PROMPTS: [&str; 12] = [
 
 const SPONSOR_URL: &str = "https://opencollective.com/masscode?ref=masscode-app";
 const UPDATE_CHECK_INTERVAL: f64 = 3.0 * 60.0 * 60.0;
+
+struct AiPendingEdit {
+    target: String,
+    content: String,
+    summary: String,
+}
 
 struct AiWriteRequest {
     name: String,

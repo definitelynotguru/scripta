@@ -47,6 +47,21 @@ pub fn workspace_write_tools_schema() -> Value {
         {
             "type": "function",
             "function": {
+                "name": "propose_edit",
+                "description": "Propose a full-content replacement for the user's CURRENTLY OPEN live editor draft (the open code fragment or note). The user reviews the proposal in the AI panel and applies or discards it; never claim the edit landed before that. Use this instead of propose_workspace_changes content updates for live editor text.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "summary": { "type": "string", "description": "One-sentence description of the edit for the review row." },
+                        "content": { "type": "string", "description": "The complete replacement content for the open editor." }
+                    },
+                    "required": ["content"]
+                }
+            }
+        },
+        {
+            "type": "function",
+            "function": {
                 "name": "propose_workspace_changes",
                 "description": "Apply requested reversible changes to EXISTING saved snippets and notes. Read items first with search_vault/read_vault_item. Supported item actions: update (fields name, description, content, isFavorites, folderId), trash and restore. Folder actions: create (fields name, parentId), update (fields name, parentId) and delete; folder delete removes descendant folders and trashes contained records and CANNOT be undone. For code, content updates the snippet's first fragment. Reversible effects are collected by task Undo. Permanent deletion, folder operations and HTTP definition edits are not supported here; tell the user instead of guessing.",
                 "parameters": {
