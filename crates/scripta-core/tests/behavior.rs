@@ -4774,4 +4774,51 @@ mod workspace_ai_support {
         assert_eq!(missing.result["error"], "INVALID_WORKSPACE_OPERATION");
         assert!(missing.result["hint"].as_str().unwrap().contains("TARGET_UNAVAILABLE"));
     }
+
+    #[test]
+    fn folder_create_update_delete_with_partial_undo() {
+        let (_root, mut vault, mut notes) = vaults();
+        // create + update reversible, delete irreversible by design
+        let outcome = execute_workspace_write(
+            &mut vault,
+            &mut notes,
+            "propose_workspace_changes",
+            r#"{"summary":"folder ops","operations":[
+                {"space":"code","kind":"folder","action":"update","id":0,"fields":{"name":"AI folder"}}
+            ]}"#,
+        );
+        // id 0 is rejected as invalid target for non-create actions
+        assert_eq!(outcome.result["error"], "INVALID_TARGET");
+        let outcome = execute_workspace_write(
+            &mut vault,
+            &mut notes,
+            "propose_workspace_changes",
+            r#"{"summary":"folder ops","operations":[
+                {"space":"code","kind":"folder","action":"create","id":0,"fields":{"name":"AI folder"}}
+            ]}"#,
+        );
+        assert_eq!(outcome.result["applied"].as_array().unwrap().len(), 1);
+        let folder = vault.folders().iter().find(|f| f.name == "AI folder").cloned().expect("folder");
+        assert_eq!(outcome.undo.len(), 1);
+        // rename it
+        let outcome2 = execute_workspace_write(
+            &mut vault,
+            &mut notes,
+            "propose_workspace_changes",
+            &format!(
+                r#"{{"summary":"rename","operations":[{{"space":"code","kind":"folder","action":"update","id":{},"fields":{{"name":"Renamed folder"}}}}]}}"#,
+                folder.id
+            ),
+        );
+        assert_eq!(outcome2.result["applied"].as_array().unwrap().len(), 1);
+        assert!(vault.folders().iter().any(|f| f.name == "Renamed folder"));
+        // undo the rename restores the original name
+        let restored = ai_apply_undo(&mut vault, &mut notes, &outcome2.undo);
+        assert_eq!(restored, 1);
+        assert!(vault.folders().iter().any(|f| f.name == "AI folder"));
+        // undo the creation removes the folder entirely
+        let restored = ai_apply_undo(&mut vault, &mut notes, &outcome.undo);
+        assert_eq!(restored, 1);
+        assert!(!vault.folders().iter().any(|f| f.name == "AI folder"));
+    }
 }

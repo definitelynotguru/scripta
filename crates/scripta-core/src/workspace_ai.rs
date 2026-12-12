@@ -48,7 +48,7 @@ pub fn workspace_write_tools_schema() -> Value {
             "type": "function",
             "function": {
                 "name": "propose_workspace_changes",
-                "description": "Apply requested reversible changes to EXISTING saved snippets and notes. Read items first with search_vault/read_vault_item. Supported actions: update (fields name, description, content, isFavorites, folderId), trash and restore. For code, content updates the snippet's first fragment. Reversible effects are collected by task Undo. Permanent deletion, folder operations and HTTP definition edits are not supported here; tell the user instead of guessing.",
+                "description": "Apply requested reversible changes to EXISTING saved snippets and notes. Read items first with search_vault/read_vault_item. Supported item actions: update (fields name, description, content, isFavorites, folderId), trash and restore. Folder actions: create (fields name, parentId), update (fields name, parentId) and delete; folder delete removes descendant folders and trashes contained records and CANNOT be undone. For code, content updates the snippet's first fragment. Reversible effects are collected by task Undo. Permanent deletion, folder operations and HTTP definition edits are not supported here; tell the user instead of guessing.",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -60,8 +60,8 @@ pub fn workspace_write_tools_schema() -> Value {
                                 "type": "object",
                                 "properties": {
                                     "space": { "type": "string", "enum": ["code", "notes"] },
-                                    "kind": { "type": "string", "enum": ["item"] },
-                                    "action": { "type": "string", "enum": ["update", "trash", "restore"] },
+                                    "kind": { "type": "string", "enum": ["item", "folder"] },
+                                    "action": { "type": "string", "enum": ["create", "update", "trash", "restore", "delete"] },
                                     "id": { "type": "integer", "description": "Existing saved item ID." },
                                     "fields": {
                                         "type": "object",
@@ -99,6 +99,18 @@ pub enum UndoEntry {
         id: crate::model::Id,
     },
     CreatedNote {
+        id: crate::model::Id,
+    },
+    SnippetFolder {
+        before: crate::model::Folder,
+    },
+    NoteFolder {
+        before: crate::model::Folder,
+    },
+    CreatedSnippetFolder {
+        id: crate::model::Id,
+    },
+    CreatedNoteFolder {
         id: crate::model::Id,
     },
 }
@@ -263,7 +275,8 @@ fn propose_changes(vault: &mut Vault, notes: &mut NotesVault, args: &Value) -> W
             .get("id")
             .and_then(Value::as_i64)
             .unwrap_or(0) as crate::model::Id;
-        if id == 0 {
+        let action_str = operation.get("action").and_then(Value::as_str).unwrap_or("");
+        if id == 0 && action_str != "create" {
             return WriteOutcome {
                 result: error_result(
                     "INVALID_TARGET",
@@ -280,7 +293,7 @@ fn propose_changes(vault: &mut Vault, notes: &mut NotesVault, args: &Value) -> W
             ("code", "restore") => apply_snippet(vault, id, &mut undo, |vault, id| {
                 vault.restore_snippet(id).map_err(|error| error.to_string())
             }),
-            ("code", "update") => {
+            ("code", "update") if operation.get("kind").and_then(Value::as_str) != Some("folder") => {
                 let fields = operation.get("fields").cloned().unwrap_or_else(|| json!({}));
                 apply_snippet(vault, id, &mut undo, |vault, id| {
                     update_snippet_fields(vault, id, &fields)
@@ -292,14 +305,37 @@ fn propose_changes(vault: &mut Vault, notes: &mut NotesVault, args: &Value) -> W
             ("notes", "restore") => apply_note(notes, id, &mut undo, |notes, id| {
                 notes.restore_note(id).map_err(|error| error.to_string())
             }),
-            ("notes", "update") => {
+            ("notes", "update") if operation.get("kind").and_then(Value::as_str) != Some("folder") => {
                 let fields = operation.get("fields").cloned().unwrap_or_else(|| json!({}));
                 apply_note(notes, id, &mut undo, |notes, id| {
                     update_note_fields(notes, id, &fields)
                 })
             }
+            ("code", "create") if operation.get("kind").and_then(Value::as_str) == Some("folder") => {
+                let fields = operation.get("fields").cloned().unwrap_or_else(|| json!({}));
+                apply_folder_create_vault(vault, &fields, &mut undo)
+            }
+            ("notes", "create") if operation.get("kind").and_then(Value::as_str) == Some("folder") => {
+                let fields = operation.get("fields").cloned().unwrap_or_else(|| json!({}));
+                apply_folder_create_notes(notes, &fields, &mut undo)
+            }
+            ("code", "update") if operation.get("kind").and_then(Value::as_str) == Some("folder") => {
+                let fields = operation.get("fields").cloned().unwrap_or_else(|| json!({}));
+                apply_folder_update_vault(vault, id, &fields, &mut undo)
+            }
+            ("notes", "update") if operation.get("kind").and_then(Value::as_str) == Some("folder") => {
+                let fields = operation.get("fields").cloned().unwrap_or_else(|| json!({}));
+                apply_folder_update_notes(notes, id, &fields, &mut undo)
+            }
+            ("code", "delete") if operation.get("kind").and_then(Value::as_str) == Some("folder") => {
+                // upstream: folder delete has no Undo
+                vault.delete_folder(id).map_err(|error| error.to_string())
+            }
+            ("notes", "delete") if operation.get("kind").and_then(Value::as_str) == Some("folder") => {
+                notes.delete_folder(id).map_err(|error| error.to_string())
+            }
             _ => Err(format!(
-                "Unsupported operation {space}/{action}: only item update, trash and restore are implemented for code and notes."
+                "Unsupported operation {space}/{action}: item update/trash/restore and folder create/update/delete are implemented for code and notes."
             )),
         };
         match outcome {
@@ -345,6 +381,85 @@ fn apply_note(
     };
     apply(notes, id)?;
     undo.push(UndoEntry::Note { before });
+    Ok(())
+}
+
+
+fn apply_folder_create_vault(vault: &mut Vault, fields: &Value, undo: &mut Vec<UndoEntry>) -> Result<(), String> {
+    let name = fields.get("name").and_then(Value::as_str).unwrap_or("");
+    if name.is_empty() {
+        return Err("INVALID_NAME: use a vault-safe folder name.".into());
+    }
+    let parent = fields
+        .get("parentId")
+        .and_then(Value::as_i64)
+        .map(|value| value as crate::model::Id);
+    let id = vault
+        .create_folder(name, parent)
+        .map_err(|error| error.to_string())?;
+    undo.push(UndoEntry::CreatedSnippetFolder { id });
+    Ok(())
+}
+
+fn apply_folder_create_notes(notes: &mut NotesVault, fields: &Value, undo: &mut Vec<UndoEntry>) -> Result<(), String> {
+    let name = fields.get("name").and_then(Value::as_str).unwrap_or("");
+    if name.is_empty() {
+        return Err("INVALID_NAME: use a vault-safe folder name.".into());
+    }
+    let parent = fields
+        .get("parentId")
+        .and_then(Value::as_i64)
+        .map(|value| value as crate::model::Id);
+    let id = notes
+        .create_folder(name, parent)
+        .map_err(|error| error.to_string())?;
+    undo.push(UndoEntry::CreatedNoteFolder { id });
+    Ok(())
+}
+
+fn apply_folder_update_vault(vault: &mut Vault, id: crate::model::Id, fields: &Value, undo: &mut Vec<UndoEntry>) -> Result<(), String> {
+    let Some(before) = vault.folders().iter().find(|folder| folder.id == id).cloned() else {
+        return Err("FOLDER_NOT_FOUND: read the structure and use an existing destination ID.".into());
+    };
+    let mut patch = crate::model::FolderPatch::default();
+    if let Some(name) = fields.get("name").and_then(Value::as_str) {
+        patch.name = Some(name.to_string());
+    }
+    if fields.get("parentId").is_some() {
+        patch.parent_id = Some(
+            fields
+                .get("parentId")
+                .and_then(Value::as_i64)
+                .map(|value| value as crate::model::Id),
+        );
+    }
+    vault
+        .update_folder(id, patch)
+        .map_err(|error| error.to_string())?;
+    undo.push(UndoEntry::SnippetFolder { before });
+    Ok(())
+}
+
+fn apply_folder_update_notes(notes: &mut NotesVault, id: crate::model::Id, fields: &Value, undo: &mut Vec<UndoEntry>) -> Result<(), String> {
+    let Some(before) = notes.folders().iter().find(|folder| folder.id == id).cloned() else {
+        return Err("FOLDER_NOT_FOUND: read the structure and use an existing destination ID.".into());
+    };
+    let mut patch = crate::model::FolderPatch::default();
+    if let Some(name) = fields.get("name").and_then(Value::as_str) {
+        patch.name = Some(name.to_string());
+    }
+    if fields.get("parentId").is_some() {
+        patch.parent_id = Some(
+            fields
+                .get("parentId")
+                .and_then(Value::as_i64)
+                .map(|value| value as crate::model::Id),
+        );
+    }
+    notes
+        .update_folder(id, patch)
+        .map_err(|error| error.to_string())?;
+    undo.push(UndoEntry::NoteFolder { before });
     Ok(())
 }
 
@@ -445,6 +560,28 @@ pub fn apply_undo(vault: &mut Vault, notes: &mut NotesVault, entries: &[UndoEntr
             UndoEntry::CreatedNote { id } => notes.trash_note(*id).is_ok(),
             UndoEntry::Snippet { before } => restore_snippet(vault, before).is_ok(),
             UndoEntry::Note { before } => restore_note(notes, before).is_ok(),
+            UndoEntry::CreatedSnippetFolder { id } => vault.delete_folder(*id).is_ok(),
+            UndoEntry::CreatedNoteFolder { id } => notes.delete_folder(*id).is_ok(),
+            UndoEntry::SnippetFolder { before } => vault
+                .update_folder(
+                    before.id,
+                    crate::model::FolderPatch {
+                        name: Some(before.name.clone()),
+                        parent_id: Some(before.parent_id),
+                        ..Default::default()
+                    },
+                )
+                .is_ok(),
+            UndoEntry::NoteFolder { before } => notes
+                .update_folder(
+                    before.id,
+                    crate::model::FolderPatch {
+                        name: Some(before.name.clone()),
+                        parent_id: Some(before.parent_id),
+                        ..Default::default()
+                    },
+                )
+                .is_ok(),
         };
         if ok {
             restored += 1;
