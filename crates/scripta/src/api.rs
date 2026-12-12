@@ -137,6 +137,15 @@ fn json_response(status: u16, value: serde_json::Value) -> Response<std::io::Cur
         )
 }
 
+fn html_response(status: u16, body: &str) -> Response<std::io::Cursor<Vec<u8>>> {
+    Response::from_string(body)
+        .with_status_code(StatusCode(status))
+        .with_header(
+            Header::from_bytes(&b"Content-Type"[..], &b"text/html; charset=utf-8"[..])
+                .expect("content type header"),
+        )
+}
+
 fn empty_cors_response(status: u16) -> Response<std::io::Empty> {
     Response::empty(StatusCode(status))
         .with_header(
@@ -1448,6 +1457,132 @@ fn note_capture_content(body: &serde_json::Value) -> String {
     lines.join("\n")
 }
 
+fn openapi_spec() -> serde_json::Value {
+    let endpoints: &[(&str, &str, &str, &str)] = &[
+        ("get", "/snippets", "Snippets", "List snippets"),
+        ("post", "/snippets", "Snippets", "Create snippet"),
+        ("get", "/snippets/counts", "Snippets", "Snippet counts"),
+        ("delete", "/snippets/trash", "Snippets", "Empty snippet trash"),
+        ("get", "/snippets/{id}", "Snippets", "Get snippet"),
+        ("patch", "/snippets/{id}", "Snippets", "Update snippet"),
+        ("delete", "/snippets/{id}", "Snippets", "Delete snippet"),
+        ("post", "/snippets/{id}/contents", "Snippets", "Add snippet content"),
+        ("patch", "/snippets/{id}/contents/order", "Snippets", "Reorder snippet contents"),
+        ("patch", "/snippets/{id}/contents/{contentId}", "Snippets", "Update snippet content"),
+        ("delete", "/snippets/{id}/contents/{contentId}", "Snippets", "Delete snippet content"),
+        ("post", "/snippets/{id}/tags/{tagId}", "Snippets", "Add tag to snippet"),
+        ("delete", "/snippets/{id}/tags/{tagId}", "Snippets", "Remove tag from snippet"),
+        ("get", "/folders", "Folders", "List folders"),
+        ("post", "/folders", "Folders", "Create folder"),
+        ("get", "/folders/tree", "Folders", "Folder tree"),
+        ("patch", "/folders/{id}", "Folders", "Update folder"),
+        ("delete", "/folders/{id}", "Folders", "Delete folder"),
+        ("get", "/tags", "Tags", "List tags"),
+        ("post", "/tags", "Tags", "Create tag"),
+        ("patch", "/tags/{id}", "Tags", "Update tag"),
+        ("delete", "/tags/{id}", "Tags", "Delete tag"),
+        ("get", "/notes", "Notes", "List notes"),
+        ("post", "/notes", "Notes", "Create note"),
+        ("get", "/notes/counts", "Notes", "Note counts"),
+        ("get", "/notes/dashboard", "Notes Dashboard", "Notes dashboard"),
+        ("get", "/notes/graph", "Notes Dashboard", "Notes graph"),
+        ("delete", "/notes/trash", "Notes", "Empty notes trash"),
+        ("post", "/notes/tasks/cleanup", "Notes", "Clean up completed tasks"),
+        ("get", "/notes/{id}", "Notes", "Get note"),
+        ("patch", "/notes/{id}", "Notes", "Update note"),
+        ("delete", "/notes/{id}", "Notes", "Delete note"),
+        ("patch", "/notes/{id}/content", "Notes", "Update note content"),
+        ("patch", "/notes/{id}/properties", "Notes", "Update note properties"),
+        ("post", "/notes/{id}/tags/{tagId}", "Notes", "Add tag to note"),
+        ("delete", "/notes/{id}/tags/{tagId}", "Notes", "Remove tag from note"),
+        ("get", "/note-folders", "Note Folders", "List note folders"),
+        ("post", "/note-folders", "Note Folders", "Create note folder"),
+        ("get", "/note-folders/tree", "Note Folders", "Note folder tree"),
+        ("patch", "/note-folders/{id}", "Note Folders", "Update note folder"),
+        ("delete", "/note-folders/{id}", "Note Folders", "Delete note folder"),
+        ("get", "/note-tags", "Note Tags", "List note tags"),
+        ("post", "/note-tags", "Note Tags", "Create note tag"),
+        ("patch", "/note-tags/{id}", "Note Tags", "Update note tag"),
+        ("delete", "/note-tags/{id}", "Note Tags", "Delete note tag"),
+        ("post", "/internal-links/resolve", "InternalLinks", "Resolve internal links"),
+        ("get", "/http-requests", "HTTP Requests", "List HTTP requests"),
+        ("post", "/http-requests", "HTTP Requests", "Create HTTP request"),
+        ("delete", "/http-requests/trash", "HTTP Requests", "Empty HTTP trash"),
+        ("get", "/http-requests/{id}", "HTTP Requests", "Get HTTP request"),
+        ("patch", "/http-requests/{id}", "HTTP Requests", "Update HTTP request"),
+        ("delete", "/http-requests/{id}", "HTTP Requests", "Delete HTTP request"),
+        ("put", "/http-requests/{id}/runtime", "HTTP Requests", "Save HTTP runtime rules"),
+        ("get", "/http-folders", "HTTP Folders", "List HTTP folders"),
+        ("post", "/http-folders", "HTTP Folders", "Create HTTP folder"),
+        ("get", "/http-folders/tree", "HTTP Folders", "HTTP folder tree"),
+        ("patch", "/http-folders/{id}", "HTTP Folders", "Update HTTP folder"),
+        ("delete", "/http-folders/{id}", "HTTP Folders", "Delete HTTP folder"),
+        ("get", "/http-environments", "HTTP Environments", "List HTTP environments"),
+        ("post", "/http-environments", "HTTP Environments", "Create HTTP environment"),
+        ("post", "/http-environments/active", "HTTP Environments", "Set active environment"),
+        ("patch", "/http-environments/{id}", "HTTP Environments", "Update HTTP environment"),
+        ("delete", "/http-environments/{id}", "HTTP Environments", "Delete HTTP environment"),
+        ("get", "/http-history", "HTTP History", "List HTTP history"),
+        ("delete", "/http-history", "HTTP History", "Clear HTTP history"),
+        ("post", "/http-import/preview", "HTTP Import", "Preview HTTP import"),
+        ("post", "/http-import/apply", "HTTP Import", "Apply HTTP import"),
+        ("post", "/imports/preview", "Imports", "Preview vault import"),
+        ("post", "/imports/apply", "Imports", "Apply vault import"),
+        ("post", "/captures", "Captures", "Capture external content"),
+        ("get", "/system/storage-vault-path", "System", "Storage vault path"),
+        ("post", "/system/storage-cache/reset", "System", "Reset storage cache"),
+    ];
+    let mut paths = serde_json::Map::new();
+    for (method, path, tag, summary) in endpoints {
+        let path_item = paths
+            .entry((*path).to_string())
+            .or_insert_with(|| json!({}));
+        let operation = json!({
+            "summary": summary,
+            "tags": [tag],
+            "responses": {
+                "200": { "description": "Successful response" },
+            },
+        });
+        path_item
+            .as_object_mut()
+            .expect("path item object")
+            .insert((*method).to_string(), operation);
+    }
+    json!({
+        "openapi": "3.1.0",
+        "info": {
+            "title": "scripta API",
+            "version": env!("CARGO_PKG_VERSION"),
+        },
+        "paths": serde_json::Value::Object(paths),
+    })
+}
+
+const SWAGGER_HTML: &str = r##"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>scripta API</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui.css">
+</head>
+<body>
+<div id="swagger-ui"></div>
+<script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
+<script>
+window.onload = function () {
+  window.ui = SwaggerUIBundle({
+    url: '/swagger/json',
+    domNode: document.getElementById('swagger-ui'),
+    deepLinking: true,
+  })
+}
+</script>
+</body>
+</html>
+"##;
+
 fn finish_request(
     request: tiny_http::Request,
     response: Response<std::io::Cursor<Vec<u8>>>,
@@ -1487,12 +1622,15 @@ fn handle_request(
             return;
         }
     } else {
+        let swagger_request = matches!(method, Method::Get | Method::Head)
+            && (path == "/swagger" || path.starts_with("/swagger/"));
         let integration_snippets_request = method == Method::Get
             && (segments_for(path) == ["snippets"]
                 || (segments_for(path).len() == 2
                     && segments_for(path)[0] == "snippets"
                     && segments_for(path)[1].parse::<u64>().is_ok()));
-        if !session_authorized(&request, session_token)
+        if !swagger_request
+            && !session_authorized(&request, session_token)
             && !(integration_snippets_request && integration_authorized(&request, integration))
         {
             let _ = request.respond(error_response(401, "Unauthorized request"));
@@ -2680,6 +2818,10 @@ fn handle_request(
                 (Err(_), _, _) | (_, Err(_), _) => error_response(404, "Snippet content not found"),
                 (_, _, Err(response)) => response,
             }
+        }
+        ("GET", ["swagger"]) | ("HEAD", ["swagger"]) => html_response(200, SWAGGER_HTML),
+        ("GET", ["swagger", "json"]) | ("HEAD", ["swagger", "json"]) => {
+            json_response(200, openapi_spec())
         }
         ("POST", ["captures"]) => match read_json_body(&mut request) {
             Ok(body) => {

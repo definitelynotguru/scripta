@@ -460,6 +460,13 @@ def main():
             expect(status == 200 and body["vaultPath"] == str(vault), "system vault path")
             status, body, _ = request("POST", "/system/storage-cache/reset", {}, token="test-session")
             expect(status == 200 and body["reset"] is True, "system cache reset")
+
+            status, html, headers = request("GET", "/swagger")
+            expect(status == 200 and "text/html" in headers.get("content-type", "") and "swagger-ui" in html, "swagger html without auth")
+            status, spec, _ = request("GET", "/swagger/json")
+            expect(status == 200 and spec["openapi"] == "3.1.0", "swagger json without auth")
+            expect("/http-requests/{id}/runtime" in spec["paths"] and "/imports/apply" in spec["paths"], "swagger spec paths")
+            expect("get" in spec["paths"]["/snippets"] and "patch" in spec["paths"]["/notes/{id}"], "swagger spec methods")
             print("api verification passed")
         finally:
             try:
