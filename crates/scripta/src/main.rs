@@ -842,14 +842,36 @@ fn markdown_live_blocks(content: &str, caret: usize) -> Vec<MarkdownLiveBlock> {
     blocks
 }
 
-fn markdown_live_table_widget(source: &str, key: usize) -> Option<(f32, El)> {
+fn markdown_live_table_widget(source: &str, key: usize, width: f32) -> Option<(f32, El)> {
     static KIT: LazyLock<Kit> = LazyLock::new(|| Kit::neutral(true));
-    let rows = source.lines().count().saturating_sub(1).max(1) as f32;
-    let height = rows * 24.0 + 8.0;
+    let rows = source
+        .lines()
+        .filter_map(markdown_table_cells)
+        .filter(|cells| {
+            !cells
+                .iter()
+                .all(|cell| cell.chars().all(|ch| matches!(ch, '-' | ':' | ' ')))
+        })
+        .collect::<Vec<_>>();
+    let columns = rows.iter().map(Vec::len).max().unwrap_or(1).max(1) as f32;
+    let column_width = ((width - 16.0) / columns).max(48.0);
+    let chars_per_line = ((column_width - 16.0) / 6.8).max(4.0);
+    let mut height = 12.0;
+    for row in rows {
+        let lines = row
+            .iter()
+            .map(|cell| {
+                let chars = cell.chars().count() as f32;
+                (chars / chars_per_line).ceil().max(1.0)
+            })
+            .fold(1.0, f32::max);
+        height += lines * 20.0 + 8.0;
+    }
     let source_key = source.to_string();
+    let width_bits = width.to_bits();
     let widget = rune::memo(
         format!("notes-live-table-{key}"),
-        source_key.clone(),
+        (source_key.clone(), width_bits),
         move || {
             col()
                 .key(format!("notes-live-table-{key}"))
@@ -1848,6 +1870,7 @@ struct State {
     note_tag_close_deadline: Option<f64>,
     note_tag_backspace_armed: bool,
     note_tag_warning_index: Option<usize>,
+    note_link_occurrence_indexes: BTreeMap<String, usize>,
     note_task_due_edit: TextEdit,
     note_dirty: bool,
     note_dirty_deadline: Option<f64>,
@@ -2372,6 +2395,7 @@ impl State {
             note_tag_close_deadline: None,
             note_tag_backspace_armed: false,
             note_tag_warning_index: None,
+            note_link_occurrence_indexes: BTreeMap::new(),
             note_task_due_edit: TextEdit::new(""),
             note_dirty: false,
             note_dirty_deadline: None,
@@ -2858,6 +2882,7 @@ impl State {
             self.save_note_current();
         }
         self.selected_note = Some(id);
+        self.note_link_occurrence_indexes.clear();
         self.selected_note_ids = vec![id];
         self.last_selected_note_id = Some(id);
         self.notes_view = NotesView::Workspace;
@@ -14732,6 +14757,150 @@ fn outgoing_internal_link_rows(rows_data: &[NoteOutgoingLink]) -> El {
     rows.into()
 }
 
+#[derive(Clone, Debug)]
+struct NoteExternalLinkRow {
+    url: String,
+    name: String,
+    aliases: Vec<String>,
+    occurrences: Vec<scripta_core::NoteExternalLink>,
+}
+
+fn group_note_external_links(content: &str) -> Vec<NoteExternalLinkRow> {
+    let mut rows: Vec<NoteExternalLinkRow> = Vec::new();
+    for link in scripta_core::note_external_links(content) {
+        if let Some(row) = rows.iter_mut().find(|row| row.url == link.url) {
+            if let Some(alias) = &link.alias
+                && alias != &row.name
+                && !row.aliases.contains(alias)
+            {
+                row.aliases.push(alias.clone());
+            }
+            row.occurrences.push(link);
+        } else {
+            rows.push(NoteExternalLinkRow {
+                name: link.alias.clone().unwrap_or_else(|| link.url.clone()),
+                url: link.url.clone(),
+                aliases: Vec::new(),
+                occurrences: vec![link],
+            });
+        }
+    }
+    rows
+}
+
+fn note_external_link_rows(rows_data: &[NoteExternalLinkRow]) -> El {
+    let mut rows = col().key("note-external-link-rows").w_full().gap(1.0);
+    if rows_data.is_empty() {
+        rows = rows.child(
+            text("No external links")
+                .font(type_::LABEL)
+                .color(MC.faint)
+                .px(2.0),
+        );
+    }
+    for (index, link) in rows_data.iter().enumerate() {
+        let reveal_key = link.url.clone();
+        let positions = link
+            .occurrences
+            .iter()
+            .map(|occurrence| occurrence.cursor)
+            .collect::<Vec<_>>();
+        let open_url = link.url.clone();
+        let mut content_column = col()
+            .key(format!("note-external-link-text-{index}"))
+            .w(0.0)
+            .grow(1.0)
+            .gap(1.0)
+            .child(
+                text(link.name.clone())
+                    .font(type_::LABEL)
+                    .color(MC.text)
+                    .truncate(),
+            );
+        for alias in &link.aliases {
+            content_column = content_column.child(
+                text(format!("alias: {alias}"))
+                    .font(type_::SECTION)
+                    .color(MC.faint)
+                    .truncate(),
+            );
+        }
+        content_column = content_column.child(
+            text(link.url.clone())
+                .font(type_::SECTION)
+                .color(MC.faint)
+                .truncate(),
+        );
+        rows = rows.child(
+            row()
+                .key(format!("note-external-link-{index}"))
+                .w_full()
+                .min_h(38.0)
+                .px(4.0)
+                .py(4.0)
+                .center_y()
+                .gap(4.0)
+                .child(
+                    row()
+                        .key(format!("note-external-link-reveal-{index}"))
+                        .role("button")
+                        .label(format!("Reveal external link {}", link.name))
+                        .focusable(true)
+                        .w(0.0)
+                        .grow(1.0)
+                        .min_h(30.0)
+                        .px(4.0)
+                        .center_y()
+                        .gap(5.0)
+                        .radius(4.0)
+                        .fill(Color::TRANSPARENT)
+                        .hover(MC.hover)
+                        .on_press(move |s: &mut State, tx: &mut Tx| {
+                            if positions.is_empty() {
+                                return;
+                            }
+                            let occurrence_index = s
+                                .note_link_occurrence_indexes
+                                .get(&reveal_key)
+                                .copied()
+                                .unwrap_or(0)
+                                % positions.len();
+                            s.reveal_note_editor_position(positions[occurrence_index], tx);
+                            s.note_link_occurrence_indexes
+                                .insert(reveal_key.clone(), occurrence_index + 1);
+                        })
+                        .child(icon(&icons::GLOBE, 11.0).color(MC.accent))
+                        .child(content_column)
+                        .child(
+                            text(format!("×{}", link.occurrences.len()))
+                                .font(type_::SECTION)
+                                .color(MC.faint),
+                        ),
+                )
+                .child(
+                    row()
+                        .key(format!("note-external-link-open-{index}"))
+                        .role("button")
+                        .label(format!("Open external link {}", link.url))
+                        .focusable(true)
+                        .w(24.0)
+                        .h(24.0)
+                        .center()
+                        .radius(4.0)
+                        .fill(Color::TRANSPARENT)
+                        .hover(MC.hover)
+                        .on_press(move |s: &mut State, tx: &mut Tx| {
+                            if let Err(error) = tx.open_url(&open_url) {
+                                s.status = format!("Open external link failed: {error}");
+                            }
+                        })
+                        .child(icon(&icons::EXTERNAL_LINK, 11.0).color(MC.faint)),
+                ),
+        );
+    }
+    rows.into()
+}
+
 fn note_link_rows(s: &State, ids: &[Id], empty: &str, section: &str) -> El {
     let mut rows = col().key(format!("note-{section}-rows")).w_full().gap(1.0);
     if ids.is_empty() {
@@ -14775,6 +14944,7 @@ fn notes_note(s: &State, id: Id) -> Option<&Note> {
 
 fn note_inspector(s: &State, note: &Note) -> El {
     let outgoing = outgoing_internal_links(s, note, &s.note_editor.text);
+    let external = group_note_external_links(&s.note_editor.text);
     let mut backlinks = Vec::new();
     for candidate in s.notes.notes() {
         if candidate.id != note.id
@@ -15065,6 +15235,18 @@ fn note_inspector(s: &State, note: &Note) -> El {
                             .color(MC.text_strong),
                     )
                     .child(outgoing_internal_link_rows(&outgoing)),
+            )
+            .child(
+                col()
+                    .key("note-external-section")
+                    .w_full()
+                    .gap(4.0)
+                    .child(
+                        text(format!("External links {}", external.len()))
+                            .font(type_::LABEL)
+                            .color(MC.text_strong),
+                    )
+                    .child(note_external_link_rows(&external)),
             )
             .into(),
     };
@@ -17008,7 +17190,7 @@ fn note_detail(s: &State) -> El {
             for (index, block) in blocks.iter().enumerate() {
                 let widget = match &block.kind {
                     MarkdownLiveBlockKind::Table => {
-                        markdown_live_table_widget(&block.source, index)
+                        markdown_live_table_widget(&block.source, index, s.note_live_widget_width)
                     }
                     MarkdownLiveBlockKind::Mermaid => {
                         markdown_live_mermaid_widget(&block.source, index, s.note_live_widget_width)
@@ -26890,6 +27072,8 @@ fn seed_notes_demo(s: &mut State) {
 Operational checklist for coordinating the 5.8 release across product, docs, QA, and support.
 
 This note links directly to [[Release Readiness Review]], [[Feature Rollout Timeline]], [[QA Smoke Test Matrix]], [[Git Workflow Guide]], and [[Weekly Ops Review]].
+
+References: [massCode documentation](https://example.com/masscode-docs) and the [documentation mirror](https://example.com/masscode-docs). Status feed: https://status.example.com/release.
 
 ## Rollout Owners
 

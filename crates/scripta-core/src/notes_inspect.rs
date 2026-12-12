@@ -142,6 +142,127 @@ pub fn note_outline(content: &str) -> Vec<NoteOutlineHeading> {
     headings
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NoteExternalLink {
+    pub from: usize,
+    pub to: usize,
+    pub cursor: usize,
+    pub raw: String,
+    pub url: String,
+    pub alias: Option<String>,
+}
+
+pub fn note_external_links(content: &str) -> Vec<NoteExternalLink> {
+    use pulldown_cmark::{Event, LinkType, Options, Parser, Tag, TagEnd};
+
+    let mut options = Options::empty();
+    options.insert(Options::ENABLE_GFM);
+    let mut links = Vec::new();
+    let mut excluded = Vec::new();
+    let mut open: Option<(usize, usize, String, LinkType, String)> = None;
+    for (event, range) in Parser::new_ext(content, options).into_offset_iter() {
+        let is_code = matches!(&event, Event::Code(_));
+        match event {
+            Event::Start(Tag::Link {
+                link_type,
+                dest_url,
+                ..
+            }) => {
+                excluded.push(range.clone());
+                open = Some((
+                    range.start,
+                    range.end,
+                    dest_url.to_string(),
+                    link_type,
+                    String::new(),
+                ));
+            }
+            Event::Start(Tag::Image { .. })
+            | Event::Start(Tag::CodeBlock(_))
+            | Event::Start(Tag::HtmlBlock) => {
+                excluded.push(range.clone());
+            }
+            Event::Text(text) | Event::Code(text) => {
+                if is_code {
+                    excluded.push(range.clone());
+                }
+                if let Some((_, _, _, _, alias)) = &mut open {
+                    alias.push_str(&text);
+                }
+            }
+            Event::Html(_) => {
+                excluded.push(range.clone());
+            }
+            Event::End(TagEnd::Link) => {
+                let Some((from, to, url, link_type, alias_text)) = open.take() else {
+                    continue;
+                };
+                let parsed = url::Url::parse(&url).ok();
+                if !parsed.is_some_and(|parsed| matches!(parsed.scheme(), "http" | "https")) {
+                    continue;
+                }
+                let alias = if matches!(link_type, LinkType::Autolink | LinkType::Email) {
+                    None
+                } else {
+                    let alias = alias_text.trim();
+                    (!alias.is_empty()).then(|| alias.to_string())
+                };
+                links.push(NoteExternalLink {
+                    from,
+                    to,
+                    cursor: to.saturating_sub(1).max(from),
+                    raw: content.get(from..to).unwrap_or_default().to_string(),
+                    url,
+                    alias,
+                });
+            }
+            _ => {}
+        }
+    }
+
+    static REFERENCE_DEFINITION: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(r"(?m)^\s{0,3}\[[^\]]+\]:\s*\S+").expect("reference definition regex")
+    });
+    for found in REFERENCE_DEFINITION.find_iter(content) {
+        excluded.push(found.range());
+    }
+    static BARE_URL: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(r#"https?://[^\s<>()\[\]"']+"#).expect("bare URL regex")
+    });
+    let overlaps = |range: std::ops::Range<usize>| {
+        excluded
+            .iter()
+            .any(|excluded| range.start < excluded.end && excluded.start < range.end)
+    };
+    for found in BARE_URL.find_iter(content) {
+        let mut end = found.end();
+        while end > found.start()
+            && matches!(
+                content.as_bytes().get(end - 1),
+                Some(b'.' | b',' | b';' | b':' | b'!' | b'?')
+            )
+        {
+            end -= 1;
+        }
+        let range = found.start()..end;
+        if range.is_empty() || overlaps(range.clone()) {
+            continue;
+        }
+        let url = content[range.clone()].to_string();
+        links.push(NoteExternalLink {
+            from: range.start,
+            to: range.end,
+            cursor: range.end.saturating_sub(1).max(range.start),
+            raw: url.clone(),
+            url,
+            alias: None,
+        });
+    }
+    links.sort_by_key(|link| link.from);
+    links.dedup_by_key(|link| (link.from, link.to, link.url.clone()));
+    links
+}
+
 fn parse_callout_marker(line: &str) -> Option<(String, usize)> {
     static CALLOUT: LazyLock<regex::Regex> = LazyLock::new(|| {
         regex::Regex::new(r"(?i)^\s*>\s*\[!(NOTE|IMPORTANT|WARNING|TODO)\]")

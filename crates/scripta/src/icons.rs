@@ -8,6 +8,15 @@ const fn stroke(name: &'static str, body: &'static str) -> Icon {
     }
 }
 
+pub static GLOBE: Icon = stroke(
+    "globe",
+    r#"<circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M2 12H22M12 2A15.3 15.3 0 0 1 16 12A15.3 15.3 0 0 1 12 22A15.3 15.3 0 0 1 8 12A15.3 15.3 0 0 1 12 2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+);
+pub static EXTERNAL_LINK: Icon = stroke(
+    "external-link",
+    r#"<path d="M18 13V19A2 2 0 0 1 16 21H5A2 2 0 0 1 3 19V8A2 2 0 0 1 5 6H11M15 3H21V9M10 14L21 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+);
+
 pub static CODE: Icon = stroke(
     "code",
     r#"<path d="M16 18L22 12L16 6M8 6L2 12L8 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,

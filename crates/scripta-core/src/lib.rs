@@ -80,7 +80,10 @@ pub use notes_export::{
     export_notes_folder_site_with_previews, note_html_document, note_html_document_with_drawings,
     note_html_document_with_previews, note_mermaid_code_blocks, note_pdf_bytes,
 };
-pub use notes_inspect::{NoteAnnotation, NoteOutlineHeading, note_annotations, note_outline};
+pub use notes_inspect::{
+    NoteAnnotation, NoteExternalLink, NoteOutlineHeading, note_annotations, note_external_links,
+    note_outline,
+};
 pub use preferences::{AppPreferences, PreferencesStore};
 pub use snippet_import::{
     SnippetImportContent, SnippetImportFile, SnippetImportParseResult, SnippetImportPreview,

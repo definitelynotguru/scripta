@@ -3488,3 +3488,25 @@ fn note_export_embeds_managed_assets_and_drawing_previews() {
         "expected embedded export images: {image_objects}"
     );
 }
+
+#[test]
+fn note_external_links_cover_markdown_forms_and_ignore_code_images() {
+    let content = "Inline [Docs](https://example.com/docs) and autolink <https://example.com/auto>.\n\nBare https://example.com/bare plus [reference][docs].\n\n[docs]: https://example.com/reference \"Title\"\n\n![image](https://example.com/image.png)\n\n`https://example.com/code`\n\n```md\n[ignored](https://example.com/ignored)\n```\n\n[internal](masscode://notes-asset/example)\n";
+    let links = scripta_core::note_external_links(content);
+    assert_eq!(
+        links
+            .iter()
+            .map(|link| (link.url.as_str(), link.alias.as_deref()))
+            .collect::<Vec<_>>(),
+        vec![
+            ("https://example.com/docs", Some("Docs")),
+            ("https://example.com/auto", None),
+            ("https://example.com/bare", None),
+            ("https://example.com/reference", Some("reference")),
+        ]
+    );
+    for link in &links {
+        assert_eq!(&content[link.from..link.to], link.raw);
+        assert!(link.from < link.to);
+    }
+}
