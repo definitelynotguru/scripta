@@ -1492,6 +1492,48 @@ fn math_highlight_tokens_match_masscode_classification() {
 }
 
 #[test]
+fn math_sheet_sorting_matches_masscode_content_sort_contract() {
+    use scripta_core::{ContentSortField, ContentSortOrder, MathSheet, compare_math_sheets};
+
+    let alpha = MathSheet {
+        id: "a".into(),
+        name: "alpha".into(),
+        content: String::new(),
+        created_at: 30,
+        updated_at: 10,
+    };
+    let beta = MathSheet {
+        id: "b".into(),
+        name: "Beta".into(),
+        content: String::new(),
+        created_at: 10,
+        updated_at: 30,
+    };
+    assert_eq!(
+        compare_math_sheets(&alpha, &beta, ContentSortField::Name, ContentSortOrder::Asc),
+        std::cmp::Ordering::Less
+    );
+    assert_eq!(
+        compare_math_sheets(
+            &alpha,
+            &beta,
+            ContentSortField::CreatedAt,
+            ContentSortOrder::Desc
+        ),
+        std::cmp::Ordering::Less
+    );
+    assert_eq!(
+        compare_math_sheets(
+            &alpha,
+            &beta,
+            ContentSortField::UpdatedAt,
+            ContentSortOrder::Asc
+        ),
+        std::cmp::Ordering::Less
+    );
+}
+
+#[test]
 fn math_output_formatting_applies_locale_decimal_and_date_preferences() {
     use scripta_core::{MathFormatSettings, format_math_output};
 

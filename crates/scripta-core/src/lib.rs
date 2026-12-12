@@ -75,7 +75,7 @@ pub use internal_links::{
 pub use markdown::{parse_snippet_markdown, serialize_snippet_markdown};
 pub use math::{
     MathFormatSettings, MathHighlightKind, MathHighlightToken, MathLineResult, MathNotebook,
-    MathSheet, evaluate_math_lines, format_math_output, math_highlight_tokens,
+    MathSheet, compare_math_sheets, evaluate_math_lines, format_math_output, math_highlight_tokens,
 };
 pub use model::{
     ContentSortField, ContentSortOrder, Folder, FolderPatch, Fragment, FragmentPatch, Id,

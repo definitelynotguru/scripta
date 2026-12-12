@@ -40,8 +40,8 @@ use scripta_core::{
     SnippetImportFile, SnippetImportParseResult, SnippetImportPreview, SnippetImportSource,
     SnippetPatch, SnippetQuery, Vault, create_note_outline_move, evaluate_http_runtime,
     evaluate_math_lines, execute_http_request_with_cookie_control,
-    export_notes_folder_site_with_previews, find_internal_links, format_math_output,
-    math_highlight_tokens,
+    compare_math_sheets, export_notes_folder_site_with_previews, find_internal_links,
+    format_math_output, math_highlight_tokens,
     normalize_internal_link_lookup_key, notes_graph_node_radius,
     notes_graph_reset_viewport_transform, notes_graph_zoom,
     promote_bare_backlinks_after_note_create, remap_collapsed_note_headings,
@@ -1364,6 +1364,8 @@ struct PersistedUi {
     note_editor_mode: Option<NotesEditorMode>,
     note_sort: Option<ContentSortField>,
     note_order: Option<ContentSortOrder>,
+    math_sort: Option<ContentSortField>,
+    math_order: Option<ContentSortOrder>,
     selected_http_request: Option<Id>,
     selected_http_folder: Option<Id>,
     selected_drawing: Option<String>,
@@ -1657,6 +1659,11 @@ enum CommandPaletteTarget {
     ImportGitHubGist,
     ImportObsidian,
     NewMathSheet,
+    MathSortCreated,
+    MathSortUpdated,
+    MathSortName,
+    MathSortAscending,
+    MathSortDescending,
     NewDrawing,
     Preferences,
     LayoutAllPanels,
@@ -1888,6 +1895,8 @@ struct State {
     math_dirty: bool,
     math_dirty_deadline: Option<f64>,
     math_total_visible: bool,
+    math_sort: ContentSortField,
+    math_order: ContentSortOrder,
     drawings: scripta_core::DrawingsVault,
     drawing_items: Vec<scripta_core::DrawingRecord>,
     drawing_selected: Option<String>,
@@ -2463,6 +2472,8 @@ impl State {
             math_dirty: false,
             math_dirty_deadline: None,
             math_total_visible: true,
+            math_sort: persisted.math_sort.unwrap_or(ContentSortField::CreatedAt),
+            math_order: persisted.math_order.unwrap_or(ContentSortOrder::Desc),
             drawings,
             drawing_items,
             drawing_selected: None,
@@ -2734,6 +2745,8 @@ impl State {
             note_editor_mode: Some(self.note_editor_mode),
             note_sort: Some(self.note_sort),
             note_order: Some(self.note_order),
+            math_sort: Some(self.math_sort),
+            math_order: Some(self.math_order),
             selected_http_request: self.http_selected,
             selected_http_folder: self.http_selected_folder,
             selected_drawing: self.drawing_selected.clone(),
@@ -8108,7 +8121,9 @@ log: {log}"
         tx.focus("command-palette-search", true);
     }
 
-    fn close_command_palette(&mut self) {
+    fn close_command_palette(&mut self, tx: &mut Tx) {
+        tx.blur();
+        self.command_palette_query.focused = false;
         self.command_palette_open = false;
         self.command_palette_focus_pending = false;
     }
@@ -8287,6 +8302,31 @@ log: {log}"
             CommandPaletteTarget::NewMathSheet => Some(CommandPaletteResult {
                 title: "New math sheet".into(),
                 subtitle: "Create a math notebook sheet".into(),
+                target: target.clone(),
+            }),
+            CommandPaletteTarget::MathSortCreated => Some(CommandPaletteResult {
+                title: "Sort math sheets by created date".into(),
+                subtitle: "Math content sorting".into(),
+                target: target.clone(),
+            }),
+            CommandPaletteTarget::MathSortUpdated => Some(CommandPaletteResult {
+                title: "Sort math sheets by updated date".into(),
+                subtitle: "Math content sorting".into(),
+                target: target.clone(),
+            }),
+            CommandPaletteTarget::MathSortName => Some(CommandPaletteResult {
+                title: "Sort math sheets by name".into(),
+                subtitle: "Math content sorting".into(),
+                target: target.clone(),
+            }),
+            CommandPaletteTarget::MathSortAscending => Some(CommandPaletteResult {
+                title: "Sort math sheets ascending".into(),
+                subtitle: "Math content sorting".into(),
+                target: target.clone(),
+            }),
+            CommandPaletteTarget::MathSortDescending => Some(CommandPaletteResult {
+                title: "Sort math sheets descending".into(),
+                subtitle: "Math content sorting".into(),
                 target: target.clone(),
             }),
             CommandPaletteTarget::NewDrawing => Some(CommandPaletteResult {
@@ -8515,6 +8555,11 @@ log: {log}"
             CommandPaletteTarget::ImportGitHubGist,
             CommandPaletteTarget::ImportObsidian,
             CommandPaletteTarget::NewMathSheet,
+            CommandPaletteTarget::MathSortCreated,
+            CommandPaletteTarget::MathSortUpdated,
+            CommandPaletteTarget::MathSortName,
+            CommandPaletteTarget::MathSortAscending,
+            CommandPaletteTarget::MathSortDescending,
             CommandPaletteTarget::NewDrawing,
             CommandPaletteTarget::Preferences,
             CommandPaletteTarget::LayoutAllPanels,
@@ -8732,7 +8777,7 @@ log: {log}"
     }
 
     fn execute_command_palette_target(&mut self, target: CommandPaletteTarget, tx: &mut Tx) {
-        self.close_command_palette();
+        self.close_command_palette(tx);
         *self
             .command_palette_usage
             .entry(command_palette_target_key(&target))
@@ -8911,6 +8956,26 @@ log: {log}"
             CommandPaletteTarget::NewMathSheet => {
                 self.select_space(Space::Math);
                 self.new_math_sheet();
+            }
+            CommandPaletteTarget::MathSortCreated
+            | CommandPaletteTarget::MathSortUpdated
+            | CommandPaletteTarget::MathSortName => {
+                self.math_sort = match target {
+                    CommandPaletteTarget::MathSortCreated => ContentSortField::CreatedAt,
+                    CommandPaletteTarget::MathSortUpdated => ContentSortField::UpdatedAt,
+                    _ => ContentSortField::Name,
+                };
+                self.status = "Math sheet sorting updated".into();
+                self.persist_ui();
+            }
+            CommandPaletteTarget::MathSortAscending | CommandPaletteTarget::MathSortDescending => {
+                self.math_order = if matches!(target, CommandPaletteTarget::MathSortAscending) {
+                    ContentSortOrder::Asc
+                } else {
+                    ContentSortOrder::Desc
+                };
+                self.status = "Math sheet sort order updated".into();
+                self.persist_ui();
             }
             CommandPaletteTarget::NewDrawing => {
                 self.select_space(Space::Drawings);
@@ -25290,7 +25355,7 @@ fn move_math_sheet_selection(s: &mut State, delta: isize) {
         .iter()
         .filter(|sheet| query.is_empty() || sheet.name.to_lowercase().contains(&query))
         .collect::<Vec<_>>();
-    sheets.sort_by_key(|sheet| std::cmp::Reverse(sheet.created_at));
+    sheets.sort_by(|left, right| compare_math_sheets(left, right, s.math_sort, s.math_order));
     if sheets.is_empty() {
         return;
     }
@@ -25314,7 +25379,7 @@ fn math_space(s: &State) -> El {
         .iter()
         .filter(|sheet| query.is_empty() || sheet.name.to_lowercase().contains(&query))
         .collect::<Vec<_>>();
-    sheets.sort_by_key(|sheet| std::cmp::Reverse(sheet.created_at));
+    sheets.sort_by(|left, right| compare_math_sheets(left, right, s.math_sort, s.math_order));
     let filtered_sheets_empty = sheets.is_empty();
     let compact_math_rows = s.preferences.preferences().compact_list_mode;
 
@@ -28635,6 +28700,11 @@ fn command_palette_overlay(s: &State, window_width: f32, window_height: f32) -> 
             | CommandPaletteTarget::ImportGitHubGist
             | CommandPaletteTarget::ImportObsidian => "⇪",
             CommandPaletteTarget::NewMathSheet => "∑",
+            CommandPaletteTarget::MathSortCreated
+            | CommandPaletteTarget::MathSortUpdated
+            | CommandPaletteTarget::MathSortName
+            | CommandPaletteTarget::MathSortAscending
+            | CommandPaletteTarget::MathSortDescending => "⇅",
             CommandPaletteTarget::OpenHttpSettings | CommandPaletteTarget::Preferences => "⚙",
             CommandPaletteTarget::OpenHttpEnvironments => "◎",
             CommandPaletteTarget::LayoutAllPanels
@@ -28737,7 +28807,7 @@ fn command_palette_overlay(s: &State, window_width: f32, window_height: f32) -> 
                             let len = s.command_palette_results().len();
                             match ev.key {
                                 Key::Escape => {
-                                    s.close_command_palette();
+                                    s.close_command_palette(tx);
                                     true
                                 }
                                 Key::Down if len > 0 => {
@@ -28796,7 +28866,7 @@ fn command_palette_overlay(s: &State, window_width: f32, window_height: f32) -> 
             .h(window_height)
             .fill(rgb(0, 0, 0).alpha(0.5))
             .center()
-            .on_press(|s: &mut State, _: &mut Tx| s.close_command_palette())
+            .on_press(|s: &mut State, tx: &mut Tx| s.close_command_palette(tx))
             .child(dialog),
     )
 }
@@ -29862,7 +29932,7 @@ fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         let len = s.command_palette_results().len();
         match ev.key {
             Key::Escape => {
-                s.close_command_palette();
+                s.close_command_palette(tx);
                 return true;
             }
             Key::Down if len > 0 => {

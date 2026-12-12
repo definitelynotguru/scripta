@@ -14,6 +14,7 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{CoreError, Result};
+use crate::model::{ContentSortField, ContentSortOrder};
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -23,6 +24,31 @@ pub struct MathSheet {
     pub content: String,
     pub created_at: u64,
     pub updated_at: u64,
+}
+
+/// Compare sheets using massCode's content-sort contract.
+///
+/// Name sorting is case-insensitive; date fields use their numeric timestamps.
+#[must_use]
+pub fn compare_math_sheets(
+    left: &MathSheet,
+    right: &MathSheet,
+    sort: ContentSortField,
+    order: ContentSortOrder,
+) -> std::cmp::Ordering {
+    let ordering = match sort {
+        ContentSortField::CreatedAt => left.created_at.cmp(&right.created_at),
+        ContentSortField::UpdatedAt => left.updated_at.cmp(&right.updated_at),
+        ContentSortField::Name => left
+            .name
+            .to_lowercase()
+            .cmp(&right.name.to_lowercase())
+            .then_with(|| left.name.cmp(&right.name)),
+    };
+    match order {
+        ContentSortOrder::Asc => ordering,
+        ContentSortOrder::Desc => ordering.reverse(),
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

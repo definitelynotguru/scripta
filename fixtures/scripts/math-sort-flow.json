@@ -1,0 +1,59 @@
+[
+  {
+    "t": 0.05,
+    "type": "tap",
+    "key": "space-math"
+  },
+  {
+    "t": 0.25,
+    "type": "key",
+    "name": "k",
+    "cmd": true
+  },
+  {
+    "t": 0.48,
+    "type": "tap",
+    "key": "command-palette-search"
+  },
+  {
+    "t": 0.58,
+    "type": "paste",
+    "text": ">sort math sheets by name"
+  },
+  {
+    "t": 1.05,
+    "type": "key",
+    "name": "Enter"
+  },
+  {
+    "t": 1.35,
+    "type": "key",
+    "name": "k",
+    "cmd": true
+  },
+  {
+    "t": 1.58,
+    "type": "tap",
+    "key": "command-palette-search"
+  },
+  {
+    "t": 1.68,
+    "type": "paste",
+    "text": ">sort math sheets ascending"
+  },
+  {
+    "t": 2.15,
+    "type": "key",
+    "name": "Enter"
+  },
+  {
+    "t": 2.45,
+    "type": "tap",
+    "key": "space-math"
+  },
+  {
+    "t": 2.8,
+    "type": "mark",
+    "name": "done"
+  }
+]
