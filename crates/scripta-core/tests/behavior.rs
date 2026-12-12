@@ -4672,11 +4672,12 @@ mod workspace_ai_support {
         ai_apply_undo, execute_workspace_write, workspace_write_tools_schema, NotesVault, Vault,
     };
 
-    fn vaults() -> (tempfile::TempDir, Vault, NotesVault) {
+    fn vaults() -> (tempfile::TempDir, Vault, NotesVault, scripta_core::HttpVault) {
         let root = tempfile::tempdir().expect("tempdir");
         let vault = Vault::open(root.path()).expect("vault");
         let notes = NotesVault::open(root.path()).expect("notes");
-        (root, vault, notes)
+        let http = scripta_core::HttpVault::open(root.path()).expect("http");
+        (root, vault, notes, http)
     }
 
     #[test]
@@ -4696,10 +4697,11 @@ mod workspace_ai_support {
 
     #[test]
     fn create_items_makes_snippet_and_note_with_undo() {
-        let (_root, mut vault, mut notes) = vaults();
+        let (_root, mut vault, mut notes, mut http) = vaults();
         let outcome = execute_workspace_write(
             &mut vault,
             &mut notes,
+            &mut http,
             "create_workspace_items",
             r##"{"items":[
                 {"space":"code","name":"AI helper","content":"fn help() {}","language":"rust"},
@@ -4716,7 +4718,7 @@ mod workspace_ai_support {
         let note_id = created[1]["id"].as_u64().unwrap();
         assert_eq!(notes.note(note_id).expect("note").content, "# Plan\nbody");
         // undo trashes the created items
-        let restored = ai_apply_undo(&mut vault, &mut notes, &outcome.undo);
+        let restored = ai_apply_undo(&mut vault, &mut notes, &mut http, &outcome.undo);
         assert_eq!(restored, 2);
         assert_eq!(vault.snippet(snippet_id).unwrap().is_deleted, 1);
         assert_eq!(notes.note(note_id).unwrap().is_deleted, 1);
@@ -4724,7 +4726,7 @@ mod workspace_ai_support {
 
     #[test]
     fn propose_update_trash_restore_roundtrip_with_undo() {
-        let (_root, mut vault, mut notes) = vaults();
+        let (_root, mut vault, mut notes, mut http) = vaults();
         let id = vault.create_snippet("Original", None, None).unwrap();
         vault
             .create_fragment(
@@ -4739,6 +4741,7 @@ mod workspace_ai_support {
         let outcome = execute_workspace_write(
             &mut vault,
             &mut notes,
+            &mut http,
             "propose_workspace_changes",
             &format!(
                 r#"{{"summary":"rename and rewrite","operations":[
@@ -4754,7 +4757,7 @@ mod workspace_ai_support {
         assert_eq!(snippet.is_deleted, 1);
         assert_eq!(snippet.fragments[0].value, "updated body");
         // undo reverses the whole batch in order: restore then un-update
-        let restored = ai_apply_undo(&mut vault, &mut notes, &outcome.undo);
+        let restored = ai_apply_undo(&mut vault, &mut notes, &mut http, &outcome.undo);
         assert_eq!(restored, 2);
         let snippet = vault.snippet(id).unwrap();
         assert_eq!(snippet.name, "Original");
@@ -4763,12 +4766,13 @@ mod workspace_ai_support {
 
     #[test]
     fn invalid_json_and_unknown_target_follow_upstream_error_shape() {
-        let (_root, mut vault, mut notes) = vaults();
-        let bad = execute_workspace_write(&mut vault, &mut notes, "propose_workspace_changes", "{not json");
+        let (_root, mut vault, mut notes, mut http) = vaults();
+        let bad = execute_workspace_write(&mut vault, &mut notes, &mut http, "propose_workspace_changes", "{not json");
         assert_eq!(bad.result["error"], "INVALID_JSON");
         let missing = execute_workspace_write(
             &mut vault,
             &mut notes,
+            &mut http,
             "propose_workspace_changes",
             r#"{"summary":"x","operations":[{"space":"code","kind":"item","action":"update","id":999,"fields":{"name":"n"}}]}"#,
         );
@@ -4778,11 +4782,12 @@ mod workspace_ai_support {
 
     #[test]
     fn folder_create_update_delete_with_partial_undo() {
-        let (_root, mut vault, mut notes) = vaults();
+        let (_root, mut vault, mut notes, mut http) = vaults();
         // create + update reversible, delete irreversible by design
         let outcome = execute_workspace_write(
             &mut vault,
             &mut notes,
+            &mut http,
             "propose_workspace_changes",
             r#"{"summary":"folder ops","operations":[
                 {"space":"code","kind":"folder","action":"update","id":0,"fields":{"name":"AI folder"}}
@@ -4793,6 +4798,7 @@ mod workspace_ai_support {
         let outcome = execute_workspace_write(
             &mut vault,
             &mut notes,
+            &mut http,
             "propose_workspace_changes",
             r#"{"summary":"folder ops","operations":[
                 {"space":"code","kind":"folder","action":"create","id":0,"fields":{"name":"AI folder"}}
@@ -4805,6 +4811,7 @@ mod workspace_ai_support {
         let outcome2 = execute_workspace_write(
             &mut vault,
             &mut notes,
+            &mut http,
             "propose_workspace_changes",
             &format!(
                 r#"{{"summary":"rename","operations":[{{"space":"code","kind":"folder","action":"update","id":{},"fields":{{"name":"Renamed folder"}}}}]}}"#,
@@ -4814,18 +4821,18 @@ mod workspace_ai_support {
         assert_eq!(outcome2.result["applied"].as_array().unwrap().len(), 1);
         assert!(vault.folders().iter().any(|f| f.name == "Renamed folder"));
         // undo the rename restores the original name
-        let restored = ai_apply_undo(&mut vault, &mut notes, &outcome2.undo);
+        let restored = ai_apply_undo(&mut vault, &mut notes, &mut http, &outcome2.undo);
         assert_eq!(restored, 1);
         assert!(vault.folders().iter().any(|f| f.name == "AI folder"));
         // undo the creation removes the folder entirely
-        let restored = ai_apply_undo(&mut vault, &mut notes, &outcome.undo);
+        let restored = ai_apply_undo(&mut vault, &mut notes, &mut http, &outcome.undo);
         assert_eq!(restored, 1);
         assert!(!vault.folders().iter().any(|f| f.name == "AI folder"));
     }
 
     #[test]
     fn irreversible_delete_requires_explicit_confirmation() {
-        let (_root, mut vault, mut notes) = vaults();
+        let (_root, mut vault, mut notes, mut http) = vaults();
         let folder_id = vault.create_folder("Doomed", None).unwrap();
         let batch = |confirmed: bool| {
             format!(
@@ -4835,6 +4842,7 @@ mod workspace_ai_support {
         let blocked = execute_workspace_write(
             &mut vault,
             &mut notes,
+            &mut http,
             "propose_workspace_changes",
             &batch(false),
         );
@@ -4844,6 +4852,7 @@ mod workspace_ai_support {
         let confirmed = execute_workspace_write(
             &mut vault,
             &mut notes,
+            &mut http,
             "propose_workspace_changes",
             &batch(true),
         );
@@ -4851,5 +4860,34 @@ mod workspace_ai_support {
         assert!(!vault.folders().iter().any(|f| f.name == "Doomed"));
         // irreversible: no undo entries captured
         assert!(confirmed.undo.is_empty());
+    }
+
+    #[test]
+    fn http_request_update_trash_and_undo() {
+        let (_root, mut vault, mut notes, mut http) = vaults();
+        let id = http.create_request("Original request", None).unwrap();
+        let outcome = execute_workspace_write(
+            &mut vault,
+            &mut notes,
+            &mut http,
+            "propose_workspace_changes",
+            &format!(
+                r#"{{"summary":"update http","operations":[
+                    {{"space":"http","kind":"item","action":"update","id":{id},"fields":{{"name":"Renamed request","url":"https://api.test/v2","method":"post"}}}},
+                    {{"space":"http","kind":"item","action":"trash","id":{id}}}
+                ]}}"#
+            ),
+        );
+        assert_eq!(outcome.result["applied"].as_array().unwrap().len(), 2);
+        let request = http.requests().iter().find(|r| r.id == id).unwrap();
+        assert_eq!(request.name, "Renamed request");
+        assert_eq!(request.url, "https://api.test/v2");
+        assert_eq!(request.method, "POST");
+        assert_eq!(request.is_deleted, 1);
+        let restored = ai_apply_undo(&mut vault, &mut notes, &mut http, &outcome.undo);
+        assert_eq!(restored, 2);
+        let request = http.requests().iter().find(|r| r.id == id).unwrap();
+        assert_eq!(request.name, "Original request");
+        assert_eq!(request.is_deleted, 0);
     }
 }

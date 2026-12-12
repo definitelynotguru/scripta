@@ -6336,7 +6336,7 @@ Current vault context:
 
     fn ai_undo_last_write(&mut self) {
         if let Some(batch) = self.ai_undo_stack.pop() {
-            let restored = scripta_core::ai_apply_undo(&mut self.vault, &mut self.notes, &batch);
+            let restored = scripta_core::ai_apply_undo(&mut self.vault, &mut self.notes, &mut self.http, &batch);
             self.refresh_after_vault_mutation();
             self.ai_status = format!("Undid {restored} AI change(s)");
         }
@@ -32601,7 +32601,7 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             ai_changed = true;
             continue;
         }
-        let outcome = scripta_core::execute_workspace_write(&mut s.vault, &mut s.notes, &request.name, &request.arguments);
+        let outcome = scripta_core::execute_workspace_write(&mut s.vault, &mut s.notes, &mut s.http, &request.name, &request.arguments);
         if !outcome.undo.is_empty() {
             s.ai_undo_stack.push(outcome.undo);
             s.ai_status = format!("Applied AI workspace changes — Undo is in the AI panel header");

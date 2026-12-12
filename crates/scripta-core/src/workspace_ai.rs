@@ -8,6 +8,7 @@
 
 use crate::model::{FragmentPatch, NewFragment, SnippetPatch};
 use crate::notes::{NotePatch, NotesVault};
+use crate::http::{HttpRequestPatch, HttpVault};
 use crate::vault::Vault;
 use serde_json::{json, Value};
 
@@ -63,7 +64,7 @@ pub fn workspace_write_tools_schema() -> Value {
             "type": "function",
             "function": {
                 "name": "propose_workspace_changes",
-                "description": "Apply requested reversible changes to EXISTING saved snippets and notes. Read items first with search_vault/read_vault_item. Supported item actions: update (fields name, description, content, isFavorites, folderId), trash and restore. Folder actions: create (fields name, parentId), update (fields name, parentId) and delete; folder delete removes descendant folders and trashes contained records and CANNOT be undone. For code, content updates the snippet's first fragment. Reversible effects are collected by task Undo. Permanent deletion, folder operations and HTTP definition edits are not supported here; tell the user instead of guessing.",
+                "description": "Apply requested reversible changes to EXISTING saved snippets and notes. Read items first with search_vault/read_vault_item. Supported item actions: update (fields name, description, content, isFavorites, folderId; HTTP also url and method), trash and restore. Folder actions: create (fields name, parentId), update (fields name, parentId) and delete; folder delete removes descendant folders and trashes contained records and CANNOT be undone. For code, content updates the snippet's first fragment. Reversible effects are collected by task Undo. Permanent deletion, folder operations and HTTP definition edits are not supported here; tell the user instead of guessing.",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -75,7 +76,7 @@ pub fn workspace_write_tools_schema() -> Value {
                             "items": {
                                 "type": "object",
                                 "properties": {
-                                    "space": { "type": "string", "enum": ["code", "notes"] },
+                                    "space": { "type": "string", "enum": ["code", "notes", "http"] },
                                     "kind": { "type": "string", "enum": ["item", "folder"] },
                                     "action": { "type": "string", "enum": ["create", "update", "trash", "restore", "delete"] },
                                     "id": { "type": "integer", "description": "Existing saved item ID." },
@@ -86,6 +87,8 @@ pub fn workspace_write_tools_schema() -> Value {
                                             "description": { "type": ["string", "null"] },
                                             "content": { "type": "string" },
                                             "isFavorites": { "type": "boolean" },
+                                            "url": { "type": "string", "description": "HTTP requests only." },
+                                            "method": { "type": "string", "description": "HTTP requests only, e.g. GET, POST." },
                                             "folderId": { "type": ["integer", "null"] }
                                         }
                                     }
@@ -129,6 +132,9 @@ pub enum UndoEntry {
     CreatedNoteFolder {
         id: crate::model::Id,
     },
+    HttpRequest {
+        before: crate::http::HttpRequest,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -154,6 +160,7 @@ fn invalid_args(hint: &str) -> WriteOutcome {
 pub fn execute_workspace_write(
     vault: &mut Vault,
     notes: &mut NotesVault,
+    http: &mut HttpVault,
     name: &str,
     arguments: &str,
 ) -> WriteOutcome {
@@ -172,7 +179,7 @@ pub fn execute_workspace_write(
     };
     match name {
         "create_workspace_items" => create_items(vault, notes, &args),
-        "propose_workspace_changes" => propose_changes(vault, notes, &args),
+        "propose_workspace_changes" => propose_changes(vault, notes, http, &args),
         _ => invalid_args("Unknown workspace write tool."),
     }
 }
@@ -273,7 +280,7 @@ fn create_items(vault: &mut Vault, notes: &mut NotesVault, args: &Value) -> Writ
     }
 }
 
-fn propose_changes(vault: &mut Vault, notes: &mut NotesVault, args: &Value) -> WriteOutcome {
+fn propose_changes(vault: &mut Vault, notes: &mut NotesVault, http: &mut HttpVault, args: &Value) -> WriteOutcome {
     let summary = args
         .get("summary")
         .and_then(Value::as_str)
@@ -364,8 +371,24 @@ fn propose_changes(vault: &mut Vault, notes: &mut NotesVault, args: &Value) -> W
             ("notes", "delete") if operation.get("kind").and_then(Value::as_str) == Some("folder") => {
                 notes.delete_folder(id).map_err(|error| error.to_string())
             }
+            ("http", "trash") if operation.get("kind").and_then(Value::as_str) != Some("folder") => {
+                apply_http(http, id, &mut undo, |http, id| {
+                    http.update_request(id, HttpRequestPatch { is_deleted: Some(1), ..Default::default() })
+                        .map_err(|error| error.to_string())
+                })
+            }
+            ("http", "restore") if operation.get("kind").and_then(Value::as_str) != Some("folder") => {
+                apply_http(http, id, &mut undo, |http, id| {
+                    http.update_request(id, HttpRequestPatch { is_deleted: Some(0), ..Default::default() })
+                        .map_err(|error| error.to_string())
+                })
+            }
+            ("http", "update") if operation.get("kind").and_then(Value::as_str) != Some("folder") => {
+                let fields = operation.get("fields").cloned().unwrap_or_else(|| json!({}));
+                apply_http(http, id, &mut undo, |http, id| update_http_fields(http, id, &fields))
+            }
             _ => Err(format!(
-                "Unsupported operation {space}/{action}: item update/trash/restore and folder create/update/delete are implemented for code and notes."
+                "Unsupported operation {space}/{action}: item update/trash/restore and folder create/update/delete are implemented for code and notes; HTTP supports item update/trash/restore."
             )),
         };
         match outcome {
@@ -493,6 +516,49 @@ fn apply_folder_update_notes(notes: &mut NotesVault, id: crate::model::Id, field
     Ok(())
 }
 
+
+fn apply_http(
+    http: &mut HttpVault,
+    id: crate::model::Id,
+    undo: &mut Vec<UndoEntry>,
+    apply: impl FnOnce(&mut HttpVault, crate::model::Id) -> Result<(), String>,
+) -> Result<(), String> {
+    let Some(before) = http.requests().iter().find(|request| request.id == id).cloned() else {
+        return Err("TARGET_UNAVAILABLE: read a live local target before proposing changes.".into());
+    };
+    apply(http, id)?;
+    undo.push(UndoEntry::HttpRequest { before });
+    Ok(())
+}
+
+fn update_http_fields(http: &mut HttpVault, id: crate::model::Id, fields: &Value) -> Result<(), String> {
+    let mut patch = HttpRequestPatch::default();
+    if let Some(name) = fields.get("name").and_then(Value::as_str) {
+        patch.name = Some(name.to_string());
+    }
+    if let Some(url) = fields.get("url").and_then(Value::as_str) {
+        patch.url = Some(url.to_string());
+    }
+    if let Some(method) = fields.get("method").and_then(Value::as_str) {
+        patch.method = Some(method.to_uppercase());
+    }
+    if let Some(favorite) = fields.get("isFavorites").and_then(Value::as_bool) {
+        patch.is_favorites = Some(u8::from(favorite));
+    }
+    if let Some(description) = fields.get("description").and_then(Value::as_str) {
+        patch.description = Some(description.to_string());
+    }
+    if fields.get("folderId").is_some() {
+        patch.folder_id = Some(
+            fields
+                .get("folderId")
+                .and_then(Value::as_i64)
+                .map(|value| value as crate::model::Id),
+        );
+    }
+    http.update_request(id, patch).map_err(|error| error.to_string())
+}
+
 fn update_snippet_fields(vault: &mut Vault, id: crate::model::Id, fields: &Value) -> Result<(), String> {
     let mut patch = SnippetPatch::default();
     if let Some(name) = fields.get("name").and_then(Value::as_str) {
@@ -582,12 +648,13 @@ fn update_note_fields(notes: &mut NotesVault, id: crate::model::Id, fields: &Val
 
 /// Apply a captured undo batch in reverse order, mirroring massCode's task
 /// Undo restoring pre-write state for reversible operations.
-pub fn apply_undo(vault: &mut Vault, notes: &mut NotesVault, entries: &[UndoEntry]) -> usize {
+pub fn apply_undo(vault: &mut Vault, notes: &mut NotesVault, http: &mut HttpVault, entries: &[UndoEntry]) -> usize {
     let mut restored = 0;
     for entry in entries.iter().rev() {
         let ok = match entry {
             UndoEntry::CreatedSnippet { id } => vault.trash_snippet(*id).is_ok(),
             UndoEntry::CreatedNote { id } => notes.trash_note(*id).is_ok(),
+            UndoEntry::HttpRequest { before } => restore_http(http, before).is_ok(),
             UndoEntry::Snippet { before } => restore_snippet(vault, before).is_ok(),
             UndoEntry::Note { before } => restore_note(notes, before).is_ok(),
             UndoEntry::CreatedSnippetFolder { id } => vault.delete_folder(*id).is_ok(),
@@ -618,6 +685,23 @@ pub fn apply_undo(vault: &mut Vault, notes: &mut NotesVault, entries: &[UndoEntr
         }
     }
     restored
+}
+
+fn restore_http(http: &mut HttpVault, before: &crate::http::HttpRequest) -> Result<(), String> {
+    http.update_request(
+        before.id,
+        HttpRequestPatch {
+            name: Some(before.name.clone()),
+            folder_id: Some(before.folder_id),
+            method: Some(before.method.clone()),
+            url: Some(before.url.clone()),
+            description: Some(before.description.clone()),
+            is_favorites: Some(before.is_favorites),
+            is_deleted: Some(before.is_deleted),
+            ..Default::default()
+        },
+    )
+    .map_err(|error| error.to_string())
 }
 
 fn restore_snippet(vault: &mut Vault, before: &crate::model::Snippet) -> Result<(), String> {
