@@ -2248,6 +2248,75 @@ fn snippet_imports_preserve_fragments_folders_tags_and_descriptions() {
     );
 }
 
+
+#[test]
+fn obsidian_import_preserves_markdown_folders_tags_and_warnings() {
+    let files = vec![
+        scripta_core::NoteImportFile {
+            name: "Rust Migration.md".into(),
+            relative_path: "Vault/Projects/Rust Migration.md".into(),
+            content: include_str!("../../../fixtures/obsidian/Vault/Projects/Rust Migration.md").into(),
+        },
+        scripta_core::NoteImportFile {
+            name: "Drawing.excalidraw.md".into(),
+            relative_path: "Vault/Sketches/Drawing.excalidraw.md".into(),
+            content: include_str!("../../../fixtures/obsidian/Vault/Sketches/Drawing.excalidraw.md").into(),
+        },
+    ];
+    let preview = scripta_core::preview_obsidian_import(&files);
+    assert_eq!(preview.notes, 1);
+    assert_eq!(preview.folders, vec![("Vault/Projects".to_string(), 1)]);
+    assert_eq!(preview.tags, vec!["migration", "rust"]);
+    assert!(
+        preview
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("frontmatter fields ignored: owner"))
+    );
+    assert!(
+        preview
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("Excalidraw Markdown skipped"))
+    );
+    assert!(
+        preview
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("wiki links kept"))
+    );
+    assert!(
+        preview
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("attachment references kept"))
+    );
+
+    let temp = tempfile::tempdir().unwrap();
+    let mut vault = scripta_core::NotesVault::open(temp.path()).unwrap();
+    let summary = scripta_core::apply_obsidian_import(&mut vault, &files).unwrap();
+    assert_eq!(summary.notes, 1);
+    assert_eq!(summary.folders, 3);
+    assert_eq!(summary.tags, 2);
+    let note = vault.note(summary.first_note.unwrap()).unwrap();
+    assert_eq!(note.name, "Rust Migration");
+    assert!(note.content.contains("# Rust Migration"));
+    assert!(note.content.contains("[[Architecture Notes]]"));
+    assert!(!note.content.contains("owner: platform"));
+    assert_eq!(note.tags.len(), 2);
+    let folder = vault
+        .folders()
+        .iter()
+        .find(|folder| folder.name == "Projects")
+        .unwrap();
+    assert_eq!(note.folder_id, Some(folder.id));
+    let markdown = std::fs::read_to_string(
+        temp.path().join("notes/Obsidian/Vault/Projects/Rust Migration.md"),
+    )
+    .unwrap();
+    assert!(markdown.contains("![diagram](attachments/diagram.png)"));
+}
+
 #[test]
 fn note_export_renders_html_and_pdf() {
     let temp = tempfile::tempdir().unwrap();

@@ -15,6 +15,7 @@ mod http_ws;
 mod markdown;
 mod math;
 mod model;
+mod note_import;
 mod notes;
 mod notes_export;
 mod notes_inspect;
@@ -65,6 +66,11 @@ pub use math::{MathLineResult, MathNotebook, MathSheet, evaluate_math_lines};
 pub use model::{
     ContentSortField, ContentSortOrder, Folder, FolderPatch, Fragment, FragmentPatch, Id,
     NewFragment, Snippet, SnippetPatch, SnippetQuery, Tag,
+};
+pub use note_import::{
+    NoteImportCandidate, NoteImportFile, NoteImportParseResult, NoteImportPreview,
+    NoteImportSummary, apply_obsidian_import, apply_obsidian_import_result,
+    parse_obsidian_markdown_files, preview_obsidian_import, preview_obsidian_import_result,
 };
 pub use notes::{
     Note, NotePatch, NoteQuery, NotesVault, parse_note_markdown, serialize_note_markdown,

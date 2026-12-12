@@ -92,7 +92,7 @@ fn invalid_import_chars(value: &str) -> String {
         .collect()
 }
 
-fn normalize_import_entry_name(value: Option<&str>, fallback: &str) -> String {
+pub(crate) fn normalize_import_entry_name(value: Option<&str>, fallback: &str) -> String {
     let mut name = invalid_import_chars(value.unwrap_or_default().trim());
     while name.starts_with('.') {
         name.remove(0);
@@ -136,7 +136,7 @@ fn normalize_import_entry_name(value: Option<&str>, fallback: &str) -> String {
     name
 }
 
-fn normalize_import_tag(value: Option<&str>) -> Option<String> {
+pub(crate) fn normalize_import_tag(value: Option<&str>) -> Option<String> {
     let normalized = value?
         .trim()
         .trim_start_matches('#')
@@ -146,7 +146,7 @@ fn normalize_import_tag(value: Option<&str>) -> Option<String> {
     (!normalized.is_empty()).then_some(normalized)
 }
 
-fn unique_strings(values: impl IntoIterator<Item = String>) -> Vec<String> {
+pub(crate) fn unique_strings(values: impl IntoIterator<Item = String>) -> Vec<String> {
     let mut seen = BTreeSet::new();
     let mut output = Vec::new();
     for value in values {

@@ -31,11 +31,11 @@ use rune_kit::{InputEdit, InputTransform, Kit, Markdown, MarkdownStyle, Menu};
 use scripta_core::{
     ContentSortField, ContentSortOrder, FolderPatch, FragmentPatch, HttpAuth, HttpHistorySnapshot,
     HttpImportFile, HttpImportPreview, HttpKeyValue, HttpRequest, HttpRequestPatch,
-    HttpResponseSnapshot, HttpRuntimeEvaluation, HttpVault, Id, NewFragment, Note, NotePatch,
-    NoteQuery, NotesVault, Snippet, SnippetImportFile, SnippetImportParseResult,
-    SnippetImportPreview, SnippetImportSource, SnippetPatch, SnippetQuery, Vault,
-    evaluate_http_runtime, evaluate_math_lines, execute_http_request_with_cookie_control,
-    export_notes_folder_site_with_previews,
+    HttpResponseSnapshot, HttpRuntimeEvaluation, HttpVault, Id, NewFragment, Note, NoteImportFile,
+    NoteImportParseResult, NoteImportPreview, NotePatch, NoteQuery, NotesVault, Snippet,
+    SnippetImportFile, SnippetImportParseResult, SnippetImportPreview, SnippetImportSource,
+    SnippetPatch, SnippetQuery, Vault, evaluate_http_runtime, evaluate_math_lines,
+    execute_http_request_with_cookie_control, export_notes_folder_site_with_previews,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -1559,6 +1559,7 @@ enum CommandPaletteTarget {
     ImportRaycastSnippets,
     ImportSnippetsLab,
     ImportGitHubGist,
+    ImportObsidian,
     NewMathSheet,
     NewDrawing,
     Preferences,
@@ -1581,6 +1582,13 @@ struct SnippetImportDialogState {
     parsed: Option<SnippetImportParseResult>,
     source_selected: bool,
     preview: SnippetImportPreview,
+}
+
+#[derive(Clone, Debug, Default)]
+struct NoteImportDialogState {
+    files: Vec<NoteImportFile>,
+    parsed: Option<NoteImportParseResult>,
+    preview: NoteImportPreview,
 }
 
 impl Default for SnippetImportDialogState {
@@ -1743,6 +1751,7 @@ struct State {
     http_import_dialog: Option<HttpImportDialogState>,
     snippet_import_dialog: Option<SnippetImportDialogState>,
     snippet_import_gist_edit: TextEdit,
+    note_import_dialog: Option<NoteImportDialogState>,
     command_palette_open: bool,
     command_palette_query: TextEdit,
     command_palette_index: usize,
@@ -2023,6 +2032,59 @@ fn collect_http_import_path(
     }
 }
 
+fn collect_note_import_dir(
+    root: &std::path::Path,
+    current: &std::path::Path,
+    output: &mut Vec<(String, Vec<u8>)>,
+) -> std::io::Result<()> {
+    let mut entries = std::fs::read_dir(current)?.collect::<std::io::Result<Vec<_>>>()?;
+    entries.sort_by_key(|entry| entry.file_name());
+    for entry in entries {
+        let path = entry.path();
+        let metadata = std::fs::symlink_metadata(&path)?;
+        if metadata.file_type().is_symlink() {
+            continue;
+        }
+        if metadata.is_dir() {
+            collect_note_import_dir(root, &path, output)?;
+        } else if metadata.is_file()
+            && path
+                .extension()
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("md"))
+        {
+            let relative = path.strip_prefix(root).unwrap_or(&path);
+            let relative = relative
+                .components()
+                .map(|component| component.as_os_str().to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+                .join("/");
+            output.push((relative, std::fs::read(&path)?));
+        }
+    }
+    Ok(())
+}
+
+fn collect_note_import_path(
+    path: &std::path::Path,
+    output: &mut Vec<(String, Vec<u8>)>,
+) -> std::io::Result<()> {
+    if path.is_dir() {
+        collect_note_import_dir(path, path, output)
+    } else if path
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("md"))
+    {
+        let name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "note.md".into());
+        output.push((name, std::fs::read(path)?));
+        Ok(())
+    } else {
+        Ok(())
+    }
+}
+
 impl State {
     fn open() -> Self {
         let root = std::env::var_os("MASSCODE_VAULT")
@@ -2184,6 +2246,7 @@ impl State {
             http_import_dialog: None,
             snippet_import_dialog: None,
             snippet_import_gist_edit: TextEdit::new(""),
+            note_import_dialog: None,
             command_palette_open: false,
             command_palette_query: TextEdit::new(""),
             command_palette_index: 0,
@@ -5553,6 +5616,110 @@ runtime:
         }
     }
 
+    fn open_note_import_dialog(&mut self) {
+        self.note_import_dialog = Some(NoteImportDialogState::default());
+        self.status = "Choose an Obsidian Markdown folder".into();
+    }
+
+    fn close_note_import_dialog(&mut self) {
+        self.note_import_dialog = None;
+    }
+
+    fn preview_note_import_data(&mut self, picked: Vec<(String, Vec<u8>)>) {
+        if picked.len() > 1000
+            || picked.iter().map(|(_, bytes)| bytes.len()).sum::<usize>() > 16 * 1024 * 1024
+        {
+            self.status = "Import failed: file count or size limit exceeded".into();
+            return;
+        }
+        let files = picked
+            .into_iter()
+            .map(|(name, bytes)| NoteImportFile {
+                relative_path: name.clone(),
+                name: name.rsplit('/').next().unwrap_or(&name).to_string(),
+                content: String::from_utf8_lossy(&bytes).into_owned(),
+            })
+            .collect::<Vec<_>>();
+        let Some(mut dialog) = self.note_import_dialog.take() else {
+            return;
+        };
+        dialog.files = files;
+        let parsed = scripta_core::parse_obsidian_markdown_files(&dialog.files);
+        dialog.preview = scripta_core::preview_obsidian_import_result(&parsed);
+        dialog.parsed = Some(parsed);
+        self.note_import_dialog = Some(dialog);
+        self.status = "Obsidian import preview ready".into();
+    }
+
+    fn import_note_dropped_files(&mut self, paths: &[PathBuf]) {
+        let mut picked = Vec::new();
+        for path in paths {
+            if let Err(error) = collect_note_import_path(path, &mut picked) {
+                self.status = format!("Import read failed: {error}");
+                return;
+            }
+        }
+        self.preview_note_import_data(picked);
+    }
+
+    fn import_obsidian_folder(&mut self, tx: &mut Tx) {
+        let mut options = FileDialogOptions::default();
+        options.title = "Choose Obsidian Markdown folder".into();
+        tx.open_folder(options, |s: &mut State, result, _: &mut Tx| {
+            let folder = match result {
+                Ok(Some(folder)) => folder,
+                Ok(None) => return,
+                Err(error) => {
+                    s.status = format!("Import dialog failed: {error}");
+                    return;
+                }
+            };
+            let mut picked = Vec::new();
+            match collect_note_import_dir(&folder, &folder, &mut picked) {
+                Ok(()) => s.preview_note_import_data(picked),
+                Err(error) => s.status = format!("Import read failed: {error}"),
+            }
+        });
+    }
+
+    fn apply_note_import_dialog(&mut self) {
+        let Some(dialog) = self.note_import_dialog.take() else {
+            return;
+        };
+        let parsed = dialog
+            .parsed
+            .clone()
+            .unwrap_or_else(|| scripta_core::parse_obsidian_markdown_files(&dialog.files));
+        match scripta_core::apply_obsidian_import_result(&mut self.notes, parsed) {
+            Ok(summary) => {
+                if let Some(note) = summary.first_note {
+                    self.selected_note_folder =
+                        self.notes.note(note).and_then(|note| note.folder_id);
+                    self.note_library_mode = NoteLibraryMode::All;
+                    self.refresh_note_visible();
+                    self.select_note(note);
+                } else {
+                    self.refresh_note_visible();
+                }
+                self.status = format!(
+                    "Imported {} notes{}{}",
+                    summary.notes,
+                    if summary.tags == 0 {
+                        String::new()
+                    } else {
+                        format!(" and {} tags", summary.tags)
+                    },
+                    if summary.warnings.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" ({} warnings)", summary.warnings.len())
+                    }
+                );
+            }
+            Err(error) => self.status = format!("Obsidian import failed: {error}"),
+        }
+    }
+
     fn apply_snippet_import_dialog(&mut self) {
         let Some(dialog) = self.snippet_import_dialog.take() else {
             return;
@@ -7513,6 +7680,11 @@ log: {log}"
                 subtitle: "Import a public Gist by URL".into(),
                 target: target.clone(),
             }),
+            CommandPaletteTarget::ImportObsidian => Some(CommandPaletteResult {
+                title: "Import Obsidian notes".into(),
+                subtitle: "Import a Markdown folder".into(),
+                target: target.clone(),
+            }),
             CommandPaletteTarget::NewMathSheet => Some(CommandPaletteResult {
                 title: "New math sheet".into(),
                 subtitle: "Create a math notebook sheet".into(),
@@ -7742,6 +7914,7 @@ log: {log}"
             CommandPaletteTarget::ImportRaycastSnippets,
             CommandPaletteTarget::ImportSnippetsLab,
             CommandPaletteTarget::ImportGitHubGist,
+            CommandPaletteTarget::ImportObsidian,
             CommandPaletteTarget::NewMathSheet,
             CommandPaletteTarget::NewDrawing,
             CommandPaletteTarget::Preferences,
@@ -8134,6 +8307,10 @@ log: {log}"
                 self.select_space(Space::Code);
                 self.open_snippet_import_dialog();
                 self.status = "Paste a public GitHub Gist URL".into();
+            }
+            CommandPaletteTarget::ImportObsidian => {
+                self.select_space(Space::Notes);
+                self.open_note_import_dialog();
             }
             CommandPaletteTarget::NewMathSheet => {
                 self.select_space(Space::Math);
@@ -12013,6 +12190,12 @@ fn notes_sidebar(s: &State) -> El {
                         .color(MC.text_strong)
                         .grow(1.0),
                 )
+                .child(small_icon_button(
+                    "import-notes".into(),
+                    &icons::UPLOAD,
+                    "Import notes",
+                    |s: &mut State, _: &mut Tx| s.open_note_import_dialog(),
+                ))
                 .child(small_icon_button(
                     "notes-dashboard-open".into(),
                     &icons::BLOCKS,
@@ -23329,6 +23512,296 @@ fn http_history_dialog_overlay(s: &State, window_width: f32, window_height: f32)
     )
 }
 
+fn note_import_dialog_overlay(s: &State, window_width: f32, window_height: f32) -> Option<El> {
+    let dialog = s.note_import_dialog.as_ref()?;
+    let file_names = dialog
+        .files
+        .iter()
+        .map(|file| file.relative_path.as_str())
+        .take(4)
+        .collect::<Vec<_>>()
+        .join(", ");
+    let more_files = dialog.files.len().saturating_sub(4);
+    let mut body = col().key("note-import-dialog-body").w_full().gap(8.0);
+
+    body = body.child(
+        row()
+            .key("note-import-dropzone")
+            .on_drop_files(|s: &mut State, files, _| s.import_note_dropped_files(files))
+            .w_full()
+            .h(58.0)
+            .px(10.0)
+            .center_y()
+            .gap(8.0)
+            .radius(5.0)
+            .fill(MC.editor)
+            .child(
+                col()
+                    .grow(1.0)
+                    .gap(2.0)
+                    .child(
+                        text("Obsidian Markdown folder")
+                            .font(type_::BODY)
+                            .color(MC.text_strong),
+                    )
+                    .child(
+                        text("Choose or drop .md files and folders")
+                            .font(type_::LABEL)
+                            .color(MC.faint),
+                    ),
+            )
+            .child(
+                row()
+                    .key("note-import-choose-folder")
+                    .role("button")
+                    .label("Choose Obsidian import folder")
+                    .focusable(true)
+                    .h(28.0)
+                    .px(11.0)
+                    .center()
+                    .radius(5.0)
+                    .fill(MC.hover)
+                    .hover(MC.border)
+                    .on_press(|s: &mut State, tx: &mut Tx| s.import_obsidian_folder(tx))
+                    .child(text("Choose folder").font(type_::LABEL).color(MC.text)),
+            ),
+    );
+
+    if dialog.parsed.is_some() {
+        body = body.child(
+            col()
+                .key("note-import-source-files")
+                .w_full()
+                .gap(2.0)
+                .child(
+                    text(if dialog.files.is_empty() {
+                        "Source files: none".into()
+                    } else if more_files == 0 {
+                        format!("Source files: {file_names}")
+                    } else {
+                        format!("Source files: {file_names} +{more_files} more")
+                    })
+                    .font(type_::BODY)
+                    .color(MC.muted)
+                    .truncate(),
+                )
+                .child(
+                    text("Review the notes before writing them into the vault.")
+                        .font(type_::LABEL)
+                        .color(MC.faint),
+                ),
+        );
+
+        let stat = |key: &'static str, label: &'static str, value: usize| {
+            col()
+                .key(key)
+                .grow(1.0)
+                .px(9.0)
+                .py(7.0)
+                .gap(1.0)
+                .radius(5.0)
+                .fill(MC.editor)
+                .child(text(label).font(type_::LABEL).color(MC.faint))
+                .child(
+                    text(value.to_string())
+                        .font(type_::TITLE)
+                        .color(MC.text_strong),
+                )
+        };
+        body = body.child(
+            row()
+                .key("note-import-summary")
+                .w_full()
+                .gap(7.0)
+                .child(stat(
+                    "note-import-summary-notes",
+                    "Notes",
+                    dialog.preview.notes,
+                ))
+                .child(stat(
+                    "note-import-summary-folders",
+                    "Folders",
+                    dialog.preview.folders.len(),
+                ))
+                .child(stat(
+                    "note-import-summary-tags",
+                    "Tags",
+                    dialog.preview.tags.len(),
+                )),
+        );
+
+        body = body.child(text("Folders").font(type_::LABEL).color(MC.text_strong));
+        if dialog.preview.folders.is_empty() {
+            body = body.child(
+                text("Notes will be imported into the Obsidian collection root.")
+                    .font(type_::BODY)
+                    .color(MC.faint),
+            );
+        }
+        for (index, (folder, count)) in dialog.preview.folders.iter().enumerate() {
+            body = body.child(
+                row()
+                    .key(format!("note-import-folder-{index}"))
+                    .w_full()
+                    .h(27.0)
+                    .px(8.0)
+                    .center_y()
+                    .radius(4.0)
+                    .fill(MC.editor)
+                    .child(
+                        text(folder.clone())
+                            .font(type_::BODY)
+                            .color(MC.text)
+                            .truncate()
+                            .grow(1.0),
+                    )
+                    .child(
+                        text(format!("{count} notes"))
+                            .font(type_::LABEL)
+                            .color(MC.faint),
+                    ),
+            );
+        }
+
+        body = body.child(text("Tags").font(type_::LABEL).color(MC.text_strong));
+        body = body.child(
+            text(if dialog.preview.tags.is_empty() {
+                "No tags will be imported.".into()
+            } else {
+                dialog.preview.tags.join(", ")
+            })
+            .key("note-import-tags")
+            .font(type_::BODY)
+            .color(MC.muted)
+            .w_full(),
+        );
+
+        if !dialog.preview.warnings.is_empty() {
+            body = body.child(text("Warnings").font(type_::LABEL).color(MC.text_strong));
+            for (index, warning) in dialog.preview.warnings.iter().enumerate() {
+                body = body.child(
+                    text(format!("• {warning}"))
+                        .key(format!("note-import-warning-{index}"))
+                        .font(type_::LABEL)
+                        .color(rgb(185, 120, 30))
+                        .w_full(),
+                );
+            }
+        }
+    }
+
+    let dialog_ui = col()
+        .key("note-import-dialog")
+        .role("dialog")
+        .label("Import notes")
+        .w(640.0)
+        .h(500.0)
+        .px(13.0)
+        .py(11.0)
+        .gap(9.0)
+        .radius(7.0)
+        .fill(MC.list)
+        .border(1.0, MC.border)
+        .on_press(|_: &mut State, _: &mut Tx| {})
+        .child(
+            row()
+                .key("note-import-dialog-title-row")
+                .w_full()
+                .h(29.0)
+                .center_y()
+                .child(
+                    text("Import")
+                        .font(type_::TITLE)
+                        .color(MC.text_strong)
+                        .grow(1.0),
+                )
+                .child(
+                    row()
+                        .key("note-import-close")
+                        .role("button")
+                        .label("Close import preview")
+                        .focusable(true)
+                        .w(26.0)
+                        .h(24.0)
+                        .center()
+                        .radius(4.0)
+                        .fill(MC.hover)
+                        .hover(MC.border)
+                        .on_press(|s: &mut State, _: &mut Tx| s.close_note_import_dialog())
+                        .child(text("×").font(type_::BODY).color(MC.text)),
+                ),
+        )
+        .child(
+            col()
+                .key("note-import-preview-scroll")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .scroll(ScrollSpec::default())
+                .child(body),
+        )
+        .child(
+            row()
+                .key("note-import-dialog-actions")
+                .w_full()
+                .h(32.0)
+                .center_y()
+                .gap(8.0)
+                .child(spacer())
+                .child(
+                    row()
+                        .key("note-import-cancel")
+                        .role("button")
+                        .label("Cancel import")
+                        .focusable(true)
+                        .h(29.0)
+                        .px(12.0)
+                        .center()
+                        .radius(5.0)
+                        .fill(MC.hover)
+                        .hover(MC.border)
+                        .on_press(|s: &mut State, _: &mut Tx| s.close_note_import_dialog())
+                        .child(text("Cancel").font(type_::LABEL).color(MC.text)),
+                )
+                .child({
+                    let importable = dialog.preview.notes > 0;
+                    row()
+                        .key("note-import-apply")
+                        .role("button")
+                        .label("Apply notes import")
+                        .focusable(true)
+                        .h(29.0)
+                        .px(12.0)
+                        .center()
+                        .radius(5.0)
+                        .fill(if importable { MC.accent } else { MC.hover })
+                        .hover(if importable { MC.accent } else { MC.hover })
+                        .on_press(move |s: &mut State, _: &mut Tx| {
+                            if importable {
+                                s.apply_note_import_dialog();
+                            }
+                        })
+                        .child(text("Import").font(type_::LABEL).color(if importable {
+                            rgb(255, 255, 255)
+                        } else {
+                            MC.faint
+                        }))
+                }),
+        );
+
+    Some(
+        row()
+            .key("note-import-backdrop")
+            .absolute(0.0, 0.0)
+            .w(window_width)
+            .h(window_height)
+            .fill(rgb(0, 0, 0).alpha(0.45))
+            .center()
+            .on_press(|s: &mut State, _: &mut Tx| s.close_note_import_dialog())
+            .child(dialog_ui),
+    )
+}
+
 fn snippet_import_dialog_overlay(s: &State, window_width: f32, window_height: f32) -> Option<El> {
     let dialog = s.snippet_import_dialog.as_ref()?;
     let file_names = dialog
@@ -24672,7 +25145,8 @@ fn command_palette_overlay(s: &State, window_width: f32, window_height: f32) -> 
             | CommandPaletteTarget::ImportVSCodeSnippets
             | CommandPaletteTarget::ImportRaycastSnippets
             | CommandPaletteTarget::ImportSnippetsLab
-            | CommandPaletteTarget::ImportGitHubGist => "⇪",
+            | CommandPaletteTarget::ImportGitHubGist
+            | CommandPaletteTarget::ImportObsidian => "⇪",
             CommandPaletteTarget::NewMathSheet => "∑",
             CommandPaletteTarget::OpenHttpSettings | CommandPaletteTarget::Preferences => "⚙",
             CommandPaletteTarget::OpenHttpEnvironments => "◎",
@@ -24957,6 +25431,9 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     let (window_width, window_height) = cx.window_size();
     if let Some(picker) = language_picker_overlay(s, window_height) {
         overlays.push(picker);
+    }
+    if let Some(import) = note_import_dialog_overlay(s, window_width, window_height) {
+        overlays.push(import);
     }
     if let Some(import) = snippet_import_dialog_overlay(s, window_width, window_height) {
         overlays.push(import);

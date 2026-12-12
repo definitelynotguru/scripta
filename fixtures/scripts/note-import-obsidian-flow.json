@@ -1,0 +1,37 @@
+[
+  {
+    "t": 0.1,
+    "type": "tap",
+    "key": "space-notes"
+  },
+  {
+    "t": 0.35,
+    "type": "tap",
+    "key": "import-notes"
+  },
+  {
+    "t": 0.65,
+    "type": "tap",
+    "key": "note-import-choose-folder"
+  },
+  {
+    "t": 0.95,
+    "type": "file-dialog",
+    "path": "/home/ubuntu/repos/scripta/fixtures/obsidian/Vault"
+  },
+  {
+    "t": 1.7,
+    "type": "mark",
+    "name": "preview"
+  },
+  {
+    "t": 1.85,
+    "type": "tap",
+    "key": "note-import-apply"
+  },
+  {
+    "t": 2.3,
+    "type": "mark",
+    "name": "done"
+  }
+]
