@@ -4430,3 +4430,54 @@ mod formatter_support {
         assert!(format_json_native("{not json").is_err());
     }
 }
+
+mod license_support {
+    use scripta_core::{LicenseStore, verify_license_key};
+
+    // Real keys issued by massCode's license script for its own test suite
+    // (src/main/license/__tests__/license.test.ts), so verification here is
+    // byte-identical to upstream behavior.
+    const VALID_KEY: &str = "eyJuYW1lIjoiVGVzdCBVc2VyIiwiZW1haWwiOiJ0ZXN0QGV4YW1wbGUuY29tIiwiaXNzdWVkQXQiOiIyMDI2LTA2LTEyIn0.C7HJmtCZI6KRGSFF1WmwAVDys2t_dP-jWBDXLGOiqjI6tQCMIqZIUFfZm5kOwR1lf1KHtzfv3NnB5sFV6H5TCQ";
+    const EMAIL_ONLY_KEY: &str = "eyJlbWFpbCI6Im9ubHlAZXhhbXBsZS5jb20iLCJpc3N1ZWRBdCI6IjIwMjYtMDYtMTIifQ.xtJVJrjHSIgaTaD47cKV_kmUbxvdGcEZNklOe1phE670m52XkBjTSba8IglWdpW1TL87UwoUQg2cw2QBR0aiDQ";
+    const NAME_ONLY_KEY: &str = "eyJuYW1lIjoiTm8gRW1haWwiLCJpc3N1ZWRBdCI6IjIwMjYtMDYtMTIifQ.h3nngjQxRxc5RzhvrzBCbCoBDrTCKwbyiNf4fkoIjIBlf4hXhu3I3L5yb8MVwSMmAaInscj-lZk99sQGwFuKDA";
+
+    #[test]
+    fn verifies_upstream_test_vectors() {
+        let payload = verify_license_key(VALID_KEY).expect("valid key");
+        assert_eq!(payload.email, "test@example.com");
+        assert_eq!(payload.name.as_deref(), Some("Test User"));
+        assert_eq!(payload.issued_at.as_deref(), Some("2026-06-12"));
+        let email_only = verify_license_key(EMAIL_ONLY_KEY).expect("email-only key");
+        assert_eq!(email_only.email, "only@example.com");
+        assert_eq!(email_only.name, None);
+    }
+
+    #[test]
+    fn rejects_invalid_keys() {
+        assert!(verify_license_key(NAME_ONLY_KEY).is_none(), "signed but missing email");
+        assert!(verify_license_key("garbage").is_none());
+        assert!(verify_license_key("a.b").is_none());
+        // cryptographically valid signature from a foreign key
+        assert!(verify_license_key("eyJlbWFpbCI6ImZha2VAZXhhbXBsZS5jb20ifQ.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA").is_none());
+    }
+
+    #[test]
+    fn store_activates_and_applies_tamper_insurance() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("license.json");
+        let mut store = LicenseStore::open_at(path.clone()).expect("open");
+        assert!(!store.is_active());
+        assert!(!store.activate("invalid"), "invalid key activates nothing");
+        assert!(!store.is_active());
+        assert!(store.activate(VALID_KEY));
+        assert!(store.is_active());
+        assert_eq!(store.license().email.as_deref(), Some("test@example.com"));
+        // persists across reopen
+        let store = LicenseStore::open_at(path.clone()).expect("reopen");
+        assert!(store.is_active());
+        // upstream insurance: a manually-tampered stored key resets
+        std::fs::write(&path, r#"{"key":"tampered","name":"X","email":"x@y.z"}"#).expect("write");
+        let store = LicenseStore::open_at(path).expect("reopen tampered");
+        assert!(!store.is_active(), "tampered key must reset");
+    }
+}

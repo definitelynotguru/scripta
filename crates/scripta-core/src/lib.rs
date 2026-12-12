@@ -26,6 +26,7 @@ mod notes_inspect;
 mod preferences;
 pub mod ai;
 mod formatter;
+mod license;
 mod i18n;
 pub mod locale_data;
 mod semantic;
@@ -118,6 +119,7 @@ pub use notes_inspect::{
 pub use preferences::{AppPreferences, PreferencesStore};
 pub use semantic::{CorpusEntry, Embedder, FastEmbedder, SemanticIndex, keyword_score};
 pub use i18n::{locale_names, resolve_locale, system_locale, translate};
+pub use license::{LicensePayload, LicenseStore, StoredLicense, verify_license_key};
 pub use formatter::{FormatOutcome, format_code, format_json_native, is_formattable_language, parser_for_language};
 pub use ai::{AiConversation, AiMessage, AiProfile, AiSettings, AiSettingsStore, default_url as ai_default_url, is_local_provider, list_models as ai_list_models, provider_label as ai_provider_label, stream_chat as ai_stream_chat, AI_PROVIDERS};
 

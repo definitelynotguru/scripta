@@ -1881,6 +1881,9 @@ struct State {
     update_manual: bool,
     update_next_check: f64,
     sponsor_index: usize,
+    license_store: Option<scripta_core::LicenseStore>,
+    license_input: TextEdit,
+    license_feedback: Option<String>,
     http_runner_receiver: Option<std::sync::mpsc::Receiver<HttpRunnerResult>>,
     http_devtools_open: bool,
     http_devtools_tab: u8,
@@ -2518,6 +2521,9 @@ impl State {
             update_manual: false,
             update_next_check: 5.0,
             sponsor_index: usize::MAX,
+            license_store: scripta_core::LicenseStore::open_default().ok(),
+            license_input: TextEdit::default(),
+            license_feedback: None,
             http_runner_receiver: None,
             http_devtools_open: false,
             http_devtools_tab: 0,
@@ -5944,6 +5950,34 @@ runtime:
         entries
     }
 
+
+    fn license_active(&self) -> bool {
+        self.license_store.as_ref().is_some_and(|store| store.is_active())
+    }
+
+    fn license_activate(&mut self) {
+        let key = self.license_input.text.trim().to_string();
+        if key.is_empty() {
+            return;
+        }
+        let mut store = match self.license_store.take() {
+            Some(store) => store,
+            None => match scripta_core::LicenseStore::open_default() {
+                Ok(store) => store,
+                Err(_) => return,
+            },
+        };
+        // verify the key offline against massCode's public key, exactly like upstream
+        if store.activate(&key) {
+            self.license_input.replace_text_recorded("");
+            self.license_feedback = None;
+            self.license_store = Some(store);
+            self.status = "License activated — thank you for your support".into();
+        } else {
+            self.license_feedback = Some("Invalid license key".into());
+            self.license_store = Some(store);
+        }
+    }
 
     fn ai_store(&mut self) -> &mut scripta_core::AiSettingsStore {
         if self.ai_store.is_none() {
@@ -11453,7 +11487,9 @@ fn space_rail(s: &State) -> El {
                 .on_press(|s: &mut State, _: &mut Tx| s.toggle_ai_panel())
                 .child(icon(&icons::ZAP, 19.0).color(if s.ai_panel_open { MC.accent } else { MC.muted })),
         )
-        .child(
+        .child(if s.license_active() {
+            col().key("rail-sponsor-empty").size(1.0, 1.0)
+        } else {
             col()
                 .key("rail-sponsor")
                 .role("button")
@@ -11468,8 +11504,8 @@ fn space_rail(s: &State) -> El {
                 .hover(MC.hover)
                 .press(MC.selected)
                 .on_press(|_s: &mut State, _: &mut Tx| open_external(SPONSOR_URL))
-                .child(text("♥").font(type_::BODY).color(MC.danger)),
-        )
+                .child(text("♥").font(type_::BODY).color(MC.danger))
+        })
         .child(
             row()
                 .key("open-preferences")
@@ -25644,7 +25680,7 @@ fn settings_menu_row(
 
 fn settings_space(s: &State) -> El {
     const SECTIONS: &[&str] = &[
-        "General", "HTTP", "Storage", "About", "Notes", "Math", "Editor", "API", "Appearance", "Search", "AI",
+        "General", "HTTP", "Storage", "About", "Notes", "Math", "Editor", "API", "Appearance", "Search", "AI", "Supporter",
     ];
     let mut section_rows = col().key("settings-sections").w_full().gap(1.0);
     for (index, name) in SECTIONS.iter().enumerate() {
@@ -26799,6 +26835,89 @@ fn settings_space(s: &State) -> El {
                         .color(MC.faint),
                 )
                 .into()
+        }
+        11 => {
+            let active = s.license_active();
+            let license = s.license_store.as_ref().map(|store| store.license().clone());
+            let mut pane = col()
+                .key("settings-supporter")
+                .w_full()
+                .gap(10.0)
+                .child(text("Supporter").font(type_::TITLE).color(MC.text_strong));
+            if active {
+                let label = match &license {
+                    Some(license) => match (license.name.clone(), license.email.clone()) {
+                        (Some(name), Some(email)) => format!("Active for {name} ({email})"),
+                        (Some(name), None) => format!("Active for {name}"),
+                        (None, Some(email)) => format!("Active for {email}"),
+                        (None, None) => "License active".to_string(),
+                    },
+                    None => "License active".to_string(),
+                };
+                pane = pane
+                    .child(text(label).font(type_::BODY).color(MC.success))
+                    .child(text("Thank you for supporting the project. Your license was verified offline with the maintainer's public key, exactly like massCode.").font(type_::LABEL).color(MC.faint));
+            } else {
+                pane = pane
+                    .child(text("License key").font(type_::LABEL).color(MC.text))
+                    .child(
+                        row()
+                            .w_full()
+                            .gap(8.0)
+                            .child(
+                                text_input(&s.license_input, type_::BODY.mono())
+                                    .key("settings-license-key")
+                                    .label("Supporter license key")
+                                    .single_line()
+                                    .w(420.0)
+                                    .px(8.0)
+                                    .py(6.0)
+                                    .fill(MC.editor)
+                                    .border(1.0, MC.border)
+                                    .radius(4.0)
+                                    .color(MC.text)
+                                    .on_edit(|s: &mut State| &mut s.license_input),
+                            )
+                            .child(
+                                row()
+                                    .key("settings-license-activate")
+                                    .role("button")
+                                    .label("Activate license")
+                                    .focusable(true)
+                                    .h(30.0)
+                                    .px(10.0)
+                                    .center_y()
+                                    .radius(5.0)
+                                    .fill(MC.accent)
+                                    .hover(MC.hover)
+                                    .on_press(|s: &mut State, _: &mut Tx| s.license_activate())
+                                    .child(text("Activate").font(type_::LABEL).color(Color::WHITE)),
+                            ),
+                    )
+                    .child(text("Enter the license key you received after donating. Keys are Ed25519-signed and verified fully offline, identical to massCode.").font(type_::LABEL).color(MC.faint))
+                    .child(
+                        row()
+                            .key("settings-license-request")
+                            .role("button")
+                            .label("Request license key by email")
+                            .focusable(true)
+                            .h(30.0)
+                            .px(10.0)
+                            .center_y()
+                            .radius(5.0)
+                            .fill(MC.list)
+                            .hover(MC.hover)
+                            .on_press(|_s: &mut State, _: &mut Tx| {
+                                open_external("mailto:reshetov.art@gmail.com?subject=massCode%20supporter%20key%20request")
+                            })
+                            .child(text("Request key by email").font(type_::LABEL).color(MC.text)),
+                    )
+                    .child(text("After donating, email the maintainer to receive your key.").font(type_::LABEL).color(MC.faint));
+                if let Some(feedback) = &s.license_feedback {
+                    pane = pane.child(text(feedback.clone()).font(type_::LABEL).color(MC.danger));
+                }
+            }
+            pane.into()
         }
         _ => col()
             .key("settings-about")

@@ -25,6 +25,7 @@ url = "2"
 graphql-parser = "0.4"
 walkdir = "2"
 base64 = "0.22"
+ed25519-dalek = "2"
 resvg = "0.50"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
 sha2 = "0.10"
