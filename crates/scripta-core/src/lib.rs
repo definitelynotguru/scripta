@@ -34,8 +34,9 @@ pub use error::{CoreError, Result};
 pub use http::{
     HttpAuth, HttpCollectionConfig, HttpCollectionResolution, HttpCollectionScope,
     HttpCookieRecord, HttpEnvironment, HttpFolder, HttpFolderPatch, HttpFormDataEntry,
-    HttpHistoryRecord, HttpKeyValue, HttpRequest, HttpRequestPatch, HttpRequestQuery,
-    HttpResponseSnapshot, HttpRuntimeAssertion, HttpRuntimeEvaluation, HttpRuntimeExtraction,
+    HttpHistoryRecord, HttpHistoryRequestSnapshot, HttpHistorySnapshot, HttpKeyValue,
+    HttpRequest, HttpRequestPatch, HttpRequestQuery, HttpResponseSnapshot, HttpRuntimeAssertion,
+    HttpRuntimeEvaluation, HttpRuntimeExtraction,
     HttpRuntimeResult, HttpVault, apply_http_collection, build_http_axios_preview,
     build_http_curl_preview, build_http_fetch_preview, build_http_raw_preview,
     build_http_websocket_connect_input, clear_http_cookies, delete_http_cookie_record,

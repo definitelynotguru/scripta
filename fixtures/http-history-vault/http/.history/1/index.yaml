@@ -1,0 +1,9 @@
+- id: 1796991866858
+  requestId: 1
+  method: GET
+  url: https://api.masscode.io/products?limit=25
+  status: 200
+  durationMs: 42
+  sizeBytes: 57
+  requestedAt: 1796991866858
+  snapshotFile: 1796991866858.json

@@ -1,0 +1,36 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://api.masscode.io/products?limit=25",
+    "headers": [
+      {
+        "key": "accept",
+        "value": "application/json",
+        "enabled": true
+      },
+      {
+        "key": "x-demo-space",
+        "value": "masscode",
+        "enabled": true
+      }
+    ],
+    "body": "",
+    "truncated": false
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      {
+        "key": "content-type",
+        "value": "application/json"
+      },
+      {
+        "key": "x-demo",
+        "value": "masscode"
+      }
+    ],
+    "body": "{\n  \"ok\": true,\n  \"products\": [\n    \"snippets\"\n  ]\n}",
+    "bodyKind": "json",
+    "truncated": false
+  }
+}

@@ -245,6 +245,23 @@ pub struct HttpHistoryRecord {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct HttpHistoryRequestSnapshot {
+    pub method: String,
+    pub url: String,
+    pub headers: Vec<HttpKeyValue>,
+    pub body: String,
+    pub truncated: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HttpHistorySnapshot {
+    pub request: HttpHistoryRequestSnapshot,
+    pub response: HttpResponseSnapshot,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct HttpResponseSnapshot {
     pub status: Option<u16>,
     pub headers: Vec<HttpKeyValue>,
@@ -2139,11 +2156,11 @@ impl HttpVault {
         entries
     }
 
-    /// Read a persisted response snapshot for a history record.
+    /// Read a persisted request/response snapshot for a history record.
     ///
     /// # Errors
     /// Returns an error when the referenced snapshot cannot be read or decoded.
-    pub fn history_snapshot(&self, entry: &HttpHistoryRecord) -> Result<HttpResponseSnapshot> {
+    pub fn history_full_snapshot(&self, entry: &HttpHistoryRecord) -> Result<HttpHistorySnapshot> {
         let request_id = entry
             .request_id
             .ok_or(CoreError::InvalidInput("history record has no request id"))?;
@@ -2162,14 +2179,16 @@ impl HttpVault {
             .join(request_id.to_string())
             .join(file);
         let source = fs::read_to_string(&path).map_err(|error| CoreError::io(&path, error))?;
-        let snapshot = serde_json::from_str::<serde_json::Value>(&source)
-            .map_err(|error| CoreError::Serialize(format!("{}: {error}", path.display())))?;
-        let response = snapshot
-            .get("response")
-            .cloned()
-            .ok_or(CoreError::InvalidInput("history snapshot response missing"))?;
-        serde_json::from_value(response)
+        serde_json::from_str(&source)
             .map_err(|error| CoreError::Serialize(format!("{}: {error}", path.display())))
+    }
+
+    /// Read a persisted response snapshot for a history record.
+    ///
+    /// # Errors
+    /// Returns an error when the referenced snapshot cannot be read or decoded.
+    pub fn history_snapshot(&self, entry: &HttpHistoryRecord) -> Result<HttpResponseSnapshot> {
+        Ok(self.history_full_snapshot(entry)?.response)
     }
 
     /// Execute one HTTP request with active-environment `{{variable}}` interpolation.

@@ -508,6 +508,23 @@ fn http_space_stores_and_executes_markdown_requests() {
     let snapshot = http.history_snapshot(&entries[0]).unwrap();
     assert_eq!(snapshot.status, Some(200));
     assert!(snapshot.body.contains("\"ok\":true"));
+    let full_snapshot = http.history_full_snapshot(&entries[0]).unwrap();
+    assert_eq!(full_snapshot.request.method, "GET");
+    assert!(
+        full_snapshot
+            .request
+            .url
+            .ends_with("/products?category=bags")
+    );
+    assert!(!full_snapshot.request.url.contains("{{"));
+    assert!(
+        full_snapshot
+            .request
+            .headers
+            .iter()
+            .any(|header| header.key == "accept" && header.value == "application/json")
+    );
+    assert_eq!(full_snapshot.response, snapshot);
 
     let reloaded = scripta_core::HttpVault::open(temp.path()).unwrap();
     assert_eq!(reloaded.request(request).unwrap().name, "Filter bags");

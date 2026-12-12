@@ -29,11 +29,11 @@ use rune::{
 use rune_highlights::{Highlighter, Lang};
 use rune_kit::{InputEdit, InputTransform, Kit, Markdown, MarkdownStyle, Menu};
 use scripta_core::{
-    ContentSortField, ContentSortOrder, FolderPatch, FragmentPatch, HttpAuth, HttpKeyValue,
-    HttpRequest, HttpRequestPatch, HttpResponseSnapshot, HttpRuntimeEvaluation, HttpVault, Id,
-    NewFragment, Note, NotePatch, NoteQuery, NotesVault, Snippet, SnippetPatch, SnippetQuery,
-    Vault, evaluate_http_runtime, evaluate_math_lines, execute_http_request_with_cookie_control,
-    export_notes_folder_site_with_previews,
+    ContentSortField, ContentSortOrder, FolderPatch, FragmentPatch, HttpAuth, HttpHistorySnapshot,
+    HttpKeyValue, HttpRequest, HttpRequestPatch, HttpResponseSnapshot, HttpRuntimeEvaluation,
+    HttpVault, Id, NewFragment, Note, NotePatch, NoteQuery, NotesVault, Snippet, SnippetPatch,
+    SnippetQuery, Vault, evaluate_http_runtime, evaluate_math_lines,
+    execute_http_request_with_cookie_control, export_notes_folder_site_with_previews,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -1675,6 +1675,9 @@ struct State {
     http_preview_interpolate: bool,
     http_response: Option<HttpResponseSnapshot>,
     http_response_body_edit: TextEdit,
+    http_history_dialog: Option<(scripta_core::HttpHistoryRecord, HttpHistorySnapshot)>,
+    http_history_dialog_request_tab: bool,
+    http_history_dialog_edit: TextEdit,
     http_response_duration_ms: Option<u64>,
     http_response_size_bytes: Option<u64>,
     http_runtime_evaluation: Option<HttpRuntimeEvaluation>,
@@ -1886,6 +1889,40 @@ fn load_persisted_ui(root: &std::path::Path) -> PersistedUi {
         .unwrap_or_default()
 }
 
+fn http_history_headers_text(headers: &[HttpKeyValue]) -> String {
+    headers
+        .iter()
+        .map(|header| format!("{}: {}", header.key, header.value))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn http_history_snapshot_content(request_tab: bool, snapshot: &HttpHistorySnapshot) -> String {
+    if request_tab {
+        format!(
+            "{} {}\n{}\n\n{}",
+            snapshot.request.method,
+            snapshot.request.url,
+            http_history_headers_text(&snapshot.request.headers),
+            snapshot.request.body
+        )
+    } else {
+        format!(
+            "{}\n{}\n\n{}",
+            snapshot
+                .response
+                .status
+                .map_or_else(String::new, |status| status.to_string()),
+            http_history_headers_text(&snapshot.response.headers),
+            snapshot
+                .response
+                .error
+                .as_deref()
+                .unwrap_or(&snapshot.response.body)
+        )
+    }
+}
+
 impl State {
     fn open() -> Self {
         let root = std::env::var_os("MASSCODE_VAULT")
@@ -2012,6 +2049,9 @@ impl State {
             http_preview_interpolate: true,
             http_response: None,
             http_response_body_edit: TextEdit::new(""),
+            http_history_dialog: None,
+            http_history_dialog_request_tab: false,
+            http_history_dialog_edit: TextEdit::new(""),
             http_response_duration_ms: None,
             http_response_size_bytes: None,
             http_runtime_evaluation: None,
@@ -5834,28 +5874,26 @@ runtime:
         }
     }
 
-    fn restore_http_history_entry(
-        &mut self,
-        request_id: Id,
-        entry: scripta_core::HttpHistoryRecord,
-    ) {
+    fn open_http_history_entry(&mut self, request_id: Id, entry: scripta_core::HttpHistoryRecord) {
         if self.http_selected != Some(request_id) {
             return;
         }
-        match self.http.history_snapshot(&entry) {
+        match self.http.history_full_snapshot(&entry) {
             Ok(snapshot) => {
-                self.http_response_size_bytes = Some(snapshot.body.len() as u64);
-                self.http_response = Some(snapshot);
-                self.http_response_duration_ms = Some(entry.duration_ms);
-                self.http_response_tab = HttpResponseTab::Response;
-                self.status = format!(
-                    "History snapshot restored ({})",
-                    entry
-                        .status
-                        .map_or_else(|| "error".into(), |status| status.to_string())
-                );
+                self.http_history_dialog_request_tab = false;
+                self.http_history_dialog_edit
+                    .replace_text(http_history_snapshot_content(false, &snapshot));
+                self.http_history_dialog = Some((entry, snapshot));
             }
-            Err(error) => self.status = format!("History restore failed: {error}"),
+            Err(error) => self.status = format!("History snapshot failed: {error}"),
+        }
+    }
+
+    fn select_http_history_dialog_tab(&mut self, request_tab: bool) {
+        self.http_history_dialog_request_tab = request_tab;
+        if let Some((_, snapshot)) = &self.http_history_dialog {
+            self.http_history_dialog_edit
+                .replace_text(http_history_snapshot_content(request_tab, snapshot));
         }
     }
 
@@ -19352,7 +19390,7 @@ fn http_detail(s: &State) -> El {
                     row()
                         .key(format!("http-history-{}", entry.id))
                         .role("button")
-                        .label("Restore history snapshot")
+                        .label("Open history snapshot")
                         .focusable(true)
                         .h(29.0)
                         .px(10.0)
@@ -19360,7 +19398,7 @@ fn http_detail(s: &State) -> El {
                         .gap(8.0)
                         .hover(MC.hover)
                         .on_press(move |s: &mut State, _: &mut Tx| {
-                            s.restore_http_history_entry(id, restore_entry.clone())
+                            s.open_http_history_entry(id, restore_entry.clone())
                         })
                         .child(
                             text(entry.method.clone())
@@ -22679,6 +22717,192 @@ fn cookie_table_header() -> El {
         .into()
 }
 
+fn http_history_dialog_overlay(s: &State, window_width: f32, window_height: f32) -> Option<El> {
+    let (entry, snapshot) = s.http_history_dialog.as_ref()?;
+    let request_tab = s.http_history_dialog_request_tab;
+    let truncated = if request_tab {
+        snapshot.request.truncated
+    } else {
+        snapshot.response.truncated
+    };
+    let active_content = &s.http_history_dialog_edit.text;
+    let spans = syntax_spans(active_content, "text");
+
+    let tab_button = |key: &'static str, label: &'static str, active: bool, value: bool| {
+        row()
+            .key(key)
+            .role("button")
+            .label(label)
+            .focusable(true)
+            .h(28.0)
+            .px(11.0)
+            .center()
+            .radius(4.0)
+            .fill(if active {
+                MC.selected
+            } else {
+                Color::TRANSPARENT
+            })
+            .hover(MC.hover)
+            .on_press(move |s: &mut State, _: &mut Tx| {
+                s.select_http_history_dialog_tab(value);
+            })
+            .child(text(label).font(type_::LABEL).color(if active {
+                MC.text_strong
+            } else {
+                MC.muted
+            }))
+    };
+
+    let mut notices = col().key("http-history-dialog-notices").w_full().gap(2.0);
+    notices = notices.child(
+        text("Secret values are masked.")
+            .font(type_::LABEL)
+            .color(MC.faint),
+    );
+    if truncated {
+        notices = notices.child(
+            text("Snapshot body is truncated.")
+                .font(type_::LABEL)
+                .color(MC.faint),
+        );
+    }
+    if !request_tab && snapshot.response.body_kind == "binary" {
+        notices = notices.child(
+            text("Binary response body is not displayed.")
+                .font(type_::LABEL)
+                .color(MC.faint),
+        );
+    }
+
+    let description = format!(
+        "{} {} · {}",
+        entry.method,
+        entry.url,
+        format_date(entry.requested_at)
+    );
+    let metadata = format!(
+        "{} · {} ms",
+        entry
+            .status
+            .map_or_else(|| "error".into(), |status| status.to_string()),
+        entry.duration_ms
+    );
+
+    let dialog = col()
+        .key("http-history-dialog")
+        .role("dialog")
+        .label("HTTP history")
+        .w(780.0)
+        .h(500.0)
+        .px(13.0)
+        .py(11.0)
+        .gap(8.0)
+        .radius(7.0)
+        .fill(MC.list)
+        .border(1.0, MC.border)
+        .on_press(|_: &mut State, _: &mut Tx| {})
+        .child(
+            row()
+                .key("http-history-dialog-title-row")
+                .w_full()
+                .h(28.0)
+                .center_y()
+                .child(
+                    text("History")
+                        .font(type_::TITLE)
+                        .color(MC.text_strong)
+                        .grow(1.0),
+                )
+                .child(
+                    row()
+                        .key("http-history-dialog-close")
+                        .role("button")
+                        .label("Close history snapshot")
+                        .focusable(true)
+                        .w(26.0)
+                        .h(24.0)
+                        .center()
+                        .radius(4.0)
+                        .fill(MC.hover)
+                        .hover(MC.border)
+                        .on_press(|s: &mut State, _: &mut Tx| s.http_history_dialog = None)
+                        .child(text("×").font(type_::BODY).color(MC.text)),
+                ),
+        )
+        .child(
+            text(description)
+                .font(type_::BODY)
+                .color(MC.muted)
+                .truncate(),
+        )
+        .child(text(metadata).font(type_::LABEL).color(MC.faint))
+        .child(
+            row()
+                .key("http-history-dialog-tabs")
+                .w_full()
+                .h(30.0)
+                .gap(3.0)
+                .child(tab_button(
+                    "http-history-dialog-tab-request",
+                    "Request",
+                    request_tab,
+                    true,
+                ))
+                .child(tab_button(
+                    "http-history-dialog-tab-response",
+                    "Response",
+                    !request_tab,
+                    false,
+                )),
+        )
+        .child(notices)
+        .child(
+            text_input(&s.http_history_dialog_edit, type_::BODY.mono().lh(20.0))
+                .key("http-history-dialog-viewer")
+                .label("HTTP history snapshot")
+                .placeholder("", MC.faint)
+                .color(MC.text)
+                .caret(MC.text_strong, MC.accent.alpha(0.25))
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .px(8.0)
+                .py(6.0)
+                .fill(MC.editor)
+                .radius(5.0)
+                .read_only(true)
+                .return_inserts_newline(true)
+                .spans(spans)
+                .rich_style(RichStyle {
+                    code_bg: Color::TRANSPARENT,
+                    code_block_bg: Color::TRANSPARENT,
+                    ..RichStyle::default()
+                })
+                .code_block_style(
+                    CodeBlockStyle::new()
+                        .line_numbers(true)
+                        .padding(0.0, 0.0)
+                        .spacing(0.0)
+                        .line_number_color(MC.faint)
+                        .gutter_divider(Color::TRANSPARENT),
+                )
+                .on_edit(|s: &mut State| &mut s.http_history_dialog_edit),
+        );
+
+    Some(
+        row()
+            .key("http-history-backdrop")
+            .absolute(0.0, 0.0)
+            .w(window_width)
+            .h(window_height)
+            .fill(rgb(0, 0, 0).alpha(0.45))
+            .center()
+            .on_press(|s: &mut State, _: &mut Tx| s.http_history_dialog = None)
+            .child(dialog),
+    )
+}
+
 fn http_cookie_dialog_overlay(s: &State, window_width: f32, window_height: f32) -> Option<El> {
     if !s.http_cookie_dialog_open {
         return None;
@@ -23349,6 +23573,9 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     if let Some(cookies) = http_cookie_dialog_overlay(s, window_width, window_height) {
         overlays.push(cookies);
+    }
+    if let Some(history) = http_history_dialog_overlay(s, window_width, window_height) {
+        overlays.push(history);
     }
     if let Some(palette) = command_palette_overlay(s, window_width, window_height) {
         overlays.push(palette);

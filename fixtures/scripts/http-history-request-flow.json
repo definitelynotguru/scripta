@@ -1,0 +1,8 @@
+[
+  {"t":0.1,"type":"tap","key":"space-http"},
+  {"t":0.4,"type":"tap","key":"http-request-1"},
+  {"t":0.75,"type":"tap","key":"http-response-history"},
+  {"t":1.1,"type":"tap","key":"http-history-1796991866858"},
+  {"t":1.5,"type":"tap","key":"http-history-dialog-tab-request"},
+  {"t":2.0,"type":"mark","name":"done"}
+]

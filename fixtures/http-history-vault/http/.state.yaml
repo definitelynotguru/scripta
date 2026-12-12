@@ -1,0 +1,50 @@
+version: 2
+counters:
+  folderId: 3
+  requestId: 4
+  environmentId: 1
+folders:
+- id: 1
+  name: E-commerce store
+  icon: null
+  parentId: null
+  isOpen: 1
+  orderIndex: 0
+  createdAt: 1797058300378
+  updatedAt: 1797058300378
+- id: 2
+  name: Marketing site
+  icon: null
+  parentId: null
+  isOpen: 1
+  orderIndex: 1
+  createdAt: 1797058300379
+  updatedAt: 1797058300379
+- id: 3
+  name: Internal admin
+  icon: null
+  parentId: null
+  isOpen: 1
+  orderIndex: 2
+  createdAt: 1797058300379
+  updatedAt: 1797058300379
+requests:
+- filePath: E-commerce store/Products list.md
+  id: 1
+- filePath: E-commerce store/Create product.md
+  id: 2
+- filePath: Marketing site/Campaign metrics.md
+  id: 3
+- filePath: E-commerce store/Store events.md
+  id: 4
+environments:
+- id: 1
+  secretStorageId: '1'
+  name: Demo API
+  variables:
+    baseUrl: https://api.masscode.io
+    wsBase: wss://echo.websocket.org
+  secretKeys: []
+  createdAt: 1797058300379
+  updatedAt: 1797058300379
+activeEnvironmentId: 1
