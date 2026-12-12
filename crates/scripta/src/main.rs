@@ -1916,6 +1916,7 @@ struct State {
     note_outline_content: String,
     note_link_status_filter: String,
     note_link_space_filter: String,
+    note_inspector_help_open: bool,
     note_due_button_rect: Option<[f32; 4]>,
     note_due_calendar_open: bool,
     note_due_calendar_month: Option<NaiveDate>,
@@ -2478,6 +2479,7 @@ impl State {
             note_outline_content: String::new(),
             note_link_status_filter: "all".into(),
             note_link_space_filter: "all".into(),
+            note_inspector_help_open: false,
             note_due_button_rect: None,
             note_due_calendar_open: false,
             note_due_calendar_month: None,
@@ -2889,6 +2891,7 @@ impl State {
 
     fn set_note_inspector_tab(&mut self, tab: &str) {
         self.note_inspector_tab = tab.to_string();
+        self.note_inspector_help_open = false;
         self.persist_ui();
     }
 
@@ -15507,26 +15510,38 @@ fn note_inspector(s: &State, note: &Note) -> El {
                 .collect::<Vec<_>>();
             let mut rows = col().key("note-annotation-rows").w_full().gap(5.0);
             rows = rows.child(
-                text(format!("{} annotations", annotations.len()))
+                text(format!("{} callouts", annotations.len()))
                     .font(type_::LABEL)
                     .color(MC.faint)
                     .px(2.0),
             );
+            let type_label = |kind: &str| match kind {
+                "TODO" => "Todo",
+                "NOTE" => "Note",
+                "IMPORTANT" => "Important",
+                "WARNING" => "Warning",
+                _ => "Note",
+            };
             let filter_label = if filter == "all" {
-                format!("All · {}", count_for("all"))
+                format!("All types · {}", count_for("all"))
             } else {
-                format!("{} · {}", filter, count_for(&filter))
+                format!("{} · {}", type_label(&filter), count_for(&filter))
             };
             let filter_is_all = filter == "all";
             let filter_is_todo = filter == "TODO";
             let filter_is_note = filter == "NOTE";
             let filter_is_important = filter == "IMPORTANT";
             let filter_is_warning = filter == "WARNING";
+            let all_filter_label = format!("All types · {}", count_for("all"));
+            let todo_filter_label = format!("Todo · {}", count_for("TODO"));
+            let note_filter_label = format!("Note · {}", count_for("NOTE"));
+            let important_filter_label = format!("Important · {}", count_for("IMPORTANT"));
+            let warning_filter_label = format!("Warning · {}", count_for("WARNING"));
             rows = rows.child(
                 row()
                     .key("note-annotation-filter-menu")
                     .role("button")
-                    .label(format!("Filter annotations: {filter_label}"))
+                    .label("Callout type")
                     .focusable(true)
                     .h(25.0)
                     .px(7.0)
@@ -15536,14 +15551,26 @@ fn note_inspector(s: &State, note: &Note) -> El {
                     .hover(MC.selected)
                     .on_press(move |_s: &mut State, tx: &mut Tx| {
                         let menu = PopupMenu::new()
-                            .item(PopupItem::new("all", "All").checked(filter_is_all))
-                            .item(PopupItem::new("TODO", "Todo").checked(filter_is_todo))
-                            .item(PopupItem::new("NOTE", "Note").checked(filter_is_note))
                             .item(
-                                PopupItem::new("IMPORTANT", "Important")
+                                PopupItem::new("all", all_filter_label.clone())
+                                    .checked(filter_is_all),
+                            )
+                            .item(
+                                PopupItem::new("TODO", todo_filter_label.clone())
+                                    .checked(filter_is_todo),
+                            )
+                            .item(
+                                PopupItem::new("NOTE", note_filter_label.clone())
+                                    .checked(filter_is_note),
+                            )
+                            .item(
+                                PopupItem::new("IMPORTANT", important_filter_label.clone())
                                     .checked(filter_is_important),
                             )
-                            .item(PopupItem::new("WARNING", "Warning").checked(filter_is_warning));
+                            .item(
+                                PopupItem::new("WARNING", warning_filter_label.clone())
+                                    .checked(filter_is_warning),
+                            );
                         tx.popup_menu(
                             menu,
                             rune::PointerPress {
@@ -15562,9 +15589,9 @@ fn note_inspector(s: &State, note: &Note) -> El {
             if visible.is_empty() {
                 rows = rows.child(
                     text(if annotations.is_empty() {
-                        "No TODO, NOTE, IMPORTANT, or WARNING callouts"
+                        "This note has no callouts."
                     } else {
-                        "No annotations match this filter"
+                        "No callouts of this type."
                     })
                     .font(type_::LABEL)
                     .color(MC.faint)
@@ -15580,60 +15607,59 @@ fn note_inspector(s: &State, note: &Note) -> El {
                     continue;
                 }
                 rows = rows.child(
-                    text(format!("{} · {}", kind, group.len()))
+                    text(format!("{} · {}", type_label(kind), group.len()))
                         .font(type_::LABEL)
                         .color(MC.text_strong)
                         .px(2.0),
                 );
                 for annotation in group {
                     let position = annotation.from;
-                    let summary = if annotation.text.is_empty() {
+                    let empty = annotation.text.is_empty();
+                    let summary = if empty {
                         "Empty callout".to_string()
                     } else {
-                        annotation
-                            .text
-                            .lines()
-                            .next()
-                            .unwrap_or_default()
-                            .to_string()
+                        annotation.text.clone()
                     };
-                    let color = match annotation.kind.as_str() {
-                        "TODO" => MC.accent,
-                        "IMPORTANT" => MC.danger,
-                        "WARNING" => rgb(216, 166, 62),
-                        _ => MC.muted,
+                    let glyph = match annotation.kind.as_str() {
+                        "TODO" => &icons::SQUARE_CHECK,
+                        "IMPORTANT" => &icons::FLAME,
+                        "WARNING" => &icons::TRIANGLE_ALERT,
+                        _ => &icons::INFO,
                     };
                     rows = rows.child(
                         row()
-                            .key(format!("note-annotation-{position}"))
-                            .role("button")
-                            .label(format!("Reveal {} annotation", annotation.kind))
-                            .focusable(true)
+                            .key(format!("note-annotation-row-{position}"))
                             .w_full()
-                            .min_h(32.0)
-                            .px(6.0)
-                            .py(5.0)
-                            .center_y()
-                            .gap(6.0)
-                            .radius(4.0)
-                            .fill(Color::TRANSPARENT)
-                            .hover(MC.hover)
-                            .on_press(move |s: &mut State, tx: &mut Tx| {
-                                s.reveal_note_editor_position(position, tx);
-                            })
+                            .min_h(34.0)
+                            .py(4.0)
+                            .gap(4.0)
+                            .border_sides([0.0, 0.0, 1.0, 0.0], MC.border)
                             .child(
-                                text(annotation.kind.clone())
-                                    .font(type_::SECTION)
-                                    .color(color)
-                                    .shrink(),
-                            )
-                            .child(
-                                text(summary)
-                                    .font(type_::LABEL)
-                                    .color(MC.text)
+                                row()
                                     .grow(1.0)
-                                    .truncate(),
-                            ),
+                                    .min_w(0.0)
+                                    .px(4.0)
+                                    .py(4.0)
+                                    .gap(8.0)
+                                    .child(icon(glyph, 14.0).color(MC.text).shrink())
+                                    .child(
+                                        text(summary)
+                                            .font(type_::LABEL)
+                                            .color(if empty { MC.faint } else { MC.text })
+                                            .grow(1.0)
+                                            .min_w(0.0)
+                                            .wrap()
+                                            .max_lines(3),
+                                    ),
+                            )
+                            .child(small_icon_button(
+                                format!("note-annotation-reveal-{position}"),
+                                &icons::LOCATE_FIXED,
+                                "Locate callout",
+                                move |s: &mut State, tx: &mut Tx| {
+                                    s.reveal_note_editor_position(position, tx);
+                                },
+                            )),
                     );
                 }
             }
@@ -15644,18 +15670,214 @@ fn note_inspector(s: &State, note: &Note) -> El {
 
     let max_width = (s.notes_workspace_width - 320.0).max(240.0);
     let width = s.note_inspector_width.clamp(240.0, max_width);
+    let help_label = match s.note_inspector_tab.as_str() {
+        "outline" => "Note outline",
+        "annotations" => "Callouts in notes",
+        _ => "Links in this note",
+    };
     col()
         .key("note-inspector")
         .w(width)
         .h_full()
         .fill(MC.sidebar)
-        .px(10.0)
-        .py(10.0)
+        .child(
+            col()
+                .w_full()
+                .px(10.0)
+                .pt(10.0)
+                .gap(10.0)
+                .child(text("INSPECTOR").font(type_::SECTION).color(MC.faint))
+                .child(tabs),
+        )
+        .child(
+            content
+                .grow(1.0)
+                .min_h(0.0)
+                .px(10.0)
+                .py(10.0)
+                .scroll(ScrollSpec::default()),
+        )
+        .child(
+            row()
+                .key("note-inspector-help-footer")
+                .w_full()
+                .h(30.0)
+                .px(8.0)
+                .center_y()
+                .border_sides([1.0, 0.0, 0.0, 0.0], MC.border)
+                .child(spacer())
+                .child(
+                    row()
+                        .key("note-inspector-help")
+                        .role("button")
+                        .label(help_label)
+                        .help(help_label)
+                        .focusable(true)
+                        .size(24.0, 24.0)
+                        .center()
+                        .radius(12.0)
+                        .hover(MC.hover)
+                        .on_press(|s: &mut State, _: &mut Tx| {
+                            s.note_inspector_help_open = !s.note_inspector_help_open;
+                        })
+                        .child(icon(&icons::HELP_CIRCLE, 14.0).color(MC.muted)),
+                ),
+        )
+}
+
+fn note_inspector_help_paragraph(content: &'static str) -> El {
+    text(content)
+        .font(type_::LABEL)
+        .color(MC.muted)
+        .wrap()
+        .into()
+}
+
+fn note_inspector_help_overlay(s: &State, window_width: f32, window_height: f32) -> Option<El> {
+    if !s.note_inspector_help_open || s.active_space != Space::Notes {
+        return None;
+    }
+    let width = (window_width - 16.0).clamp(240.0, 384.0);
+    let mut panel = col()
+        .key("note-inspector-help-panel")
+        .role("dialog")
+        .label(match s.note_inspector_tab.as_str() {
+            "outline" => "Note outline",
+            "annotations" => "Callouts in notes",
+            _ => "Links in this note",
+        })
+        .w(width)
+        .max_h((window_height - 72.0).max(160.0))
+        .px(14.0)
+        .py(12.0)
         .gap(10.0)
+        .radius(8.0)
+        .fill(MC.list)
+        .border(1.0, MC.border)
         .scroll(ScrollSpec::default())
-        .child(text("INSPECTOR").font(type_::SECTION).color(MC.faint))
-        .child(tabs)
-        .child(content)
+        .on_press(|_: &mut State, _: &mut Tx| {})
+        .child(
+            text(match s.note_inspector_tab.as_str() {
+                "outline" => "Note outline",
+                "annotations" => "Callouts in notes",
+                _ => "Links in this note",
+            })
+            .font(type_::BODY)
+            .color(MC.text_strong),
+        );
+
+    match s.note_inspector_tab.as_str() {
+        "outline" => {
+            panel = panel
+                .child(note_inspector_help_paragraph(
+                    "Headings H1–H6 form the outline. Click a heading to jump to it; the current section follows the cursor.",
+                ))
+                .child(note_inspector_help_paragraph(
+                    "Drag headings to reorder sections. Drop above or below a heading to place the section beside it, or onto the heading to nest it. All content and nested sections move together.",
+                ));
+        }
+        "annotations" => {
+            panel = panel.child(note_inspector_help_paragraph(
+                "Add a callout marker in a blockquote, then write its text on the same line or continue on lines starting with >.",
+            ));
+            for (kind, description) in [
+                ("NOTE", "Additional context or an explanation."),
+                ("IMPORTANT", "Key information the reader should not miss."),
+                ("WARNING", "A warning about a risk or an unexpected result."),
+                (
+                    "TODO",
+                    "Unfinished work: add an example, check a fact, or rewrite a passage.",
+                ),
+            ] {
+                panel = panel.child(
+                    col()
+                        .w_full()
+                        .gap(4.0)
+                        .child(
+                            row().px(6.0).py(2.0).radius(4.0).fill(MC.hover).child(
+                                text(format!("> [!{kind}]"))
+                                    .font(type_::LABEL.mono())
+                                    .color(MC.text),
+                            ),
+                        )
+                        .child(note_inspector_help_paragraph(description)),
+                );
+            }
+            panel = panel
+                .child(note_inspector_help_paragraph(
+                    "Markers are case-insensitive. All callouts appear here automatically. Filter by type to narrow the list.",
+                ))
+                .child(
+                    row()
+                        .w_full()
+                        .center_y()
+                        .gap(6.0)
+                        .child(icon(&icons::LOCATE_FIXED, 12.0).color(MC.muted))
+                        .child(
+                            note_inspector_help_paragraph("Click to jump to a callout in the note.")
+                                .grow(1.0)
+                                .min_w(0.0),
+                        ),
+                );
+        }
+        _ => {
+            panel = panel
+                .child(
+                    row()
+                        .w_full()
+                        .center_y()
+                        .gap(6.0)
+                        .child(icon(&icons::LOCATE_FIXED, 12.0).color(MC.muted))
+                        .child(
+                            note_inspector_help_paragraph(
+                                "Click to jump to a link in the note. Click again to find its next occurrence.",
+                            )
+                            .grow(1.0)
+                            .min_w(0.0),
+                        ),
+                )
+                .child(
+                    row()
+                        .w_full()
+                        .center_y()
+                        .gap(6.0)
+                        .child(icon(&icons::LOCATE_FIXED, 12.0).color(MC.muted))
+                        .child(
+                            note_inspector_help_paragraph(
+                                "Ctrl + click beside a planned link to create the item and open it.",
+                            )
+                            .grow(1.0)
+                            .min_w(0.0),
+                        ),
+                )
+                .child(
+                    row()
+                        .w_full()
+                        .center_y()
+                        .gap(6.0)
+                        .child(icon(&icons::EXTERNAL_LINK, 12.0).color(MC.muted))
+                        .child(
+                            note_inspector_help_paragraph(
+                                "Click beside an external link to open it in your browser.",
+                            )
+                            .grow(1.0)
+                            .min_w(0.0),
+                        ),
+                );
+        }
+    }
+
+    Some(
+        col()
+            .key("note-inspector-help-backdrop")
+            .absolute(0.0, 0.0)
+            .w(window_width)
+            .h(window_height)
+            .pb(38.0)
+            .on_press(|s: &mut State, _: &mut Tx| s.note_inspector_help_open = false)
+            .child(spacer())
+            .child(row().w_full().px(8.0).child(spacer()).child(panel)),
+    )
 }
 
 fn mindmap_node_text(markdown: &str) -> String {
@@ -27581,6 +27803,9 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     if let Some(picker) = language_picker_overlay(s, window_height) {
         overlays.push(picker);
     }
+    if let Some(help) = note_inspector_help_overlay(s, window_width, window_height) {
+        overlays.push(help);
+    }
     if let Some(calendar) = note_due_calendar_overlay(s, window_width, window_height) {
         overlays.push(calendar);
     }
@@ -27665,6 +27890,12 @@ fn seed_notes_demo(s: &mut State) {
     let content = r#"# Release Rollout Matrix
 
 Operational checklist for coordinating the 5.8 release across product, docs, QA, and support.
+
+> [!TODO] Write docs
+> Document the remaining release evidence.
+
+> [!WARNING] Check input
+> Validate migration warnings before signoff.
 
 This note links directly to [[Release Readiness Review]], [[Feature Rollout Timeline]], [[QA Smoke Test Matrix]], [[Git Workflow Guide]], and [[Weekly Ops Review]].
 

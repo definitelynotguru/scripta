@@ -17,6 +17,27 @@ pub static LOCATE_FIXED: Icon = stroke(
     r#"<path d="M2 12L5 12M19 12L22 12M12 2L12 5M12 19L12 22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
 );
 
+pub static INFO: Icon = stroke(
+    "info",
+    r#"<circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 16V12M12 8H12.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+);
+pub static FLAME: Icon = stroke(
+    "flame",
+    r#"<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12C11 10.62 10.5 10 10 9C8.928 6.857 9.776 4.946 12 3C12.5 5.5 14 7.9 16 9.5C18 11.1 19 13 19 15A7 7 0 1 1 5 15C5 13.847 5.433 12.706 6 12A2.5 2.5 0 0 0 8.5 14.5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+);
+pub static TRIANGLE_ALERT: Icon = stroke(
+    "triangle-alert",
+    r#"<path d="M21.73 18L13.73 4A2 2 0 0 0 10.25 4L2.27 18A2 2 0 0 0 4 21H20A2 2 0 0 0 21.73 18Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 9V13M12 17H12.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+);
+pub static SQUARE_CHECK: Icon = stroke(
+    "square-check",
+    r#"<rect x="3" y="3" width="18" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 12L11 14L15 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+);
+pub static HELP_CIRCLE: Icon = stroke(
+    "help-circle",
+    r#"<circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.09 9A3 3 0 0 1 14.92 10C14.92 12 12 13 12 13M12 17H12.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+);
+
 pub static EXTERNAL_LINK: Icon = stroke(
     "external-link",
     r#"<path d="M18 13V19A2 2 0 0 1 16 21H5A2 2 0 0 1 3 19V8A2 2 0 0 1 5 6H11M15 3H21V9M10 14L21 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,

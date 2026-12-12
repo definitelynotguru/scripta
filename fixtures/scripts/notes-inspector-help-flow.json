@@ -1,0 +1,6 @@
+[
+ {"t":0.1,"type":"tap","key":"space-notes"},
+ {"t":0.4,"type":"tap","key":"note-inspector-tab-annotations"},
+ {"t":0.8,"type":"tap","key":"note-inspector-help"},
+ {"t":1.2,"type":"mark","name":"done"}
+]
