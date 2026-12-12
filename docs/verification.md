@@ -78,6 +78,10 @@ rune: animating frames 8 (cpu p50 59.354 p95 2746.731 ms), at-rest frames 11 (th
 
 `fixtures/scripts/` idle flow with an out-of-band write: the harness copies a real seeded snippet file with regex-substituted unique ids (`id: 999`, fragment `id: 995`, `name: External Copy`) into `code/CSS & HTML/` while the app runs, then searches for "External". The polling watcher (1s cadence, mtime+size+path fingerprint over the vault root) detects the external write, reloads all three vaults, and `snippet-999` / "External Copy" appear in the scripted tree. Capture: `docs/assets/vault-watch.png`. Skipped while the editor has unsaved changes (`dirty`/`note_dirty`) so in-progress edits are never clobbered; documented gap: no massCode-style conflict resolution UI and no OS-native fs-event granularity.
 
+## Updates and sponsor proof
+
+`fixtures/scripts/updates-flow.json`: opens Settings → About, taps Check for Updates (live GitHub releases API call against `definitelynotguru/scripta`; no releases published yet → 404 mapped to up-to-date), then the scripted tree shows the "You're up to date" row, the Check for Updates / View Releases / Donate rows, the `rail-sponsor` heart button, and a rotating sponsor prompt ("Zero sponsors. Infinite snippets"). Capture: `docs/assets/updates-about.png`. The same check runs automatically 5s after launch and every 3h when the General → "Automatically check for updates" preference is on; massCode self-install is documented as impossible until installers exist.
+
 ## Menubar proof
 
 `fixtures/scripts/menubar-flow.json` opens the File menu in the in-window menubar, activates New Snippet (the resulting editor shows a fresh fragment tab beyond the seeded set), then opens the View menu and activates Editor Only. `docs/assets/menubar.png` shows the open File menu with the Ctrl+N keycap and the disabled New Task item in the code space.

@@ -1,0 +1,7 @@
+[
+  {"t":0.1,"type":"tap","key":"library-all"},
+  {"t":1.0,"type":"tap","key":"open-preferences"},
+  {"t":2.0,"type":"tap","key":"settings-section-3"},
+  {"t":3.5,"type":"tap","key":"settings-about-check-updates"},
+  {"t":14.0,"type":"mark","name":"done"}
+]

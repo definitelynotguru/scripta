@@ -1853,6 +1853,11 @@ struct State {
     http_response_size_bytes: Option<u64>,
     http_runtime_evaluation: Option<HttpRuntimeEvaluation>,
     http_response_receiver: Option<std::sync::mpsc::Receiver<HttpJobResult>>,
+    update_receiver: Option<std::sync::mpsc::Receiver<UpdateCheckResult>>,
+    update_result: Option<UpdateCheckResult>,
+    update_manual: bool,
+    update_next_check: f64,
+    sponsor_index: usize,
     http_runner_receiver: Option<std::sync::mpsc::Receiver<HttpRunnerResult>>,
     http_devtools_open: bool,
     http_devtools_tab: u8,
@@ -2462,6 +2467,11 @@ impl State {
             http_response_size_bytes: None,
             http_runtime_evaluation: None,
             http_response_receiver: None,
+            update_receiver: None,
+            update_result: None,
+            update_manual: false,
+            update_next_check: 5.0,
+            sponsor_index: usize::MAX,
             http_runner_receiver: None,
             http_devtools_open: false,
             http_devtools_tab: 0,
@@ -11013,6 +11023,23 @@ fn space_rail(s: &State) -> El {
             s.active_space,
         ))
         .child(spacer())
+        .child(
+            col()
+                .key("rail-sponsor")
+                .role("button")
+                .label("Support massCode development")
+                .help(SPONSOR_PROMPTS[s.sponsor_index.min(SPONSOR_PROMPTS.len() - 1)])
+                .focusable(true)
+                .w(42.0)
+                .center()
+                .gap(1.0)
+                .py(4.0)
+                .radius(10.0)
+                .hover(MC.hover)
+                .press(MC.selected)
+                .on_press(|_s: &mut State, _: &mut Tx| open_external(SPONSOR_URL))
+                .child(text("♥").font(type_::BODY).color(MC.danger)),
+        )
         .child(
             row()
                 .key("open-preferences")
@@ -25246,6 +25273,36 @@ fn settings_space(s: &State) -> El {
                             .color(if preferences.compact_list_mode { MC.success } else { MC.muted }),
                     ),
             )
+            .child(
+                row()
+                    .key("setting-updates-auto-check")
+                    .role("button")
+                    .label("Toggle automatic update checks")
+                    .focusable(true)
+                    .w_full()
+                    .h(42.0)
+                    .px(10.0)
+                    .center_y()
+                    .radius(5.0)
+                    .fill(MC.list)
+                    .hover(MC.hover)
+                    .on_press(|s: &mut State, _: &mut Tx| {
+                        s.update_preferences(|preferences| {
+                            preferences.updates_auto_check = !preferences.updates_auto_check;
+                        });
+                    })
+                    .child(
+                        col()
+                            .grow(1.0)
+                            .child(text("Automatically check for updates").font(type_::BODY).color(MC.text))
+                            .child(text("Check GitHub releases in the background every 3 hours").font(type_::LABEL).color(MC.faint)),
+                    )
+                    .child(
+                        text(if preferences.updates_auto_check { "On" } else { "Off" })
+                            .font(type_::LABEL)
+                            .color(if preferences.updates_auto_check { MC.success } else { MC.muted }),
+                    ),
+            )
             .into(),
         1 => col()
             .key("settings-http")
@@ -26035,8 +26092,76 @@ fn settings_space(s: &State) -> El {
             .gap(8.0)
             .child(text("Scripta").font(type_::TITLE).color(MC.text_strong))
             .child(text("A native Rust + Rune rewrite of massCode.").font(type_::BODY).color(MC.text))
-            .child(text("Version 0.1.0").font(type_::LABEL).color(MC.faint))
+            .child(text(format!("Version {}", env!("CARGO_PKG_VERSION"))).font(type_::LABEL).color(MC.faint))
             .child(text("Vault format: massCode Markdown Vault").font(type_::LABEL).color(MC.faint))
+            .child(match &s.update_result {
+                Some(UpdateCheckResult::Available { version, .. }) => {
+                    text(format!("Update available: v{version}")).font(type_::LABEL).color(MC.success)
+                }
+                Some(UpdateCheckResult::UpToDate) => {
+                    text("You're up to date").font(type_::LABEL).color(MC.faint)
+                }
+                Some(UpdateCheckResult::Failed) => {
+                    text("Update check failed").font(type_::LABEL).color(MC.danger)
+                }
+                None => text("Updates unchecked").font(type_::LABEL).color(MC.faint),
+            })
+            .child(
+                row()
+                    .key("settings-about-check-updates")
+                    .role("button")
+                    .label("Check for updates")
+                    .focusable(true)
+                    .h(30.0)
+                    .px(10.0)
+                    .center_y()
+                    .radius(5.0)
+                    .fill(MC.list)
+                    .hover(MC.hover)
+                    .on_press(|s: &mut State, _: &mut Tx| start_update_check(s, true))
+                    .child(text(if s.update_receiver.is_some() { "Checking…" } else { "Check for Updates" }).font(type_::LABEL).color(MC.text)),
+            )
+            .child(
+                row()
+                    .key("settings-about-view-release")
+                    .role("button")
+                    .label("View latest release")
+                    .focusable(true)
+                    .h(30.0)
+                    .px(10.0)
+                    .center_y()
+                    .radius(5.0)
+                    .fill(MC.list)
+                    .hover(MC.hover)
+                    .on_press(|s: &mut State, _: &mut Tx| {
+                        if let Some(UpdateCheckResult::Available { url, .. }) = &s.update_result {
+                            open_external(url);
+                        } else {
+                            open_external("https://github.com/definitelynotguru/scripta/releases");
+                        }
+                    })
+                    .child(text("View Releases").font(type_::LABEL).color(MC.text)),
+            )
+            .child(
+                row()
+                    .key("settings-about-donate")
+                    .role("button")
+                    .label("Donate to massCode")
+                    .focusable(true)
+                    .h(30.0)
+                    .px(10.0)
+                    .center_y()
+                    .radius(5.0)
+                    .fill(MC.list)
+                    .hover(MC.hover)
+                    .on_press(|_s: &mut State, _: &mut Tx| open_external(SPONSOR_URL))
+                    .child(text("♥ Support massCode").font(type_::LABEL).color(MC.danger)),
+            )
+            .child(
+                text(SPONSOR_PROMPTS[s.sponsor_index.min(SPONSOR_PROMPTS.len() - 1)])
+                    .font(type_::LABEL)
+                    .color(MC.faint),
+            )
             .into(),
     };
     row()
@@ -30983,6 +31108,47 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             }
         }
     }
+    if s.preferences.preferences().updates_auto_check && clock >= s.update_next_check {
+        s.update_next_check = clock + UPDATE_CHECK_INTERVAL;
+        start_update_check(s, false);
+    }
+    let mut update_changed = false;
+    if let Some(receiver) = &s.update_receiver {
+        match receiver.try_recv() {
+            Ok(result) => {
+                let manual = s.update_manual;
+                match &result {
+                    UpdateCheckResult::Available { version, .. } => {
+                        s.status = format!("Scripta {version} is available — see Settings → About");
+                    }
+                    UpdateCheckResult::UpToDate if manual => {
+                        s.status = format!("You're up to date (v{})", env!("CARGO_PKG_VERSION"));
+                    }
+                    UpdateCheckResult::Failed if manual => {
+                        s.status = "Update check failed — no network or GitHub unreachable".into();
+                    }
+                    _ => {}
+                }
+                s.update_manual = false;
+                s.update_result = Some(result);
+                s.update_receiver = None;
+                update_changed = true;
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                s.update_receiver = None;
+                update_changed = true;
+            }
+        }
+    }
+    let sponsor_index = ((clock / 15.0) as usize) % SPONSOR_PROMPTS.len();
+    if sponsor_index != s.sponsor_index {
+        s.sponsor_index = sponsor_index;
+        update_changed = true;
+    }
+    if update_changed {
+        return true;
+    }
     if let Some(deadline) = s.note_link_hover_open_deadline
         && clock >= deadline
     {
@@ -31672,6 +31838,26 @@ fn menu_help_report(_: &mut State, _: &mut Tx) {
         .spawn();
 }
 
+fn menu_check_for_updates(s: &mut State, _: &mut Tx) {
+    start_update_check(s, true);
+}
+
+fn open_external(url: &str) {
+    let _ = std::process::Command::new("xdg-open").arg(url).spawn();
+}
+
+fn menu_donate_open_collective(_: &mut State, _: &mut Tx) {
+    open_external("https://opencollective.com/masscode?ref=masscode-app");
+}
+
+fn menu_donate_gumroad(_: &mut State, _: &mut Tx) {
+    open_external("https://antonreshetov.gumroad.com/l/masscode?ref=masscode-app");
+}
+
+fn menu_donate_paypal(_: &mut State, _: &mut Tx) {
+    open_external("https://www.paypal.com/paypalme/antongithub?ref=masscode-app");
+}
+
 fn shortcut(accel: &str) -> Option<rune::Shortcut> {
     accel.parse::<rune::Shortcut>().ok()
 }
@@ -31697,6 +31883,87 @@ fn menu_entry(
     item
 }
 
+const SPONSOR_PROMPTS: [&str; 12] = [
+    "Zero sponsors. Infinite snippets",
+    "Free. Forever. Fueled by you",
+    "No sponsors. No regrets",
+    "Ad-free since 2019",
+    "404: Sponsor Not Found",
+    "Love it? Fuel it",
+    "A coffee keeps v6 coming",
+    "No tracking. No ads. No catch",
+    "100% indie. 0% bullshit",
+    "snippets > sponsors",
+    "git blame -> one guy",
+    "// TODO: find sponsor",
+];
+
+const SPONSOR_URL: &str = "https://opencollective.com/masscode?ref=masscode-app";
+const UPDATE_CHECK_INTERVAL: f64 = 3.0 * 60.0 * 60.0;
+
+#[derive(Clone, Debug)]
+enum UpdateCheckResult {
+    UpToDate,
+    Available { version: String, url: String },
+    Failed,
+}
+
+fn compare_versions(latest: &str, current: &str) -> bool {
+    fn parts(value: &str) -> Vec<u64> {
+        value
+            .trim_start_matches('v')
+            .split('.')
+            .map(|part| part.chars().take_while(|c| c.is_ascii_digit()).collect::<String>().parse().unwrap_or(0))
+            .collect()
+    }
+    parts(latest) > parts(current)
+}
+
+fn check_latest_release() -> UpdateCheckResult {
+    let result = ureq::get("https://api.github.com/repos/definitelynotguru/scripta/releases/latest")
+        .header("User-Agent", "scripta-update-check")
+        .call();
+    let mut response = match result {
+        Ok(response) => response,
+        Err(ureq::Error::StatusCode(404)) => return UpdateCheckResult::UpToDate,
+        Err(_) => return UpdateCheckResult::Failed,
+    };
+    let Ok(body) = response.body_mut().read_to_string() else {
+        return UpdateCheckResult::Failed;
+    };
+    let Ok(json) = serde_json::from_str::<serde_json::Value>(&body) else {
+        return UpdateCheckResult::Failed;
+    };
+    let Some(version) = json.get("tag_name").and_then(|v| v.as_str()) else {
+        return UpdateCheckResult::Failed;
+    };
+    let url = json
+        .get("html_url")
+        .and_then(|v| v.as_str())
+        .unwrap_or("https://github.com/definitelynotguru/scripta/releases")
+        .to_string();
+    if compare_versions(version, env!("CARGO_PKG_VERSION")) {
+        UpdateCheckResult::Available { version: version.trim_start_matches('v').to_string(), url }
+    } else {
+        UpdateCheckResult::UpToDate
+    }
+}
+
+fn start_update_check(s: &mut State, manual: bool) {
+    if s.update_receiver.is_some() {
+        return;
+    }
+    s.update_manual = manual;
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = sender.send(check_latest_release());
+    });
+    s.update_receiver = Some(receiver);
+    if manual {
+        s.status = "Checking for updates…".into();
+    }
+}
+
 fn app_menu_items(s: &State) -> Vec<MenuItem<State>> {
     let primary = match s.active_space {
         Space::Code => "New Snippet",
@@ -31710,6 +31977,7 @@ fn app_menu_items(s: &State) -> Vec<MenuItem<State>> {
     vec![
         menu_entry("About Scripta", menu_about, "Scripta", None, None),
         menu_entry("Preferences…", menu_preferences, "Scripta", Some("mod+comma"), None),
+        menu_entry("Check for Updates…", menu_check_for_updates, "Scripta", None, None),
         MenuItem::separator().menu("Scripta"),
         menu_entry("Quit Scripta", menu_quit, "Scripta", Some("mod+q"), None),
         menu_entry(primary, menu_new_primary, "File", Some("mod+n"), None),
@@ -31749,6 +32017,10 @@ fn app_menu_items(s: &State) -> Vec<MenuItem<State>> {
         menu_entry("Documentation", menu_help_documentation, "Help", None, None),
         menu_entry("View in GitHub", menu_help_github, "Help", None, None),
         menu_entry("Report Issue", menu_help_report, "Help", None, None),
+        MenuItem::separator().menu("Help"),
+        menu_entry("Donate via OpenCollective", menu_donate_open_collective, "Help", None, None),
+        menu_entry("Donate via Gumroad", menu_donate_gumroad, "Help", None, None),
+        menu_entry("Donate via PayPal", menu_donate_paypal, "Help", None, None),
     ]
 }
 

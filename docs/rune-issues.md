@@ -187,3 +187,10 @@ Status: filed upstream as [#6622](https://github.com/anomalyco/rune/issues/6622)
 Scripta Live Preview hides Markdown table source and mounts the rendered table as a full-width `text_input` line widget. The correct height depends on the field width, automatic table column sizing, font-shaped greedy wrapping, padding, and rules. `El::line_widget(at, height, child)` requires that height before layout and forces the child into the same definite height, so the child cannot measure itself and reconcile the gap afterward.
 
 Measured evidence from the demo note at a 265-point editor width: the mounted table was 725.1 points high, Rune's row-estimate approach produced a 643-point reservation, and a conservative hand-written approximation over-reserved by about 95 points at a narrower width. Scripta now approximates the table with direct font measurement and copied automatic-layout rules, which matches this fixture closely but duplicates Rune layout logic and does not generalize to arbitrary children. The upstream request is a measured/auto-height line-widget variant while keeping the fixed-height API.
+
+## RU-014: Vertical text / writing modes
+
+- **Status**: investigating, not yet filed
+- **Upstream behavior**: massCode renders the rotating sponsor prompt vertically in the space rail via CSS `writing-mode: vertical-rl` + `rotate-180`.
+- **Rune gap**: no element-level 2D rotation or vertical writing-mode support found in the public API (only `rotateY` perspective material bindings). Workaround in Scripta: horizontal tooltip + heart icon.
+- **Needed for filing**: confirm whether any transform/rotation API exists for elements; otherwise file as a feature request.
