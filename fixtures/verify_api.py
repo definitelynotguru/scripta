@@ -530,7 +530,8 @@ def main():
                 "tags": ["mcp", "Verify"],
             })
             snippet_id = created["id"]
-            expect(created["contentRevision"] and sorted(created["createdTags"]) == ["Verify", "mcp"], "mcp create_snippet result")
+            if not (created.get("contentRevision") and sorted(created.get("createdTags", [])) == ["Verify", "mcp"]):
+                raise AssertionError(f"mcp create_snippet result: {json.dumps(created)[:400]}")
 
             _, fetched = mcp_call("get_item", {"type": "snippet", "id": snippet_id})
             expect(fetched["contents"][0]["value"] == "fn main() {}", "mcp get_item fragment content")
@@ -604,6 +605,7 @@ def main():
 
             _, history = mcp_call("list_http_history", {})
             expect("items" in history and "hasMore" in history, "mcp history list shape")
+
 
             print("api verification passed")
         finally:

@@ -176,7 +176,7 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 | HTTP | transport, history, wrapping, preview default, response focus, certificate validation | **partial**: persisted default timeout/max redirects/follow redirects/certificate verification/URL encoding apply to HTTP execution when requests do not override them; remaining panes/options missing |
 | AI | provider/model/key/settings/prompt history | **missing** |
 | Semantic search | embedding model/index management/status | **missing** |
-| API | local HTTP API port, MCP server enable/edit permissions, integrations token | **partial**: persisted loopback port, enable/disable integration access, SHA-256-token generation/preview/revocation, live authorization updates, and server-status display exist; MCP controls, edit-permission toggles, full upstream navigation placement, and restart-free rebind are missing |
+| API | local HTTP API port, MCP server enable/edit permissions, integrations token | **partial**: persisted loopback port, enable/disable integration access, SHA-256-token generation/preview/revocation, live authorization updates, MCP enable and MCP edit-permission toggles applying without restart, and server-status display exist; full upstream navigation placement and restart-free port rebind are missing |
 | Updates | auto update setting/version state | **missing** |
 | Supporter | license/donation state | **missing** |
 | About | version/links/credits | **partial**: basic version/project/vault-format panel exists; upstream links/credits missing |
