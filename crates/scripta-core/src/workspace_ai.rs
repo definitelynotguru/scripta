@@ -53,6 +53,7 @@ pub fn workspace_write_tools_schema() -> Value {
                     "type": "object",
                     "properties": {
                         "summary": { "type": "string", "description": "One-sentence summary of the batch for the user." },
+                        "confirmIrreversible": { "type": "boolean", "description": "Set true only after the user explicitly confirmed irreversible deletions in chat." },
                         "operations": {
                             "type": "array",
                             "minItems": 1,
@@ -266,6 +267,20 @@ fn propose_changes(vault: &mut Vault, notes: &mut NotesVault, args: &Value) -> W
     let Some(operations) = args.get("operations").and_then(Value::as_array) else {
         return invalid_args("Correct these arguments to match the tool schema.");
     };
+    let confirm = args.get("confirmIrreversible").and_then(Value::as_bool) == Some(true);
+    let irreversible = operations.iter().any(|operation| {
+        operation.get("action").and_then(Value::as_str) == Some("delete")
+    });
+    if irreversible && !confirm {
+        return WriteOutcome {
+            result: error_result(
+                "IRREVERSIBLE_REQUIRES_REVIEW",
+                "This batch includes irreversible deletions with no Undo. Ask the user to confirm explicitly in chat, then resend the identical batch with confirmIrreversible:true. Never claim deletion succeeded before that.",
+            ),
+            undo: Vec::new(),
+            summary,
+        };
+    }
     let mut undo = Vec::new();
     let mut applied = Vec::new();
     for operation in operations {

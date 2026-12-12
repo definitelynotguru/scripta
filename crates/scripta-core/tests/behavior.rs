@@ -4821,4 +4821,34 @@ mod workspace_ai_support {
         assert_eq!(restored, 1);
         assert!(!vault.folders().iter().any(|f| f.name == "AI folder"));
     }
+
+    #[test]
+    fn irreversible_delete_requires_explicit_confirmation() {
+        let (_root, mut vault, mut notes) = vaults();
+        let folder_id = vault.create_folder("Doomed", None).unwrap();
+        let batch = |confirmed: bool| {
+            format!(
+                r#"{{"summary":"delete folder","confirmIrreversible":{confirmed},"operations":[{{"space":"code","kind":"folder","action":"delete","id":{folder_id}}}]}}"#
+            )
+        };
+        let blocked = execute_workspace_write(
+            &mut vault,
+            &mut notes,
+            "propose_workspace_changes",
+            &batch(false),
+        );
+        assert_eq!(blocked.result["error"], "IRREVERSIBLE_REQUIRES_REVIEW");
+        // nothing was deleted
+        assert!(vault.folders().iter().any(|f| f.name == "Doomed"));
+        let confirmed = execute_workspace_write(
+            &mut vault,
+            &mut notes,
+            "propose_workspace_changes",
+            &batch(true),
+        );
+        assert_eq!(confirmed.result["applied"].as_array().unwrap().len(), 1);
+        assert!(!vault.folders().iter().any(|f| f.name == "Doomed"));
+        // irreversible: no undo entries captured
+        assert!(confirmed.undo.is_empty());
+    }
 }
