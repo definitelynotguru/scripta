@@ -32,6 +32,16 @@ massCode-Rune workaround: use `cmd` in input scripts for cross-platform primary 
 
 Possible upstream documentation note: examples that mention Ctrl/Cmd shortcuts should show `"cmd": true` for primary-command scripts and reserve `"ctrl": true` for control-specific bindings.
 
+### RU-013: No embedded webview for HTML/CSS/JS preview rendering
+
+Status: upstream-declared limitation, not a bug. [anomalyco/rune#412](https://github.com/anomalyco/rune/issues/412) (webview support) is closed as not planned, so a true massCode-style sandboxed live preview iframe cannot exist inside a Rune app.
+
+Observed while porting massCode's editor code preview (`src/renderer/components/editor/preview/Preview.vue`), which renders composited HTML/CSS/JS in a sandboxed iframe with `allow-scripts`. massCode parity requires executing untrusted user JavaScript inside the preview, so no pure-Rust HTML renderer subset (e.g. `rune-preview`'s static sanitizer/renderer, which deliberately strips scripts) can substitute.
+
+Scripta workaround: the split preview panel composes the exact upstream document structure (first html/css/javascript fragments, theme-aware default body background, try/catch script wrapper) and delegates live rendering to the system browser through a generated temp file, plus HTML export through the save dialog.
+
+Possible upstream note: none — the upstream decision is explicit. Recorded here so the gap is documented rather than rediscovered.
+
 ## Investigating before calling anything missing
 
 ### RU-002: CodeMirror-equivalent editing surface

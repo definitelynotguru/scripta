@@ -1,0 +1,7084 @@
+{
+  "t": 3.6,
+  "anim_t": 3.600000000000002,
+  "viewport": [
+    1180.0,
+    760.0
+  ],
+  "scale": 2.0,
+  "dark_system": true,
+  "reduced_motion": false,
+  "time_scale": 1.0,
+  "animating": false,
+  "elements": [
+    {
+      "path": "kit-root",
+      "role": "group",
+      "rect": [
+        0.0,
+        0.0,
+        1180.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "kit-root",
+      "baseline": 39.5
+    },
+    {
+      "path": "kit-root/app",
+      "role": "group",
+      "rect": [
+        0.0,
+        0.0,
+        1180.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#212121ff",
+      "key": "app",
+      "baseline": 39.5
+    },
+    {
+      "path": "kit-root/app/space-rail",
+      "role": "group",
+      "rect": [
+        0.0,
+        0.0,
+        72.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#212121ff",
+      "key": "space-rail",
+      "baseline": 39.5
+    },
+    {
+      "path": "kit-root/app/space-rail/space-code",
+      "role": "button",
+      "rect": [
+        0.0,
+        8.0,
+        42.0,
+        42.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 10.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#3c3c3cff",
+      "key": "space-code",
+      "label": "Code snippets",
+      "help": "Code snippets",
+      "baseline": 39.5
+    },
+    {
+      "path": "kit-root/app/space-rail/space-code/#0",
+      "role": "icon",
+      "rect": [
+        10.5,
+        18.5,
+        21.0,
+        21.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#e1e1e1ff"
+    },
+    {
+      "path": "kit-root/app/space-rail/space-notes",
+      "role": "button",
+      "rect": [
+        0.0,
+        52.0,
+        42.0,
+        42.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 10.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "space-notes",
+      "label": "Notes",
+      "help": "Notes",
+      "baseline": 83.5
+    },
+    {
+      "path": "kit-root/app/space-rail/space-notes/#0",
+      "role": "icon",
+      "rect": [
+        10.5,
+        62.5,
+        21.0,
+        21.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/space-rail/space-http",
+      "role": "button",
+      "rect": [
+        0.0,
+        96.0,
+        42.0,
+        42.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 10.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "space-http",
+      "label": "HTTP client",
+      "help": "HTTP client",
+      "baseline": 127.5
+    },
+    {
+      "path": "kit-root/app/space-rail/space-http/#0",
+      "role": "icon",
+      "rect": [
+        10.5,
+        106.5,
+        21.0,
+        21.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/space-rail/space-math",
+      "role": "button",
+      "rect": [
+        0.0,
+        140.0,
+        42.0,
+        42.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 10.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "space-math",
+      "label": "Math",
+      "help": "Math",
+      "baseline": 171.5
+    },
+    {
+      "path": "kit-root/app/space-rail/space-math/#0",
+      "role": "icon",
+      "rect": [
+        10.5,
+        150.5,
+        21.0,
+        21.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/space-rail/space-drawings",
+      "role": "button",
+      "rect": [
+        0.0,
+        184.0,
+        42.0,
+        42.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 10.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "space-drawings",
+      "label": "Drawings",
+      "help": "Drawings",
+      "baseline": 215.5
+    },
+    {
+      "path": "kit-root/app/space-rail/space-drawings/#0",
+      "role": "icon",
+      "rect": [
+        10.5,
+        194.5,
+        21.0,
+        21.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/space-rail/space-tools",
+      "role": "button",
+      "rect": [
+        0.0,
+        228.0,
+        42.0,
+        42.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 10.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "space-tools",
+      "label": "Tools",
+      "help": "Tools",
+      "baseline": 259.5
+    },
+    {
+      "path": "kit-root/app/space-rail/space-tools/#0",
+      "role": "icon",
+      "rect": [
+        10.5,
+        238.5,
+        21.0,
+        21.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/space-rail/#6",
+      "role": "group",
+      "rect": [
+        0.0,
+        272.0,
+        72.0,
+        436.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000"
+    },
+    {
+      "path": "kit-root/app/space-rail/open-preferences",
+      "role": "button",
+      "rect": [
+        0.0,
+        710.0,
+        42.0,
+        42.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 10.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "open-preferences",
+      "label": "Preferences",
+      "help": "Preferences",
+      "baseline": 741.5
+    },
+    {
+      "path": "kit-root/app/space-rail/open-preferences/#0",
+      "role": "icon",
+      "rect": [
+        10.5,
+        720.5,
+        21.0,
+        21.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/rail-divider",
+      "role": "group",
+      "rect": [
+        72.0,
+        0.0,
+        1.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#333333ff",
+      "key": "rail-divider"
+    },
+    {
+      "path": "kit-root/app/code-space",
+      "role": "group",
+      "rect": [
+        73.0,
+        0.0,
+        1107.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "code-space",
+      "baseline": 26.38
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar",
+      "role": "group",
+      "rect": [
+        73.0,
+        0.0,
+        200.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#212121ff",
+      "key": "sidebar",
+      "baseline": 26.38
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/sidebar-title",
+      "role": "group",
+      "rect": [
+        78.0,
+        8.0,
+        190.0,
+        28.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "sidebar-title",
+      "baseline": 26.38
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/sidebar-title/#0",
+      "role": "text",
+      "rect": [
+        86.0,
+        13.88,
+        150.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Code Snippets",
+      "color": "#e1e1e1ff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        90.15,
+        16.25
+      ],
+      "baseline": 26.38
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/sidebar-title/import-vault",
+      "role": "button",
+      "rect": [
+        236.0,
+        10.0,
+        24.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 5.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "import-vault",
+      "label": "Import",
+      "help": "Import",
+      "baseline": 29.0
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/sidebar-title/import-vault/#0",
+      "role": "icon",
+      "rect": [
+        241.0,
+        15.0,
+        14.0,
+        14.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1",
+      "role": "group",
+      "rect": [
+        78.0,
+        38.0,
+        190.0,
+        509.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "baseline": 49.0,
+      "clips": true
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#0",
+      "role": "group",
+      "rect": [
+        78.0,
+        38.0,
+        190.0,
+        134.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "baseline": 49.0
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#0/#0",
+      "role": "text",
+      "rect": [
+        78.0,
+        38.0,
+        190.0,
+        22.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "LIBRARY",
+      "color": "#696969ff",
+      "textStyle": {
+        "size": 11.5,
+        "weight": 600.0,
+        "lineHeight": 14.38,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        48.53,
+        14.38
+      ],
+      "baseline": 49.0
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#0/library-rows",
+      "role": "group",
+      "rect": [
+        78.0,
+        61.0,
+        190.0,
+        111.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "library-rows",
+      "baseline": 82.5
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#0/library-rows/library-inbox",
+      "role": "button",
+      "rect": [
+        78.0,
+        61.0,
+        190.0,
+        28.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 6.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "library-inbox",
+      "label": "Inbox",
+      "baseline": 82.5
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#0/library-rows/library-inbox/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        67.5,
+        15.0,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#0/library-rows/library-inbox/#1",
+      "role": "text",
+      "rect": [
+        109.0,
+        66.88,
+        135.25,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Inbox",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        33.73,
+        16.25
+      ],
+      "baseline": 79.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#0/library-rows/library-inbox/#2",
+      "role": "text",
+      "rect": [
+        252.25,
+        67.5,
+        7.75,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "0",
+      "color": "#696969ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        7.75,
+        15.0
+      ],
+      "baseline": 79.0
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#0/library-rows/library-favorites",
+      "role": "button",
+      "rect": [
+        78.0,
+        90.0,
+        190.0,
+        28.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 6.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "library-favorites",
+      "label": "Favorites",
+      "baseline": 111.5
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#0/library-rows/library-favorites/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        96.5,
+        15.0,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#0/library-rows/library-favorites/#1",
+      "role": "text",
+      "rect": [
+        109.0,
+        95.88,
+        135.25,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Favorites",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        56.05,
+        16.25
+      ],
+      "baseline": 108.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#0/library-rows/library-favorites/#2",
+      "role": "text",
+      "rect": [
+        252.25,
+        96.5,
+        7.75,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "0",
+      "color": "#696969ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        7.75,
+        15.0
+      ],
+      "baseline": 108.0
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#0/library-rows/library-all",
+      "role": "button",
+      "rect": [
+        78.0,
+        119.0,
+        190.0,
+        28.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 6.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#3c3c3cff",
+      "key": "library-all",
+      "label": "All Snippets",
+      "baseline": 140.5
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#0/library-rows/library-all/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        125.5,
+        15.0,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#0/library-rows/library-all/#1",
+      "role": "text",
+      "rect": [
+        109.0,
+        124.88,
+        131.16,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "All Snippets",
+      "color": "#e1e1e1ff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        72.59,
+        16.25
+      ],
+      "baseline": 137.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#0/library-rows/library-all/#2",
+      "role": "text",
+      "rect": [
+        248.16,
+        125.5,
+        11.84,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "17",
+      "color": "#696969ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        11.84,
+        15.0
+      ],
+      "baseline": 137.0
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#0/library-rows/library-trash",
+      "role": "listitem",
+      "rect": [
+        78.0,
+        148.0,
+        190.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 5.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "library-trash",
+      "label": "Trash",
+      "baseline": 166.5
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#0/library-rows/library-trash/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        153.5,
+        13.0,
+        13.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#0/library-rows/library-trash/#1",
+      "role": "text",
+      "rect": [
+        104.0,
+        151.88,
+        143.25,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Trash",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        34.4,
+        16.25
+      ],
+      "baseline": 164.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#0/library-rows/library-trash/#2",
+      "role": "text",
+      "rect": [
+        252.25,
+        152.5,
+        7.75,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "0",
+      "color": "#696969ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        7.75,
+        15.0
+      ],
+      "baseline": 164.0
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#1",
+      "role": "group",
+      "rect": [
+        78.0,
+        180.0,
+        190.0,
+        199.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "baseline": 195.81
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#1/heading-FOLDERS",
+      "role": "group",
+      "rect": [
+        78.0,
+        180.0,
+        190.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "heading-FOLDERS",
+      "baseline": 195.81
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#1/heading-FOLDERS/#0",
+      "role": "text",
+      "rect": [
+        86.0,
+        184.81,
+        150.0,
+        14.38
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "FOLDERS",
+      "color": "#696969ff",
+      "textStyle": {
+        "size": 11.5,
+        "weight": 600.0,
+        "lineHeight": 14.38,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        52.35,
+        14.38
+      ],
+      "baseline": 195.81
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#1/heading-FOLDERS/add-folder",
+      "role": "button",
+      "rect": [
+        236.0,
+        180.0,
+        24.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 5.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "add-folder",
+      "label": "Add",
+      "help": "Add",
+      "baseline": 199.0
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#1/heading-FOLDERS/add-folder/#0",
+      "role": "icon",
+      "rect": [
+        241.0,
+        185.0,
+        14.0,
+        14.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows",
+      "role": "group",
+      "rect": [
+        78.0,
+        205.0,
+        190.0,
+        174.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "folder-rows",
+      "baseline": 223.5
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-1",
+      "role": "treeitem",
+      "rect": [
+        78.0,
+        205.0,
+        190.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 5.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "folder-1",
+      "label": "Folder JavaScript",
+      "baseline": 223.5
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-1/#0",
+      "role": "group",
+      "rect": [
+        86.0,
+        205.0,
+        174.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "baseline": 223.5
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-1/#0/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        210.5,
+        13.0,
+        13.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#f0db4fff"
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-1/#0/#1",
+      "role": "text",
+      "rect": [
+        103.0,
+        208.88,
+        157.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "JavaScript",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        65.23,
+        16.25
+      ],
+      "baseline": 221.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-2",
+      "role": "treeitem",
+      "rect": [
+        78.0,
+        230.0,
+        190.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 5.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "folder-2",
+      "label": "Folder TypeScript",
+      "baseline": 248.5
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-2/#0",
+      "role": "group",
+      "rect": [
+        86.0,
+        230.0,
+        174.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "baseline": 248.5
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-2/#0/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        235.5,
+        13.0,
+        13.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#579dd3ff"
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-2/#0/#1",
+      "role": "text",
+      "rect": [
+        103.0,
+        233.88,
+        157.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "TypeScript",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        66.58,
+        16.25
+      ],
+      "baseline": 246.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-3",
+      "role": "treeitem",
+      "rect": [
+        78.0,
+        255.0,
+        190.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 5.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "folder-3",
+      "label": "Folder Python",
+      "baseline": 273.5
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-3/#0",
+      "role": "group",
+      "rect": [
+        86.0,
+        255.0,
+        174.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "baseline": 273.5
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-3/#0/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        260.5,
+        13.0,
+        13.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#52a2c5ff"
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-3/#0/#1",
+      "role": "text",
+      "rect": [
+        103.0,
+        258.88,
+        157.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Python",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        43.22,
+        16.25
+      ],
+      "baseline": 271.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-4",
+      "role": "treeitem",
+      "rect": [
+        78.0,
+        280.0,
+        190.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 5.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "folder-4",
+      "label": "Folder CSS & HTML",
+      "baseline": 298.5
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-4/#0",
+      "role": "group",
+      "rect": [
+        86.0,
+        280.0,
+        174.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "baseline": 298.5
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-4/#0/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        285.5,
+        13.0,
+        13.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#9369b8ff"
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-4/#0/#1",
+      "role": "text",
+      "rect": [
+        103.0,
+        283.88,
+        157.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "CSS & HTML",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        79.02,
+        16.25
+      ],
+      "baseline": 296.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-5",
+      "role": "treeitem",
+      "rect": [
+        78.0,
+        305.0,
+        190.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 5.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "folder-5",
+      "label": "Folder Go",
+      "baseline": 323.5
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-5/#0",
+      "role": "group",
+      "rect": [
+        86.0,
+        305.0,
+        174.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "baseline": 323.5
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-5/#0/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        310.5,
+        13.0,
+        13.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#55beccff"
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-5/#0/#1",
+      "role": "text",
+      "rect": [
+        103.0,
+        308.88,
+        157.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Go",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        17.5,
+        16.25
+      ],
+      "baseline": 321.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-6",
+      "role": "treeitem",
+      "rect": [
+        78.0,
+        330.0,
+        190.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 5.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "folder-6",
+      "label": "Folder Shell",
+      "baseline": 348.5
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-6/#0",
+      "role": "group",
+      "rect": [
+        86.0,
+        330.0,
+        174.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "baseline": 348.5
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-6/#0/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        335.5,
+        13.0,
+        13.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#7ebe6cff"
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-6/#0/#1",
+      "role": "text",
+      "rect": [
+        103.0,
+        333.88,
+        157.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Shell",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        29.91,
+        16.25
+      ],
+      "baseline": 346.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-7",
+      "role": "treeitem",
+      "rect": [
+        78.0,
+        355.0,
+        190.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 5.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "folder-7",
+      "label": "Folder Blog API",
+      "baseline": 373.5
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-7/#0",
+      "role": "group",
+      "rect": [
+        86.0,
+        355.0,
+        174.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "baseline": 373.5
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-7/#0/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        360.5,
+        13.0,
+        13.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#de9753ff"
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#1/#1/folder-rows/folder-7/#0/#1",
+      "role": "text",
+      "rect": [
+        103.0,
+        358.88,
+        157.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Blog API",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        51.84,
+        16.25
+      ],
+      "baseline": 371.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/sidebar-tags-divider",
+      "role": "group",
+      "rect": [
+        78.0,
+        549.0,
+        190.0,
+        1.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#333333ff",
+      "key": "sidebar-tags-divider"
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#3",
+      "role": "group",
+      "rect": [
+        78.0,
+        552.0,
+        190.0,
+        180.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "baseline": 567.0
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#3/#0",
+      "role": "text",
+      "rect": [
+        78.0,
+        556.0,
+        190.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "TAGS",
+      "color": "#696969ff",
+      "textStyle": {
+        "size": 11.5,
+        "weight": 600.0,
+        "lineHeight": 14.38,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        30.59,
+        14.38
+      ],
+      "baseline": 567.0
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#3/#1",
+      "role": "group",
+      "rect": [
+        78.0,
+        581.0,
+        190.0,
+        147.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "baseline": 599.0,
+      "clips": true
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#3/#1/tag-rows",
+      "role": "group",
+      "rect": [
+        78.0,
+        581.0,
+        190.0,
+        124.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "tag-rows",
+      "baseline": 599.0
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#3/#1/tag-rows/tag-1",
+      "role": "listitem",
+      "rect": [
+        78.0,
+        581.0,
+        190.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 5.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "tag-1",
+      "label": "Tag api",
+      "baseline": 599.0
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#3/#1/tag-rows/tag-1/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        587.0,
+        12.0,
+        12.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#3/#1/tag-rows/tag-1/#1",
+      "role": "text",
+      "rect": [
+        103.0,
+        584.88,
+        144.13,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "api",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        18.41,
+        16.25
+      ],
+      "baseline": 597.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#3/#1/tag-rows/tag-1/#2",
+      "role": "text",
+      "rect": [
+        252.13,
+        585.5,
+        7.88,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "4",
+      "color": "#696969ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        7.88,
+        15.0
+      ],
+      "baseline": 597.0
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#3/#1/tag-rows/tag-2",
+      "role": "listitem",
+      "rect": [
+        78.0,
+        606.0,
+        190.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 5.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "tag-2",
+      "label": "Tag async",
+      "baseline": 624.0
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#3/#1/tag-rows/tag-2/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        612.0,
+        12.0,
+        12.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#3/#1/tag-rows/tag-2/#1",
+      "role": "text",
+      "rect": [
+        103.0,
+        609.88,
+        144.25,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "async",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        36.58,
+        16.25
+      ],
+      "baseline": 622.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#3/#1/tag-rows/tag-2/#2",
+      "role": "text",
+      "rect": [
+        252.25,
+        610.5,
+        7.75,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "0",
+      "color": "#696969ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        7.75,
+        15.0
+      ],
+      "baseline": 622.0
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#3/#1/tag-rows/tag-3",
+      "role": "listitem",
+      "rect": [
+        78.0,
+        631.0,
+        190.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 5.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "tag-3",
+      "label": "Tag concurrency",
+      "baseline": 649.0
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#3/#1/tag-rows/tag-3/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        637.0,
+        12.0,
+        12.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#3/#1/tag-rows/tag-3/#1",
+      "role": "text",
+      "rect": [
+        103.0,
+        634.88,
+        144.25,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "concurrency",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        77.53,
+        16.25
+      ],
+      "baseline": 647.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#3/#1/tag-rows/tag-3/#2",
+      "role": "text",
+      "rect": [
+        252.25,
+        635.5,
+        7.75,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "0",
+      "color": "#696969ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        7.75,
+        15.0
+      ],
+      "baseline": 647.0
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#3/#1/tag-rows/tag-4",
+      "role": "listitem",
+      "rect": [
+        78.0,
+        656.0,
+        190.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 5.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "tag-4",
+      "label": "Tag devops",
+      "baseline": 674.0
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#3/#1/tag-rows/tag-4/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        662.0,
+        12.0,
+        12.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#3/#1/tag-rows/tag-4/#1",
+      "role": "text",
+      "rect": [
+        103.0,
+        659.88,
+        144.25,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "devops",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        44.96,
+        16.25
+      ],
+      "baseline": 672.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#3/#1/tag-rows/tag-4/#2",
+      "role": "text",
+      "rect": [
+        252.25,
+        660.5,
+        7.75,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "0",
+      "color": "#696969ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        7.75,
+        15.0
+      ],
+      "baseline": 672.0
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#3/#1/tag-rows/tag-5",
+      "role": "listitem",
+      "rect": [
+        78.0,
+        681.0,
+        190.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 5.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "tag-5",
+      "label": "Tag pattern",
+      "baseline": 699.0
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#3/#1/tag-rows/tag-5/#0",
+      "role": "icon",
+      "rect": [
+        86.0,
+        687.0,
+        12.0,
+        12.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#3/#1/tag-rows/tag-5/#1",
+      "role": "text",
+      "rect": [
+        103.0,
+        684.88,
+        144.13,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "pattern",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        44.13,
+        16.25
+      ],
+      "baseline": 697.38,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/#3/#1/tag-rows/tag-5/#2",
+      "role": "text",
+      "rect": [
+        252.13,
+        685.5,
+        7.88,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "4",
+      "color": "#696969ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        7.88,
+        15.0
+      ],
+      "baseline": 697.0
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/sidebar-version",
+      "role": "group",
+      "rect": [
+        78.0,
+        734.0,
+        190.0,
+        18.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "sidebar-version",
+      "baseline": 745.5
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar/sidebar-version/#0",
+      "role": "text",
+      "rect": [
+        86.0,
+        734.0,
+        36.24,
+        18.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "v6.4.0",
+      "color": "#696969ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        36.24,
+        15.0
+      ],
+      "baseline": 745.5
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar-resize",
+      "role": "separator",
+      "rect": [
+        273.0,
+        0.0,
+        7.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "sidebar-resize",
+      "label": "Resize sidebar",
+      "help": "Drag to resize; double-click for the default width",
+      "baseline": 760.0
+    },
+    {
+      "path": "kit-root/app/code-space/sidebar-resize/#0",
+      "role": "group",
+      "rect": [
+        276.0,
+        0.0,
+        1.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#333333ff"
+    },
+    {
+      "path": "kit-root/app/code-space/snippet-list",
+      "role": "group",
+      "rect": [
+        280.0,
+        0.0,
+        300.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#2e2e2eff",
+      "key": "snippet-list",
+      "baseline": 25.5
+    },
+    {
+      "path": "kit-root/app/code-space/snippet-list/snippet-list-search",
+      "role": "group",
+      "rect": [
+        280.0,
+        0.0,
+        300.0,
+        37.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "snippet-list-search",
+      "baseline": 25.5
+    },
+    {
+      "path": "kit-root/app/code-space/snippet-list/snippet-list-search/#0",
+      "role": "icon",
+      "rect": [
+        290.0,
+        11.5,
+        14.0,
+        14.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#696969ff"
+    },
+    {
+      "path": "kit-root/app/code-space/snippet-list/snippet-list-search/search",
+      "role": "textbox",
+      "rect": [
+        311.0,
+        5.5,
+        135.0,
+        26.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "search",
+      "label": "Search snippets",
+      "text": "Landing",
+      "color": "#e1e1e1ff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        49.09,
+        16.25
+      ],
+      "baseline": 18.0
+    },
+    {
+      "path": "kit-root/app/code-space/snippet-list/snippet-list-search/clear-search",
+      "role": "button",
+      "rect": [
+        453.0,
+        6.5,
+        24.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 5.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "clear-search",
+      "label": "Clear search",
+      "help": "Clear search",
+      "baseline": 25.5
+    },
+    {
+      "path": "kit-root/app/code-space/snippet-list/snippet-list-search/clear-search/#0",
+      "role": "icon",
+      "rect": [
+        458.0,
+        11.5,
+        14.0,
+        14.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/code-space/snippet-list/snippet-list-search/cycle-sort-field",
+      "role": "button",
+      "rect": [
+        484.0,
+        6.5,
+        24.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 5.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "cycle-sort-field",
+      "label": "Cycle sort field",
+      "help": "Cycle sort field",
+      "baseline": 25.5
+    },
+    {
+      "path": "kit-root/app/code-space/snippet-list/snippet-list-search/cycle-sort-field/#0",
+      "role": "icon",
+      "rect": [
+        489.0,
+        11.5,
+        14.0,
+        14.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/code-space/snippet-list/snippet-list-search/toggle-sort-order",
+      "role": "button",
+      "rect": [
+        515.0,
+        6.5,
+        24.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 5.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "toggle-sort-order",
+      "label": "Toggle sort order",
+      "help": "Toggle sort order",
+      "baseline": 25.5
+    },
+    {
+      "path": "kit-root/app/code-space/snippet-list/snippet-list-search/toggle-sort-order/#0",
+      "role": "icon",
+      "rect": [
+        520.0,
+        11.5,
+        14.0,
+        14.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/code-space/snippet-list/snippet-list-search/new-snippet",
+      "role": "button",
+      "rect": [
+        546.0,
+        6.5,
+        24.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 5.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "new-snippet",
+      "label": "New snippet",
+      "help": "New snippet",
+      "baseline": 25.5
+    },
+    {
+      "path": "kit-root/app/code-space/snippet-list/snippet-list-search/new-snippet/#0",
+      "role": "icon",
+      "rect": [
+        551.0,
+        11.5,
+        14.0,
+        14.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/code-space/snippet-list/list-header-divider",
+      "role": "group",
+      "rect": [
+        280.0,
+        37.0,
+        300.0,
+        1.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#333333ff",
+      "key": "list-header-divider"
+    },
+    {
+      "path": "kit-root/app/code-space/snippet-list/#2",
+      "role": "group",
+      "rect": [
+        280.0,
+        38.0,
+        300.0,
+        722.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "baseline": 57.5,
+      "clips": true
+    },
+    {
+      "path": "kit-root/app/code-space/snippet-list/#2/snippet-rows",
+      "role": "group",
+      "rect": [
+        280.0,
+        38.0,
+        300.0,
+        61.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "snippet-rows",
+      "baseline": 57.5
+    },
+    {
+      "path": "kit-root/app/code-space/snippet-list/#2/snippet-rows/snippet-16",
+      "role": "group",
+      "rect": [
+        280.0,
+        38.0,
+        300.0,
+        61.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "snippet-16",
+      "baseline": 57.5
+    },
+    {
+      "path": "kit-root/app/code-space/snippet-list/#2/snippet-rows/snippet-16/snippet-card-16",
+      "role": "listitem",
+      "rect": [
+        288.0,
+        38.0,
+        284.0,
+        60.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 6.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#3c3c3cff",
+      "key": "snippet-card-16",
+      "label": "Landing Page Hero",
+      "baseline": 57.5
+    },
+    {
+      "path": "kit-root/app/code-space/snippet-list/#2/snippet-rows/snippet-16/snippet-card-16/#0",
+      "role": "group",
+      "rect": [
+        298.0,
+        45.0,
+        264.0,
+        37.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "baseline": 57.5
+    },
+    {
+      "path": "kit-root/app/code-space/snippet-list/#2/snippet-rows/snippet-16/snippet-card-16/#0/#0",
+      "role": "group",
+      "rect": [
+        298.0,
+        45.0,
+        264.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "baseline": 57.5
+    },
+    {
+      "path": "kit-root/app/code-space/snippet-list/#2/snippet-rows/snippet-16/snippet-card-16/#0/#0/#0",
+      "role": "text",
+      "rect": [
+        298.0,
+        45.0,
+        254.8,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Landing Page Hero",
+      "color": "#e1e1e1ff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        117.27,
+        16.25
+      ],
+      "baseline": 57.5,
+      "truncate": true
+    },
+    {
+      "path": "kit-root/app/code-space/snippet-list/#2/snippet-rows/snippet-16/snippet-card-16/#0/#0/#1",
+      "role": "text",
+      "rect": [
+        558.8,
+        45.63,
+        3.2,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "",
+      "color": "#ffffffff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        0.0,
+        15.0
+      ],
+      "baseline": 57.13
+    },
+    {
+      "path": "kit-root/app/code-space/snippet-list/#2/snippet-rows/snippet-16/snippet-card-16/#0/#1",
+      "role": "group",
+      "rect": [
+        298.0,
+        67.25,
+        264.0,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "baseline": 78.75
+    },
+    {
+      "path": "kit-root/app/code-space/snippet-list/#2/snippet-rows/snippet-16/snippet-card-16/#0/#1/#0",
+      "role": "text",
+      "rect": [
+        298.0,
+        67.25,
+        202.93,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "CSS & HTML",
+      "color": "#696969ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        73.05,
+        15.0
+      ],
+      "baseline": 78.75
+    },
+    {
+      "path": "kit-root/app/code-space/snippet-list/#2/snippet-rows/snippet-16/snippet-card-16/#0/#1/#1",
+      "role": "text",
+      "rect": [
+        500.93,
+        67.25,
+        61.07,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "12.12.2026",
+      "color": "#696969ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        61.07,
+        15.0
+      ],
+      "baseline": 78.75
+    },
+    {
+      "path": "kit-root/app/code-space/snippet-list/#2/snippet-rows/snippet-16/#1",
+      "role": "group",
+      "rect": [
+        288.0,
+        98.0,
+        284.0,
+        1.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000"
+    },
+    {
+      "path": "kit-root/app/code-space/list-resize",
+      "role": "separator",
+      "rect": [
+        580.0,
+        0.0,
+        7.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "list-resize",
+      "label": "Resize snippet list",
+      "help": "Drag to resize; double-click for the default width",
+      "baseline": 760.0
+    },
+    {
+      "path": "kit-root/app/code-space/list-resize/#0",
+      "role": "group",
+      "rect": [
+        583.0,
+        0.0,
+        1.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#333333ff"
+    },
+    {
+      "path": "kit-root/app/code-space/detail",
+      "role": "group",
+      "rect": [
+        587.0,
+        0.0,
+        593.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#212121ff",
+      "key": "detail",
+      "baseline": 17.5
+    },
+    {
+      "path": "kit-root/app/code-space/detail/editor-header",
+      "role": "group",
+      "rect": [
+        587.0,
+        0.0,
+        593.0,
+        100.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "editor-header",
+      "baseline": 17.5
+    },
+    {
+      "path": "kit-root/app/code-space/detail/editor-header/#0",
+      "role": "group",
+      "rect": [
+        587.0,
+        0.0,
+        593.0,
+        36.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "baseline": 17.5
+    },
+    {
+      "path": "kit-root/app/code-space/detail/editor-header/#0/snippet-name",
+      "role": "textbox",
+      "rect": [
+        599.0,
+        5.0,
+        340.0,
+        26.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "snippet-name",
+      "label": "Snippet name",
+      "text": "Landing Page Hero",
+      "color": "#e1e1e1ff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        117.27,
+        16.25
+      ],
+      "baseline": 17.5
+    },
+    {
+      "path": "kit-root/app/code-space/detail/editor-header/#0/#1",
+      "role": "group",
+      "rect": [
+        943.0,
+        18.0,
+        81.0,
+        0.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000"
+    },
+    {
+      "path": "kit-root/app/code-space/detail/editor-header/#0/editor-image",
+      "role": "button",
+      "rect": [
+        1028.0,
+        6.0,
+        24.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 5.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "editor-image",
+      "label": "Screenshot preview",
+      "help": "Screenshot preview",
+      "baseline": 25.0
+    },
+    {
+      "path": "kit-root/app/code-space/detail/editor-header/#0/editor-image/#0",
+      "role": "icon",
+      "rect": [
+        1033.0,
+        11.0,
+        14.0,
+        14.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/code-space/detail/editor-header/#0/toggle-code-preview",
+      "role": "button",
+      "rect": [
+        1056.0,
+        6.0,
+        24.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 5.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "toggle-code-preview",
+      "label": "Toggle preview",
+      "help": "Toggle preview",
+      "baseline": 25.0
+    },
+    {
+      "path": "kit-root/app/code-space/detail/editor-header/#0/toggle-code-preview/#0",
+      "role": "icon",
+      "rect": [
+        1061.0,
+        11.0,
+        14.0,
+        14.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/code-space/detail/editor-header/#0/json-visualizer-hidden",
+      "role": "group",
+      "rect": [
+        1084.0,
+        18.0,
+        0.0,
+        0.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "json-visualizer-hidden"
+    },
+    {
+      "path": "kit-root/app/code-space/detail/editor-header/#0/editor-description",
+      "role": "button",
+      "rect": [
+        1088.0,
+        6.0,
+        24.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 5.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "editor-description",
+      "label": "Add description",
+      "help": "Add description",
+      "baseline": 25.0
+    },
+    {
+      "path": "kit-root/app/code-space/detail/editor-header/#0/editor-description/#0",
+      "role": "icon",
+      "rect": [
+        1093.0,
+        11.0,
+        14.0,
+        14.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/code-space/detail/editor-header/#0/toggle-sidebar",
+      "role": "button",
+      "rect": [
+        1116.0,
+        6.0,
+        24.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 5.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "toggle-sidebar",
+      "label": "Hide sidebar",
+      "help": "Hide sidebar",
+      "baseline": 25.0
+    },
+    {
+      "path": "kit-root/app/code-space/detail/editor-header/#0/toggle-sidebar/#0",
+      "role": "icon",
+      "rect": [
+        1121.0,
+        11.0,
+        14.0,
+        14.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/code-space/detail/editor-header/#0/toggle-secondary",
+      "role": "button",
+      "rect": [
+        1144.0,
+        6.0,
+        24.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 5.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "toggle-secondary",
+      "label": "Secondary sidebar",
+      "help": "Secondary sidebar",
+      "baseline": 25.0
+    },
+    {
+      "path": "kit-root/app/code-space/detail/editor-header/#0/toggle-secondary/#0",
+      "role": "icon",
+      "rect": [
+        1149.0,
+        11.0,
+        14.0,
+        14.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/code-space/detail/editor-header/editor-title-divider",
+      "role": "group",
+      "rect": [
+        587.0,
+        36.0,
+        593.0,
+        1.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#333333ff",
+      "key": "editor-title-divider"
+    },
+    {
+      "path": "kit-root/app/code-space/detail/editor-header/#2",
+      "role": "group",
+      "rect": [
+        587.0,
+        37.0,
+        593.0,
+        32.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "baseline": 57.38
+    },
+    {
+      "path": "kit-root/app/code-space/detail/editor-header/#2/fragment-tabs",
+      "role": "group",
+      "rect": [
+        595.0,
+        41.0,
+        244.2,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "fragment-tabs",
+      "baseline": 57.38
+    },
+    {
+      "path": "kit-root/app/code-space/detail/editor-header/#2/fragment-tabs/fragment-tab-16",
+      "role": "tab",
+      "rect": [
+        595.0,
+        41.0,
+        79.4,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 5.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#333333ff",
+      "key": "fragment-tab-16",
+      "label": "index.html",
+      "baseline": 57.38
+    },
+    {
+      "path": "kit-root/app/code-space/detail/editor-header/#2/fragment-tabs/fragment-tab-16/#0",
+      "role": "text",
+      "rect": [
+        603.0,
+        44.88,
+        63.4,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "index.html",
+      "color": "#e1e1e1ff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        63.4,
+        16.25
+      ],
+      "baseline": 57.38
+    },
+    {
+      "path": "kit-root/app/code-space/detail/editor-header/#2/fragment-tabs/fragment-tab-17",
+      "role": "tab",
+      "rect": [
+        676.4,
+        41.0,
+        70.37,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 5.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "fragment-tab-17",
+      "label": "style.css",
+      "baseline": 57.38
+    },
+    {
+      "path": "kit-root/app/code-space/detail/editor-header/#2/fragment-tabs/fragment-tab-17/#0",
+      "role": "text",
+      "rect": [
+        684.4,
+        44.88,
+        54.37,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "style.css",
+      "color": "#8b8b8bff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        54.37,
+        16.25
+      ],
+      "baseline": 57.38
+    },
+    {
+      "path": "kit-root/app/code-space/detail/editor-header/#2/fragment-tabs/fragment-tab-18",
+      "role": "tab",
+      "rect": [
+        748.77,
+        41.0,
+        64.43,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 5.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "fragment-tab-18",
+      "label": "script.js",
+      "baseline": 57.38
+    },
+    {
+      "path": "kit-root/app/code-space/detail/editor-header/#2/fragment-tabs/fragment-tab-18/#0",
+      "role": "text",
+      "rect": [
+        756.77,
+        44.88,
+        48.43,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "script.js",
+      "color": "#8b8b8bff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        48.43,
+        16.25
+      ],
+      "baseline": 57.38
+    },
+    {
+      "path": "kit-root/app/code-space/detail/editor-header/#2/fragment-tabs/add-fragment",
+      "role": "button",
+      "rect": [
+        815.2,
+        41.0,
+        24.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 5.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "add-fragment",
+      "label": "Add fragment",
+      "help": "Add fragment",
+      "baseline": 60.0
+    },
+    {
+      "path": "kit-root/app/code-space/detail/editor-header/#2/fragment-tabs/add-fragment/#0",
+      "role": "icon",
+      "rect": [
+        820.2,
+        46.0,
+        14.0,
+        14.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/code-space/detail/editor-header/#2/#1",
+      "role": "group",
+      "rect": [
+        839.2,
+        53.0,
+        329.6,
+        0.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000"
+    },
+    {
+      "path": "kit-root/app/code-space/detail/editor-header/#2/#2",
+      "role": "text",
+      "rect": [
+        1168.8,
+        45.5,
+        3.2,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "",
+      "color": "#696969ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        0.0,
+        15.0
+      ],
+      "baseline": 57.0
+    },
+    {
+      "path": "kit-root/app/code-space/detail/editor-header/editor-tabs-divider",
+      "role": "group",
+      "rect": [
+        587.0,
+        69.0,
+        593.0,
+        1.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#333333ff",
+      "key": "editor-tabs-divider"
+    },
+    {
+      "path": "kit-root/app/code-space/detail/editor-header/editor-description-empty",
+      "role": "group",
+      "rect": [
+        587.0,
+        70.0,
+        593.0,
+        0.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "editor-description-empty"
+    },
+    {
+      "path": "kit-root/app/code-space/detail/editor-header/editor-tags",
+      "role": "group",
+      "rect": [
+        587.0,
+        70.0,
+        593.0,
+        30.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "editor-tags",
+      "baseline": 85.0
+    },
+    {
+      "path": "kit-root/app/code-space/detail/editor-header/editor-tags/snippet-tag-chips",
+      "role": "group",
+      "rect": [
+        597.0,
+        85.0,
+        0.0,
+        0.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "snippet-tag-chips"
+    },
+    {
+      "path": "kit-root/app/code-space/detail/editor-header/editor-tags/snippet-tags-input",
+      "role": "textbox",
+      "rect": [
+        601.0,
+        75.0,
+        569.0,
+        20.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "snippet-tags-input",
+      "label": "Add tag",
+      "text": "",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        0.0,
+        15.0
+      ],
+      "baseline": 86.5
+    },
+    {
+      "path": "kit-root/app/code-space/detail/editor-split",
+      "role": "group",
+      "rect": [
+        587.0,
+        100.0,
+        593.0,
+        397.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "editor-split",
+      "baseline": 123.0
+    },
+    {
+      "path": "kit-root/app/code-space/detail/editor-split/snippet-editor",
+      "role": "textbox",
+      "rect": [
+        587.0,
+        100.0,
+        593.0,
+        397.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#212121ff",
+      "key": "snippet-editor",
+      "label": "Snippet editor",
+      "text": "<section class=\"hero\">\n  <h1>Scripta</h1>\n  <p>Local-first snippets, notes, and HTTP workspaces.</p>\n  <button id=\"cta\">Get started</button>\n  <p id=\"clicks\"></p>\n</section>",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 14.0,
+        "weight": 400.0,
+        "lineHeight": 20.02,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "DejaVu Sans Mono"
+      },
+      "textSize": [
+        524.87,
+        123.12
+      ],
+      "baseline": 123.0
+    },
+    {
+      "path": "kit-root/app/code-space/detail/code-preview",
+      "role": "group",
+      "rect": [
+        587.0,
+        497.0,
+        593.0,
+        240.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#212121ff",
+      "key": "code-preview",
+      "baseline": 518.0
+    },
+    {
+      "path": "kit-root/app/code-space/detail/code-preview/code-preview-toolbar",
+      "role": "group",
+      "rect": [
+        587.0,
+        497.0,
+        593.0,
+        28.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "code-preview-toolbar",
+      "borderColor": "#333333ff",
+      "baseline": 518.0
+    },
+    {
+      "path": "kit-root/app/code-space/detail/code-preview/code-preview-toolbar/code-preview-dark",
+      "role": "button",
+      "rect": [
+        595.0,
+        499.0,
+        24.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 5.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "code-preview-dark",
+      "label": "Toggle dark mode",
+      "help": "Toggle dark mode",
+      "baseline": 518.0
+    },
+    {
+      "path": "kit-root/app/code-space/detail/code-preview/code-preview-toolbar/code-preview-dark/#0",
+      "role": "icon",
+      "rect": [
+        600.0,
+        504.0,
+        14.0,
+        14.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/code-space/detail/code-preview/code-preview-toolbar/#1",
+      "role": "group",
+      "rect": [
+        623.0,
+        511.0,
+        429.49,
+        0.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000"
+    },
+    {
+      "path": "kit-root/app/code-space/detail/code-preview/code-preview-toolbar/code-preview-save",
+      "role": "button",
+      "rect": [
+        1056.49,
+        501.0,
+        59.51,
+        20.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 4.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "code-preview-save",
+      "label": "Save as HTML",
+      "help": "Save as HTML",
+      "baseline": 515.0
+    },
+    {
+      "path": "kit-root/app/code-space/detail/code-preview/code-preview-toolbar/code-preview-save/#0",
+      "role": "text",
+      "rect": [
+        1061.49,
+        503.5,
+        34.51,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "HTML",
+      "color": "#bebebeff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        34.51,
+        15.0
+      ],
+      "baseline": 515.0
+    },
+    {
+      "path": "kit-root/app/code-space/detail/code-preview/code-preview-toolbar/code-preview-save/#1",
+      "role": "icon",
+      "rect": [
+        1099.0,
+        505.0,
+        12.0,
+        12.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/code-space/detail/code-preview/code-preview-toolbar/code-preview-refresh",
+      "role": "button",
+      "rect": [
+        1120.0,
+        499.0,
+        24.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 5.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "code-preview-refresh",
+      "label": "Refresh preview",
+      "help": "Refresh preview",
+      "baseline": 518.0
+    },
+    {
+      "path": "kit-root/app/code-space/detail/code-preview/code-preview-toolbar/code-preview-refresh/#0",
+      "role": "icon",
+      "rect": [
+        1125.0,
+        504.0,
+        14.0,
+        14.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/code-space/detail/code-preview/code-preview-toolbar/code-preview-browser",
+      "role": "button",
+      "rect": [
+        1148.0,
+        499.0,
+        24.0,
+        24.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 5.0,
+      "focusable": true,
+      "focused": true,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "code-preview-browser",
+      "label": "Open in browser",
+      "help": "Open in browser",
+      "baseline": 518.0,
+      "hover": 1.0,
+      "cursor": "default"
+    },
+    {
+      "path": "kit-root/app/code-space/detail/code-preview/code-preview-toolbar/code-preview-browser/#0",
+      "role": "icon",
+      "rect": [
+        1153.0,
+        504.0,
+        14.0,
+        14.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "color": "#8b8b8bff"
+    },
+    {
+      "path": "kit-root/app/code-space/detail/code-preview/code-preview-notice",
+      "role": "group",
+      "rect": [
+        587.0,
+        525.0,
+        593.0,
+        212.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "code-preview-notice",
+      "baseline": 624.5
+    },
+    {
+      "path": "kit-root/app/code-space/detail/code-preview/code-preview-notice/#0",
+      "role": "text",
+      "rect": [
+        615.43,
+        613.0,
+        536.14,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Live HTML preview requires a web view, which Rune does not provide (anomalyco/rune#412).",
+      "color": "#8b8b8bff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        536.14,
+        15.0
+      ],
+      "baseline": 624.5
+    },
+    {
+      "path": "kit-root/app/code-space/detail/code-preview/code-preview-notice/#1",
+      "role": "text",
+      "rect": [
+        643.97,
+        634.0,
+        479.06,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Use the browser action for a live preview, or export the composed HTML document.",
+      "color": "#696969ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        479.06,
+        15.0
+      ],
+      "baseline": 645.5
+    },
+    {
+      "path": "kit-root/app/code-space/detail/editor-footer",
+      "role": "group",
+      "rect": [
+        587.0,
+        737.0,
+        593.0,
+        23.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "editor-footer",
+      "baseline": 738.0
+    },
+    {
+      "path": "kit-root/app/code-space/detail/editor-footer/editor-footer-divider",
+      "role": "group",
+      "rect": [
+        587.0,
+        737.0,
+        593.0,
+        1.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#333333ff",
+      "key": "editor-footer-divider"
+    },
+    {
+      "path": "kit-root/app/code-space/detail/editor-footer/#1",
+      "role": "group",
+      "rect": [
+        587.0,
+        738.0,
+        593.0,
+        22.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "baseline": 753.0
+    },
+    {
+      "path": "kit-root/app/code-space/detail/editor-footer/#1/language-picker",
+      "role": "button",
+      "rect": [
+        599.0,
+        739.0,
+        42.51,
+        20.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 3.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "language-picker",
+      "label": "Select language, current HTML",
+      "baseline": 753.0
+    },
+    {
+      "path": "kit-root/app/code-space/detail/editor-footer/#1/language-picker/#0",
+      "role": "text",
+      "rect": [
+        603.0,
+        741.5,
+        34.51,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "HTML",
+      "color": "#696969ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        34.51,
+        15.0
+      ],
+      "baseline": 753.0
+    },
+    {
+      "path": "kit-root/app/code-space/detail/editor-footer/#1/#1",
+      "role": "group",
+      "rect": [
+        641.51,
+        749.0,
+        463.16,
+        0.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000"
+    },
+    {
+      "path": "kit-root/app/code-space/detail/editor-footer/#1/#2",
+      "role": "text",
+      "rect": [
+        1104.67,
+        741.5,
+        63.33,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Ln 6, Col 11",
+      "color": "#696969ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        63.33,
+        15.0
+      ],
+      "baseline": 753.0
+    }
+  ],
+  "warnings": [],
+  "title": "Scripta",
+  "tooltip": {
+    "text": "Open in browser",
+    "rect": [
+      1068.0,
+      529.0,
+      108.0,
+      24.0
+    ]
+  },
+  "pointer": {
+    "at": [
+      1160.0,
+      511.0
+    ],
+    "cursor": "default"
+  },
+  "accessibility": {
+    "role": "window",
+    "name": "Scripta",
+    "bounds": [
+      0.0,
+      0.0,
+      1180.0,
+      760.0
+    ],
+    "children": [
+      {
+        "role": "group",
+        "key": "kit-root",
+        "bounds": [
+          0.0,
+          0.0,
+          1180.0,
+          760.0
+        ],
+        "children": [
+          {
+            "role": "group",
+            "key": "app",
+            "bounds": [
+              0.0,
+              0.0,
+              1180.0,
+              760.0
+            ],
+            "children": [
+              {
+                "role": "group",
+                "key": "space-rail",
+                "bounds": [
+                  0.0,
+                  0.0,
+                  72.0,
+                  760.0
+                ],
+                "children": [
+                  {
+                    "role": "button",
+                    "key": "space-code",
+                    "name": "Code snippets",
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      8.0,
+                      42.0,
+                      42.0
+                    ]
+                  },
+                  {
+                    "role": "button",
+                    "key": "space-notes",
+                    "name": "Notes",
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      52.0,
+                      42.0,
+                      42.0
+                    ]
+                  },
+                  {
+                    "role": "button",
+                    "key": "space-http",
+                    "name": "HTTP client",
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      96.0,
+                      42.0,
+                      42.0
+                    ]
+                  },
+                  {
+                    "role": "button",
+                    "key": "space-math",
+                    "name": "Math",
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      140.0,
+                      42.0,
+                      42.0
+                    ]
+                  },
+                  {
+                    "role": "button",
+                    "key": "space-drawings",
+                    "name": "Drawings",
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      184.0,
+                      42.0,
+                      42.0
+                    ]
+                  },
+                  {
+                    "role": "button",
+                    "key": "space-tools",
+                    "name": "Tools",
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      228.0,
+                      42.0,
+                      42.0
+                    ]
+                  },
+                  {
+                    "role": "button",
+                    "key": "open-preferences",
+                    "name": "Preferences",
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      0.0,
+                      710.0,
+                      42.0,
+                      42.0
+                    ]
+                  }
+                ]
+              },
+              {
+                "role": "group",
+                "key": "rail-divider",
+                "bounds": [
+                  72.0,
+                  0.0,
+                  1.0,
+                  760.0
+                ]
+              },
+              {
+                "role": "group",
+                "key": "code-space",
+                "bounds": [
+                  73.0,
+                  0.0,
+                  1107.0,
+                  760.0
+                ],
+                "children": [
+                  {
+                    "role": "group",
+                    "key": "sidebar",
+                    "bounds": [
+                      73.0,
+                      0.0,
+                      200.0,
+                      760.0
+                    ],
+                    "children": [
+                      {
+                        "role": "group",
+                        "key": "sidebar-title",
+                        "bounds": [
+                          78.0,
+                          8.0,
+                          190.0,
+                          28.0
+                        ],
+                        "children": [
+                          {
+                            "role": "label",
+                            "name": "Code Snippets",
+                            "bounds": [
+                              86.0,
+                              13.9,
+                              150.0,
+                              16.3
+                            ]
+                          },
+                          {
+                            "role": "button",
+                            "key": "import-vault",
+                            "name": "Import",
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              236.0,
+                              10.0,
+                              24.0,
+                              24.0
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "role": "scroll-view",
+                        "states": [
+                          "clips"
+                        ],
+                        "actions": [
+                          "scroll-up",
+                          "scroll-down",
+                          "set-scroll-offset"
+                        ],
+                        "bounds": [
+                          78.0,
+                          38.0,
+                          190.0,
+                          509.0
+                        ],
+                        "scroll": [
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "children": [
+                          {
+                            "role": "label",
+                            "name": "LIBRARY",
+                            "actions": [
+                              "scroll-into-view"
+                            ],
+                            "bounds": [
+                              78.0,
+                              38.0,
+                              190.0,
+                              22.0
+                            ]
+                          },
+                          {
+                            "role": "group",
+                            "key": "library-rows",
+                            "actions": [
+                              "scroll-into-view"
+                            ],
+                            "bounds": [
+                              78.0,
+                              61.0,
+                              190.0,
+                              111.0
+                            ],
+                            "children": [
+                              {
+                                "role": "button",
+                                "key": "library-inbox",
+                                "name": "Inbox",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  61.0,
+                                  190.0,
+                                  28.0
+                                ],
+                                "children": [
+                                  {
+                                    "role": "label",
+                                    "name": "0",
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      252.3,
+                                      67.5,
+                                      7.8,
+                                      15.0
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "role": "button",
+                                "key": "library-favorites",
+                                "name": "Favorites",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  90.0,
+                                  190.0,
+                                  28.0
+                                ],
+                                "children": [
+                                  {
+                                    "role": "label",
+                                    "name": "0",
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      252.3,
+                                      96.5,
+                                      7.8,
+                                      15.0
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "role": "button",
+                                "key": "library-all",
+                                "name": "All Snippets",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  119.0,
+                                  190.0,
+                                  28.0
+                                ],
+                                "children": [
+                                  {
+                                    "role": "label",
+                                    "name": "17",
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      248.2,
+                                      125.5,
+                                      11.8,
+                                      15.0
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "role": "list-item",
+                                "key": "library-trash",
+                                "name": "Trash",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "context-menu",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  148.0,
+                                  190.0,
+                                  24.0
+                                ],
+                                "children": [
+                                  {
+                                    "role": "label",
+                                    "name": "Trash",
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      104.0,
+                                      151.9,
+                                      143.3,
+                                      16.3
+                                    ]
+                                  },
+                                  {
+                                    "role": "label",
+                                    "name": "0",
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      252.3,
+                                      152.5,
+                                      7.8,
+                                      15.0
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "role": "group",
+                            "key": "heading-FOLDERS",
+                            "actions": [
+                              "scroll-into-view"
+                            ],
+                            "bounds": [
+                              78.0,
+                              180.0,
+                              190.0,
+                              24.0
+                            ],
+                            "children": [
+                              {
+                                "role": "label",
+                                "name": "FOLDERS",
+                                "actions": [
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  86.0,
+                                  184.8,
+                                  150.0,
+                                  14.4
+                                ]
+                              },
+                              {
+                                "role": "button",
+                                "key": "add-folder",
+                                "name": "Add",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  236.0,
+                                  180.0,
+                                  24.0,
+                                  24.0
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "role": "group",
+                            "key": "folder-rows",
+                            "actions": [
+                              "scroll-into-view"
+                            ],
+                            "bounds": [
+                              78.0,
+                              205.0,
+                              190.0,
+                              174.0
+                            ],
+                            "children": [
+                              {
+                                "role": "tree-item",
+                                "key": "folder-1",
+                                "name": "Folder JavaScript",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "context-menu",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  205.0,
+                                  190.0,
+                                  24.0
+                                ],
+                                "children": [
+                                  {
+                                    "role": "label",
+                                    "name": "JavaScript",
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      103.0,
+                                      208.9,
+                                      157.0,
+                                      16.3
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "role": "tree-item",
+                                "key": "folder-2",
+                                "name": "Folder TypeScript",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "context-menu",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  230.0,
+                                  190.0,
+                                  24.0
+                                ],
+                                "children": [
+                                  {
+                                    "role": "label",
+                                    "name": "TypeScript",
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      103.0,
+                                      233.9,
+                                      157.0,
+                                      16.3
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "role": "tree-item",
+                                "key": "folder-3",
+                                "name": "Folder Python",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "context-menu",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  255.0,
+                                  190.0,
+                                  24.0
+                                ],
+                                "children": [
+                                  {
+                                    "role": "label",
+                                    "name": "Python",
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      103.0,
+                                      258.9,
+                                      157.0,
+                                      16.3
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "role": "tree-item",
+                                "key": "folder-4",
+                                "name": "Folder CSS & HTML",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "context-menu",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  280.0,
+                                  190.0,
+                                  24.0
+                                ],
+                                "children": [
+                                  {
+                                    "role": "label",
+                                    "name": "CSS & HTML",
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      103.0,
+                                      283.9,
+                                      157.0,
+                                      16.3
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "role": "tree-item",
+                                "key": "folder-5",
+                                "name": "Folder Go",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "context-menu",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  305.0,
+                                  190.0,
+                                  24.0
+                                ],
+                                "children": [
+                                  {
+                                    "role": "label",
+                                    "name": "Go",
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      103.0,
+                                      308.9,
+                                      157.0,
+                                      16.3
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "role": "tree-item",
+                                "key": "folder-6",
+                                "name": "Folder Shell",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "context-menu",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  330.0,
+                                  190.0,
+                                  24.0
+                                ],
+                                "children": [
+                                  {
+                                    "role": "label",
+                                    "name": "Shell",
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      103.0,
+                                      333.9,
+                                      157.0,
+                                      16.3
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "role": "tree-item",
+                                "key": "folder-7",
+                                "name": "Folder Blog API",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "context-menu",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  355.0,
+                                  190.0,
+                                  24.0
+                                ],
+                                "children": [
+                                  {
+                                    "role": "label",
+                                    "name": "Blog API",
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      103.0,
+                                      358.9,
+                                      157.0,
+                                      16.3
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "role": "group",
+                        "key": "sidebar-tags-divider",
+                        "bounds": [
+                          78.0,
+                          549.0,
+                          190.0,
+                          1.0
+                        ]
+                      },
+                      {
+                        "role": "label",
+                        "name": "TAGS",
+                        "bounds": [
+                          78.0,
+                          556.0,
+                          190.0,
+                          24.0
+                        ]
+                      },
+                      {
+                        "role": "scroll-view",
+                        "states": [
+                          "clips"
+                        ],
+                        "actions": [
+                          "scroll-up",
+                          "scroll-down",
+                          "set-scroll-offset"
+                        ],
+                        "bounds": [
+                          78.0,
+                          581.0,
+                          190.0,
+                          147.0
+                        ],
+                        "scroll": [
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "children": [
+                          {
+                            "role": "group",
+                            "key": "tag-rows",
+                            "actions": [
+                              "scroll-into-view"
+                            ],
+                            "bounds": [
+                              78.0,
+                              581.0,
+                              190.0,
+                              124.0
+                            ],
+                            "children": [
+                              {
+                                "role": "list-item",
+                                "key": "tag-1",
+                                "name": "Tag api",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "context-menu",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  581.0,
+                                  190.0,
+                                  24.0
+                                ],
+                                "children": [
+                                  {
+                                    "role": "label",
+                                    "name": "api",
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      103.0,
+                                      584.9,
+                                      144.1,
+                                      16.3
+                                    ]
+                                  },
+                                  {
+                                    "role": "label",
+                                    "name": "4",
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      252.1,
+                                      585.5,
+                                      7.9,
+                                      15.0
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "role": "list-item",
+                                "key": "tag-2",
+                                "name": "Tag async",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "context-menu",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  606.0,
+                                  190.0,
+                                  24.0
+                                ],
+                                "children": [
+                                  {
+                                    "role": "label",
+                                    "name": "async",
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      103.0,
+                                      609.9,
+                                      144.3,
+                                      16.3
+                                    ]
+                                  },
+                                  {
+                                    "role": "label",
+                                    "name": "0",
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      252.3,
+                                      610.5,
+                                      7.8,
+                                      15.0
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "role": "list-item",
+                                "key": "tag-3",
+                                "name": "Tag concurrency",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "context-menu",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  631.0,
+                                  190.0,
+                                  24.0
+                                ],
+                                "children": [
+                                  {
+                                    "role": "label",
+                                    "name": "concurrency",
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      103.0,
+                                      634.9,
+                                      144.3,
+                                      16.3
+                                    ]
+                                  },
+                                  {
+                                    "role": "label",
+                                    "name": "0",
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      252.3,
+                                      635.5,
+                                      7.8,
+                                      15.0
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "role": "list-item",
+                                "key": "tag-4",
+                                "name": "Tag devops",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "context-menu",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  656.0,
+                                  190.0,
+                                  24.0
+                                ],
+                                "children": [
+                                  {
+                                    "role": "label",
+                                    "name": "devops",
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      103.0,
+                                      659.9,
+                                      144.3,
+                                      16.3
+                                    ]
+                                  },
+                                  {
+                                    "role": "label",
+                                    "name": "0",
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      252.3,
+                                      660.5,
+                                      7.8,
+                                      15.0
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "role": "list-item",
+                                "key": "tag-5",
+                                "name": "Tag pattern",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "context-menu",
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  78.0,
+                                  681.0,
+                                  190.0,
+                                  24.0
+                                ],
+                                "children": [
+                                  {
+                                    "role": "label",
+                                    "name": "pattern",
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      103.0,
+                                      684.9,
+                                      144.1,
+                                      16.3
+                                    ]
+                                  },
+                                  {
+                                    "role": "label",
+                                    "name": "4",
+                                    "actions": [
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      252.1,
+                                      685.5,
+                                      7.9,
+                                      15.0
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "role": "group",
+                        "key": "sidebar-version",
+                        "bounds": [
+                          78.0,
+                          734.0,
+                          190.0,
+                          18.0
+                        ],
+                        "children": [
+                          {
+                            "role": "label",
+                            "name": "v6.4.0",
+                            "bounds": [
+                              86.0,
+                              734.0,
+                              36.3,
+                              18.0
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "role": "splitter",
+                    "key": "sidebar-resize",
+                    "name": "Resize sidebar",
+                    "description": "Drag to resize; double-click for the default width",
+                    "bounds": [
+                      273.0,
+                      0.0,
+                      7.0,
+                      760.0
+                    ]
+                  },
+                  {
+                    "role": "group",
+                    "key": "snippet-list",
+                    "bounds": [
+                      280.0,
+                      0.0,
+                      300.0,
+                      760.0
+                    ],
+                    "children": [
+                      {
+                        "role": "group",
+                        "key": "snippet-list-search",
+                        "bounds": [
+                          280.0,
+                          0.0,
+                          300.0,
+                          37.0
+                        ],
+                        "children": [
+                          {
+                            "role": "text-input",
+                            "key": "search",
+                            "name": "Search snippets",
+                            "value": "Landing",
+                            "placeholder": "Search in All Snippets",
+                            "actions": [
+                              "click",
+                              "focus",
+                              "set-value",
+                              "replace-selected-text",
+                              "set-text-selection"
+                            ],
+                            "bounds": [
+                              311.0,
+                              5.5,
+                              135.0,
+                              26.0
+                            ],
+                            "selection": [
+                              1,
+                              7,
+                              1,
+                              7
+                            ]
+                          },
+                          {
+                            "role": "button",
+                            "key": "clear-search",
+                            "name": "Clear search",
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              453.0,
+                              6.5,
+                              24.0,
+                              24.0
+                            ]
+                          },
+                          {
+                            "role": "button",
+                            "key": "cycle-sort-field",
+                            "name": "Cycle sort field",
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              484.0,
+                              6.5,
+                              24.0,
+                              24.0
+                            ]
+                          },
+                          {
+                            "role": "button",
+                            "key": "toggle-sort-order",
+                            "name": "Toggle sort order",
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              515.0,
+                              6.5,
+                              24.0,
+                              24.0
+                            ]
+                          },
+                          {
+                            "role": "button",
+                            "key": "new-snippet",
+                            "name": "New snippet",
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              546.0,
+                              6.5,
+                              24.0,
+                              24.0
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "role": "group",
+                        "key": "list-header-divider",
+                        "bounds": [
+                          280.0,
+                          37.0,
+                          300.0,
+                          1.0
+                        ]
+                      },
+                      {
+                        "role": "scroll-view",
+                        "states": [
+                          "clips"
+                        ],
+                        "actions": [
+                          "scroll-up",
+                          "scroll-down",
+                          "set-scroll-offset"
+                        ],
+                        "bounds": [
+                          280.0,
+                          38.0,
+                          300.0,
+                          722.0
+                        ],
+                        "scroll": [
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "children": [
+                          {
+                            "role": "group",
+                            "key": "snippet-rows",
+                            "setSize": 1,
+                            "actions": [
+                              "scroll-into-view"
+                            ],
+                            "bounds": [
+                              280.0,
+                              38.0,
+                              300.0,
+                              61.0
+                            ],
+                            "children": [
+                              {
+                                "role": "group",
+                                "key": "snippet-16",
+                                "actions": [
+                                  "scroll-into-view"
+                                ],
+                                "bounds": [
+                                  280.0,
+                                  38.0,
+                                  300.0,
+                                  61.0
+                                ],
+                                "children": [
+                                  {
+                                    "role": "list-item",
+                                    "key": "snippet-card-16",
+                                    "name": "Landing Page Hero",
+                                    "actions": [
+                                      "click",
+                                      "focus",
+                                      "context-menu",
+                                      "scroll-into-view"
+                                    ],
+                                    "bounds": [
+                                      288.0,
+                                      38.0,
+                                      284.0,
+                                      60.0
+                                    ],
+                                    "children": [
+                                      {
+                                        "role": "label",
+                                        "name": "Landing Page Hero",
+                                        "actions": [
+                                          "scroll-into-view"
+                                        ],
+                                        "bounds": [
+                                          298.0,
+                                          45.0,
+                                          254.8,
+                                          16.3
+                                        ]
+                                      },
+                                      {
+                                        "role": "label",
+                                        "name": "",
+                                        "actions": [
+                                          "scroll-into-view"
+                                        ],
+                                        "bounds": [
+                                          558.8,
+                                          45.6,
+                                          3.2,
+                                          15.0
+                                        ]
+                                      },
+                                      {
+                                        "role": "label",
+                                        "name": "CSS & HTML",
+                                        "actions": [
+                                          "scroll-into-view"
+                                        ],
+                                        "bounds": [
+                                          298.0,
+                                          67.3,
+                                          202.9,
+                                          15.0
+                                        ]
+                                      },
+                                      {
+                                        "role": "label",
+                                        "name": "12.12.2026",
+                                        "actions": [
+                                          "scroll-into-view"
+                                        ],
+                                        "bounds": [
+                                          500.9,
+                                          67.3,
+                                          61.1,
+                                          15.0
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "role": "splitter",
+                    "key": "list-resize",
+                    "name": "Resize snippet list",
+                    "description": "Drag to resize; double-click for the default width",
+                    "bounds": [
+                      580.0,
+                      0.0,
+                      7.0,
+                      760.0
+                    ]
+                  },
+                  {
+                    "role": "group",
+                    "key": "detail",
+                    "bounds": [
+                      587.0,
+                      0.0,
+                      593.0,
+                      760.0
+                    ],
+                    "children": [
+                      {
+                        "role": "group",
+                        "key": "editor-header",
+                        "bounds": [
+                          587.0,
+                          0.0,
+                          593.0,
+                          100.0
+                        ],
+                        "children": [
+                          {
+                            "role": "text-input",
+                            "key": "snippet-name",
+                            "name": "Snippet name",
+                            "value": "Landing Page Hero",
+                            "placeholder": "Untitled snippet",
+                            "actions": [
+                              "click",
+                              "focus",
+                              "set-value",
+                              "replace-selected-text",
+                              "set-text-selection"
+                            ],
+                            "bounds": [
+                              599.0,
+                              5.0,
+                              340.0,
+                              26.0
+                            ],
+                            "selection": [
+                              1,
+                              17,
+                              1,
+                              17
+                            ]
+                          },
+                          {
+                            "role": "button",
+                            "key": "editor-image",
+                            "name": "Screenshot preview",
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              1028.0,
+                              6.0,
+                              24.0,
+                              24.0
+                            ]
+                          },
+                          {
+                            "role": "button",
+                            "key": "toggle-code-preview",
+                            "name": "Toggle preview",
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              1056.0,
+                              6.0,
+                              24.0,
+                              24.0
+                            ]
+                          },
+                          {
+                            "role": "group",
+                            "key": "json-visualizer-hidden",
+                            "bounds": [
+                              1084.0,
+                              18.0,
+                              0.0,
+                              0.0
+                            ]
+                          },
+                          {
+                            "role": "button",
+                            "key": "editor-description",
+                            "name": "Add description",
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              1088.0,
+                              6.0,
+                              24.0,
+                              24.0
+                            ]
+                          },
+                          {
+                            "role": "button",
+                            "key": "toggle-sidebar",
+                            "name": "Hide sidebar",
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              1116.0,
+                              6.0,
+                              24.0,
+                              24.0
+                            ]
+                          },
+                          {
+                            "role": "button",
+                            "key": "toggle-secondary",
+                            "name": "Secondary sidebar",
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              1144.0,
+                              6.0,
+                              24.0,
+                              24.0
+                            ]
+                          },
+                          {
+                            "role": "group",
+                            "key": "editor-title-divider",
+                            "bounds": [
+                              587.0,
+                              36.0,
+                              593.0,
+                              1.0
+                            ]
+                          },
+                          {
+                            "role": "group",
+                            "key": "fragment-tabs",
+                            "bounds": [
+                              595.0,
+                              41.0,
+                              244.2,
+                              24.0
+                            ],
+                            "children": [
+                              {
+                                "role": "tab",
+                                "key": "fragment-tab-16",
+                                "name": "index.html",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "context-menu"
+                                ],
+                                "bounds": [
+                                  595.0,
+                                  41.0,
+                                  79.4,
+                                  24.0
+                                ]
+                              },
+                              {
+                                "role": "tab",
+                                "key": "fragment-tab-17",
+                                "name": "style.css",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "context-menu"
+                                ],
+                                "bounds": [
+                                  676.4,
+                                  41.0,
+                                  70.4,
+                                  24.0
+                                ]
+                              },
+                              {
+                                "role": "tab",
+                                "key": "fragment-tab-18",
+                                "name": "script.js",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "context-menu"
+                                ],
+                                "bounds": [
+                                  748.8,
+                                  41.0,
+                                  64.4,
+                                  24.0
+                                ]
+                              },
+                              {
+                                "role": "button",
+                                "key": "add-fragment",
+                                "name": "Add fragment",
+                                "actions": [
+                                  "click",
+                                  "focus"
+                                ],
+                                "bounds": [
+                                  815.2,
+                                  41.0,
+                                  24.0,
+                                  24.0
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "role": "label",
+                            "name": "",
+                            "bounds": [
+                              1168.8,
+                              45.5,
+                              3.2,
+                              15.0
+                            ]
+                          },
+                          {
+                            "role": "group",
+                            "key": "editor-tabs-divider",
+                            "bounds": [
+                              587.0,
+                              69.0,
+                              593.0,
+                              1.0
+                            ]
+                          },
+                          {
+                            "role": "group",
+                            "key": "editor-description-empty",
+                            "bounds": [
+                              587.0,
+                              70.0,
+                              593.0,
+                              0.0
+                            ]
+                          },
+                          {
+                            "role": "group",
+                            "key": "editor-tags",
+                            "bounds": [
+                              587.0,
+                              70.0,
+                              593.0,
+                              30.0
+                            ],
+                            "children": [
+                              {
+                                "role": "group",
+                                "key": "snippet-tag-chips",
+                                "bounds": [
+                                  597.0,
+                                  85.0,
+                                  0.0,
+                                  0.0
+                                ]
+                              },
+                              {
+                                "role": "text-input",
+                                "key": "snippet-tags-input",
+                                "name": "Add tag",
+                                "value": "",
+                                "placeholder": "Add tag...",
+                                "actions": [
+                                  "click",
+                                  "focus",
+                                  "set-value",
+                                  "replace-selected-text",
+                                  "set-text-selection"
+                                ],
+                                "bounds": [
+                                  601.0,
+                                  75.0,
+                                  569.0,
+                                  20.0
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "role": "group",
+                        "key": "editor-split",
+                        "bounds": [
+                          587.0,
+                          100.0,
+                          593.0,
+                          397.0
+                        ],
+                        "children": [
+                          {
+                            "role": "multiline-text-input",
+                            "key": "snippet-editor",
+                            "name": "Snippet editor",
+                            "value": "<section class=\"hero\">\n  <h1>Scripta</h1>\n  <p>Local-first snippets, notes, and HTTP workspaces.</p>\n  <button id=\"cta\">Get started</button>\n  <p id=\"clicks\"></p>\n</section>",
+                            "actions": [
+                              "click",
+                              "focus",
+                              "set-value",
+                              "replace-selected-text",
+                              "set-text-selection"
+                            ],
+                            "bounds": [
+                              587.0,
+                              100.0,
+                              593.0,
+                              397.0
+                            ],
+                            "selection": [
+                              6,
+                              10,
+                              6,
+                              10
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "role": "group",
+                        "key": "code-preview",
+                        "bounds": [
+                          587.0,
+                          497.0,
+                          593.0,
+                          240.0
+                        ],
+                        "children": [
+                          {
+                            "role": "group",
+                            "key": "code-preview-toolbar",
+                            "bounds": [
+                              587.0,
+                              497.0,
+                              593.0,
+                              28.0
+                            ],
+                            "children": [
+                              {
+                                "role": "button",
+                                "key": "code-preview-dark",
+                                "name": "Toggle dark mode",
+                                "actions": [
+                                  "click",
+                                  "focus"
+                                ],
+                                "bounds": [
+                                  595.0,
+                                  499.0,
+                                  24.0,
+                                  24.0
+                                ]
+                              },
+                              {
+                                "role": "button",
+                                "key": "code-preview-save",
+                                "name": "Save as HTML",
+                                "actions": [
+                                  "click",
+                                  "focus"
+                                ],
+                                "bounds": [
+                                  1056.5,
+                                  501.0,
+                                  59.5,
+                                  20.0
+                                ]
+                              },
+                              {
+                                "role": "button",
+                                "key": "code-preview-refresh",
+                                "name": "Refresh preview",
+                                "actions": [
+                                  "click",
+                                  "focus"
+                                ],
+                                "bounds": [
+                                  1120.0,
+                                  499.0,
+                                  24.0,
+                                  24.0
+                                ]
+                              },
+                              {
+                                "role": "button",
+                                "key": "code-preview-browser",
+                                "name": "Open in browser",
+                                "states": [
+                                  "focused"
+                                ],
+                                "actions": [
+                                  "click",
+                                  "focus"
+                                ],
+                                "bounds": [
+                                  1148.0,
+                                  499.0,
+                                  24.0,
+                                  24.0
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "role": "group",
+                            "key": "code-preview-notice",
+                            "bounds": [
+                              587.0,
+                              525.0,
+                              593.0,
+                              212.0
+                            ],
+                            "children": [
+                              {
+                                "role": "label",
+                                "name": "Live HTML preview requires a web view, which Rune does not provide (anomalyco/rune#412).",
+                                "bounds": [
+                                  615.4,
+                                  613.0,
+                                  536.2,
+                                  15.0
+                                ]
+                              },
+                              {
+                                "role": "label",
+                                "name": "Use the browser action for a live preview, or export the composed HTML document.",
+                                "bounds": [
+                                  644.0,
+                                  634.0,
+                                  479.1,
+                                  15.0
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "role": "group",
+                        "key": "editor-footer",
+                        "bounds": [
+                          587.0,
+                          737.0,
+                          593.0,
+                          23.0
+                        ],
+                        "children": [
+                          {
+                            "role": "group",
+                            "key": "editor-footer-divider",
+                            "bounds": [
+                              587.0,
+                              737.0,
+                              593.0,
+                              1.0
+                            ]
+                          },
+                          {
+                            "role": "button",
+                            "key": "language-picker",
+                            "name": "Select language, current HTML",
+                            "actions": [
+                              "click",
+                              "focus"
+                            ],
+                            "bounds": [
+                              599.0,
+                              739.0,
+                              42.5,
+                              20.0
+                            ]
+                          },
+                          {
+                            "role": "label",
+                            "name": "Ln 6, Col 11",
+                            "bounds": [
+                              1104.7,
+                              741.5,
+                              63.3,
+                              15.0
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "role": "tooltip",
+        "name": "Open in browser",
+        "bounds": [
+          1068.0,
+          529.0,
+          108.0,
+          24.0
+        ]
+      },
+      {
+        "role": "status",
+        "states": [
+          "live-polite"
+        ],
+        "bounds": [
+          0.0,
+          0.0,
+          1.0,
+          1.0
+        ]
+      }
+    ]
+  }
+}

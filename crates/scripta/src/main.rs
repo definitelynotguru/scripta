@@ -2043,6 +2043,8 @@ struct State {
     json_node_dialog: Option<String>,
     json_node_dialog_edit: TextEdit,
     code_image_open: bool,
+    code_preview_open: bool,
+    code_preview_dark: bool,
     code_image_dark: bool,
     code_image_background: bool,
     code_image_gradient: usize,
@@ -2663,6 +2665,8 @@ impl State {
             json_node_dialog: None,
             json_node_dialog_edit: TextEdit::new(""),
             code_image_open: false,
+            code_preview_open: false,
+            code_preview_dark: true,
             code_image_dark: true,
             code_image_background: true,
             code_image_gradient: 0,
@@ -12414,6 +12418,175 @@ fn code_image_toolbar_button(
         .child(text(label).font(type_::LABEL).color(MC.text))
 }
 
+/// Compose the massCode HTML/CSS/JS preview document for a snippet.
+///
+/// Mirrors massCode's `generateHtmlPreview`: the first html fragment supplies the
+/// body (or the upstream warning placeholder), the first css fragment is inlined
+/// into a `<style>` tag, and the first javascript fragment is inlined into a
+/// `<script>` tag. Non-save previews prepend a theme-aware default body background
+/// and wrap the script in a try/catch, exactly like upstream's iframe `srcdoc`.
+fn compose_code_preview_html(
+    snippet: &Snippet,
+    editor_text: &str,
+    selected_fragment: Option<u64>,
+    dark: bool,
+    for_save: bool,
+) -> String {
+    let fragment_value = |language: &str| -> Option<String> {
+        snippet
+            .fragments
+            .iter()
+            .find(|fragment| fragment.language == language)
+            .map(|fragment| {
+                if selected_fragment == Some(fragment.id) {
+                    editor_text.to_string()
+                } else {
+                    fragment.value.clone()
+                }
+            })
+    };
+    let text_color = if dark {
+        "oklch(75% 0 0)"
+    } else {
+        "oklch(20% 0 0)"
+    };
+    let default_html = format!(
+        r#"<div style="display: flex; align-items: center; justify-content: center; height: 100%; font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif; font-size: 14px;"><p style="color: {text_color}; text-align: center;">Add HTML fragment to see the result. Add CSS for styling and JavaScript for interactivity.</p></div>"#
+    );
+    let html = fragment_value("html").unwrap_or(default_html);
+    let css = fragment_value("css").unwrap_or_default();
+    let js = fragment_value("javascript").unwrap_or_default();
+    let css_code = if for_save {
+        css
+    } else {
+        let background = if dark {
+            "oklch(24.78% 0 0)"
+        } else {
+            "oklch(100% 0 0)"
+        };
+        format!("
+    body {{
+      background-color: {background};
+    }}
+  {css}")
+    };
+    let js_code = if for_save {
+        js
+    } else {
+        format!(
+            "
+    try {{
+      {js}
+    }} catch (error) {{
+      console.error('Error in preview:', error)
+    }}
+  "
+        )
+    };
+    format!(
+        "<!DOCTYPE html>
+    <html>
+      <head>
+        <style>{css_code}</style>
+      </head>
+      <body>
+        {html}
+        <script>{js_code}</script>
+      </body>
+    </html>
+  "
+    )
+}
+
+fn selected_snippet_fragment<'a>(s: &'a State, snippet: &'a Snippet) -> Option<&'a scripta_core::Fragment> {
+    snippet
+        .fragments
+        .iter()
+        .find(|fragment| s.selected_fragment == Some(fragment.id))
+        .or_else(|| snippet.fragments.first())
+}
+
+fn code_preview_available(s: &State, snippet: &Snippet) -> bool {
+    selected_snippet_fragment(s, snippet).is_some_and(|fragment| {
+        matches!(fragment.language.as_str(), "html" | "css" | "javascript")
+    })
+}
+
+fn open_code_preview_in_browser(s: &mut State) {
+    let Some(snippet) = s.selected().cloned() else {
+        return;
+    };
+    let html = compose_code_preview_html(
+        &snippet,
+        &s.editor.text,
+        s.selected_fragment,
+        s.code_preview_dark,
+        false,
+    );
+    let path = std::env::temp_dir().join(format!("scripta-preview-{}.html", snippet.id));
+    match std::fs::write(&path, html) {
+        Ok(()) => {
+            let opened = std::process::Command::new("xdg-open")
+                .arg(&path)
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn()
+                .is_ok();
+            s.status = if opened {
+                format!("Preview opened from {}", path.display())
+            } else {
+                format!("Preview written to {}", path.display())
+            };
+        }
+        Err(error) => s.status = format!("Preview export failed: {error}"),
+    }
+}
+
+fn export_code_preview_html(s: &mut State, tx: &mut Tx) {
+    let Some(snippet) = s.selected().cloned() else {
+        return;
+    };
+    let html = compose_code_preview_html(
+        &snippet,
+        &s.editor.text,
+        s.selected_fragment,
+        s.code_preview_dark,
+        true,
+    );
+    let safe_name = snippet
+        .name
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || matches!(ch, ' ' | '-' | '_' | '.') {
+                ch
+            } else {
+                '-'
+            }
+        })
+        .collect::<String>()
+        .trim()
+        .to_string();
+    let mut options = FileDialogOptions::default().filter("HTML", &["html"]);
+    options.title = "Save preview as HTML".into();
+    options.file_name = Some(format!(
+        "{}.html",
+        if safe_name.is_empty() {
+            "snippet"
+        } else {
+            &safe_name
+        }
+    ));
+    tx.save_file(options, move |s: &mut State, result, _| match result {
+        Ok(Some(path)) => match std::fs::write(&path, &html) {
+            Ok(()) => s.status = format!("Preview HTML exported to {}", path.display()),
+            Err(error) => s.status = format!("Preview HTML export failed: {error}"),
+        },
+        Ok(None) => {}
+        Err(error) => s.status = format!("Preview HTML export failed: {error}"),
+    });
+}
+
 fn export_code_image(s: &mut State, format: &'static str, tx: &mut Tx) {
     let Some(snippet) = s.selected().cloned() else {
         return;
@@ -12478,6 +12651,80 @@ fn export_code_image(s: &mut State, format: &'static str, tx: &mut Tx) {
         Ok(None) => {}
         Err(error) => s.status = format!("Code image export failed: {error}"),
     });
+}
+
+fn code_preview_view(s: &State) -> El {
+    col()
+        .key("code-preview")
+        .w_full()
+        .h(240.0)
+        .fill(MC.sidebar)
+        .child(
+            row()
+                .key("code-preview-toolbar")
+                .w_full()
+                .h(28.0)
+                .px(8.0)
+                .center_y()
+                .gap(4.0)
+                .border(1.0, MC.border)
+                .child(small_icon_button(
+                    "code-preview-dark".into(),
+                    if s.code_preview_dark { &icons::MOON } else { &icons::SUN },
+                    "Toggle dark mode",
+                    |s: &mut State, _: &mut Tx| s.code_preview_dark = !s.code_preview_dark,
+                ))
+                .child(spacer())
+                .child(
+                    row()
+                        .key("code-preview-save")
+                        .role("button")
+                        .label("Save as HTML")
+                        .help("Save as HTML")
+                        .focusable(true)
+                        .center_y()
+                        .gap(3.0)
+                        .px(5.0)
+                        .h(20.0)
+                        .radius(4.0)
+                        .hover(MC.hover)
+                        .press(MC.selected)
+                        .on_press(|s: &mut State, tx: &mut Tx| export_code_preview_html(s, tx))
+                        .child(text("HTML").font(type_::LABEL).color(MC.text))
+                        .child(icon(&icons::DOWNLOAD, 12.0).color(MC.muted)),
+                )
+                .child(small_icon_button(
+                    "code-preview-refresh".into(),
+                    &icons::REFRESH_CCW,
+                    "Refresh preview",
+                    |s: &mut State, _: &mut Tx| open_code_preview_in_browser(s),
+                ))
+                .child(small_icon_button(
+                    "code-preview-browser".into(),
+                    &icons::GLOBE,
+                    "Open in browser",
+                    |s: &mut State, _: &mut Tx| open_code_preview_in_browser(s),
+                )),
+        )
+        .child(
+            col()
+                .key("code-preview-notice")
+                .w_full()
+                .grow(1.0)
+                .center()
+                .gap(6.0)
+                .px(16.0)
+                .child(
+                    text("Live HTML preview requires a web view, which Rune does not provide (anomalyco/rune#412).")
+                        .font(type_::LABEL)
+                        .color(MC.muted),
+                )
+                .child(
+                    text("Use the browser action for a live preview, or export the composed HTML document.")
+                        .font(type_::LABEL)
+                        .color(MC.faint),
+                ),
+        )
 }
 
 fn code_image_view(s: &State, snippet: &Snippet) -> El {
@@ -12769,9 +13016,28 @@ fn editor_header(s: &State, snippet: &Snippet) -> El {
                         s.code_image_open = !s.code_image_open;
                         if s.code_image_open {
                             s.json_visualizer_open = false;
+                            s.code_preview_open = false;
                         }
                     },
                 ))
+                .child(
+                    if code_preview_available(s, snippet) {
+                        small_icon_button(
+                            "toggle-code-preview".into(),
+                            &icons::EYE,
+                            "Toggle preview",
+                            |s: &mut State, _: &mut Tx| {
+                                s.code_preview_open = !s.code_preview_open;
+                                if s.code_preview_open {
+                                    s.code_image_open = false;
+                                    s.json_visualizer_open = false;
+                                }
+                            },
+                        )
+                    } else {
+                        row().key("code-preview-hidden").size(0.0, 0.0)
+                    },
+                )
                 .child(
                     if snippet
                         .fragments
@@ -12786,6 +13052,9 @@ fn editor_header(s: &State, snippet: &Snippet) -> El {
                             "JSON visualizer",
                             |s: &mut State, _: &mut Tx| {
                                 s.json_visualizer_open = !s.json_visualizer_open;
+                                if s.json_visualizer_open {
+                                    s.code_preview_open = false;
+                                }
                                 s.json_visualizer_pan = [0.0, 0.0];
                                 s.json_visualizer_zoom = 1.0;
                             },
@@ -13487,6 +13756,17 @@ fn detail(s: &State) -> El {
         detail.child(code_image_view(s, &snippet))
     } else if s.json_visualizer_open && language == "json" {
         detail.child(json_visualizer_view(s))
+    } else if s.code_preview_open && code_preview_available(s, &snippet) {
+        detail
+            .child(
+                col()
+                    .key("editor-split")
+                    .w_full()
+                    .grow(1.0)
+                    .min_h(0.0)
+                    .child(editor),
+            )
+            .child(code_preview_view(s))
     } else {
         detail.child(editor)
     }
@@ -30292,6 +30572,35 @@ fn seed_demo(s: &mut State) {
         "markdown",
         "# Release notes\n\n## Added\n\n- Image assets can be dropped into Markdown fragments.\n",
     );
+    let landing = seed_snippet(
+        s,
+        "Landing Page Hero",
+        Some(css_html),
+        None,
+        "index.html",
+        "html",
+        "<section class=\"hero\">\n  <h1>Scripta</h1>\n  <p>Local-first snippets, notes, and HTTP workspaces.</p>\n  <button id=\"cta\">Get started</button>\n  <p id=\"clicks\"></p>\n</section>",
+    );
+    s.vault
+        .create_fragment(
+            landing,
+            NewFragment {
+                label: "style.css".into(),
+                language: "css".into(),
+                value: ".hero {\n  padding: 48px;\n  text-align: center;\n  font-family: system-ui, sans-serif;\n}\n\n.hero h1 {\n  font-size: 42px;\n  margin: 0 0 12px;\n}\n\n.hero button {\n  padding: 10px 18px;\n  border-radius: 8px;\n  border: none;\n  background: #579bd3;\n  color: white;\n  cursor: pointer;\n}".into(),
+            },
+        )
+        .expect("demo css fragment");
+    s.vault
+        .create_fragment(
+            landing,
+            NewFragment {
+                label: "script.js".into(),
+                language: "javascript".into(),
+                value: "let clicks = 0\ndocument.getElementById('cta').addEventListener('click', () => {\n  clicks += 1\n  document.getElementById('clicks').textContent = `Clicked ${clicks} times`\n})".into(),
+            },
+        )
+        .expect("demo js fragment");
 
     seed_snippet(
         s,
