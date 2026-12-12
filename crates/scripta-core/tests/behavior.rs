@@ -1935,6 +1935,7 @@ fn notes_folder_site_export_writes_linked_static_pages() {
     assert!(export.destination.join("index.html").exists());
     let guide_file = export
         .destination
+        .join("notes")
         .read_dir()
         .unwrap()
         .filter_map(std::result::Result::ok)
@@ -1958,8 +1959,8 @@ fn notes_folder_site_export_writes_linked_static_pages() {
     assert_eq!(guide.matches("class=\"managed-image\"").count(), 2);
     assert!(guide.contains("class=\"drawing-preview\""));
     assert!(guide.contains("class=\"diagram-preview\""));
-    assert!(guide.contains("src=\"assets/images/0a8b7ba40777fb877954.png\""));
-    assert!(guide.contains("src=\"assets/drawings/0f9b002dd25fed1b628a.svg\""));
+    assert!(guide.contains("src=\"../assets/images/0a8b7ba40777fb877954.png\""));
+    assert!(guide.contains("src=\"../assets/drawings/0f9b002dd25fed1b628a.svg\""));
     assert!(guide.contains("data:image/svg+xml;base64,"));
     assert!(!guide.contains("masscode://notes-asset/abcdefghijklmnop.png"));
     assert!(!guide.contains("masscode://notes-asset/qrstuvwxyzabcdef.svg"));
@@ -1985,10 +1986,18 @@ fn notes_folder_site_export_writes_linked_static_pages() {
             .join("assets/drawings/0f9b002dd25fed1b628a.svg")
             .exists()
     );
-    assert!(guide.contains("const notes="));
+    assert!(guide.contains("href=\"../index.html\""));
+    assert!(guide.contains("src=\"../assets/search.js\""));
+    assert!(!guide.contains("const notes="));
+    let search_asset = fs::read_to_string(export.destination.join("assets/search.js")).unwrap();
+    assert!(search_asset.contains("const notes="));
+    assert!(search_asset.contains("notes/"));
+    assert!(search_asset.contains("dataset.searchPrefix"));
     let index = fs::read_to_string(export.destination.join("index.html")).unwrap();
     assert!(index.contains("Target Note"));
     assert!(index.contains("Guide Home"));
+    assert!(index.contains("href=\"notes/"));
+    assert!(index.contains("src=\"assets/search.js\""));
 
     let second = scripta_core::export_notes_folder_site(&notes, folder, output.path()).unwrap();
     assert_ne!(second.destination, export.destination);

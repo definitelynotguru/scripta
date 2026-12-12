@@ -711,7 +711,7 @@ fn site_asset_sources(
             let output_path = images_path.join(&output_name);
             std::fs::write(&output_path, &bytes)
                 .map_err(|error| CoreError::io(&output_path, error))?;
-            format!("assets/images/{output_name}")
+            format!("../assets/images/{output_name}")
         };
         sources.insert(
             name,
@@ -755,7 +755,7 @@ fn site_drawing_sources(
         sources.insert(
             id,
             EmbeddedImage {
-                source: format!("assets/drawings/{output_name}"),
+                source: format!("../assets/drawings/{output_name}"),
                 width: dimensions.map(|dimensions| dimensions.0),
                 height: dimensions.map(|dimensions| dimensions.1),
             },
@@ -831,6 +831,8 @@ pub fn export_notes_folder_site_with_previews(
 
     let destination = available_site_destination(parent, &root_folder.name);
     std::fs::create_dir_all(&destination).map_err(|error| CoreError::io(&destination, error))?;
+    let notes_path = destination.join("notes");
+    std::fs::create_dir_all(&notes_path).map_err(|error| CoreError::io(&notes_path, error))?;
     let assets_path = destination.join("assets");
     let asset_sources = site_asset_sources(
         notes,
@@ -847,6 +849,10 @@ pub fn export_notes_folder_site_with_previews(
         .iter()
         .map(|note| (note.id, site_file_name(note)))
         .collect::<std::collections::BTreeMap<_, _>>();
+    let index_page_files = page_files
+        .iter()
+        .map(|(id, file)| (*id, format!("notes/{file}")))
+        .collect::<std::collections::BTreeMap<_, _>>();
     let page_by_name = scope_notes
         .iter()
         .filter_map(|note| {
@@ -860,7 +866,7 @@ pub fn export_notes_folder_site_with_previews(
         .map(|note| {
             serde_json::json!({
                 "title": note.name,
-                "url": page_files.get(&note.id).cloned().unwrap_or_default(),
+                "url": index_page_files.get(&note.id).cloned().unwrap_or_default(),
                 "folder": folder_path_label(notes, note.folder_id, folder_id),
                 "excerpt": site_plain_text(&note.content),
             })
@@ -868,6 +874,12 @@ pub fn export_notes_folder_site_with_previews(
         .collect::<Vec<_>>();
     let search_json = serde_json::to_string(&search_entries)
         .map_err(|error| CoreError::Serialize(format!("site search index: {error}")))?;
+    let search_asset_path = assets_path.join("search.js");
+    std::fs::write(
+        &search_asset_path,
+        format!("const notes={search_json};\n{SITE_SEARCH_SCRIPT}"),
+    )
+    .map_err(|error| CoreError::io(&search_asset_path, error))?;
 
     let mut note_count = 0_usize;
     for note in &scope_notes {
@@ -886,18 +898,18 @@ pub fn export_notes_folder_site_with_previews(
         let folder_label = folder_path_label(notes, note.folder_id, folder_id);
         let breadcrumbs = if folder_label.is_empty() {
             format!(
-                "<a href=\"index.html\">{}</a>",
+                "<a href=\"../index.html\">{}</a>",
                 escape_html(&root_folder.name)
             )
         } else {
             format!(
-                "<a href=\"index.html\">{}</a><span class=\"breadcrumb-separator\">/</span><span>{}</span>",
+                "<a href=\"../index.html\">{}</a><span class=\"breadcrumb-separator\">/</span><span>{}</span>",
                 escape_html(&root_folder.name),
                 escape_html(&folder_label)
             )
         };
         let html = format!(
-            "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"/>\n<title>{} · {}</title>\n<style>{}</style>\n</head>\n<body>\n<div class=\"site-layout\">\n<aside class=\"site-sidebar\"><a class=\"site-title\" href=\"index.html\">{}</a><div class=\"site-search\"><input class=\"site-search-input\" type=\"search\" placeholder=\"Search notes\" aria-label=\"Search notes\"/></div><div class=\"site-search-results\" hidden></div><nav class=\"site-nav\">{}</nav><div class=\"site-search-empty\" hidden>No notes found</div></aside>\n<main class=\"site-main-shell\"><div class=\"site-main\"><nav class=\"breadcrumbs\">{}</nav><article class=\"site-article\"><h1 class=\"site-article-title\">{}</h1>{}</article></div></main>\n</div>\n<script>const notes={};\n{}</script>\n</body>\n</html>\n",
+            "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"/>\n<title>{} · {}</title>\n<style>{}</style>\n</head>\n<body>\n<div class=\"site-layout\">\n<aside class=\"site-sidebar\"><a class=\"site-title\" href=\"../index.html\">{}</a><div class=\"site-search\"><input class=\"site-search-input\" type=\"search\" placeholder=\"Search notes\" aria-label=\"Search notes\"/></div><div class=\"site-search-results\" hidden></div><nav class=\"site-nav\">{}</nav><div class=\"site-search-empty\" hidden>No notes found</div></aside>\n<main class=\"site-main-shell\"><div class=\"site-main\"><nav class=\"breadcrumbs\">{}</nav><article class=\"site-article\"><h1 class=\"site-article-title\">{}</h1>{}</article></div></main>\n</div>\n<script src=\"../assets/search.js\" data-search-prefix=\"../\"></script>\n</body>\n</html>\n",
             escape_html(&note.name),
             escape_html(&root_folder.name),
             SITE_STYLES,
@@ -905,11 +917,9 @@ pub fn export_notes_folder_site_with_previews(
             nav,
             breadcrumbs,
             escape_html(&note.name),
-            body,
-            search_json,
-            SITE_SEARCH_SCRIPT
+            body
         );
-        let path = destination.join(file);
+        let path = notes_path.join(file);
         std::fs::write(&path, html).map_err(|error| CoreError::io(&path, error))?;
         note_count += 1;
     }
@@ -940,7 +950,7 @@ pub fn export_notes_folder_site_with_previews(
             );
         }
         for note in entries {
-            let href = page_files.get(&note.id).map_or("#", String::as_str);
+            let href = index_page_files.get(&note.id).map_or("#", String::as_str);
             let _ = write!(
                 index_list,
                 "<a class=\"site-index-note\" href=\"{href}\"><span>{}</span><time>{}</time></a>",
@@ -953,17 +963,15 @@ pub fn export_notes_folder_site_with_previews(
         }
     }
     index_list.push_str("</div>");
-    let index_nav = site_nav(notes, folder_id, folder_id, &page_files, 0, 0);
+    let index_nav = site_nav(notes, folder_id, folder_id, &index_page_files, 0, 0);
     let index_html = format!(
-        "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"/>\n<title>{}</title>\n<style>{}</style>\n</head>\n<body>\n<div class=\"site-layout\">\n<aside class=\"site-sidebar\"><a class=\"site-title\" href=\"index.html\">{}</a><div class=\"site-search\"><input class=\"site-search-input\" type=\"search\" placeholder=\"Search notes\" aria-label=\"Search notes\"/></div><div class=\"site-search-results\" hidden></div><nav class=\"site-nav\">{}</nav><div class=\"site-search-empty\" hidden>No notes found</div></aside>\n<main class=\"site-main-shell\"><div class=\"site-main site-index\"><h1>{}</h1>{}</div></main>\n</div>\n<script>const notes={};\n{}</script>\n</body>\n</html>\n",
+        "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"/>\n<title>{}</title>\n<style>{}</style>\n</head>\n<body>\n<div class=\"site-layout\">\n<aside class=\"site-sidebar\"><a class=\"site-title\" href=\"index.html\">{}</a><div class=\"site-search\"><input class=\"site-search-input\" type=\"search\" placeholder=\"Search notes\" aria-label=\"Search notes\"/></div><div class=\"site-search-results\" hidden></div><nav class=\"site-nav\">{}</nav><div class=\"site-search-empty\" hidden>No notes found</div></aside>\n<main class=\"site-main-shell\"><div class=\"site-main site-index\"><h1>{}</h1>{}</div></main>\n</div>\n<script src=\"assets/search.js\" data-search-prefix=\"\"></script>\n</body>\n</html>\n",
         escape_html(&root_folder.name),
         SITE_STYLES,
         escape_html(&root_folder.name),
         index_nav,
         escape_html(&root_folder.name),
-        index_list,
-        search_json,
-        SITE_SEARCH_SCRIPT
+        index_list
     );
     let index_path = destination.join("index.html");
     std::fs::write(&index_path, index_html).map_err(|error| CoreError::io(&index_path, error))?;
@@ -980,11 +988,34 @@ const input=document.querySelector('.site-search-input');
 const results=document.querySelector('.site-search-results');
 const nav=document.querySelector('.site-nav');
 const empty=document.querySelector('.site-search-empty');
+const prefix=document.currentScript?.dataset.searchPrefix||'';
 function renderSearch(){
  const q=(input.value||'').trim().toLowerCase();
  if(!q){results.hidden=true;results.innerHTML='';nav.hidden=false;empty.hidden=true;return}
  const hits=notes.filter(n=>(n.title+' '+n.folder+' '+n.excerpt).toLowerCase().includes(q));
- results.innerHTML=hits.map(n=>`<a class="site-search-result" href="${n.url}"><span class="site-search-result-title">${n.title}</span><span class="site-search-result-folder">${n.folder}</span><span class="site-search-result-excerpt">${n.excerpt}</span></a>`).join('');
+ results.replaceChildren();
+ hits.forEach(n=>{
+  const link=document.createElement('a');
+  link.className='site-search-result';
+  link.href=`${prefix}${n.url}?q=${encodeURIComponent(q)}`;
+  const title=document.createElement('span');
+  title.className='site-search-result-title';
+  title.textContent=n.title;
+  link.append(title);
+  if(n.folder){
+   const folder=document.createElement('span');
+   folder.className='site-search-result-folder';
+   folder.textContent=n.folder;
+   link.append(folder);
+  }
+  if(n.excerpt){
+   const excerpt=document.createElement('span');
+   excerpt.className='site-search-result-excerpt';
+   excerpt.textContent=n.excerpt;
+   link.append(excerpt);
+  }
+  results.append(link);
+ });
  results.hidden=false;nav.hidden=true;empty.hidden=hits.length!==0;
 }
 input&&input.addEventListener('input',renderSearch);
