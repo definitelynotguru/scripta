@@ -140,6 +140,7 @@ struct PersistedUi {
     selected_note_tag: Option<Id>,
     selected_http_request: Option<Id>,
     selected_http_folder: Option<Id>,
+    selected_drawing: Option<String>,
     fragment_index: usize,
     sort: Option<ContentSortField>,
     order: Option<ContentSortOrder>,
@@ -554,11 +555,15 @@ struct State {
     settings_http_redirects_edit: TextEdit,
     math: scripta_core::MathNotebook,
     math_editor: TextEdit,
+    math_name_edit: TextEdit,
+    editing_math_sheet: Option<String>,
     math_dirty: bool,
     math_dirty_deadline: Option<f64>,
     drawings: scripta_core::DrawingsVault,
     drawing_items: Vec<scripta_core::DrawingRecord>,
     drawing_selected: Option<String>,
+    drawing_name_edit: TextEdit,
+    editing_drawing: Option<String>,
     drawing_strokes: Vec<scripta_core::DrawingStroke>,
     drawing_current: Vec<[f32; 2]>,
     drawing_dirty: bool,
@@ -851,11 +856,15 @@ impl State {
             ),
             math,
             math_editor: TextEdit::new(""),
+            math_name_edit: TextEdit::new(""),
+            editing_math_sheet: None,
             math_dirty: false,
             math_dirty_deadline: None,
             drawings,
             drawing_items,
             drawing_selected: None,
+            drawing_name_edit: TextEdit::new(""),
+            editing_drawing: None,
             drawing_strokes: Vec::new(),
             drawing_current: Vec::new(),
             drawing_dirty: false,
@@ -993,13 +1002,16 @@ impl State {
         state.load_http_editor();
         state.load_http_environment_editor();
         state.load_math_editor();
+        state.drawing_selected = persisted
+            .selected_drawing
+            .filter(|id| state.drawing_items.iter().any(|drawing| drawing.id == *id));
         if state.drawing_selected.is_none() {
             state.drawing_selected = state
                 .drawing_items
                 .first()
                 .map(|drawing| drawing.id.clone());
-            state.load_drawing();
         }
+        state.load_drawing();
         state.refresh_visible();
         state.refresh_note_visible();
         state.load_note_editor();
@@ -1037,6 +1049,7 @@ impl State {
             selected_note_tag: self.selected_note_tag,
             selected_http_request: self.http_selected,
             selected_http_folder: self.http_selected_folder,
+            selected_drawing: self.drawing_selected.clone(),
             fragment_index: self.fragment_index,
             sort: Some(self.sort),
             order: Some(self.order),
@@ -2915,6 +2928,33 @@ runtime:
         }
     }
 
+    fn start_rename_math_sheet(&mut self, id: String, tx: &mut Tx) {
+        let Some(sheet_name) = self.math.sheet(&id).map(|sheet| sheet.name.clone()) else {
+            return;
+        };
+        if self.math.active_sheet_id() != Some(id.as_str()) {
+            self.select_math_sheet(id.clone());
+        }
+        self.editing_math_sheet = Some(id);
+        self.math_name_edit.replace_text(sheet_name);
+        tx.focus("math-rename-input", true);
+    }
+
+    fn submit_rename_math_sheet(&mut self) {
+        let Some(id) = self.editing_math_sheet.clone() else {
+            return;
+        };
+        let name = self.math_name_edit.text.trim().to_string();
+        match self.math.rename_sheet(&id, name.clone()) {
+            Ok(()) => {
+                self.editing_math_sheet = None;
+                self.load_math_editor();
+                self.status = format!("Renamed math sheet to {name}");
+            }
+            Err(error) => self.status = format!("Math rename failed: {error}"),
+        }
+    }
+
     fn save_math_current(&mut self) {
         let Some(id) = self.math.active_sheet_id().map(str::to_string) else {
             self.math_dirty = false;
@@ -2959,6 +2999,7 @@ runtime:
                 self.refresh_drawings();
                 self.drawing_selected = Some(drawing.id);
                 self.load_drawing();
+                self.persist_ui();
             }
             Err(error) => self.status = format!("Drawing failed: {error}"),
         }
@@ -2970,6 +3011,7 @@ runtime:
         }
         self.drawing_selected = Some(id);
         self.load_drawing();
+        self.persist_ui();
     }
 
     fn duplicate_drawing(&mut self, id: String) {
@@ -2992,8 +3034,45 @@ runtime:
                         self.drawing_items.first().map(|drawing| drawing.id.clone());
                     self.load_drawing();
                 }
+                self.persist_ui();
             }
             Err(error) => self.status = format!("Drawing delete failed: {error}"),
+        }
+    }
+
+    fn start_rename_drawing(&mut self, id: String, tx: &mut Tx) {
+        let Some(drawing_name) = self
+            .drawing_items
+            .iter()
+            .find(|drawing| drawing.id == id)
+            .map(|drawing| drawing.name.clone())
+        else {
+            return;
+        };
+        if self.drawing_selected.as_deref() != Some(id.as_str()) {
+            self.select_drawing(id.clone());
+        }
+        self.editing_drawing = Some(id);
+        self.drawing_name_edit.replace_text(drawing_name);
+        tx.focus("drawing-rename-input", true);
+    }
+
+    fn submit_rename_drawing(&mut self) {
+        let Some(id) = self.editing_drawing.clone() else {
+            return;
+        };
+        let name = self.drawing_name_edit.text.trim().to_string();
+        match self.drawings.rename(&id, &name) {
+            Ok(drawing) => {
+                self.editing_drawing = None;
+                self.refresh_drawings();
+                if self.drawing_selected.as_deref() == Some(id.as_str()) {
+                    self.drawing_selected = Some(drawing.id.clone());
+                    self.load_drawing();
+                }
+                self.status = format!("Renamed drawing to {}", drawing.name);
+            }
+            Err(error) => self.status = format!("Drawing rename failed: {error}"),
         }
     }
 
@@ -16881,10 +16960,12 @@ fn drawings_space(s: &State) -> El {
                     let id = menu_id.clone();
                     tx.popup_menu(
                         PopupMenu::new()
+                            .item(PopupItem::new("rename", "Rename Drawing"))
                             .item(PopupItem::new("duplicate", "Duplicate Drawing"))
                             .item(PopupItem::new("delete", "Delete Drawing")),
                         press,
-                        move |s: &mut State, picked, _: &mut Tx| match picked.as_deref() {
+                        move |s: &mut State, picked, tx: &mut Tx| match picked.as_deref() {
+                            Some("rename") => s.start_rename_drawing(id.clone(), tx),
                             Some("duplicate") => s.duplicate_drawing(id.clone()),
                             Some("delete") => s.delete_drawing(id.clone()),
                             _ => {}
@@ -16911,6 +16992,35 @@ fn drawings_space(s: &State) -> El {
         .as_deref()
         .and_then(|id| s.drawing_items.iter().find(|drawing| drawing.id == id))
         .map(|drawing| drawing.name.clone());
+    let drawing_title: El =
+        if s.editing_drawing.is_some() && s.editing_drawing == s.drawing_selected {
+            text_input(&s.drawing_name_edit, type_::TITLE)
+                .key("drawing-rename-input")
+                .label("Rename drawing")
+                .single_line()
+                .color(MC.text_strong)
+                .grow(1.0)
+                .h(27.0)
+                .px(6.0)
+                .fill(MC.list)
+                .radius(4.0)
+                .on_edit(|s: &mut State| &mut s.drawing_name_edit)
+                .on_submit(|s: &mut State, _: &mut Tx| s.submit_rename_drawing())
+                .on_input_key(|s: &mut State, ev: &KeyEvent, _: &mut Tx| {
+                    if ev.key == Key::Escape {
+                        s.editing_drawing = None;
+                        true
+                    } else {
+                        false
+                    }
+                })
+        } else {
+            text(active_name.clone().unwrap_or_else(|| "Drawings".into()))
+                .font(type_::TITLE)
+                .color(MC.text_strong)
+                .grow(1.0)
+                .truncate()
+        };
     let export_name = active_name.clone().unwrap_or_else(|| "drawing".into());
     let export_svg = scripta_core::drawing_strokes_svg(&s.drawing_strokes);
     let canvas_or_empty: El = if active_name.is_some() {
@@ -17001,13 +17111,7 @@ fn drawings_space(s: &State) -> El {
                         .px(12.0)
                         .center_y()
                         .gap(8.0)
-                        .child(
-                            text(active_name.unwrap_or_else(|| "Drawings".into()))
-                                .font(type_::TITLE)
-                                .color(MC.text_strong)
-                                .grow(1.0)
-                                .truncate(),
-                        )
+                        .child(drawing_title)
                         .child({
                             let svg = export_svg.clone();
                             let name = export_name.clone();
@@ -17641,12 +17745,14 @@ fn math_space(s: &State) -> El {
                 .on_secondary_press(move |_: &mut State, press, tx: &mut Tx| {
                     let id = menu_id.clone();
                     tx.popup_menu(
-                        PopupMenu::new().item(PopupItem::new("delete", "Delete Sheet")),
+                        PopupMenu::new()
+                            .item(PopupItem::new("rename", "Rename Sheet"))
+                            .item(PopupItem::new("delete", "Delete Sheet")),
                         press,
-                        move |s: &mut State, picked, _: &mut Tx| {
-                            if picked.as_deref() == Some("delete") {
-                                s.delete_math_sheet(id.clone());
-                            }
+                        move |s: &mut State, picked, tx: &mut Tx| match picked.as_deref() {
+                            Some("rename") => s.start_rename_math_sheet(id.clone(), tx),
+                            Some("delete") => s.delete_math_sheet(id.clone()),
+                            _ => {}
                         },
                     );
                 })
@@ -17665,11 +17771,39 @@ fn math_space(s: &State) -> El {
         );
     }
 
-    let active_name = s
-        .math
-        .active_sheet_id()
+    let active_sheet_id = s.math.active_sheet_id().map(str::to_string);
+    let active_name = active_sheet_id
+        .as_deref()
         .and_then(|id| s.math.sheet(id))
         .map(|sheet| sheet.name.clone());
+    let math_title: El = if active_sheet_id.is_some() && s.editing_math_sheet == active_sheet_id {
+        text_input(&s.math_name_edit, type_::TITLE)
+            .key("math-rename-input")
+            .label("Rename math sheet")
+            .single_line()
+            .color(MC.text_strong)
+            .grow(1.0)
+            .h(27.0)
+            .px(6.0)
+            .fill(MC.list)
+            .radius(4.0)
+            .on_edit(|s: &mut State| &mut s.math_name_edit)
+            .on_submit(|s: &mut State, _: &mut Tx| s.submit_rename_math_sheet())
+            .on_input_key(|s: &mut State, ev: &KeyEvent, _: &mut Tx| {
+                if ev.key == Key::Escape {
+                    s.editing_math_sheet = None;
+                    true
+                } else {
+                    false
+                }
+            })
+    } else {
+        text(active_name.clone().unwrap_or_else(|| "Math".into()))
+            .font(type_::TITLE)
+            .color(MC.text_strong)
+            .grow(1.0)
+            .truncate()
+    };
     let editor_or_empty: El = if active_name.is_some() {
         text_input(&s.math_editor, type_::BODY.mono())
             .key("math-editor")
@@ -17822,13 +17956,7 @@ fn math_space(s: &State) -> El {
                         .px(12.0)
                         .center_y()
                         .gap(8.0)
-                        .child(
-                            text(active_name.unwrap_or_else(|| "Math".into()))
-                                .font(type_::TITLE)
-                                .color(MC.text_strong)
-                                .grow(1.0)
-                                .truncate(),
-                        )
+                        .child(math_title)
                         .child(
                             text(if s.math_dirty { "Saving…" } else { "Saved" })
                                 .font(type_::LABEL)

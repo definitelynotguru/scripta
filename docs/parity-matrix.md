@@ -135,7 +135,7 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 
 | Feature | massCode behavior | Rust + Rune status |
 | --- | --- | --- |
-| Sheets | multiple sheets, create/edit/delete/select persistence | **partial**: `.state.yaml`-compatible sheets, create/select/delete, autosave, active-sheet persistence; rename and cloud-download pending states missing |
+| Sheets | multiple sheets, create/edit/delete/select persistence | **partial**: `.state.yaml`-compatible sheets, create/select/delete/rename, autosave, active-sheet persistence; cloud-download pending states missing |
 | Math editor | highlighted math input and result alignment | **partial**: multiline editor with per-line results panel; syntax highlighting absent |
 | Engine | mathjs expressions, units, currency, dates/timezones/calendar operations | **partial**: arithmetic, variables, assignments, constants, common math functions, natural operator aliases, `prev`, percentages, inline/block aggregates, output rounding/formats, calendar arithmetic, and common length/mass/time/volume/digital/temperature/CSS-unit conversions; live currency rates, full timezone database, exact mathjs unit algebra/locale parsing, math syntax highlighting absent |
 | Results panel | per-line results, numeric result aggregation | **partial**: per-line results/errors plus contiguous numeric-block sum/total/average/median/count; exact mathjs unit-aware aggregation and rich result types absent |
@@ -145,7 +145,7 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 
 | Feature | massCode behavior | Rust + Rune status |
 | --- | --- | --- |
-| Drawing list | create/select/delete drawings, sorting, active drawing persistence | **partial**: create/select/delete/duplicate and name-sorted `.excalidraw` files; active drawing persistence/rename missing |
+| Drawing list | create/select/delete drawings, sorting, active drawing persistence | **partial**: create/select/delete/duplicate/rename, name-sorted `.excalidraw` files, and active drawing persistence across restarts |
 | Canvas | Excalidraw scene editing, shapes, freehand, text, images, arrows, zoom/pan | **partial**: freehand strokes render/edit in a native Rune canvas; shapes/text/images/arrows/selection/zoom/pan missing |
 | Persistence | scene files in vault and viewport state in app store | **partial**: massCode-compatible `.excalidraw` JSON files persist freedraw elements; viewport state absent |
 | Export | PNG/SVG/clipboard and notes embedding/export integration | **partial**: freedraw scenes export through native save dialogs as bounded SVG and rasterized PNG; clipboard export, exact Excalidraw scene rendering, and notes embedding/export integration missing |
