@@ -411,7 +411,14 @@ enum CommandPaletteTarget {
     NewSnippetWithTitle(String),
     NewNoteWithTitle(String),
     NewHttpRequestWithTitle(String),
+    NewHttpRequestWithUrl(String),
     NewHttpCollection,
+    NewHttpWebSocket,
+    OpenHttpSettings,
+    OpenHttpEnvironments,
+    OpenHttpConsole,
+    OpenHttpTerminal,
+    OpenHttpCookies,
     ImportPostman,
     ImportOpenApi,
     ImportBruno,
@@ -672,6 +679,23 @@ fn load_command_palette_history(root: &std::path::Path) -> CommandPaletteHistory
 
 fn command_palette_target_key(target: &CommandPaletteTarget) -> String {
     serde_json::to_string(target).unwrap_or_else(|_| format!("{target:?}"))
+}
+
+fn http_palette_folder_path(
+    folders: &[scripta_core::HttpFolder],
+    folder: &scripta_core::HttpFolder,
+) -> String {
+    let mut parts = vec![folder.name.clone()];
+    let mut parent_id = folder.parent_id;
+    while let Some(id) = parent_id {
+        let Some(parent) = folders.iter().find(|candidate| candidate.id == id) else {
+            break;
+        };
+        parts.push(parent.name.clone());
+        parent_id = parent.parent_id;
+    }
+    parts.reverse();
+    parts.join("/")
 }
 
 fn load_persisted_ui(root: &std::path::Path) -> PersistedUi {
@@ -4314,6 +4338,58 @@ runtime:
         }
     }
 
+    fn new_http_request_with_url(&mut self, url: String) {
+        match self
+            .http
+            .create_request("New request", self.http_selected_folder)
+        {
+            Ok(id) => {
+                let result = self.http.update_request(
+                    id,
+                    HttpRequestPatch {
+                        url: Some(url.clone()),
+                        ..HttpRequestPatch::default()
+                    },
+                );
+                match result {
+                    Ok(()) => {
+                        self.select_http_request(id);
+                        self.status = "Request created from URL".into();
+                    }
+                    Err(error) => self.status = format!("Create request failed: {error}"),
+                }
+            }
+            Err(error) => self.status = format!("Create request failed: {error}"),
+        }
+    }
+
+    fn new_http_websocket_request(&mut self) {
+        match self
+            .http
+            .create_request("New WebSocket", self.http_selected_folder)
+        {
+            Ok(id) => {
+                let result = self.http.update_request(
+                    id,
+                    HttpRequestPatch {
+                        method: Some("GET".into()),
+                        protocol: Some(Some("websocket".into())),
+                        url: Some("ws://".into()),
+                        ..HttpRequestPatch::default()
+                    },
+                );
+                match result {
+                    Ok(()) => {
+                        self.select_http_request(id);
+                        self.status = "WebSocket request created".into();
+                    }
+                    Err(error) => self.status = format!("Create WebSocket failed: {error}"),
+                }
+            }
+            Err(error) => self.status = format!("Create WebSocket failed: {error}"),
+        }
+    }
+
     fn cycle_http_method(&mut self) {
         const METHODS: [&str; 7] = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
         let Some(request) = self.selected_http_request().cloned() else {
@@ -4980,9 +5056,44 @@ log: {log}"
                 subtitle: "Create in HTTP".into(),
                 target: target.clone(),
             }),
+            CommandPaletteTarget::NewHttpRequestWithUrl(url) => Some(CommandPaletteResult {
+                title: format!("Create HTTP request for {url}"),
+                subtitle: "Create in HTTP with this URL".into(),
+                target: target.clone(),
+            }),
             CommandPaletteTarget::NewHttpCollection => Some(CommandPaletteResult {
                 title: "New HTTP collection".into(),
                 subtitle: "Create a collection for requests and folders".into(),
+                target: target.clone(),
+            }),
+            CommandPaletteTarget::NewHttpWebSocket => Some(CommandPaletteResult {
+                title: "New HTTP WebSocket".into(),
+                subtitle: "Create a WebSocket request".into(),
+                target: target.clone(),
+            }),
+            CommandPaletteTarget::OpenHttpSettings => Some(CommandPaletteResult {
+                title: "Open HTTP settings".into(),
+                subtitle: "HTTP transport preferences".into(),
+                target: target.clone(),
+            }),
+            CommandPaletteTarget::OpenHttpEnvironments => Some(CommandPaletteResult {
+                title: "Open HTTP environments".into(),
+                subtitle: "Environment variables".into(),
+                target: target.clone(),
+            }),
+            CommandPaletteTarget::OpenHttpConsole => Some(CommandPaletteResult {
+                title: "Open HTTP console".into(),
+                subtitle: "Network and script logs".into(),
+                target: target.clone(),
+            }),
+            CommandPaletteTarget::OpenHttpTerminal => Some(CommandPaletteResult {
+                title: "Open HTTP terminal".into(),
+                subtitle: "Integrated shell".into(),
+                target: target.clone(),
+            }),
+            CommandPaletteTarget::OpenHttpCookies => Some(CommandPaletteResult {
+                title: "Open HTTP cookies".into(),
+                subtitle: "Cookie jar".into(),
                 target: target.clone(),
             }),
             CommandPaletteTarget::ImportPostman => Some(CommandPaletteResult {
@@ -5022,10 +5133,118 @@ log: {log}"
         let display_query = self.command_palette_query.text.trim().to_string();
         let raw_query = display_query.to_lowercase();
         let command_mode = raw_query.starts_with('>');
-        let query = if command_mode {
+        let display_modeless = if command_mode {
+            display_query.trim_start_matches('>').trim().to_string()
+        } else {
+            display_query.clone()
+        };
+        let modeless_query = if command_mode {
             raw_query.trim_start_matches('>').trim().to_string()
         } else {
-            raw_query
+            raw_query.clone()
+        };
+        let mut scope_space = None;
+        let mut scoped_query = modeless_query.clone();
+        let mut display_scoped_query = display_modeless.clone();
+        if !command_mode {
+            let mut words = modeless_query.split_whitespace();
+            if let Some(first) = words.next()
+                && first.starts_with('@')
+                && first.len() > 1
+            {
+                let token = &first[1..];
+                scope_space = match token {
+                    "code" | "snippets" => Some(Space::Code),
+                    "notes" => Some(Space::Notes),
+                    "http" => Some(Space::Http),
+                    _ => None,
+                };
+                if scope_space.is_some() {
+                    scoped_query = words.collect::<Vec<_>>().join(" ");
+                    let mut display_words = display_modeless.split_whitespace();
+                    display_words.next();
+                    display_scoped_query = display_words.collect::<Vec<_>>().join(" ");
+                }
+            }
+        }
+        let mut tag_filter = None;
+        let mut folder_filter = None;
+        let mut display_filter_query = display_scoped_query.clone();
+        let query = if scope_space.is_some() {
+            let tag_options = self
+                .vault
+                .tags()
+                .iter()
+                .map(|tag| (Space::Code, tag.id, tag.name.to_lowercase()))
+                .chain(
+                    self.notes
+                        .tags()
+                        .iter()
+                        .map(|tag| (Space::Notes, tag.id, tag.name.to_lowercase())),
+                )
+                .collect::<Vec<_>>();
+            let mut folder_options = self
+                .vault
+                .folders()
+                .iter()
+                .map(|folder| {
+                    (
+                        Space::Code,
+                        folder.id,
+                        folder.name.to_lowercase(),
+                        folder.path.display().to_string().to_lowercase(),
+                    )
+                })
+                .chain(self.notes.folders().iter().map(|folder| {
+                    (
+                        Space::Notes,
+                        folder.id,
+                        folder.name.to_lowercase(),
+                        folder.path.display().to_string().to_lowercase(),
+                    )
+                }))
+                .collect::<Vec<_>>();
+            folder_options.extend(self.http.folders().iter().map(|folder| {
+                (
+                    Space::Http,
+                    folder.id,
+                    folder.name.to_lowercase(),
+                    http_palette_folder_path(self.http.folders(), folder).to_lowercase(),
+                )
+            }));
+            let mut query_words = Vec::new();
+            let mut display_words_kept = Vec::new();
+            let display_words = display_scoped_query.split_whitespace().collect::<Vec<_>>();
+            for (word_index, word) in scoped_query.split_whitespace().enumerate() {
+                let display_word = display_words.get(word_index).copied().unwrap_or(word);
+                if word.starts_with('#') && word.len() > 1 {
+                    let token = &word[1..];
+                    if let Some((space, id, _)) = tag_options
+                        .iter()
+                        .find(|(space, _, name)| Some(*space) == scope_space && name == token)
+                    {
+                        tag_filter = Some((*space, *id));
+                        continue;
+                    }
+                }
+                if word.starts_with('/') && word.len() > 1 {
+                    let token = &word[1..];
+                    if let Some((space, id, _, _)) =
+                        folder_options.iter().find(|(space, _, name, path)| {
+                            Some(*space) == scope_space && (name == token || path == token)
+                        })
+                    {
+                        folder_filter = Some((*space, *id));
+                        continue;
+                    }
+                }
+                query_words.push(word);
+                display_words_kept.push(display_word);
+            }
+            display_filter_query = display_words_kept.join(" ");
+            query_words.join(" ")
+        } else {
+            scoped_query
         };
         let score = |text: &str| -> Option<usize> {
             if query.is_empty() {
@@ -5084,6 +5303,12 @@ log: {log}"
             CommandPaletteTarget::NewNote,
             CommandPaletteTarget::NewHttpRequest,
             CommandPaletteTarget::NewHttpCollection,
+            CommandPaletteTarget::NewHttpWebSocket,
+            CommandPaletteTarget::OpenHttpSettings,
+            CommandPaletteTarget::OpenHttpEnvironments,
+            CommandPaletteTarget::OpenHttpConsole,
+            CommandPaletteTarget::OpenHttpTerminal,
+            CommandPaletteTarget::OpenHttpCookies,
             CommandPaletteTarget::ImportPostman,
             CommandPaletteTarget::ImportOpenApi,
             CommandPaletteTarget::ImportBruno,
@@ -5095,7 +5320,7 @@ log: {log}"
                 push(result, &mut scored);
             }
         }
-        for space in if command_mode {
+        for space in if command_mode || scope_space.is_some() {
             [].as_slice()
         } else {
             [
@@ -5114,12 +5339,15 @@ log: {log}"
                 push(result, &mut scored);
             }
         }
-        for snippet in self
-            .vault
-            .snippets()
-            .iter()
-            .filter(|snippet| snippet.is_deleted == 0 && !command_mode)
-        {
+        for snippet in self.vault.snippets().iter().filter(|snippet| {
+            snippet.is_deleted == 0
+                && !command_mode
+                && scope_space.is_none_or(|space| space == Space::Code)
+                && tag_filter
+                    .is_none_or(|(space, id)| space != Space::Code || snippet.tags.contains(&id))
+                && folder_filter
+                    .is_none_or(|(space, id)| space != Space::Code || snippet.folder_id == Some(id))
+        }) {
             push(
                 CommandPaletteResult {
                     title: snippet.name.clone(),
@@ -5132,12 +5360,15 @@ log: {log}"
                 &mut scored,
             );
         }
-        for note in self
-            .notes
-            .notes()
-            .iter()
-            .filter(|note| note.is_deleted == 0 && !command_mode)
-        {
+        for note in self.notes.notes().iter().filter(|note| {
+            note.is_deleted == 0
+                && !command_mode
+                && scope_space.is_none_or(|space| space == Space::Notes)
+                && tag_filter
+                    .is_none_or(|(space, id)| space != Space::Notes || note.tags.contains(&id))
+                && folder_filter
+                    .is_none_or(|(space, id)| space != Space::Notes || note.folder_id == Some(id))
+        }) {
             push(
                 CommandPaletteResult {
                     title: note.name.clone(),
@@ -5147,12 +5378,13 @@ log: {log}"
                 &mut scored,
             );
         }
-        for request in self
-            .http
-            .requests()
-            .iter()
-            .filter(|request| request.is_deleted == 0 && !command_mode)
-        {
+        for request in self.http.requests().iter().filter(|request| {
+            request.is_deleted == 0
+                && !command_mode
+                && scope_space.is_none_or(|space| space == Space::Http)
+                && folder_filter
+                    .is_none_or(|(space, id)| space != Space::Http || request.folder_id == Some(id))
+        }) {
             push(
                 CommandPaletteResult {
                     title: request.name.clone(),
@@ -5163,7 +5395,7 @@ log: {log}"
             );
         }
         for drawing in &self.drawing_items {
-            if command_mode {
+            if command_mode || scope_space.is_some() {
                 break;
             }
             push(
@@ -5176,7 +5408,7 @@ log: {log}"
             );
         }
         for (index, name) in DEV_TOOLS.iter().enumerate() {
-            if command_mode {
+            if command_mode || scope_space.is_some() {
                 break;
             }
             push(
@@ -5189,27 +5421,47 @@ log: {log}"
             );
         }
         if !command_mode && !query.is_empty() {
-            let title_query = display_query.chars().take(80).collect::<String>();
-            for (index, (title, subtitle, target)) in [
-                (
-                    format!("Create snippet \"{title_query}\""),
-                    "Create in Code".to_string(),
-                    CommandPaletteTarget::NewSnippetWithTitle(title_query.clone()),
-                ),
-                (
-                    format!("Create note \"{title_query}\""),
-                    "Create in Notes".to_string(),
-                    CommandPaletteTarget::NewNoteWithTitle(title_query.clone()),
-                ),
-                (
-                    format!("Create HTTP request \"{title_query}\""),
-                    "Create in HTTP".to_string(),
-                    CommandPaletteTarget::NewHttpRequestWithTitle(title_query.clone()),
-                ),
-            ]
-            .into_iter()
-            .enumerate()
-            {
+            let title_query = display_filter_query.chars().take(80).collect::<String>();
+            let is_url = !title_query.chars().any(char::is_whitespace)
+                && (title_query.to_lowercase().starts_with("http://")
+                    || title_query.to_lowercase().starts_with("https://"))
+                && url::Url::parse(&title_query)
+                    .ok()
+                    .and_then(|url| url.host_str().map(str::to_owned))
+                    .is_some();
+            let create_http = is_url
+                .then(|| {
+                    (
+                        "Create HTTP request from URL".to_string(),
+                        "Create in HTTP".to_string(),
+                        CommandPaletteTarget::NewHttpRequestWithUrl(title_query.clone()),
+                    )
+                })
+                .unwrap_or_else(|| {
+                    (
+                        format!("Create HTTP request \"{title_query}\""),
+                        "Create in HTTP".to_string(),
+                        CommandPaletteTarget::NewHttpRequestWithTitle(title_query.clone()),
+                    )
+                });
+            let create_snippet = (
+                format!("Create snippet \"{title_query}\""),
+                "Create in Code".to_string(),
+                CommandPaletteTarget::NewSnippetWithTitle(title_query.clone()),
+            );
+            let create_note = (
+                format!("Create note \"{title_query}\""),
+                "Create in Notes".to_string(),
+                CommandPaletteTarget::NewNoteWithTitle(title_query.clone()),
+            );
+            let fallbacks = match scope_space {
+                Some(Space::Code) => vec![create_snippet],
+                Some(Space::Notes) => vec![create_note],
+                Some(Space::Http) => vec![create_http],
+                _ if is_url => vec![create_http, create_snippet, create_note],
+                _ => vec![create_snippet, create_note, create_http],
+            };
+            for (index, (title, subtitle, target)) in fallbacks.into_iter().enumerate() {
                 scored.push((
                     30 + index,
                     CommandPaletteResult {
@@ -5366,6 +5618,10 @@ log: {log}"
                     Err(error) => self.status = format!("Create request failed: {error}"),
                 }
             }
+            CommandPaletteTarget::NewHttpRequestWithUrl(url) => {
+                self.select_space(Space::Http);
+                self.new_http_request_with_url(url);
+            }
             CommandPaletteTarget::NewHttpCollection => {
                 self.select_space(Space::Http);
                 match self
@@ -5375,6 +5631,43 @@ log: {log}"
                     Ok(id) => self.select_http_folder(Some(id)),
                     Err(error) => self.status = format!("Create collection failed: {error}"),
                 }
+            }
+            CommandPaletteTarget::NewHttpWebSocket => {
+                self.select_space(Space::Http);
+                self.new_http_websocket_request();
+            }
+            CommandPaletteTarget::OpenHttpSettings => {
+                self.select_space(Space::Settings);
+                self.settings_section = 1;
+            }
+            CommandPaletteTarget::OpenHttpEnvironments => {
+                self.select_space(Space::Http);
+                if self.http.active_environment_id().is_none()
+                    && let Some(environment) = self.http.environments().first()
+                {
+                    let id = environment.id;
+                    if let Err(error) = self.http.select_environment(Some(id)) {
+                        self.status = format!("Environment select failed: {error}");
+                    } else {
+                        self.load_http_environment_editor();
+                    }
+                }
+            }
+            CommandPaletteTarget::OpenHttpConsole => {
+                self.select_space(Space::Http);
+                if !self.http_devtools_open || self.http_devtools_tab != 0 {
+                    self.toggle_http_devtools(0);
+                }
+            }
+            CommandPaletteTarget::OpenHttpTerminal => {
+                self.select_space(Space::Http);
+                if !self.http_devtools_open || self.http_devtools_tab != 1 {
+                    self.toggle_http_devtools(1);
+                }
+            }
+            CommandPaletteTarget::OpenHttpCookies => {
+                self.select_space(Space::Http);
+                self.open_http_cookie_dialog();
             }
             CommandPaletteTarget::ImportPostman => {
                 self.select_space(Space::Http);
@@ -18931,7 +19224,12 @@ fn command_palette_overlay(s: &State, window_width: f32, window_height: f32) -> 
             | CommandPaletteTarget::NewNoteWithTitle(_) => "≡",
             CommandPaletteTarget::HttpRequest(_)
             | CommandPaletteTarget::NewHttpRequest
-            | CommandPaletteTarget::NewHttpRequestWithTitle(_) => "↗",
+            | CommandPaletteTarget::NewHttpRequestWithTitle(_)
+            | CommandPaletteTarget::NewHttpRequestWithUrl(_) => "↗",
+            CommandPaletteTarget::NewHttpWebSocket => "⌁",
+            CommandPaletteTarget::OpenHttpConsole => "≡",
+            CommandPaletteTarget::OpenHttpTerminal => ">_",
+            CommandPaletteTarget::OpenHttpCookies => "◉",
             CommandPaletteTarget::Drawing(_) | CommandPaletteTarget::NewDrawing => "✎",
             CommandPaletteTarget::Tool(_) => "▦",
             CommandPaletteTarget::Space(_) => "→",
@@ -18940,7 +19238,8 @@ fn command_palette_overlay(s: &State, window_width: f32, window_height: f32) -> 
             | CommandPaletteTarget::ImportOpenApi
             | CommandPaletteTarget::ImportBruno => "⇪",
             CommandPaletteTarget::NewMathSheet => "∑",
-            CommandPaletteTarget::Preferences => "⚙",
+            CommandPaletteTarget::OpenHttpSettings | CommandPaletteTarget::Preferences => "⚙",
+            CommandPaletteTarget::OpenHttpEnvironments => "◎",
         };
         let selected_row = selected == Some(index);
         let target = result.target.clone();
