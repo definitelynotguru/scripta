@@ -27723,18 +27723,23 @@ fn settings_menu_row(
         .fill(MC.list)
         .hover(MC.hover)
         .on_press(move |_: &mut State, tx: &mut Tx| {
+            // rune rejects popup menus whose items carry an empty id, but upstream
+            // locale data uses "" for the system default; map it through a sentinel.
+            const EMPTY_ID: &str = "\u{1}empty";
             let mut menu = PopupMenu::new();
             for (value, label) in items {
-                menu = menu.item(PopupItem::new(*value, *label).checked(*value == current_value));
+                let id = if value.is_empty() { EMPTY_ID } else { value };
+                menu = menu.item(PopupItem::new(id, *label).checked(*value == current_value));
             }
             tx.popup_menu(
                 menu,
                 rune::PointerPress { x: 720.0, y: 260.0 },
                 move |s: &mut State, picked, tx: &mut Tx| {
-                    if let Some(value) = picked.as_deref()
-                        && let Some((value, _)) = items.iter().find(|(candidate, _)| *candidate == value)
-                    {
-                        on_pick(s, value, tx);
+                    if let Some(value) = picked.as_deref() {
+                        let value = if value == EMPTY_ID { "" } else { value };
+                        if let Some((value, _)) = items.iter().find(|(candidate, _)| *candidate == value) {
+                            on_pick(s, value, tx);
+                        }
                     }
                 },
             );
@@ -33932,6 +33937,7 @@ fn seed_http_demo(s: &mut State) {
     s.http
         .create_environment("Demo API", variables)
         .expect("demo HTTP environment");
+    s.load_http_environment_editor();
     for (folder, name, method, url, body, description) in [
         (
             store,

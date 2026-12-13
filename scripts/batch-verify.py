@@ -39,11 +39,9 @@ KNOWN_STALE = {
     "notes-planned-link-flow.json": "planned-link interaction flow no longer reaches done; needs re-authoring",
     "notes-table-menu-open-flow.json": "popup submenu renders outside the harness window bounds; fixture needs repositioned interaction",
     # http flows depending on seeded environments/assertions that drifted
-    "http-environment-flow.json": "targets http-env-key-1; demo environment seeds drifted",
     "http-history-request-flow.json": "history entry ids regenerate per run; the pinned id no longer matches",
     "http-runtime-edit-flow.json": "targets http-assertion-expected-0; demo assertion seeds drifted",
     # misc content-dependent
-    "i18n-flow.json": "expects a German menubar but never switches the language; depended on leaked preference state",
 }
 
 
