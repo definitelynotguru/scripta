@@ -27232,15 +27232,27 @@ fn http_devtools_panel(s: &State) -> El {
                     .label("Terminal output — type to send input")
                     .focusable(true)
                     .focus_on_press()
+                    .selection_group(true)
                     .w_full()
                     .grow(1.0)
                     .px(7.0)
                     .py(5.0)
                     .radius(4.0)
                     .fill(rgb(15, 18, 22))
-                    .on_key(|s: &mut State, ev: &KeyEvent, _: &mut Tx| {
+                    .on_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
                         // Direct terminal input, upstream's xterm model: keystrokes
                         // land in the PTY as bytes while the terminal has focus.
+                        // Exception: with an active text selection, ctrl+c is the
+                        // framework's copy, not SIGINT (Windows Terminal semantics).
+                        let copy_key = match &ev.key {
+                            Key::Command(ch) => ch.eq_ignore_ascii_case(&'c'),
+                            Key::Text(text) => text.eq_ignore_ascii_case("c"),
+                            _ => false,
+                        };
+                        let is_plain_copy_key = copy_key && ev.mods.cmd && !ev.mods.shift;
+                        if is_plain_copy_key && tx.text_selection().is_some() {
+                            return false;
+                        }
                         let Some(bytes) = terminal_key_bytes(ev) else {
                             return false;
                         };
@@ -27264,6 +27276,7 @@ fn http_devtools_panel(s: &State) -> El {
                                 text(if line.is_empty() { " ".into() } else { line.clone() })
                                     .font(type_::LABEL.mono())
                                     .color(rgb(205, 214, 224))
+                                    .selectable(true)
                                     .key(format!("http-terminal-line-{index}"))
                                     .into()
                             })
