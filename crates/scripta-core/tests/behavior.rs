@@ -4890,7 +4890,141 @@ mod workspace_ai_support {
         assert_eq!(request.name, "Original request");
         assert_eq!(request.is_deleted, 0);
     }
+
+    #[test]
+    fn environment_create_update_activate_with_undo() {
+        let (_root, mut vault, mut notes, mut http) = vaults();
+        // create with variables and activation in one operation
+        let outcome = execute_workspace_write(
+            &mut vault,
+            &mut notes,
+            &mut http,
+            "propose_workspace_changes",
+            r##"{"summary":"env","operations":[{"space":"http","kind":"environments","action":"create","fields":{"name":"staging","variables":{"host":"staging.example.com","retries":"3"},"activate":true}}]}"##,
+        );
+        assert!(outcome.result.get("applied").is_some(), "unexpected: {:?}", outcome.result);
+        let env = http.environments().iter().find(|e| e.name == "staging").expect("created");
+        let env_id = env.id;
+        assert_eq!(env.variables.get("host").map(String::as_str), Some("staging.example.com"));
+        assert_eq!(http.active_environment_id(), Some(env_id));
+        // update patches variables and unsets keys, preserving others
+        let outcome2 = execute_workspace_write(
+            &mut vault,
+            &mut notes,
+            &mut http,
+            "propose_workspace_changes",
+            format!(r##"{{"summary":"env","operations":[{{"space":"http","kind":"environments","action":"update","id":{env_id},"fields":{{"variables":{{"host":"v2.example.com"}},"unset":["retries"]}}}}]}}"##).as_str(),
+        );
+        assert!(outcome2.result.get("applied").is_some(), "unexpected: {:?}", outcome2.result);
+        let env = http.environments().iter().find(|e| e.id == env_id).expect("env");
+        assert_eq!(env.variables.get("host").map(String::as_str), Some("v2.example.com"));
+        assert!(!env.variables.contains_key("retries"));
+        // undo of update restores the original variables and activation state
+        let restored = ai_apply_undo(&mut vault, &mut notes, &mut http, &outcome2.undo);
+        assert_eq!(restored, 1);
+        let env = http.environments().iter().find(|e| e.id == env_id).expect("env");
+        assert_eq!(env.variables.get("host").map(String::as_str), Some("staging.example.com"));
+        assert_eq!(env.variables.get("retries").map(String::as_str), Some("3"));
+        // undo of create removes the environment entirely
+        let restored = ai_apply_undo(&mut vault, &mut notes, &mut http, &outcome.undo);
+        assert_eq!(restored, 1);
+        assert!(!http.environments().iter().any(|e| e.id == env_id));
+    }
+
+    #[test]
+    fn environment_activate_and_deactivate_roundtrip() {
+        let (_root, mut vault, mut notes, mut http) = vaults();
+        let first = http.create_environment("one", Default::default()).unwrap();
+        let second = http.create_environment("two", Default::default()).unwrap();
+        http.select_environment(Some(first)).unwrap();
+        let outcome = execute_workspace_write(
+            &mut vault,
+            &mut notes,
+            &mut http,
+            "propose_workspace_changes",
+            format!(r##"{{"summary":"sw","operations":[{{"space":"http","kind":"environments","action":"activate","id":0,"fields":{{"environmentId":{second}}}}}]}}"##).as_str(),
+        );
+        assert!(outcome.result.get("applied").is_some(), "unexpected: {:?}", outcome.result);
+        assert_eq!(http.active_environment_id(), Some(second));
+        // undo restores the previous activation
+        ai_apply_undo(&mut vault, &mut notes, &mut http, &outcome.undo);
+        assert_eq!(http.active_environment_id(), Some(first));
+        // null deactivates
+        let outcome = execute_workspace_write(
+            &mut vault,
+            &mut notes,
+            &mut http,
+            "propose_workspace_changes",
+            r##"{"summary":"off","operations":[{"space":"http","kind":"environments","action":"activate","id":0,"fields":{"environmentId":null}}]}"##,
+        );
+        assert!(outcome.result.get("applied").is_some(), "unexpected: {:?}", outcome.result);
+        assert_eq!(http.active_environment_id(), None);
+    }
+
+    #[test]
+    fn environment_protected_and_sensitive_keys_rejected() {
+        let (_root, mut vault, mut notes, mut http) = vaults();
+        let id = http.create_environment("prod", Default::default()).unwrap();
+        http.set_environment_secret_key(id, "password", true).unwrap();
+        // writing a protected key is rejected
+        let outcome = execute_workspace_write(
+            &mut vault,
+            &mut notes,
+            &mut http,
+            "propose_workspace_changes",
+            format!(r##"{{"summary":"x","operations":[{{"space":"http","kind":"environments","action":"update","id":{id},"fields":{{"variables":{{"password":"hunter2"}}}}}}]}}"##).as_str(),
+        );
+        assert_eq!(outcome.result["error"], "INVALID_WORKSPACE_OPERATION");
+        assert!(outcome.result["hint"].as_str().unwrap().contains("PROTECTED_VARIABLE"), "{:?}", outcome.result);
+        // unsetting a protected key is rejected too
+        let outcome = execute_workspace_write(
+            &mut vault,
+            &mut notes,
+            &mut http,
+            "propose_workspace_changes",
+            format!(r##"{{"summary":"x","operations":[{{"space":"http","kind":"environments","action":"update","id":{id},"fields":{{"unset":["password"]}}}}]}}"##).as_str(),
+        );
+        assert!(outcome.result["hint"].as_str().unwrap().contains("PROTECTED_VARIABLE"));
+        // sensitive-looking key names are rejected even when not yet protected
+        let outcome = execute_workspace_write(
+            &mut vault,
+            &mut notes,
+            &mut http,
+            "propose_workspace_changes",
+            format!(r##"{{"summary":"x","operations":[{{"space":"http","kind":"environments","action":"update","id":{id},"fields":{{"variables":{{"api_token":"abc"}}}}}}]}}"##).as_str(),
+        );
+        assert!(outcome.result["hint"].as_str().unwrap().contains("PROTECTED_VARIABLE"), "{:?}", outcome.result);
+    }
+
+    #[test]
+    fn environment_delete_requires_confirmation_and_is_not_undoable() {
+        let (_root, mut vault, mut notes, mut http) = vaults();
+        let id = http.create_environment("doomed", Default::default()).unwrap();
+        // without confirmIrreversible the batch is rejected before applying
+        let outcome = execute_workspace_write(
+            &mut vault,
+            &mut notes,
+            &mut http,
+            "propose_workspace_changes",
+            format!(r##"{{"summary":"x","operations":[{{"space":"http","kind":"environments","action":"delete","id":{id},"fields":{{}}}}]}}"##).as_str(),
+        );
+        assert_eq!(outcome.result["error"], "IRREVERSIBLE_REQUIRES_REVIEW");
+        assert!(http.environments().iter().any(|e| e.id == id));
+        // confirmed deletion applies with no undo entries for the environment
+        let outcome = execute_workspace_write(
+            &mut vault,
+            &mut notes,
+            &mut http,
+            "propose_workspace_changes",
+            format!(r##"{{"summary":"x","confirmIrreversible":true,"operations":[{{"space":"http","kind":"environments","action":"delete","id":{id},"fields":{{}}}}]}}"##).as_str(),
+        );
+        assert!(outcome.result.get("applied").is_some(), "unexpected: {:?}", outcome.result);
+        assert!(!http.environments().iter().any(|e| e.id == id));
+        assert!(outcome.undo.is_empty(), "environment deletion must not be undoable");
+    }
+
 }
+
 
 
 mod ai_protocols_support {

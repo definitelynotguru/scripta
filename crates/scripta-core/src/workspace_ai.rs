@@ -64,7 +64,7 @@ pub fn workspace_write_tools_schema() -> Value {
             "type": "function",
             "function": {
                 "name": "propose_workspace_changes",
-                "description": "Apply requested reversible changes to EXISTING saved snippets and notes. Read items first with search_vault/read_vault_item. Supported item actions: update (fields name, description, content, isFavorites, folderId; HTTP also url and method), trash and restore. Folder actions: create (fields name, parentId), update (fields name, parentId) and delete; folder delete removes descendant folders and trashes contained records and CANNOT be undone. For code, content updates the snippet's first fragment. Reversible effects are collected by task Undo. Permanent deletion, folder operations and HTTP definition edits are not supported here; tell the user instead of guessing.",
+                "description": "Apply requested reversible changes to EXISTING saved snippets and notes. Read items first with search_vault/read_vault_item. Supported item actions: update (fields name, description, content, isFavorites, folderId; HTTP also url and method), trash and restore. Folder actions: create (fields name, parentId), update (fields name, parentId) and delete; folder delete removes descendant folders and trashes contained records and CANNOT be undone. HTTP environment actions (kind environments): create/update/delete/activate — variables are a patch, unset removes named non-secret keys, protected keys cannot be written or unset, sensitive-looking key names are rejected, activate uses environmentId (null deactivates), create accepts activate:true; environment deletion is irreversible. For code, content updates the snippet's first fragment. Reversible effects are collected by task Undo. Permanent deletion, folder operations and HTTP definition edits are not supported here; tell the user instead of guessing.",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -77,8 +77,8 @@ pub fn workspace_write_tools_schema() -> Value {
                                 "type": "object",
                                 "properties": {
                                     "space": { "type": "string", "enum": ["code", "notes", "http"] },
-                                    "kind": { "type": "string", "enum": ["item", "folder"] },
-                                    "action": { "type": "string", "enum": ["create", "update", "trash", "restore", "delete"] },
+                                    "kind": { "type": "string", "enum": ["item", "folder", "environments"] },
+                                    "action": { "type": "string", "enum": ["create", "update", "trash", "restore", "delete", "activate"] },
                                     "id": { "type": "integer", "description": "Existing saved item ID." },
                                     "fields": {
                                         "type": "object",
@@ -89,7 +89,11 @@ pub fn workspace_write_tools_schema() -> Value {
                                             "isFavorites": { "type": "boolean" },
                                             "url": { "type": "string", "description": "HTTP requests only." },
                                             "method": { "type": "string", "description": "HTTP requests only, e.g. GET, POST." },
-                                            "folderId": { "type": ["integer", "null"] }
+                                            "folderId": { "type": ["integer", "null"] },
+                                            "variables": { "type": "object", "description": "Environments only: non-secret variables as a patch; unset removes named keys. Protected keys cannot be written.", "additionalProperties": { "type": "string" } },
+                                            "unset": { "type": "array", "items": { "type": "string" }, "description": "Environments only: non-secret variable keys to remove." },
+                                            "environmentId": { "type": ["integer", "null"], "description": "Environments activate only; null deactivates." },
+                                            "activate": { "type": "boolean", "description": "Environment create only: activate the new environment in the same operation." }
                                         }
                                     }
                                 },
@@ -134,6 +138,17 @@ pub enum UndoEntry {
     },
     HttpRequest {
         before: crate::http::HttpRequest,
+    },
+    Environment {
+        before: crate::http::HttpEnvironment,
+        active_before: Option<crate::model::Id>,
+    },
+    CreatedEnvironment {
+        id: crate::model::Id,
+        active_before: Option<crate::model::Id>,
+    },
+    EnvironmentActivation {
+        active_before: Option<crate::model::Id>,
     },
 }
 
@@ -313,7 +328,8 @@ fn propose_changes(vault: &mut Vault, notes: &mut NotesVault, http: &mut HttpVau
             .and_then(Value::as_i64)
             .unwrap_or(0) as crate::model::Id;
         let action_str = operation.get("action").and_then(Value::as_str).unwrap_or("");
-        if id == 0 && action_str != "create" {
+        let is_environments = operation.get("kind").and_then(Value::as_str) == Some("environments");
+        if id == 0 && action_str != "create" && !is_environments {
             return WriteOutcome {
                 result: error_result(
                     "INVALID_TARGET",
@@ -371,24 +387,27 @@ fn propose_changes(vault: &mut Vault, notes: &mut NotesVault, http: &mut HttpVau
             ("notes", "delete") if operation.get("kind").and_then(Value::as_str) == Some("folder") => {
                 notes.delete_folder(id).map_err(|error| error.to_string())
             }
-            ("http", "trash") if operation.get("kind").and_then(Value::as_str) != Some("folder") => {
+            ("http", "trash") if !matches!(operation.get("kind").and_then(Value::as_str), Some("folder") | Some("environments")) => {
                 apply_http(http, id, &mut undo, |http, id| {
                     http.update_request(id, HttpRequestPatch { is_deleted: Some(1), ..Default::default() })
                         .map_err(|error| error.to_string())
                 })
             }
-            ("http", "restore") if operation.get("kind").and_then(Value::as_str) != Some("folder") => {
+            ("http", "restore") if !matches!(operation.get("kind").and_then(Value::as_str), Some("folder") | Some("environments")) => {
                 apply_http(http, id, &mut undo, |http, id| {
                     http.update_request(id, HttpRequestPatch { is_deleted: Some(0), ..Default::default() })
                         .map_err(|error| error.to_string())
                 })
             }
-            ("http", "update") if operation.get("kind").and_then(Value::as_str) != Some("folder") => {
+            ("http", "update") if !matches!(operation.get("kind").and_then(Value::as_str), Some("folder") | Some("environments")) => {
                 let fields = operation.get("fields").cloned().unwrap_or_else(|| json!({}));
                 apply_http(http, id, &mut undo, |http, id| update_http_fields(http, id, &fields))
             }
+            ("http", _) if operation.get("kind").and_then(Value::as_str) == Some("environments") => {
+                apply_environment_operation(http, operation, &mut undo)
+            }
             _ => Err(format!(
-                "Unsupported operation {space}/{action}: item update/trash/restore and folder create/update/delete are implemented for code and notes; HTTP supports item update/trash/restore."
+                "Unsupported operation {space}/{action}: item update/trash/restore and folder create/update/delete are implemented for code and notes; HTTP supports item update/trash/restore and environment create/update/delete/activate."
             )),
         };
         match outcome {
@@ -407,6 +426,163 @@ fn propose_changes(vault: &mut Vault, notes: &mut NotesVault, http: &mut HttpVau
         undo,
         summary,
     }
+}
+
+
+/// massCode's environment write semantics: variables are a patch, `unset`
+/// removes named non-secret keys, protected keys can never be written or
+/// unset through the AI, sensitive-looking key names are rejected outright,
+/// and deletion is irreversible because it also drops protected credentials.
+fn apply_environment_operation(
+    http: &mut HttpVault,
+    operation: &Value,
+    undo: &mut Vec<UndoEntry>,
+) -> Result<(), String> {
+    use std::collections::BTreeMap;
+    let action = operation.get("action").and_then(Value::as_str).unwrap_or("");
+    let fields = operation.get("fields").cloned().unwrap_or_else(|| json!({}));
+    let id = operation.get("id").and_then(Value::as_i64).unwrap_or(0) as crate::model::Id;
+    if !["create", "update", "delete", "activate"].contains(&action) {
+        return Err("INVALID_OPERATION: environments support create, update, delete and activate.".into());
+    }
+    let allowed: &[&str] = match action {
+        "create" => &["name", "variables", "activate"],
+        "update" => &["name", "variables", "unset"],
+        "activate" => &["environmentId"],
+        _ => &[],
+    };
+    let unknown = fields
+        .as_object()
+        .map(|object| object.keys().any(|key| !allowed.contains(&key.as_str())))
+        .unwrap_or(false);
+    if unknown {
+        return Err(format!(
+            "INVALID_OPERATION: action {action} only accepts fields {}.",
+            allowed.join(", ")
+        ));
+    }
+    let sensitive = regexless_sensitive_key;
+    let parse_variables = |value: Option<&Value>| -> BTreeMap<String, String> {
+        let mut out = BTreeMap::new();
+        if let Some(object) = value.and_then(Value::as_object) {
+            for (key, entry) in object {
+                if let Some(text) = entry.as_str() {
+                    out.insert(key.clone(), text.to_string());
+                }
+            }
+        }
+        out
+    };
+    let variables = parse_variables(fields.get("variables"));
+    let unset: Vec<String> = fields
+        .get("unset")
+        .and_then(Value::as_array)
+        .map(|array| array.iter().filter_map(Value::as_str).map(str::to_string).collect())
+        .unwrap_or_default();
+    let environment = if action == "activate" {
+        let target = fields.get("environmentId").and_then(Value::as_i64).map(|value| value as crate::model::Id);
+        target.and_then(|target| http.environments().iter().find(|environment| environment.id == target).cloned())
+    } else {
+        http.environments().iter().find(|environment| environment.id == id).cloned()
+    };
+    if action != "create" && action != "activate" && environment.is_none() {
+        return Err("TARGET_UNAVAILABLE: read a live local target before proposing changes.".into());
+    }
+    if let Some(environment) = &environment {
+        let protected: std::collections::HashSet<&str> = environment
+            .secret_keys
+            .iter()
+            .map(String::as_str)
+            .collect();
+        for key in variables.keys().chain(unset.iter()) {
+            if protected.contains(key.as_str()) {
+                return Err(format!(
+                    "PROTECTED_VARIABLE: {key} is protected. Protected keys cannot be written, revealed or unprotected through the AI; use the app's environment editor."
+                ));
+            }
+        }
+    }
+    for key in variables.keys() {
+        if sensitive(key) {
+            return Err(format!(
+                "PROTECTED_VARIABLE: {key} looks sensitive (authorization, cookie, password, secret, token, api key or credential). Store it as a protected key in the app's environment editor instead."
+            ));
+        }
+    }
+    let active_before = http.active_environment_id();
+    match action {
+        "create" => {
+            let name = fields.get("name").and_then(Value::as_str).unwrap_or("");
+            if name.is_empty() || id != 0 {
+                return Err("TARGET_UNAVAILABLE: creation requires a name and no ID.".into());
+            }
+            let new_id = http
+                .create_environment(name, variables)
+                .map_err(|error| format!("WRITE_NOT_VERIFIED: {error}"))?;
+            if fields.get("activate").and_then(Value::as_bool) == Some(true) {
+                http.select_environment(Some(new_id))
+                    .map_err(|error| format!("WRITE_NOT_VERIFIED: {error}"))?;
+            }
+            undo.push(UndoEntry::CreatedEnvironment { id: new_id, active_before });
+            Ok(())
+        }
+        "update" => {
+            let before = environment.clone().expect("validated above");
+            let mut merged = before.variables.clone();
+            for (key, value) in variables {
+                merged.insert(key, value);
+            }
+            for key in &unset {
+                merged.remove(key);
+            }
+            let name = fields
+                .get("name")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+                .unwrap_or_else(|| before.name.clone());
+            http.update_environment(before.id, Some(name), Some(merged))
+                .map_err(|error| format!("WRITE_NOT_VERIFIED: {error}"))?;
+            undo.push(UndoEntry::Environment { before, active_before });
+            Ok(())
+        }
+        "delete" => {
+            // upstream: irreversible, removes protected credentials too; the
+            // batch-level confirmIrreversible gate has already run
+            http.delete_environment(id)
+                .map_err(|error| format!("WRITE_NOT_VERIFIED: {error}"))?;
+            Ok(())
+        }
+        "activate" => {
+            let target = fields.get("environmentId");
+            if target.is_none() {
+                return Err("TARGET_UNAVAILABLE: activate requires fields.environmentId (null deactivates).".into());
+            }
+            let target = if target.unwrap().is_null() {
+                None
+            } else {
+                let target_id = target.unwrap().as_i64().unwrap_or(0) as crate::model::Id;
+                if environment.is_none() {
+                    return Err("TARGET_UNAVAILABLE: read a live local target before proposing changes.".into());
+                }
+                Some(target_id)
+            };
+            http.select_environment(target)
+                .map_err(|error| format!("WRITE_NOT_VERIFIED: {error}"))?;
+            undo.push(UndoEntry::EnvironmentActivation { active_before });
+            Ok(())
+        }
+        _ => unreachable!(),
+    }
+}
+
+/// key names massCode treats as sensitive when redacting HTTP state for the AI
+fn regexless_sensitive_key(key: &str) -> bool {
+    let key = key.to_lowercase();
+    ["authorization", "cookie", "password", "passwd", "secret", "token", "credential"]
+        .iter()
+        .any(|needle| key.contains(needle))
+        || key.contains("api-key")
+        || key.contains("api_key")
 }
 
 fn apply_snippet(
@@ -652,6 +828,23 @@ pub fn apply_undo(vault: &mut Vault, notes: &mut NotesVault, http: &mut HttpVaul
     let mut restored = 0;
     for entry in entries.iter().rev() {
         let ok = match entry {
+            UndoEntry::Environment { before, active_before } => {
+                let mut variables = std::collections::BTreeMap::new();
+                variables.extend(before.variables.clone());
+                let restored = http
+                    .update_environment(before.id, Some(before.name.clone()), Some(variables))
+                    .is_ok();
+                let selection = http.select_environment(*active_before).is_ok();
+                restored && selection
+            }
+            UndoEntry::CreatedEnvironment { id, active_before } => {
+                let removed = http.delete_environment(*id).is_ok();
+                let _ = http.select_environment(*active_before);
+                removed
+            }
+            UndoEntry::EnvironmentActivation { active_before } => {
+                http.select_environment(*active_before).is_ok()
+            }
             UndoEntry::CreatedSnippet { id } => vault.trash_snippet(*id).is_ok(),
             UndoEntry::CreatedNote { id } => notes.trash_note(*id).is_ok(),
             UndoEntry::HttpRequest { before } => restore_http(http, before).is_ok(),
