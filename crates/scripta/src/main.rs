@@ -10790,7 +10790,11 @@ log: {log}"
                 0 => fields.name = value,
                 1 => fields.value = value,
                 2 => fields.domain = value,
-                _ => fields.path = value,
+                3 => fields.path = value,
+                _ => {
+                    fields.expires = value;
+                    fields.max_age.clear();
+                }
             }
             if !fields.expires.trim().is_empty() {
                 fields.max_age.clear();
@@ -10808,6 +10812,33 @@ log: {log}"
             }
         }
         self.http_cookie_editing_cell = None;
+    }
+
+    fn toggle_http_cookie_flag(&mut self, index: usize, secure_flag: bool) {
+        let scope = self.root.to_string_lossy().into_owned();
+        let records = scripta_core::list_http_cookie_records(&scope);
+        let Some(record) = records.get(index) else {
+            return;
+        };
+        let fallback = record
+            .url
+            .parse::<url::Url>()
+            .ok()
+            .and_then(|url| url.host_str().map(str::to_owned))
+            .unwrap_or_else(|| "localhost".into());
+        if let Ok(mut fields) = scripta_core::parse_http_cookie_fields(&record.cookie, &fallback) {
+            if secure_flag {
+                fields.secure = !fields.secure;
+            } else {
+                fields.http_only = !fields.http_only;
+            }
+            let domain = fields.domain.clone();
+            if let Ok(raw) = scripta_core::serialize_http_cookie_fields(&fields) {
+                if scripta_core::save_http_cookie_record(&scope, &domain, &raw, Some(index)) {
+                    self.status = "Cookie saved".into();
+                }
+            }
+        }
     }
 
     fn save_http_cookie_edit(&mut self) {
@@ -35846,6 +35877,35 @@ where
 /// One inline-editable cookie table cell — upstream's editable-table
 /// interaction: the cell shows text until clicked, then becomes an input that
 /// commits on Enter (upstream also commits on blur; Escape reverts).
+fn http_cookie_flag_cell(index: usize, secure_flag: bool, on: bool) -> El {
+    // upstream renders secure/httpOnly as immediate-toggle checkboxes
+    let key = if secure_flag { "s" } else { "h" };
+    row()
+        .key(format!("http-cookie-flag-{index}-{key}"))
+        .role("button")
+        .label(if secure_flag { "Toggle Secure" } else { "Toggle HttpOnly" })
+        .focusable(true)
+        .w(30.0)
+        .h(31.0)
+        .center()
+        .on_press(move |s: &mut State, _: &mut Tx| s.toggle_http_cookie_flag(index, secure_flag))
+        .child(
+            row()
+                .w(13.0)
+                .h(13.0)
+                .center()
+                .radius(3.0)
+                .fill(if on { MC.accent } else { Color::TRANSPARENT })
+                .border(1.0, if on { MC.accent } else { MC.border })
+                .child(if on {
+                    text("\u{2713}").font(type_::LABEL).color(Color::WHITE)
+                } else {
+                    text("").font(type_::LABEL)
+                }),
+        )
+        .into()
+}
+
 fn http_cookie_cell(
     s: &State,
     index: usize,
@@ -36165,23 +36225,9 @@ fn http_cookie_dialog_overlay(s: &State, window_width: f32, window_height: f32) 
                     .child(http_cookie_cell(s, index, 1, &value, 136.0, MC.muted))
                     .child(http_cookie_cell(s, index, 2, &domain, 126.0, MC.text))
                     .child(http_cookie_cell(s, index, 3, &path, 52.0, MC.muted))
-                    .child(
-                        text(expires)
-                            .font(type_::LABEL)
-                            .color(MC.muted)
-                            .w(122.0)
-                            .truncate(),
-                    )
-                    .child(
-                        text(format!(
-                            "{}{}",
-                            if secure { "S" } else { "" },
-                            if http_only { " H" } else { "" }
-                        ))
-                        .font(type_::LABEL)
-                        .color(MC.muted)
-                        .w(64.0),
-                    )
+                    .child(http_cookie_cell(s, index, 4, &expires, 122.0, MC.muted))
+                    .child(http_cookie_flag_cell(index, true, secure))
+                    .child(http_cookie_flag_cell(index, false, http_only))
                     .child(spacer())
                     .child(
                         row()
