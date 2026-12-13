@@ -2235,6 +2235,8 @@ struct State {
     next_toast_id: u64,
     http_cookie_query: TextEdit,
     http_cookie_edit_index: Option<usize>,
+    http_cookie_editing_cell: Option<(usize, usize)>,
+    http_cookie_cell_edit: TextEdit,
     http_cookie_raw_edit: TextEdit,
     http_cookie_raw_mode: bool,
     http_cookie_name_edit: TextEdit,
@@ -2965,6 +2967,8 @@ impl State {
             next_toast_id: 1,
             http_cookie_query: TextEdit::new(""),
             http_cookie_edit_index: None,
+            http_cookie_editing_cell: None,
+            http_cookie_cell_edit: TextEdit::new(""),
             http_cookie_raw_edit: TextEdit::new(""),
             http_cookie_raw_mode: false,
             http_cookie_name_edit: TextEdit::new(""),
@@ -10759,6 +10763,51 @@ log: {log}"
             self.populate_http_cookie_editor(&record.cookie, &domain);
             self.http_cookie_error = None;
         }
+    }
+
+    /// Upstream editable-table semantics: clicking a cell turns it into an
+    /// input, and committing (Enter) writes just that field through the same
+    /// parse/serialize/save path the structured editor uses.
+    fn commit_http_cookie_cell(&mut self) {
+        let Some((index, column)) = self.http_cookie_editing_cell else {
+            return;
+        };
+        let scope = self.root.to_string_lossy().into_owned();
+        let records = scripta_core::list_http_cookie_records(&scope);
+        let Some(record) = records.get(index) else {
+            self.http_cookie_editing_cell = None;
+            return;
+        };
+        let fallback = record
+            .url
+            .parse::<url::Url>()
+            .ok()
+            .and_then(|url| url.host_str().map(str::to_owned))
+            .unwrap_or_else(|| "localhost".into());
+        if let Ok(mut fields) = scripta_core::parse_http_cookie_fields(&record.cookie, &fallback) {
+            let value = self.http_cookie_cell_edit.text.trim().to_string();
+            match column {
+                0 => fields.name = value,
+                1 => fields.value = value,
+                2 => fields.domain = value,
+                _ => fields.path = value,
+            }
+            if !fields.expires.trim().is_empty() {
+                fields.max_age.clear();
+            }
+            let domain = fields.domain.clone();
+            match scripta_core::serialize_http_cookie_fields(&fields) {
+                Ok(raw) => {
+                    if scripta_core::save_http_cookie_record(&scope, &domain, &raw, Some(index)) {
+                        self.status = "Cookie saved".into();
+                    } else {
+                        self.status = "Cookie save failed".into();
+                    }
+                }
+                Err(_) => self.status = "Invalid cookie fields".into(),
+            }
+        }
+        self.http_cookie_editing_cell = None;
     }
 
     fn save_http_cookie_edit(&mut self) {
@@ -35794,6 +35843,63 @@ where
         .into()
 }
 
+/// One inline-editable cookie table cell — upstream's editable-table
+/// interaction: the cell shows text until clicked, then becomes an input that
+/// commits on Enter (upstream also commits on blur; Escape reverts).
+fn http_cookie_cell(
+    s: &State,
+    index: usize,
+    column: usize,
+    value: &str,
+    width: f32,
+    color: Color,
+) -> El {
+    if s.http_cookie_editing_cell == Some((index, column)) {
+        return text_input(&s.http_cookie_cell_edit, type_::LABEL)
+            .key("http-cookie-cell-input")
+            .label("Edit cookie field")
+            .single_line()
+            .color(MC.text)
+            .w(width)
+            .h(24.0)
+            .px(2.0)
+            .fill(MC.app_bg)
+            .radius(3.0)
+            .on_edit(|s: &mut State| &mut s.http_cookie_cell_edit)
+            .on_submit(|s: &mut State, _: &mut Tx| s.commit_http_cookie_cell())
+            .on_focus_change(|s: &mut State, focused, _: &mut Tx| {
+                // upstream's editable table commits on blur; Escape-level
+                // cancellation stays available through the input itself
+                if !focused && s.http_cookie_editing_cell.is_some() {
+                    s.commit_http_cookie_cell();
+                }
+            })
+            .into();
+    }
+    let value = value.to_string();
+    let edit_value = value.clone();
+    row()
+        .key(format!("http-cookie-cell-{index}-{column}"))
+        .role("button")
+        .label(format!("Edit cookie field {value}"))
+        .focusable(true)
+        .h(24.0)
+        .w(width)
+        .center_y()
+        .on_press(move |s: &mut State, tx: &mut Tx| {
+            s.http_cookie_cell_edit.replace_text(edit_value.clone());
+            s.http_cookie_editing_cell = Some((index, column));
+            tx.focus("http-cookie-cell-input", true);
+        })
+        .child(
+            text(value.clone())
+                .font(type_::LABEL)
+                .color(color)
+                .truncate(),
+        )
+        .into()
+}
+
 fn http_cookie_dialog_overlay(s: &State, window_width: f32, window_height: f32) -> Option<El> {
     if !s.http_cookie_dialog_open {
         return None;
@@ -36055,34 +36161,10 @@ fn http_cookie_dialog_overlay(s: &State, window_width: f32, window_height: f32) 
                     } else {
                         MC.hover.alpha(0.35)
                     })
-                    .child(
-                        text(name)
-                            .font(type_::LABEL)
-                            .color(MC.text)
-                            .w(108.0)
-                            .truncate(),
-                    )
-                    .child(
-                        text(value)
-                            .font(type_::LABEL)
-                            .color(MC.muted)
-                            .w(136.0)
-                            .truncate(),
-                    )
-                    .child(
-                        text(domain)
-                            .font(type_::LABEL)
-                            .color(MC.text)
-                            .w(126.0)
-                            .truncate(),
-                    )
-                    .child(
-                        text(path)
-                            .font(type_::LABEL)
-                            .color(MC.muted)
-                            .w(52.0)
-                            .truncate(),
-                    )
+                    .child(http_cookie_cell(s, index, 0, &name, 108.0, MC.text))
+                    .child(http_cookie_cell(s, index, 1, &value, 136.0, MC.muted))
+                    .child(http_cookie_cell(s, index, 2, &domain, 126.0, MC.text))
+                    .child(http_cookie_cell(s, index, 3, &path, 52.0, MC.muted))
                     .child(
                         text(expires)
                             .font(type_::LABEL)
