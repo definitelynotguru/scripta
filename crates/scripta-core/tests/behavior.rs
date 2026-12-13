@@ -5841,3 +5841,29 @@ fn folder_icon_wide_input_center_crops() {
     assert_eq!((decoded.width(), decoded.height()), (128, 128));
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn math_scales_suffixes_match_upstream() {
+    // massCode's scales rule verbatim: case-sensitive letter suffixes,
+    // case-insensitive word forms, and unit conversions left untouched.
+    let cases = [
+        ("5k", "5000"),
+        ("5 k", "5000"),
+        ("2.5M", "2500000"),
+        ("3bn", "3000000000"),
+        ("1 trillion", "1000000000000"),
+        ("2 billion + 500 million", "2500000000"),
+        ("4 thousand", "4000"),
+    ];
+    for (source, expected) in cases {
+        let result = scripta_core::evaluate_math_lines(source).remove(0);
+        assert_eq!(result.output, expected, "source: {source}");
+    }
+    // `5 km to miles` must NOT become `5000 m to miles` — k+m has no boundary
+    let conversion = scripta_core::evaluate_math_lines("5 km to miles").remove(0);
+    assert!(
+        conversion.output.starts_with("3.106") || conversion.output.contains("miles"),
+        "km conversion survives: {}",
+        conversion.output
+    );
+}

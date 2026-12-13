@@ -829,6 +829,25 @@ fn rewrite_math_expression(expression: &str) -> String {
         // markers strip away and arithmetic keeps the plain numeric result.
         output = rewrite_currency_strip(output);
     }
+    // massCode scales rule, verbatim: suffix multipliers before word operators.
+    // lowercase k and uppercase M/B/T are case-sensitive upstream; `km`/`mm`
+    // unit conversions are safe because `k`+`m` has no word boundary.
+    let scales = [
+        (r"(\d+(?:\.\d+)?)\s*k\b", "($1 * 1000)"),
+        (r"(\d+(?:\.\d+)?)\s*M\b", "($1 * 1000000)"),
+        (r"(\d+(?:\.\d+)?)\s*(?:bn|B)\b", "($1 * 1000000000)"),
+        (r"(\d+(?:\.\d+)?)\s*(?:tn|T)\b", "($1 * 1000000000000)"),
+        (r"(?i)(\d+(?:\.\d+)?)\s+trillion\b", "($1 * 1000000000000)"),
+        (r"(?i)(\d+(?:\.\d+)?)\s+billion\b", "($1 * 1000000000)"),
+        (r"(?i)(\d+(?:\.\d+)?)\s+million\b", "($1 * 1000000)"),
+        (r"(?i)(\d+(?:\.\d+)?)\s+thousand\b", "($1 * 1000)"),
+    ];
+    for (pattern, replacement) in scales {
+        output = Regex::new(pattern)
+            .expect("scales regex")
+            .replace_all(&output, replacement)
+            .into_owned();
+    }
     let replacements = [
         (r"(?i)\bmultiplied by\b", "*"),
         (r"(?i)\bdivide by\b", "/"),
