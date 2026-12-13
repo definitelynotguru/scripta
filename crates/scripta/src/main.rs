@@ -12870,22 +12870,23 @@ log: {log}"
     fn confirm_copy(&self, action: &ConfirmAction) -> (String, String) {
         match action {
             ConfirmAction::DeleteSnippets(ids) => {
-                let name = if ids.len() == 1 {
-                    self.vault
+                let title = if ids.len() == 1 {
+                    let name = self
+                        .vault
                         .snippet(ids[0])
-                        .map_or_else(|| "snippet".into(), |snippet| snippet.name.clone())
+                        .map_or_else(|| "snippet".into(), |snippet| snippet.name.clone());
+                    format!("Are you sure you want to permanently delete \"{name}\"?")
                 } else {
-                    format!("{} snippets", ids.len())
+                    format!(
+                        "Are you sure you want to permanently delete {} selected snippets?",
+                        ids.len()
+                    )
                 };
-                (
-                    format!("Delete \"{name}\" permanently?"),
-                    "This action cannot be undone.".into(),
-                )
+                (title, "You cannot undo this action.".into())
             }
             ConfirmAction::EmptyTrash => (
-                "Empty trash?".into(),
-                "All snippets in trash will be permanently deleted. This action cannot be undone."
-                    .into(),
+                "Are you sure you want to permanently delete all snippets in Trash?".into(),
+                "You cannot undo this action.".into(),
             ),
             ConfirmAction::DeleteFolder(id) => {
                 let name = self
@@ -12895,8 +12896,8 @@ log: {log}"
                     .find(|folder| folder.id == *id)
                     .map_or_else(|| "folder".into(), |folder| folder.name.clone());
                 (
-                    format!("Delete \"{name}\"?"),
-                    "Snippets inside will be moved to trash. This action cannot be undone.".into(),
+                    format!("Are you sure you want to delete \"{name}\"?"),
+                    "All snippets in this folder will be moved to trash.".into(),
                 )
             }
             ConfirmAction::DeleteTag(id) => {
@@ -12907,23 +12908,24 @@ log: {log}"
                     .find(|tag| tag.id == *id)
                     .map_or_else(|| "tag".into(), |tag| tag.name.clone());
                 (
-                    format!("Delete \"{name}\"?"),
-                    "The tag will be removed from all snippets. This action cannot be undone."
-                        .into(),
+                    format!("Are you sure you want to delete \"{name}\"?"),
+                    "This will also cause all snippets to have that tag removed.".into(),
                 )
             }
             ConfirmAction::DeleteNotes(ids) => {
-                let name = if ids.len() == 1 {
-                    self.notes
+                let title = if ids.len() == 1 {
+                    let name = self
+                        .notes
                         .note(ids[0])
-                        .map_or_else(|| "note".into(), |note| note.name.clone())
+                        .map_or_else(|| "note".into(), |note| note.name.clone());
+                    format!("Are you sure you want to permanently delete \"{name}\"?")
                 } else {
-                    format!("{} notes", ids.len())
+                    format!(
+                        "Are you sure you want to permanently delete {} selected snippets?",
+                        ids.len()
+                    )
                 };
-                (
-                    format!("Delete \"{name}\" permanently?"),
-                    "This action cannot be undone.".into(),
-                )
+                (title, "You cannot undo this action.".into())
             }
             ConfirmAction::DeleteNoteFolder(id) => {
                 let name = self
@@ -12933,18 +12935,17 @@ log: {log}"
                     .find(|folder| folder.id == *id)
                     .map_or_else(|| "folder".into(), |folder| folder.name.clone());
                 (
-                    format!("Delete \"{name}\"?"),
-                    "Notes inside will be moved to trash. This action cannot be undone.".into(),
+                    format!("Are you sure you want to delete \"{name}\"?"),
+                    String::new(),
                 )
             }
             ConfirmAction::CleanupCompletedTasks => (
                 "Clean up completed tasks?".into(),
-                "Completed tasks will be moved to trash. This action cannot be undone.".into(),
+                "All completed tasks will be moved to trash. You can restore them until you empty the trash.".into(),
             ),
             ConfirmAction::EmptyNoteTrash => (
-                "Empty notes trash?".into(),
-                "All notes in trash will be permanently deleted. This action cannot be undone."
-                    .into(),
+                "Are you sure you want to permanently delete all snippets in Trash?".into(),
+                "You cannot undo this action.".into(),
             ),
             ConfirmAction::DeleteHttpEnvironment(id) => {
                 let name = self
@@ -12968,8 +12969,8 @@ log: {log}"
                     .sheet(id)
                     .map_or_else(|| "sheet".into(), |sheet| sheet.name.clone());
                 (
-                    format!("Delete \"{name}\" permanently?"),
-                    "This action cannot be undone.".into(),
+                    format!("Are you sure you want to permanently delete \"{name}\"?"),
+                    "You cannot undo this action.".into(),
                 )
             }
             ConfirmAction::DeleteFragment(id) => {
@@ -12980,8 +12981,8 @@ log: {log}"
                     })
                     .map_or_else(|| "fragment".into(), |fragment| fragment.label.clone());
                 (
-                    format!("Delete \"{name}\" permanently?"),
-                    "This action cannot be undone.".into(),
+                    format!("Are you sure you want to permanently delete \"{name}\"?"),
+                    "You cannot undo this action.".into(),
                 )
             }
         }
