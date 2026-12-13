@@ -5783,3 +5783,61 @@ fn http_bulk_edit_entries_follow_masscode_format() {
     assert_eq!(parsed[0].key, "solokey");
     assert_eq!(parsed[0].value, "");
 }
+
+fn tiny_png_bytes(width: u32, height: u32) -> Vec<u8> {
+    use image::{ImageBuffer, Rgba};
+    let image: ImageBuffer<Rgba<u8>, Vec<u8>> =
+        ImageBuffer::from_pixel(width, height, Rgba([200, 30, 30, 255]));
+    let mut bytes = Vec::new();
+    image::DynamicImage::ImageRgba8(image)
+        .write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png)
+        .expect("png encode");
+    bytes
+}
+
+#[test]
+fn folder_icon_write_validates_and_stores() {
+    let dir = std::env::temp_dir().join(format!("scripta-icon-test-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+
+    // valid png writes .icon.png and returns a content-addressed value
+    let value = scripta_core::folder_icons::write_custom_folder_icon(&dir, &tiny_png_bytes(64, 64))
+        .expect("valid png");
+    assert!(value.starts_with("custom:"));
+    assert_eq!(value.len(), "custom:".len() + 16);
+    let stored = std::fs::read(scripta_core::folder_icons::icon_path(&dir)).expect("stored");
+    let decoded = image::load_from_memory(&stored).expect("decode stored");
+    // output is the canonical 128px square
+    assert_eq!((decoded.width(), decoded.height()), (128, 128));
+
+    // a second identical write is idempotent
+    let again = scripta_core::folder_icons::write_custom_folder_icon(&dir, &tiny_png_bytes(64, 64))
+        .expect("identical rewrite");
+    assert_eq!(value, again);
+
+    // non-image input is rejected
+    assert!(scripta_core::folder_icons::write_custom_folder_icon(&dir, b"not an image").is_err());
+    // unsupported-but-valid image type is rejected (webp magic)
+    let mut webp = b"RIFF".to_vec();
+    webp.extend_from_slice(&[0, 0, 0, 0]);
+    webp.extend_from_slice(b"WEBP");
+    assert!(!scripta_core::folder_icons::is_supported_image(&webp));
+
+    // cleanup removes the file
+    scripta_core::folder_icons::remove_custom_folder_icon(&dir);
+    assert!(!scripta_core::folder_icons::icon_path(&dir).exists());
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn folder_icon_wide_input_center_crops() {
+    let dir = std::env::temp_dir().join(format!("scripta-icon-crop-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    // 256x64 wide input must crop to the center square then resize to 128
+    scripta_core::folder_icons::write_custom_folder_icon(&dir, &tiny_png_bytes(256, 64))
+        .expect("wide png");
+    let stored = std::fs::read(scripta_core::folder_icons::icon_path(&dir)).expect("stored");
+    let decoded = image::load_from_memory(&stored).expect("decode");
+    assert_eq!((decoded.width(), decoded.height()), (128, 128));
+    std::fs::remove_dir_all(&dir).ok();
+}

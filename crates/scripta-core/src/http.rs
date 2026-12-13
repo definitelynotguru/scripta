@@ -2682,6 +2682,12 @@ impl HttpVault {
         write_atomic(path, serialize_http_request_markdown(request))
     }
 
+    /// Filesystem directory backing a collection, for content stored inside it
+    /// such as custom folder icon images.
+    pub fn folder_dir(&self, folder_id: Id) -> PathBuf {
+        self.http_root.join(self.folder_path(Some(folder_id)))
+    }
+
     fn folder_path(&self, folder_id: Option<Id>) -> PathBuf {
         let mut names = Vec::new();
         let mut current = folder_id;

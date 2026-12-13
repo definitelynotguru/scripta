@@ -694,6 +694,46 @@ fn fetch_remote_image(url: &str) -> Result<(Arc<[u8]>, String), String> {
     Ok((bytes.into(), mime))
 }
 
+
+/// Resolve a folder's icon value to pixels for the sidebar row. Emoji values
+/// render as text by the caller; catalog references fall back to the generic
+/// folder glyph until the material/lucide catalogs are embedded; custom
+/// values load the content-addressed `.icon.png` from the folder directory,
+/// cached by the content hash embedded in the value itself.
+fn custom_folder_icon_pixels(
+    cache: &rune::ImageCache,
+    folder_dir: &std::path::Path,
+    value: &str,
+    size: f32,
+) -> Option<rune::Pixels> {
+    let hash = value.strip_prefix("custom:")?;
+    thread_local! {
+        static ICONS: RefCell<BTreeMap<String, Option<rune::Pixels>>> = RefCell::new(BTreeMap::new());
+    }
+    let key = format!("{hash}:{size:.0}");
+    ICONS.with(|icons| {
+        let mut icons = icons.borrow_mut();
+        if let Some(cached) = icons.get(&key) {
+            return cached.clone();
+        }
+        let pixels = std::fs::read(scripta_core::folder_icons::icon_path(folder_dir))
+            .ok()
+            .and_then(|bytes| {
+                let image = cache.load_scaled(bytes, size * 2.0, 1.0);
+                if image.error().is_some() || image.is_not_found() {
+                    None
+                } else {
+                    Some(image.pixels().clone())
+                }
+            });
+        if icons.len() >= 64 {
+            icons.clear();
+        }
+        icons.insert(key, pixels.clone());
+        pixels
+    })
+}
+
 fn data_note_image(cache: &rune::ImageCache, source: &str, width: f32) -> Option<rune::Image> {
     use base64::Engine as _;
 
@@ -3863,6 +3903,14 @@ impl State {
     }
 
     fn set_note_folder_icon(&mut self, id: Id, icon: Option<String>) {
+        // upstream removes the stored image when a custom icon is replaced or cleared
+        if let Some(folder) = self.notes.folders().iter().find(|folder| folder.id == id).cloned()
+            && let Some(previous) = folder.icon.as_deref()
+            && scripta_core::folder_icons::is_custom_value(previous)
+            && icon.as_deref() != Some(previous)
+        {
+            scripta_core::folder_icons::remove_custom_folder_icon(&self.notes.notes_root().join(&folder.path));
+        }
         match self.update_note_folder_with_backlinks(
             id,
             FolderPatch {
@@ -3873,6 +3921,153 @@ impl State {
             Ok(()) => self.status = "Note folder icon updated".into(),
             Err(error) => self.status = format!("Folder icon update failed: {error}"),
         }
+    }
+
+    fn set_folder_icon(&mut self, id: Id, icon: Option<String>) {
+        if let Some(folder) = self.vault.folders().iter().find(|folder| folder.id == id).cloned()
+            && let Some(previous) = folder.icon.as_deref()
+            && scripta_core::folder_icons::is_custom_value(previous)
+            && icon.as_deref() != Some(previous)
+        {
+            scripta_core::folder_icons::remove_custom_folder_icon(&self.vault.code_root().join(&folder.path));
+        }
+        match self.vault.update_folder(
+            id,
+            FolderPatch {
+                icon: Some(icon),
+                ..FolderPatch::default()
+            },
+        ) {
+            Ok(()) => self.status = "Folder icon updated".into(),
+            Err(error) => self.status = format!("Folder icon update failed: {error}"),
+        }
+    }
+
+    fn set_http_folder_icon(&mut self, id: Id, icon: Option<String>) {
+        let previous = self
+            .http
+            .folders()
+            .iter()
+            .find(|folder| folder.id == id)
+            .and_then(|folder| folder.icon.clone());
+        if let Some(previous) = previous.as_deref()
+            && scripta_core::folder_icons::is_custom_value(previous)
+            && icon.as_deref() != Some(previous)
+        {
+            scripta_core::folder_icons::remove_custom_folder_icon(&self.http.folder_dir(id));
+        }
+        match self.http.update_folder(
+            id,
+            scripta_core::HttpFolderPatch {
+                icon: Some(icon),
+                ..scripta_core::HttpFolderPatch::default()
+            },
+        ) {
+            Ok(()) => self.status = "Collection icon updated".into(),
+            Err(error) => self.status = format!("Collection icon update failed: {error}"),
+        }
+    }
+
+    fn choose_http_folder_icon_image(&mut self, id: Id, tx: &mut Tx) {
+        tx.pick_files(
+            FileDialogOptions {
+                title: "Choose collection icon image".into(),
+                filters: vec![("Images".into(), vec!["png".into(), "jpg".into(), "jpeg".into()])],
+                ..FileDialogOptions::default()
+            },
+            move |s: &mut State, result, _: &mut Tx| {
+                let file = match result {
+                    Ok(Some(mut files)) if !files.is_empty() => files.remove(0),
+                    Ok(_) => return,
+                    Err(error) => {
+                        s.status = format!("Icon dialog failed: {error}");
+                        return;
+                    }
+                };
+                let bytes = match file.read_bytes() {
+                    Ok(bytes) => bytes,
+                    Err(error) => {
+                        s.status = format!("Icon read failed: {error}");
+                        return;
+                    }
+                };
+                match scripta_core::folder_icons::write_custom_folder_icon(&s.http.folder_dir(id), &bytes)
+                {
+                    Ok(value) => s.set_http_folder_icon(id, Some(value)),
+                    Err(error) => s.status = format!("Collection icon write failed: {error}"),
+                }
+            },
+        );
+    }
+
+    fn choose_folder_icon_image(&mut self, id: Id, tx: &mut Tx) {
+        tx.pick_files(
+            FileDialogOptions {
+                title: "Choose folder icon image".into(),
+                filters: vec![("Images".into(), vec!["png".into(), "jpg".into(), "jpeg".into()])],
+                ..FileDialogOptions::default()
+            },
+            move |s: &mut State, result, _: &mut Tx| {
+                let file = match result {
+                    Ok(Some(mut files)) if !files.is_empty() => files.remove(0),
+                    Ok(_) => return,
+                    Err(error) => {
+                        s.status = format!("Icon dialog failed: {error}");
+                        return;
+                    }
+                };
+                let bytes = match file.read_bytes() {
+                    Ok(bytes) => bytes,
+                    Err(error) => {
+                        s.status = format!("Icon read failed: {error}");
+                        return;
+                    }
+                };
+                let Some(folder) = s.vault.folders().iter().find(|folder| folder.id == id).cloned() else {
+                    return;
+                };
+                let dir = s.vault.code_root().join(&folder.path);
+                match scripta_core::folder_icons::write_custom_folder_icon(&dir, &bytes) {
+                    Ok(value) => s.set_folder_icon(id, Some(value)),
+                    Err(error) => s.status = format!("Folder icon write failed: {error}"),
+                }
+            },
+        );
+    }
+
+    fn choose_note_folder_icon_image(&mut self, id: Id, tx: &mut Tx) {
+        tx.pick_files(
+            FileDialogOptions {
+                title: "Choose folder icon image".into(),
+                filters: vec![("Images".into(), vec!["png".into(), "jpg".into(), "jpeg".into()])],
+                ..FileDialogOptions::default()
+            },
+            move |s: &mut State, result, _: &mut Tx| {
+                let file = match result {
+                    Ok(Some(mut files)) if !files.is_empty() => files.remove(0),
+                    Ok(_) => return,
+                    Err(error) => {
+                        s.status = format!("Icon dialog failed: {error}");
+                        return;
+                    }
+                };
+                let bytes = match file.read_bytes() {
+                    Ok(bytes) => bytes,
+                    Err(error) => {
+                        s.status = format!("Icon read failed: {error}");
+                        return;
+                    }
+                };
+                let Some(folder) = s.notes.folders().iter().find(|folder| folder.id == id).cloned() else {
+                    return;
+                };
+                let dir = s.notes.notes_root().join(&folder.path);
+                match scripta_core::folder_icons::write_custom_folder_icon(&dir, &bytes) {
+                    Ok(value) => s.set_note_folder_icon(id, Some(value)),
+                    Err(error) => s.status = format!("Folder icon write failed: {error}"),
+                }
+            },
+        );
     }
 
     fn select_note_tag(&mut self, id: Id) {
@@ -12798,13 +12993,19 @@ fn folder_context_menu(name: &str, default_language: &str, has_custom_icon: bool
             .map(|(display, value)| (*value, *display)),
         default_language,
     );
+    let emojis = ["📁", "📂", "📝", "📌", "⭐", "🧠", "💡", "🚀", "🔥", "✅"];
+    let icon_picker = PopupMenu::picker(
+        emojis.iter().map(|emoji| (format!("icon-{emoji}"), *emoji)),
+        "",
+    );
     PopupMenu::new()
         .item(PopupItem::new("new-folder", "New Folder"))
         .separator()
         .item(PopupItem::new("rename", format!("Rename \"{name}\"")))
         .item(PopupItem::new("delete", format!("Delete \"{name}\"")))
         .separator()
-        .item(PopupItem::new("set-custom-icon", "Set Custom Icon").enabled(false))
+        .item(PopupItem::new("choose-icon-image", "Set Image Icon…"))
+        .submenu("Set Custom Icon", icon_picker)
         .item(PopupItem::new("remove-custom-icon", "Remove Custom Icon").enabled(has_custom_icon))
         .separator()
         .submenu("Default Language", language_picker)
@@ -12847,12 +13048,38 @@ fn folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32) -> E
             .into()
     };
 
+    let icon_value = folder.icon.clone();
+    let custom_pixels = icon_value.as_deref().and_then(|value| {
+        if value.starts_with("custom:") {
+            s.image_cache.as_ref().and_then(|cache| {
+                let dir = s.vault.code_root().join(&folder.path);
+                custom_folder_icon_pixels(cache, &dir, value, 13.0)
+            })
+        } else {
+            None
+        }
+    });
+    let folder_icon_el: El = if let Some(emoji) = icon_value
+        .as_deref()
+        .and_then(|icon| icon.strip_prefix("emoji:"))
+    {
+        text(emoji.to_string()).font(type_::BODY).into()
+    } else if let Some(pixels) = custom_pixels {
+        el()
+            .size(13.0, 13.0)
+            .radius(3.0)
+            .clip_rounded(3.0)
+            .pixels_fit(&pixels, rune::SurfaceFit::Fit)
+            .into()
+    } else {
+        icon(&icons::FOLDER, 13.0).color(color).into()
+    };
     let mut content_row = row()
         .w_full()
         .h_full()
         .center_y()
         .gap(4.0)
-        .child(icon(&icons::FOLDER, 13.0).color(color))
+        .child(folder_icon_el)
         .child(content.clone());
 
     if has_children {
@@ -12993,16 +13220,11 @@ fn folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32) -> E
                         }
                     }
                     Some("delete") => s.confirm_action = Some(ConfirmAction::DeleteFolder(id)),
-                    Some("remove-custom-icon") => {
-                        if let Err(error) = s.vault.update_folder(
-                            id,
-                            FolderPatch {
-                                icon: Some(None),
-                                ..FolderPatch::default()
-                            },
-                        ) {
-                            s.status = format!("Remove folder icon failed: {error}");
-                        }
+                    Some("remove-custom-icon") => s.set_folder_icon(id, None),
+                    Some("choose-icon-image") => s.choose_folder_icon_image(id, tx),
+                    Some(value) if value.starts_with("icon-") => {
+                        let emoji = value.trim_start_matches("icon-");
+                        s.set_folder_icon(id, Some(format!("emoji:{emoji}")));
                     }
                     Some(language) if languages::display_name(language).is_some() => {
                         s.set_folder_default_language(id, language);
@@ -15820,11 +16042,28 @@ fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32)
             .into()
     };
 
+    let custom_pixels = icon_value.as_deref().and_then(|value| {
+        if value.starts_with("custom:") {
+            s.image_cache.as_ref().and_then(|cache| {
+                let dir = s.notes.notes_root().join(&folder.path);
+                custom_folder_icon_pixels(cache, &dir, value, 15.0)
+            })
+        } else {
+            None
+        }
+    });
     let icon_el: El = if let Some(emoji) = icon_value
         .as_deref()
         .and_then(|icon| icon.strip_prefix("emoji:"))
     {
         text(emoji.to_string()).font(type_::BODY).into()
+    } else if let Some(pixels) = custom_pixels {
+        el()
+            .size(15.0, 15.0)
+            .radius(3.0)
+            .clip_rounded(3.0)
+            .pixels_fit(&pixels, rune::SurfaceFit::Fit)
+            .into()
     } else {
         icon(&icons::FOLDER, 15.0)
             .color(if selected { MC.accent } else { MC.muted })
@@ -15927,6 +16166,7 @@ fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32)
                 .separator()
                 .item(PopupItem::new("delete", format!("Delete \"{name}\"")))
                 .separator()
+                .item(PopupItem::new("choose-icon-image", "Set Image Icon…"))
                 .submenu("Set Custom Icon", icon_picker)
                 .item(
                     PopupItem::new("remove-custom-icon", "Remove Custom Icon")
@@ -16022,6 +16262,10 @@ fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32)
                         });
                     }
                     Some(value) if value.starts_with("icon-") => {
+                        if value == "choose-icon-image" {
+                            s.choose_note_folder_icon_image(id, tx);
+                            return;
+                        }
                         if let Some(emoji) = value.strip_prefix("icon-") {
                             s.set_note_folder_icon(id, Some(format!("emoji:{emoji}")));
                         }
@@ -21944,6 +22188,7 @@ fn http_folder_rows(s: &State, parent: Option<Id>, depth: f32) -> Vec<El> {
     for folder in folders {
         let id = folder.id;
         let selected = s.http_selected_folder == Some(id);
+        let folder_icon_value = folder.icon.clone();
         rows.push(
             row()
                 .key(format!("http-folder-{id}"))
@@ -21971,6 +22216,12 @@ fn http_folder_rows(s: &State, parent: Option<Id>, depth: f32) -> Vec<El> {
                 .on_press(move |s: &mut State, _: &mut Tx| s.select_http_folder(Some(id)))
                 .on_secondary_press(move |s: &mut State, press, tx: &mut Tx| {
                     s.select_http_folder(Some(id));
+                    let emojis = ["📁", "📂", "📝", "📌", "⭐", "🧠", "💡", "🚀", "🔥", "✅"];
+                    let icon_picker = PopupMenu::picker(
+                        emojis.iter().map(|emoji| (format!("icon-{emoji}"), *emoji)),
+                        "",
+                    );
+                    let has_custom_icon = folder.icon.is_some();
                     let menu = PopupMenu::new()
                         .item(PopupItem::new(
                             "toggle",
@@ -21981,14 +22232,27 @@ fn http_folder_rows(s: &State, parent: Option<Id>, depth: f32) -> Vec<El> {
                             },
                         ))
                         .item(PopupItem::new("new-request", "New Request"))
-                        .item(PopupItem::new("delete", "Delete Collection"));
+                        .item(PopupItem::new("delete", "Delete Collection"))
+                        .separator()
+                        .item(PopupItem::new("choose-icon-image", "Set Image Icon…"))
+                        .submenu("Set Custom Icon", icon_picker)
+                        .item(
+                            PopupItem::new("remove-custom-icon", "Remove Custom Icon")
+                                .enabled(has_custom_icon),
+                        );
                     tx.popup_menu(
                         menu,
                         press,
-                        move |s: &mut State, picked, _: &mut Tx| match picked.as_deref() {
+                        move |s: &mut State, picked, tx: &mut Tx| match picked.as_deref() {
                             Some("toggle") => s.toggle_http_folder_open(id),
                             Some("new-request") => s.new_http_request(),
                             Some("delete") => s.delete_http_folder(id),
+                            Some("remove-custom-icon") => s.set_http_folder_icon(id, None),
+                            Some("choose-icon-image") => s.choose_http_folder_icon_image(id, tx),
+                            Some(value) if value.starts_with("icon-") => {
+                                let emoji = value.trim_start_matches("icon-");
+                                s.set_http_folder_icon(id, Some(format!("emoji:{emoji}")));
+                            }
                             _ => {}
                         },
                     );
@@ -22019,7 +22283,33 @@ fn http_folder_rows(s: &State, parent: Option<Id>, depth: f32) -> Vec<El> {
                             .color(MC.faint),
                         ),
                 )
-                .child(icon(&icons::FOLDER, 13.0).color(MC.faint))
+                .child({
+                    let icon_value = folder_icon_value.clone();
+                    let custom_pixels = icon_value.as_deref().and_then(|value| {
+                        if value.starts_with("custom:") {
+                            s.image_cache.as_ref().and_then(|cache| {
+                                custom_folder_icon_pixels(cache, &s.http.folder_dir(id), value, 13.0)
+                            })
+                        } else {
+                            None
+                        }
+                    });
+                    if let Some(emoji) = icon_value
+                        .as_deref()
+                        .and_then(|icon| icon.strip_prefix("emoji:"))
+                    {
+                        text(emoji.to_string()).font(type_::BODY).into()
+                    } else if let Some(pixels) = custom_pixels {
+                        el()
+                            .size(13.0, 13.0)
+                            .radius(3.0)
+                            .clip_rounded(3.0)
+                            .pixels_fit(&pixels, rune::SurfaceFit::Fit)
+                            .into()
+                    } else {
+                        icon(&icons::FOLDER, 13.0).color(MC.faint).into()
+                    }
+                })
                 .child(
                     text(folder.name.clone())
                         .font(type_::BODY)

@@ -8,6 +8,7 @@
 
 pub mod community_themes;
 pub mod currency;
+pub mod folder_icons;
 #[allow(unused_imports)]
 pub use community_themes::CommunityThemes;
 pub mod diff;
