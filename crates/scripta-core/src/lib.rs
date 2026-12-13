@@ -66,6 +66,7 @@ pub use http::{
     parse_http_request_markdown, read_http_runtime_rules, read_http_runtime_scripts,
     save_http_cookie_record, serialize_http_cookie_fields, serialize_http_request_markdown,
     set_http_cookies_enabled, write_http_runtime_rules, write_http_runtime_scripts,
+    http_h2_hop_for_test,
 };
 pub use http_import::{
     HttpImportEncoding, HttpImportFile, HttpImportKind, HttpImportPreview,

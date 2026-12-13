@@ -620,6 +620,7 @@ fn base64_encode(bytes: &[u8]) -> String {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct HttpTransportOptions {
+    protocol_version: Option<String>,
     timeout_ms: Option<u64>,
     max_response_bytes: Option<u64>,
     follow_redirects: Option<bool>,
@@ -636,6 +637,7 @@ fn transport_options(runtime: Option<&serde_yaml::Value>) -> HttpTransportOption
         .and_then(|runtime| runtime.get("transport"))
         .and_then(|transport| serde_json::from_value(yaml_to_json(transport)).ok())
         .unwrap_or(HttpTransportOptions {
+            protocol_version: None,
             timeout_ms: None,
             max_response_bytes: None,
             follow_redirects: None,
@@ -797,6 +799,7 @@ fn execute_http_request_inner(
             enabled: Some(true),
         });
     }
+    let use_h2 = transport.protocol_version.as_deref() == Some("http2");
     let mut target = append_query_entries(&initial_url, &initial_query, variables, encode_url);
     let mut method = initial_method;
     let mut body = initial_body;
@@ -846,49 +849,89 @@ fn execute_http_request_inner(
         }
         let has_body =
             !matches!(method.as_str(), "HEAD" | "OPTIONS") && (!body.is_empty() || send_body);
-        let result = match method.as_str() {
-            "POST" => prepare!(agent.post(&target)).send(body.as_slice()),
-            "PUT" => prepare!(agent.put(&target)).send(body.as_slice()),
-            "PATCH" => prepare!(agent.patch(&target)).send(body.as_slice()),
-            "DELETE" if has_body => prepare!(agent.delete(&target))
-                .force_send_body()
-                .send(body.as_slice()),
-            "DELETE" => prepare!(agent.delete(&target)).call(),
-            "HEAD" => prepare!(agent.head(&target)).call(),
-            "OPTIONS" => prepare!(agent.options(&target)).call(),
-            _ if has_body => prepare!(agent.get(&target))
-                .force_send_body()
-                .send(body.as_slice()),
-            _ => prepare!(agent.get(&target)).call(),
-        };
-
-        let mut response = match result {
-            Ok(response) => response,
-            Err(error) => {
-                return (
-                    HttpResponseSnapshot {
-                        status: None,
-                        headers: Vec::new(),
-                        body: String::new(),
-                        body_kind: "text".into(),
-                        truncated: false,
-                        error: Some(error.to_string()),
-                    },
-                    target,
-                    started.elapsed().as_millis() as u64,
-                );
+        enum Hop {
+            Ureq(ureq::http::Response<ureq::Body>),
+            H2(H2HopResult),
+        }
+        let hop = if use_h2 {
+            match execute_h2_hop(&target, &method, &hop_headers, body.as_slice(), send_body, insecure_tls.is_some(), timeout_ms) {
+                Ok(result) => Hop::H2(result),
+                Err(error) => {
+                    return (
+                        HttpResponseSnapshot {
+                            status: None,
+                            headers: Vec::new(),
+                            body: String::new(),
+                            body_kind: "text".into(),
+                            truncated: false,
+                            error: Some(error),
+                        },
+                        target,
+                        started.elapsed().as_millis() as u64,
+                    );
+                }
+            }
+        } else {
+            let result = match method.as_str() {
+                "POST" => prepare!(agent.post(&target)).send(body.as_slice()),
+                "PUT" => prepare!(agent.put(&target)).send(body.as_slice()),
+                "PATCH" => prepare!(agent.patch(&target)).send(body.as_slice()),
+                "DELETE" if has_body => prepare!(agent.delete(&target))
+                    .force_send_body()
+                    .send(body.as_slice()),
+                "DELETE" => prepare!(agent.delete(&target)).call(),
+                "HEAD" => prepare!(agent.head(&target)).call(),
+                "OPTIONS" => prepare!(agent.options(&target)).call(),
+                _ if has_body => prepare!(agent.get(&target))
+                    .force_send_body()
+                    .send(body.as_slice()),
+                _ => prepare!(agent.get(&target)).call(),
+            };
+            match result {
+                Ok(response) => Hop::Ureq(response),
+                Err(error) => {
+                    return (
+                        HttpResponseSnapshot {
+                            status: None,
+                            headers: Vec::new(),
+                            body: String::new(),
+                            body_kind: "text".into(),
+                            truncated: false,
+                            error: Some(error.to_string()),
+                        },
+                        target,
+                        started.elapsed().as_millis() as u64,
+                    );
+                }
             }
         };
-        let status = response.status().as_u16();
-        let response_headers = response
-            .headers()
-            .iter()
-            .map(|(name, value)| HttpKeyValue {
-                key: name.to_string(),
-                value: value.to_str().unwrap_or_default().to_string(),
-                ..HttpKeyValue::default()
-            })
-            .collect::<Vec<_>>();
+        let (status, response_headers) = match &hop {
+            Hop::Ureq(response) => {
+                let status = response.status().as_u16();
+                let headers = response
+                    .headers()
+                    .iter()
+                    .map(|(name, value)| HttpKeyValue {
+                        key: name.to_string(),
+                        value: value.to_str().unwrap_or_default().to_string(),
+                        ..HttpKeyValue::default()
+                    })
+                    .collect::<Vec<_>>();
+                (status, headers)
+            }
+            Hop::H2(result) => {
+                let headers = result
+                    .headers
+                    .iter()
+                    .map(|(key, value)| HttpKeyValue {
+                        key: key.clone(),
+                        value: value.clone(),
+                        ..HttpKeyValue::default()
+                    })
+                    .collect::<Vec<_>>();
+                (result.status, headers)
+            }
+        };
         if let Some(scope) = cookie_scope {
             persist_cookie_records(scope, &target, &response_headers);
         }
@@ -905,13 +948,24 @@ fn execute_http_request_inner(
                 .find(|header| header.key.eq_ignore_ascii_case("content-type"))
                 .map(|header| header.value.clone());
             let body_kind = response_body_kind(content_type.as_deref());
-            let mut bytes = Vec::new();
-            let read_result = response
-                .body_mut()
-                .with_config()
-                .reader()
-                .take(max_response_bytes.saturating_add(1))
-                .read_to_end(&mut bytes);
+            let (bytes_read, read_result) = match hop {
+                Hop::Ureq(mut response) => {
+                    let mut bytes = Vec::new();
+                    let result = response
+                        .body_mut()
+                        .with_config()
+                        .reader()
+                        .take(max_response_bytes.saturating_add(1))
+                        .read_to_end(&mut bytes);
+                    (bytes, result.err().map(|error| error.to_string()))
+                }
+                Hop::H2(result) => {
+                    let mut bytes = result.body;
+                    bytes.truncate(max_response_bytes.saturating_add(1) as usize);
+                    (bytes, None)
+                }
+            };
+            let mut bytes = bytes_read;
             let truncated = bytes.len() as u64 > max_response_bytes;
             bytes.truncate(max_response_bytes as usize);
             let response_body = if body_kind == "binary" {
@@ -926,14 +980,13 @@ fn execute_http_request_inner(
                     body_kind: body_kind.into(),
                     body: response_body,
                     truncated,
-                    error: read_result.err().map(|error| error.to_string()),
+                    error: read_result,
                 },
                 final_response_url,
                 started.elapsed().as_millis() as u64,
             );
         }
         if redirects >= max_redirects {
-            let _ = response.body_mut().as_reader().read_to_end(&mut Vec::new());
             return (
                 transport_error_snapshot("HTTP_REDIRECT_LIMIT".to_string()),
                 target,
@@ -965,7 +1018,6 @@ fn execute_http_request_inner(
             );
         }
 
-        let _ = response.body_mut().as_reader().read_to_end(&mut Vec::new());
         redirects = redirects.saturating_add(1);
         let rewrite = transport.follow_original_http_method != Some(true)
             && ((status == 303 && method != "HEAD")
@@ -4061,4 +4113,199 @@ pub fn evaluate_http_runtime(
         });
     }
     evaluation
+}
+
+// --- HTTP/2 transport -------------------------------------------------------
+//
+// massCode forces HTTP/2 through undici's allowH2 with ALPN verification:
+// non-https targets fail HTTP2_HTTPS_REQUIRED and servers that don't
+// negotiate h2 fail HTTP2_NOT_NEGOTIATED. ureq is HTTP/1.1-only, so forced-h2
+// requests go through a hyper hop here instead; redirect and cookie handling
+// stays shared with the HTTP/1.1 path.
+
+struct H2HopResult {
+    status: u16,
+    headers: Vec<(String, String)>,
+    body: Vec<u8>,
+}
+
+mod h2_insecure_verify {
+    use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
+    use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
+    use rustls::{DigitallySignedStruct, Error, SignatureScheme};
+
+    #[derive(Debug)]
+    pub struct NoVerify;
+
+    impl ServerCertVerifier for NoVerify {
+        fn verify_server_cert(
+            &self,
+            _end_entity: &CertificateDer<'_>,
+            _intermediates: &[CertificateDer<'_>],
+            _server_name: &ServerName<'_>,
+            _ocsp_response: &[u8],
+            _now: UnixTime,
+        ) -> std::result::Result<ServerCertVerified, Error> {
+            Ok(ServerCertVerified::assertion())
+        }
+
+        fn verify_tls12_signature(
+            &self,
+            _message: &[u8],
+            _cert: &CertificateDer<'_>,
+            _dss: &DigitallySignedStruct,
+        ) -> std::result::Result<HandshakeSignatureValid, Error> {
+            Ok(HandshakeSignatureValid::assertion())
+        }
+
+        fn verify_tls13_signature(
+            &self,
+            _message: &[u8],
+            _cert: &CertificateDer<'_>,
+            _dss: &DigitallySignedStruct,
+        ) -> std::result::Result<HandshakeSignatureValid, Error> {
+            Ok(HandshakeSignatureValid::assertion())
+        }
+
+        fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+            vec![
+                SignatureScheme::ECDSA_NISTP256_SHA256,
+                SignatureScheme::ECDSA_NISTP384_SHA384,
+                SignatureScheme::ED25519,
+                SignatureScheme::RSA_PSS_SHA256,
+                SignatureScheme::RSA_PSS_SHA384,
+                SignatureScheme::RSA_PSS_SHA512,
+                SignatureScheme::RSA_PKCS1_SHA256,
+                SignatureScheme::RSA_PKCS1_SHA384,
+                SignatureScheme::RSA_PKCS1_SHA512,
+            ]
+        }
+    }
+}
+
+fn execute_h2_hop(
+    target: &str,
+    method: &str,
+    headers: &[(String, String)],
+    body: &[u8],
+    send_body: bool,
+    insecure: bool,
+    timeout_ms: u64,
+) -> std::result::Result<H2HopResult, String> {
+    let parsed = target.parse::<url::Url>().map_err(|error| format!("invalid URL: {error}"))?;
+    if parsed.scheme() != "https" {
+        return Err("HTTP2_HTTPS_REQUIRED".into());
+    }
+    let host = parsed.host_str().ok_or_else(|| "missing host".to_string())?.to_string();
+    let port = parsed.port().unwrap_or(443);
+    crate::install_crypto_provider();
+    let mut roots = rustls::RootCertStore::empty();
+    roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    let mut config = rustls::ClientConfig::builder()
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    if insecure {
+        config
+            .dangerous()
+            .set_certificate_verifier(std::sync::Arc::new(h2_insecure_verify::NoVerify));
+    }
+    config.alpn_protocols = vec![b"h2".to_vec()];
+    let connector = tokio_rustls::TlsConnector::from(std::sync::Arc::new(config));
+    let server_name = rustls::pki_types::ServerName::try_from(host.clone())
+        .map_err(|error| format!("invalid server name: {error}"))?
+        .to_owned();
+    let method = method.to_string();
+    let headers = headers.to_vec();
+    let body = body.to_vec();
+    let authority = format!("{host}:{port}");
+
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|error| format!("runtime: {error}"))?;
+    runtime.block_on(async move {
+        let connect = async {
+            let tcp = tokio::net::TcpStream::connect(&authority)
+                .await
+                .map_err(|error| format!("connect failed: {error}"))?;
+            let tls = connector
+                .connect(server_name, tcp)
+                .await
+                .map_err(|error| format!("tls failed: {error}"))?;
+            let (_, session) = tls.get_ref();
+            if session.alpn_protocol() != Some(b"h2") {
+                return Err("HTTP2_NOT_NEGOTIATED".to_string());
+            }
+            Ok::<_, String>(tls)
+        };
+        let tls = match tokio::time::timeout(std::time::Duration::from_millis(timeout_ms), connect).await {
+            Ok(result) => result?,
+            Err(_) => return Err("HTTP2_CONNECT_TIMEOUT".into()),
+        };
+        let io = hyper_util::rt::TokioIo::new(tls);
+        let (mut sender, connection) = hyper::client::conn::http2::handshake(
+            hyper_util::rt::TokioExecutor::new(),
+            io,
+        )
+        .await
+        .map_err(|error| format!("h2 handshake failed: {error}"))?;
+        tokio::spawn(async move {
+            let _ = connection.await;
+        });
+        let mut request = hyper::Request::builder()
+            .method(method.as_str())
+            .uri(target);
+        for (key, value) in &headers {
+            request = request.header(key, value);
+        }
+        let payload = if send_body { body } else { Vec::new() };
+        let request = request
+            .body(http_body_util::Full::new(bytes::Bytes::from(payload)))
+            .map_err(|error| format!("request build failed: {error}"))?;
+        let exchange = sender.send_request(request);
+        let response = match tokio::time::timeout(std::time::Duration::from_millis(timeout_ms), exchange).await {
+            Ok(result) => result.map_err(|error| format!("h2 request failed: {error}"))?,
+            Err(_) => return Err("HTTP2_RESPONSE_TIMEOUT".into()),
+        };
+        let status = response.status().as_u16();
+        let headers = response
+            .headers()
+            .iter()
+            .map(|(name, value)| {
+                (
+                    name.to_string(),
+                    value.to_str().unwrap_or_default().to_string(),
+                )
+            })
+            .collect();
+        let collected = match tokio::time::timeout(
+            std::time::Duration::from_millis(timeout_ms),
+            http_body_util::BodyExt::collect(response.into_body()),
+        )
+        .await
+        {
+            Ok(result) => result.map_err(|error| format!("h2 body failed: {error}"))?,
+            Err(_) => return Err("HTTP2_BODY_TIMEOUT".into()),
+        };
+        Ok(H2HopResult {
+            status,
+            headers,
+            body: collected.to_bytes().to_vec(),
+        })
+    })
+}
+
+/// test-only surface for the h2 hop error semantics
+#[doc(hidden)]
+pub fn http_h2_hop_for_test(
+    target: &str,
+    method: &str,
+    headers: &[(String, String)],
+    body: &[u8],
+    send_body: bool,
+    insecure: bool,
+    timeout_ms: u64,
+) -> std::result::Result<(u16, Vec<(String, String)>, Vec<u8>), String> {
+    execute_h2_hop(target, method, headers, body, send_body, insecure, timeout_ms)
+        .map(|result| (result.status, result.headers, result.body))
 }

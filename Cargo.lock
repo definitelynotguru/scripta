@@ -2207,6 +2207,25 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b40ca9252762c466af32d0b1002e91e4e1bc5398f77455e55474deb466355ff5"
 
 [[package]]
+name = "h2"
+version = "0.4.21"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b634322c4924093fe6a6e05ecbe5717cd3c6014934455f4ae8e5cf14ba3264a8"
+dependencies = [
+ "atomic-waker",
+ "bytes",
+ "fnv",
+ "futures-core",
+ "futures-sink",
+ "http",
+ "indexmap",
+ "slab",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "half"
 version = "2.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2411,7 +2430,9 @@ checksum = "0b4103e2402359816f712c8d94e2258d6a1af36030e67bdec27448b22526eb0c"
 dependencies = [
  "atomic-waker",
  "bytes",
+ "futures-channel",
  "futures-core",
+ "h2",
  "http",
  "http-body",
  "httparse",
@@ -5914,6 +5935,7 @@ name = "scripta-core"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "bytes",
  "candle-core",
  "candle-nn",
  "candle-transformers",
@@ -5924,6 +5946,9 @@ dependencies = [
  "futures-util",
  "graphql-parser",
  "hf-hub",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
  "icu_decimal",
  "icu_locale_core",
  "image",
@@ -5942,12 +5967,14 @@ dependencies = [
  "thiserror 2.0.21",
  "tokenizers",
  "tokio",
+ "tokio-rustls",
  "tokio-tungstenite",
  "unicode-normalization",
  "ureq 3.6.0",
  "url",
  "uuid",
  "walkdir",
+ "webpki-roots 0.26.11",
  "zip 2.6.1",
 ]
 
@@ -6846,6 +6873,7 @@ dependencies = [
  "bytes",
  "futures-core",
  "futures-sink",
+ "libc",
  "pin-project-lite",
  "tokio",
 ]

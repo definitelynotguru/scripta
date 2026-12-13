@@ -1836,6 +1836,7 @@ struct State {
     http_transport_follow_redirects: u8,
     http_transport_skip_certificate_verification: u8,
     http_transport_encode_url: u8,
+    http_transport_protocol_version: u8,
     http_transport_follow_original_method: u8,
     http_transport_follow_authorization_header: u8,
     http_transport_remove_referer_header: u8,
@@ -2496,6 +2497,7 @@ impl State {
             http_transport_follow_redirects: 0,
             http_transport_skip_certificate_verification: 0,
             http_transport_encode_url: 0,
+            http_transport_protocol_version: 0,
             http_transport_follow_original_method: 0,
             http_transport_follow_authorization_header: 0,
             http_transport_remove_referer_header: 0,
@@ -5065,6 +5067,10 @@ impl State {
                 .and_then(|transport| transport.get("encodeUrl"))
                 .and_then(serde_yaml::Value::as_bool)
                 .map_or(0, |value| if value { 1 } else { 2 });
+            self.http_transport_protocol_version = transport
+                .and_then(|transport| transport.get("protocolVersion"))
+                .and_then(serde_yaml::Value::as_str)
+                .map_or(0, |value| if value == "http2" { 2 } else { 1 });
             self.http_transport_follow_original_method = transport
                 .and_then(|transport| transport.get("followOriginalHttpMethod"))
                 .and_then(serde_yaml::Value::as_bool)
@@ -8236,6 +8242,11 @@ Current vault context:
             1 => transport.insert("encodeUrl".into(), true.into()),
             2 => transport.insert("encodeUrl".into(), false.into()),
             _ => transport.remove("encodeUrl"),
+        };
+        match self.http_transport_protocol_version {
+            1 => transport.insert("protocolVersion".into(), "http1".into()),
+            2 => transport.insert("protocolVersion".into(), "http2".into()),
+            _ => transport.remove("protocolVersion"),
         };
         match self.http_transport_follow_original_method {
             1 => transport.insert("followOriginalHttpMethod".into(), true.into()),
@@ -23550,6 +23561,11 @@ fn http_detail(s: &State) -> El {
                                             &mut s.http_transport_encode_url,
                                         );
                                     }
+                                    "http-transport-protocol" => {
+                                        State::cycle_http_transport_option(
+                                            &mut s.http_transport_protocol_version,
+                                        );
+                                    }
                                     _ => State::cycle_http_transport_option(
                                         &mut s.http_transport_remove_referer_header,
                                     ),
@@ -23640,6 +23656,47 @@ fn http_detail(s: &State) -> El {
                     s.http_transport_remove_referer_header,
                     "Strip Referer after every redirect",
                 ))
+                .child(
+                    row()
+                        .key("http-transport-protocol-row")
+                        .h(28.0)
+                        .center_y()
+                        .gap(7.0)
+                        .child(text("Protocol").font(type_::BODY).color(MC.text).w(112.0))
+                        .child(
+                            row()
+                                .key("http-transport-protocol")
+                                .role("button")
+                                .label("Change protocol version")
+                                .focusable(true)
+                                .h(24.0)
+                                .px(8.0)
+                                .center()
+                                .radius(4.0)
+                                .fill(MC.hover)
+                                .hover(MC.selected)
+                                .on_press(|s: &mut State, tx: &mut Tx| {
+                                    State::cycle_http_transport_option(
+                                        &mut s.http_transport_protocol_version,
+                                    );
+                                    s.mark_http_dirty(tx);
+                                })
+                                .child(
+                                    text(match s.http_transport_protocol_version {
+                                        1 => "http1",
+                                        2 => "http2",
+                                        _ => "inherit",
+                                    })
+                                    .font(type_::LABEL)
+                                    .color(MC.text),
+                                ),
+                        )
+                        .child(
+                            text("Force HTTP/2 with ALPN verification when set")
+                                .font(type_::LABEL)
+                                .color(MC.faint),
+                        ),
+                )
                 .child(
                     row()
                         .key("http-cookies-enabled-row")

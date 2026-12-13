@@ -5580,3 +5580,21 @@ mod ai_tag_write_support {
         assert!(!names.contains(&"fresh".to_string()), "undo drops fresh: {names:?}");
     }
 }
+
+mod http2_support {
+    #[test]
+    fn http2_requires_https_like_upstream() {
+        // massCode's connector rejects non-https targets with HTTP2_HTTPS_REQUIRED
+        // before any network I/O; pin the error surface without needing a server
+        let result = scripta_core::http_h2_hop_for_test(
+            "http://127.0.0.1:1/insecure",
+            "GET",
+            &[],
+            &[],
+            false,
+            false,
+            1000,
+        );
+        assert_eq!(result.unwrap_err(), "HTTP2_HTTPS_REQUIRED");
+    }
+}
