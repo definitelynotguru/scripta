@@ -40,6 +40,8 @@ mod i18n;
 pub mod locale_data;
 pub mod terminal_text;
 pub mod json_diff;
+pub mod slugify;
+pub mod slugify_charmap;
 pub mod faker_data;
 pub mod json_generator;
 pub mod lorem;

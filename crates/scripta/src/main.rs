@@ -31708,20 +31708,7 @@ const DEV_TOOLS: &[&str] = &[
 ];
 
 fn slugify_text(input: &str) -> String {
-    let mut output = String::new();
-    let mut dash = false;
-    for ch in input.trim().chars().flat_map(char::to_lowercase) {
-        if ch.is_ascii_alphanumeric() {
-            if dash && !output.is_empty() {
-                output.push('-');
-            }
-            dash = false;
-            output.push(ch);
-        } else {
-            dash = true;
-        }
-    }
-    output
+    scripta_core::slugify::slugify_strict_lower(input)
 }
 
 fn xml_escape(value: &str) -> String {
