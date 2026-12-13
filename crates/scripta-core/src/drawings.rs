@@ -63,6 +63,9 @@ pub struct DrawingStroke {
     pub points: Vec<[f32; 2]>,
     pub color: String,
     pub text: String,
+    /// Excalidraw `backgroundColor`: `"transparent"` (the default) or a fill color for closed
+    /// shapes.
+    pub fill: String,
 }
 
 /// An embedded raster image element, serialized Excalidraw-style: the element carries the
@@ -409,6 +412,11 @@ pub fn parse_drawing_strokes(content: &str) -> Vec<DrawingStroke> {
                             .unwrap_or("#e6edf3")
                             .to_string(),
                         text: element_text,
+                        fill: element
+                            .get("backgroundColor")
+                            .and_then(serde_json::Value::as_str)
+                            .unwrap_or("transparent")
+                            .to_string(),
                     })
                 })
                 .collect()
@@ -517,7 +525,7 @@ pub fn serialize_drawing_strokes(strokes: &[DrawingStroke], images: &[DrawingIma
                 "height": max_y - min_y,
                 "angle": 0,
                 "strokeColor": stroke.color,
-                "backgroundColor": "transparent",
+                "backgroundColor": stroke.fill,
                 "fillStyle": "solid",
                 "strokeWidth": 2,
                 "strokeStyle": "solid",
@@ -702,7 +710,7 @@ pub fn drawing_strokes_svg(strokes: &[DrawingStroke], images: &[DrawingImage]) -
         let color = if stroke.color.starts_with('#') {
             stroke.color.clone()
         } else {
-            "#1f2328".into()
+            "#ececf1".into()
         };
         if stroke.kind == DrawingElementKind::Text {
             let mut line_y = stroke.points[0][1] + 16.0;
@@ -725,12 +733,23 @@ pub fn drawing_strokes_svg(strokes: &[DrawingStroke], images: &[DrawingImage]) -
             .map(|point| format!("{:.2},{:.2}", point[0], point[1]))
             .collect::<Vec<_>>()
             .join(" ");
+        if stroke.fill != "transparent"
+            && matches!(
+                stroke.kind,
+                DrawingElementKind::Rectangle | DrawingElementKind::Ellipse | DrawingElementKind::Diamond
+            )
+        {
+            body.push_str(&format!(
+                "<polygon fill=\"{fill_color}\" stroke=\"none\" points=\"{points}\"/>\n",
+                fill_color = stroke.fill
+            ));
+        }
         body.push_str(&format!(
             "<polyline fill=\"none\" stroke=\"{color}\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" points=\"{points}\"/>\n"
         ));
     }
     format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{width:.2}\" height=\"{height:.2}\" viewBox=\"{x:.2} {y:.2} {width:.2} {height:.2}\"><rect width=\"100%\" height=\"100%\" fill=\"white\"/>\n{body}</svg>\n"
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{width:.2}\" height=\"{height:.2}\" viewBox=\"{x:.2} {y:.2} {width:.2} {height:.2}\"><rect width=\"100%\" height=\"100%\" fill=\"#212121\"/>\n{body}</svg>\n"
     )
 }
 

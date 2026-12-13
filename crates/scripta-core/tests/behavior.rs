@@ -1656,6 +1656,7 @@ fn drawings_vault_persists_excalidraw_freedraw_files() {
         points: vec![[10.0, 20.0], [40.0, 60.0], [80.0, 30.0]],
         color: "#ff7b72".into(),
         text: String::new(),
+ fill: "transparent".into(),
     }];
     vault
         .write(
@@ -3104,12 +3105,14 @@ fn drawing_shapes_round_trip_excalidraw_element_types() {
             ),
             color: "#aa3333".into(),
             text: String::new(),
+ fill: "transparent".into(),
         },
         scripta_core::DrawingStroke {
             kind: scripta_core::DrawingElementKind::Arrow,
             points: vec![[10.0, 10.0], [120.0, 60.0]],
             color: "#1f2328".into(),
             text: String::new(),
+ fill: "transparent".into(),
         },
     ];
     let serialized = scripta_core::serialize_drawing_strokes(&strokes, &[]);
@@ -3136,6 +3139,7 @@ fn drawing_text_elements_round_trip_excalidraw_format() {
         points: vec![[50.0, 60.0], [170.0, 110.0]],
         color: "#1f2328".into(),
         text: "hello\ncanvas".into(),
+        fill: "transparent".into(),
     }];
     let serialized = scripta_core::serialize_drawing_strokes(&strokes, &[]);
     let json: serde_json::Value = serde_json::from_str(&serialized).unwrap();
@@ -3162,6 +3166,7 @@ fn drawing_strokes_export_svg_bounds_and_geometry() {
         points: vec![[10.0, 20.0], [110.0, 80.0], [140.0, 30.0]],
         color: "#1f2328".into(),
         text: String::new(),
+ fill: "transparent".into(),
     }], &[]);
     assert!(svg.starts_with("<svg"));
     assert!(svg.contains("viewBox=\"-6.00 4.00 162.00 92.00\""));
@@ -5662,6 +5667,7 @@ fn drawing_images_round_trip_excalidraw_files_section() {
         points: vec![[1.0, 2.0], [3.0, 4.0]],
         color: "#fff".into(),
         text: String::new(),
+ fill: "transparent".into(),
     }];
     let combined = scripta_core::serialize_drawing_strokes(&strokes, std::slice::from_ref(&image));
     assert_eq!(scripta_core::parse_drawing_strokes(&combined).len(), 1);

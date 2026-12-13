@@ -516,10 +516,7 @@ fn drawing_embed_image(
         let content = std::fs::read_to_string(&path).ok()?;
         let strokes = scripta_core::parse_drawing_strokes(&content);
         let images = scripta_core::parse_drawing_images(&content);
-        let svg = scripta_core::drawing_strokes_svg(&strokes, &images).replace(
-            "<rect width=\"100%\" height=\"100%\" fill=\"white\"/>\n",
-            "",
-        );
+        let svg = scripta_core::drawing_strokes_svg(&strokes, &images);
         let image = cache.svg(svg.into_bytes(), width, 1.0);
         if entries.len() >= 64 {
             entries.clear();
@@ -7193,8 +7190,9 @@ Current vault context:
         self.drawing_strokes.push(scripta_core::DrawingStroke {
             kind: scripta_core::DrawingElementKind::Text,
             points: [position, [position[0] + width, position[1] + height]].into(),
-            color: "#1f2328".into(),
+            color: "#ececf1".into(),
             text: content,
+ fill: "transparent".into(),
         });
         self.mark_drawing_dirty(tx);
     }
@@ -7422,8 +7420,9 @@ Current vault context:
                     self.drawing_strokes.push(scripta_core::DrawingStroke {
                         kind: self.drawing_tool,
                         points: self.drawing_current.clone(),
-                        color: "#1f2328".into(),
+                        color: "#ececf1".into(),
                         text: String::new(),
+ fill: "transparent".into(),
                     });
                     self.mark_drawing_dirty(tx);
                 }
@@ -25871,6 +25870,52 @@ fn http_space(s: &State) -> El {
         .into()
 }
 
+/// A deterministic per-stroke seed so the rough jitter is stable across frames — excalidraw
+/// pins the same effect through each element's `seed` property.
+fn stroke_seed(stroke: &scripta_core::DrawingStroke, pass: u32) -> u64 {
+    let mut hash = 0xcbf29ce484222325u64 ^ pass as u64;
+    for point in &stroke.points {
+        for component in point {
+            hash = (hash ^ component.to_bits() as u64).wrapping_mul(0x100000001b3);
+        }
+    }
+    hash
+}
+
+/// Subdivide a polyline and perturb intermediate points perpendicular to their segment,
+/// approximating rough.js's hand-drawn stroke deviation. Endpoints stay pinned so connected
+/// shapes keep their exact extents.
+fn roughen_points(points: &[[f32; 2]], seed: u64) -> Vec<[f32; 2]> {
+    if points.len() < 2 {
+        return points.to_vec();
+    }
+    let mut state = seed;
+    let mut next = move || {
+        state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        ((state >> 33) as f32 / u32::MAX as f32) - 0.5
+    };
+    let mut out = Vec::new();
+    for segment in points.windows(2) {
+        let [ax, ay] = segment[0];
+        let [bx, by] = segment[1];
+        let dx = bx - ax;
+        let dy = by - ay;
+        let length = (dx * dx + dy * dy).sqrt().max(1.0);
+        let nx = -dy / length;
+        let ny = dx / length;
+        let steps = ((length / 24.0).ceil() as usize).max(1);
+        for step in 0..steps {
+            let t = step as f32 / steps as f32;
+            // bow the middle of the segment, tapering to zero at both endpoints
+            let envelope = (t * std::f32::consts::PI).sin();
+            let jitter = next() * 5.0 * envelope;
+            out.push([ax + dx * t + nx * jitter, ay + dy * t + ny * jitter]);
+        }
+    }
+    out.push(*points.last().unwrap_or(&[0.0, 0.0]));
+    out
+}
+
 fn drawing_shape(
     strokes: &[scripta_core::DrawingStroke],
     current: &[[f32; 2]],
@@ -25909,13 +25954,57 @@ fn drawing_shape(
         if stroke.kind == scripta_core::DrawingElementKind::Text {
             continue;
         }
-        let color = hex_color(&stroke.color).unwrap_or(rgb(31, 35, 40));
-        shape = stroke_shape(
-            shape,
-            &project(&stroke.points),
-            color,
-            stroke.kind == scripta_core::DrawingElementKind::Arrow,
+        let color = hex_color(&stroke.color).unwrap_or(rgb(236, 236, 241));
+        let projected = project(&stroke.points);
+        // excalidraw's rough.js hand-drawn rendering: each stroke is redrawn with a small
+        // seeded perpendicular jitter in two passes, which reads as a sketchy pencil line
+        let geometric = matches!(
+            stroke.kind,
+            scripta_core::DrawingElementKind::Rectangle
+                | scripta_core::DrawingElementKind::Ellipse
+                | scripta_core::DrawingElementKind::Diamond
+                | scripta_core::DrawingElementKind::Line
+                | scripta_core::DrawingElementKind::Arrow
         );
+        if geometric {
+            // excalidraw fills closed shapes with their backgroundColor (transparent by default)
+            let closed = matches!(
+                stroke.kind,
+                scripta_core::DrawingElementKind::Rectangle
+                    | scripta_core::DrawingElementKind::Ellipse
+                    | scripta_core::DrawingElementKind::Diamond
+            );
+            if closed && stroke.fill != "transparent" {
+                if let Some(fill_color) = hex_color(&stroke.fill) {
+                    shape = shape.fill(projected.to_vec(), fill_color);
+                } else {
+                    shape = shape.fill(projected.to_vec(), color.alpha(0.2));
+                }
+            }
+            for pass in 0..2u32 {
+                let jittered = roughen_points(&projected, stroke_seed(stroke, pass));
+                // the second pass shifts slightly so the two strokes read as a hand-redrawn
+                // double line rather than one thick stroke
+                let offset = if pass == 1 { 0.8 } else { 0.0 };
+                let jittered: Vec<[f32; 2]> = jittered
+                    .iter()
+                    .map(|point| [point[0] + offset, point[1] + offset * 0.6])
+                    .collect();
+                shape = stroke_shape(
+                    shape,
+                    &jittered,
+                    color,
+                    stroke.kind == scripta_core::DrawingElementKind::Arrow && pass == 0,
+                );
+            }
+        } else {
+            shape = stroke_shape(
+                shape,
+                &projected,
+                color,
+                stroke.kind == scripta_core::DrawingElementKind::Arrow,
+            );
+        }
     }
     if let Some(index) = selected_stroke
         && let Some(stroke) = strokes.get(index)
@@ -25940,7 +26029,7 @@ fn drawing_shape(
         shape = stroke_shape(
             shape,
             &project(current),
-            rgb(31, 35, 40),
+            rgb(236, 236, 241),
             current_kind == scripta_core::DrawingElementKind::Arrow,
         );
     }
@@ -26095,7 +26184,7 @@ fn drawings_space(s: &State) -> El {
         .w_full()
         .grow(1.0)
         .min_h(0.0)
-        .fill(Color::WHITE)
+        .fill(rgb(33, 33, 33))
         .focusable(true)
         .on_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
             let Key::Text(value) = &ev.key else {

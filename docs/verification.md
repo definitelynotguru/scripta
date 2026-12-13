@@ -408,6 +408,15 @@ live caret, and typing replaces all selections simultaneously — CodeMirror's
 `allowMultipleSelections` behavior that massCode enables. Ctrl+Alt+Up/Down add line-wise carets and
 Escape collapses extra carets through the same bindings.
 
+## Drawing dark-canvas sketch rendering proof
+
+`docs/assets/drawing-dark-canvas.png` shows the canvas after the Excalidraw dark-theme rework:
+the canvas is `#212121` (matching upstream's dark canvas exactly), strokes default to `#ececf1`,
+and geometric shapes render through a seeded two-pass perpendicular-jitter pipeline approximating
+rough.js's hand-drawn stroke — endpoints pinned, segment midpoints bowed, the second pass offset
+so lines read as a hand-redrawn double stroke. Closed shapes parse and round-trip Excalidraw's
+`backgroundColor` and fill with it in both the canvas painter and SVG export.
+
 ## Drawing embedded images proof
 
 `fixtures/scripts/drawing-image-paste-flow.json` (capture `docs/assets/drawing-image.png`)
