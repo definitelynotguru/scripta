@@ -21228,8 +21228,9 @@ fn http_editor_tab_button(
     label: &'static str,
     tab: HttpEditorTab,
     active: bool,
+    count: usize,
 ) -> El {
-    row()
+    let mut button = row()
         .key(key)
         .role("button")
         .label(label)
@@ -21237,6 +21238,7 @@ fn http_editor_tab_button(
         .h(28.0)
         .px(9.0)
         .center()
+        .gap(4.0)
         .fill(if active {
             MC.editor
         } else {
@@ -21248,7 +21250,15 @@ fn http_editor_tab_button(
             text(label)
                 .font(type_::LABEL)
                 .color(if active { MC.text_strong } else { MC.muted }),
-        )
+        );
+    if count > 0 {
+        button = button.child(
+            text(count.to_string())
+                .font(type_::LABEL)
+                .color(MC.accent),
+        );
+    }
+    button.into()
 }
 
 fn format_http_size(bytes: u64) -> String {
@@ -21263,18 +21273,21 @@ fn format_http_size(bytes: u64) -> String {
 
 fn http_response_tab_button(
     key: &'static str,
-    label: &'static str,
+    label: &str,
     tab: HttpResponseTab,
     active: bool,
+    count: usize,
 ) -> El {
-    row()
+    let label_string = label.to_string();
+    let mut button = row()
         .key(key)
         .role("button")
-        .label(label)
+        .label(label_string.clone())
         .focusable(true)
         .h(28.0)
         .px(9.0)
         .center()
+        .gap(4.0)
         .fill(if active {
             MC.editor
         } else {
@@ -21283,10 +21296,18 @@ fn http_response_tab_button(
         .hover(MC.hover)
         .on_press(move |s: &mut State, _: &mut Tx| s.http_response_tab = tab)
         .child(
-            text(label)
+            text(label_string)
                 .font(type_::LABEL)
                 .color(if active { MC.text_strong } else { MC.muted }),
-        )
+        );
+    if count > 0 {
+        button = button.child(
+            text(count.to_string())
+                .font(type_::LABEL)
+                .color(MC.accent),
+        );
+    }
+    button.into()
 }
 
 fn response_meta_text(content: String, color: Color) -> El {
@@ -22897,6 +22918,21 @@ fn http_detail(s: &State) -> El {
             move |s: &mut State, _: &mut Tx| s.trash_or_restore_http_request(id, !in_trash),
         ));
 
+    let param_count = s
+        .http_param_key_edits
+        .iter()
+        .filter(|edit| !edit.text.trim().is_empty())
+        .count();
+    let header_count = s
+        .http_header_key_edits
+        .iter()
+        .filter(|edit| !edit.text.trim().is_empty())
+        .count();
+    let assertion_count = s
+        .http_assertion_name_edits
+        .iter()
+        .filter(|edit| !edit.text.trim().is_empty())
+        .count();
     let mut tabs = row()
         .key("http-editor-tabs")
         .h(30.0)
@@ -22909,6 +22945,7 @@ fn http_detail(s: &State) -> El {
             "Message",
             HttpEditorTab::Message,
             s.http_editor_tab == HttpEditorTab::Message,
+            0,
         ));
     }
     tabs = tabs
@@ -22917,12 +22954,14 @@ fn http_detail(s: &State) -> El {
             "Params",
             HttpEditorTab::Params,
             s.http_editor_tab == HttpEditorTab::Params,
+            param_count,
         ))
         .child(http_editor_tab_button(
             "http-tab-headers",
             "Headers",
             HttpEditorTab::Headers,
             s.http_editor_tab == HttpEditorTab::Headers,
+            header_count,
         ));
     if !is_websocket {
         tabs = tabs.child(http_editor_tab_button(
@@ -22930,6 +22969,7 @@ fn http_detail(s: &State) -> El {
             "Body",
             HttpEditorTab::Body,
             s.http_editor_tab == HttpEditorTab::Body,
+            0,
         ));
     }
     tabs = tabs.child(http_editor_tab_button(
@@ -22937,6 +22977,7 @@ fn http_detail(s: &State) -> El {
         "Auth",
         HttpEditorTab::Auth,
         s.http_editor_tab == HttpEditorTab::Auth,
+        0,
     ));
     if !is_websocket {
         tabs = tabs
@@ -22945,18 +22986,21 @@ fn http_detail(s: &State) -> El {
                 "Variables",
                 HttpEditorTab::Variables,
                 s.http_editor_tab == HttpEditorTab::Variables,
+                0,
             ))
             .child(http_editor_tab_button(
                 "http-tab-scripts",
                 "Scripts",
                 HttpEditorTab::Scripts,
                 s.http_editor_tab == HttpEditorTab::Scripts,
+                0,
             ))
             .child(http_editor_tab_button(
                 "http-tab-assertions",
                 "Assertions",
                 HttpEditorTab::Assertions,
                 s.http_editor_tab == HttpEditorTab::Assertions,
+                assertion_count,
             ));
     }
     tabs = tabs.child(http_editor_tab_button(
@@ -22964,6 +23008,7 @@ fn http_detail(s: &State) -> El {
         "Description",
         HttpEditorTab::Description,
         s.http_editor_tab == HttpEditorTab::Description,
+        0,
     ));
     if !is_websocket {
         tabs = tabs.child(http_editor_tab_button(
@@ -22971,6 +23016,7 @@ fn http_detail(s: &State) -> El {
             "Settings",
             HttpEditorTab::Settings,
             s.http_editor_tab == HttpEditorTab::Settings,
+            0,
         ));
     }
 
@@ -24188,6 +24234,9 @@ fn http_detail(s: &State) -> El {
         }
     };
 
+    let history_count = s
+        .http_selected
+        .map_or(0, |selected| s.http.history_entries(selected).len());
     let mut response_tabs = row()
         .key("http-response-tabs")
         .h(30.0)
@@ -24199,12 +24248,14 @@ fn http_detail(s: &State) -> El {
             "Preview",
             HttpResponseTab::Preview,
             s.http_response_tab == HttpResponseTab::Preview,
+            0,
         ))
         .child(http_response_tab_button(
             "http-response-response",
             if is_websocket { "Messages" } else { "Response" },
             HttpResponseTab::Response,
             s.http_response_tab == HttpResponseTab::Response,
+            0,
         ));
     if !is_websocket {
         response_tabs = response_tabs
@@ -24213,12 +24264,14 @@ fn http_detail(s: &State) -> El {
                 "Cookies",
                 HttpResponseTab::Cookies,
                 s.http_response_tab == HttpResponseTab::Cookies,
+                0,
             ))
             .child(http_response_tab_button(
                 "http-response-history",
                 "History",
                 HttpResponseTab::History,
                 s.http_response_tab == HttpResponseTab::History,
+                history_count,
             ));
     }
     if !is_websocket {
