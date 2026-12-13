@@ -160,6 +160,38 @@ fn code_editor_text_style(preferences: &scripta_core::AppPreferences) -> rune::t
         .lh((size * 1.43).max(size + 1.0))
 }
 
+
+/// Rounded-chip spans over authored `[[internal link]]` ranges in live preview, so the
+/// replacement labels read as massCode's blue link pills. The caret's own line is skipped:
+/// there the raw markdown shows through, as upstream's live preview does.
+fn internal_link_pill_spans(content: &str, caret: usize) -> Vec<Span> {
+    let accent = MC.accent;
+    let chip_bg = accent.alpha(0.26);
+    let mut spans = Vec::new();
+    let mut offset = 0usize;
+    let mut in_fence = false;
+    for raw_line in content.split_inclusive('\n') {
+        let line = raw_line.strip_suffix('\n').unwrap_or(raw_line);
+        let start = offset;
+        let line_end = start + line.len();
+        let active = caret != usize::MAX && caret >= start && caret <= line_end;
+        let trimmed = line.trim_start();
+        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
+            in_fence = !in_fence;
+        } else if !in_fence && !active {
+            for link in find_internal_links(line) {
+                spans.push(
+                    Span::new(start + link.from, start + link.to)
+                        .color(accent)
+                        .bg(chip_bg, 2.0),
+                );
+            }
+        }
+        offset += raw_line.len();
+    }
+    spans
+}
+
 fn markdown_editor_spans(content: &str, font_size: f32) -> Vec<Span> {
     static INLINE_CODE: LazyLock<regex::Regex> =
         LazyLock::new(|| regex::Regex::new(r"`([^`\n]+)`").expect("inline code regex"));
@@ -20379,10 +20411,21 @@ fn note_detail(s: &State) -> El {
         .py(12.0)
         .fill(MC.editor)
         .return_inserts_newline(true)
-        .spans(markdown_editor_spans(
-            &s.note_editor.text,
-            notes_editor_preferences.notes_editor_font_size,
-        ))
+        .spans({
+            let mut spans = markdown_editor_spans(
+                &s.note_editor.text,
+                notes_editor_preferences.notes_editor_font_size,
+            );
+            if s.note_editor_mode == NotesEditorMode::LivePreview {
+                let caret = if s.note_editor.focused {
+                    s.note_editor.range().0
+                } else {
+                    usize::MAX
+                };
+                spans.extend(internal_link_pill_spans(&s.note_editor.text, caret));
+            }
+            spans
+        })
         .span_styles(markdown_editor_span_styles(
             &s.note_editor.text,
             &notes_editor_preferences.notes_editor_font_family,

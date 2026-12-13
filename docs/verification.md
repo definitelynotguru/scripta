@@ -408,6 +408,13 @@ live caret, and typing replaces all selections simultaneously — CodeMirror's
 `allowMultipleSelections` behavior that massCode enables. Ctrl+Alt+Up/Down add line-wise carets and
 Escape collapses extra carets through the same bindings.
 
+## Notes internal-link pill rendering proof
+
+`docs/assets/note-link-pills.png` shows live-preview internal links drawn as massCode's rounded
+blue pills: the replacement label carries a rounded accent-tinted `Span::bg` chip (compare the
+internal `ops review` pill with the plain underlined external markdown links beside it). The
+caret's own line skips the chip so raw markdown shows through while editing, matching upstream.
+
 ## Drawing floating toolbar proof
 
 `docs/assets/drawing-toolbar.png` shows the Excalidraw-style floating centered pill toolbar:
