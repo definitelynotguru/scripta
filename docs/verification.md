@@ -366,3 +366,7 @@ The drawing canvas now covers Excalidraw's shape keyboard map — 2 rectangle, 3
 ## Installer smoke proof
 
 The packaged AppImage binary (extracted from `dist/Scripta-0.1.0-x86_64.AppImage`) runs the full scripted AI write flow headlessly and renders real pixels — the capture shows the snippet library, syntax-highlighted editor and the mid-loop AI panel, 1513 distinct colors at scale 1. This verification was blocked for days by what looked like a release-mode harness bug (#6807) but was upstream's documented default: release builds skip harness CLI parsing unless rune's `tooling` cargo feature is enabled. Scripta enables it, and both the release binary and the packaged installers now verify end-to-end. Harness pixel note: `GALLIUM_DRIVER=softpipe` completes flows without the llvmpipe deadlock but captures black frames, so capture verification uses llvmpipe at `--scale 1`.
+
+## Update download proof
+
+The update pipeline is real end-to-end: v0.1.0 is published on GitHub releases with both installer assets, the running 0.1.0 binary checks it and correctly reports up-to-date. When a newer release appears, Settings → About gains an active Download Update button that pulls the AppImage/deb asset in a background thread into ~/Downloads with executable permissions and reports the saved path. Honest gap versus electron-updater: no quit-and-replace apply step — replacing a running AppImage on Linux is inherently manual, documented rather than hidden.

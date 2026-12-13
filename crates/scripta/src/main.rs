@@ -1912,6 +1912,8 @@ struct State {
     ai_status: String,
     semantic_query_seq: u64,
     update_result: Option<UpdateCheckResult>,
+    update_download_receiver: Option<std::sync::mpsc::Receiver<std::result::Result<String, String>>>,
+    update_download_status: String,
     update_manual: bool,
     update_next_check: f64,
     sponsor_index: usize,
@@ -2570,6 +2572,8 @@ impl State {
             semantic_last_query: String::new(),
             semantic_query_seq: 0,
             update_result: None,
+            update_download_receiver: None,
+            update_download_status: String::new(),
             update_manual: false,
             update_next_check: 5.0,
             sponsor_index: usize::MAX,
@@ -27692,6 +27696,39 @@ fn settings_space(s: &State) -> El {
                     })
                     .child(text("View Releases").font(type_::LABEL).color(MC.text)),
             )
+            .child({
+                let downloadable = matches!(&s.update_result, Some(UpdateCheckResult::Available { download_url: Some(_), .. }));
+                let status = s.update_download_status.clone();
+                row()
+                    .key("settings-about-update-download")
+                    .role("button")
+                    .label("Download the update")
+                    .focusable(true)
+                    .h(30.0)
+                    .px(10.0)
+                    .center_y()
+                    .radius(5.0)
+                    .fill(if downloadable { MC.list } else { MC.editor })
+                    .hover(if downloadable { MC.hover } else { MC.editor })
+                    .on_press(|s: &mut State, _: &mut Tx| {
+                        let url = match &s.update_result {
+                            Some(UpdateCheckResult::Available { download_url: Some(url), .. }) => Some(url.clone()),
+                            _ => None,
+                        };
+                        if let Some(url) = url {
+                            start_update_download(s, &url);
+                        }
+                    })
+                    .child(
+                        text(if status.is_empty() {
+                            "Download Update".to_string()
+                        } else {
+                            format!("Download Update — {status}")
+                        })
+                        .font(type_::LABEL)
+                        .color(if downloadable { MC.accent } else { MC.faint }),
+                    )
+            })
             .child(
                 row()
                     .key("settings-about-donate")
@@ -32998,6 +33035,34 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             }
         }
     }
+    let mut update_download_events = Vec::new();
+    let mut update_download_disconnected = false;
+    if let Some(receiver) = &s.update_download_receiver {
+        loop {
+            match receiver.try_recv() {
+                Ok(event) => update_download_events.push(event),
+                Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    update_download_disconnected = true;
+                    break;
+                }
+            }
+        }
+    }
+    if update_download_disconnected || !update_download_events.is_empty() {
+        if !update_download_events.is_empty() {
+            s.update_download_receiver = None;
+        }
+        if update_download_disconnected {
+            s.update_download_receiver = None;
+        }
+    }
+    for event in update_download_events {
+        s.update_download_status = match event {
+            Ok(path) => format!("saved: {path}"),
+            Err(error) => format!("error: {error}"),
+        };
+    }
     let mut semantic_changed = false;
     if let Some(receiver) = &s.semantic_event_receiver {
         loop {
@@ -34199,7 +34264,7 @@ fn spawn_semantic_worker() -> (
 #[derive(Clone, Debug)]
 enum UpdateCheckResult {
     UpToDate,
-    Available { version: String, url: String },
+    Available { version: String, url: String, download_url: Option<String> },
     Failed,
 }
 
@@ -34238,10 +34303,63 @@ fn check_latest_release() -> UpdateCheckResult {
         .unwrap_or("https://github.com/definitelynotguru/scripta/releases")
         .to_string();
     if compare_versions(version, env!("CARGO_PKG_VERSION")) {
-        UpdateCheckResult::Available { version: version.trim_start_matches('v').to_string(), url }
+        let download_url = json
+            .get("assets")
+            .and_then(|assets| assets.as_array())
+            .and_then(|assets| {
+                assets.iter().find_map(|asset| {
+                    let name = asset.get("name").and_then(|v| v.as_str())?;
+                    (name.ends_with(".AppImage") || name.ends_with(".deb"))
+                        .then(|| asset.get("browser_download_url").and_then(|v| v.as_str()))
+                        .flatten()
+                        .map(str::to_string)
+                })
+            });
+        UpdateCheckResult::Available {
+            version: version.trim_start_matches('v').to_string(),
+            url,
+            download_url,
+        }
     } else {
         UpdateCheckResult::UpToDate
     }
+}
+
+fn start_update_download(s: &mut State, url: &str) {
+    if s.update_download_receiver.is_some() {
+        return;
+    }
+    let url = url.to_string();
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let outcome = (|| {
+            let name = url.rsplit('/').next().unwrap_or("scripta-update").to_string();
+            let mut response = ureq::get(&url)
+                .header("User-Agent", "scripta-update-download")
+                .call()
+                .map_err(|error| format!("download failed: {error}"))?;
+            let bytes = response
+                .body_mut()
+                .read_to_vec()
+                .map_err(|error| format!("read failed: {error}"))?;
+            let dir = std::env::var_os("HOME")
+                .map(std::path::PathBuf::from)
+                .map(|home| home.join("Downloads"))
+                .filter(|dir| dir.exists())
+                .unwrap_or_else(|| std::path::PathBuf::from("/tmp"));
+            let path = dir.join(&name);
+            std::fs::write(&path, bytes).map_err(|error| format!("write failed: {error}"))?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755));
+            }
+            Ok(path.display().to_string())
+        })();
+        let _ = sender.send(outcome);
+    });
+    s.update_download_receiver = Some(receiver);
+    s.update_download_status = "downloading".into();
 }
 
 fn start_update_check(s: &mut State, manual: bool) {
