@@ -165,6 +165,30 @@ impl PickerState {
         self.picked = self.picked.min(self.results.len().saturating_sub(1));
     }
 
+    /// Upstream preselects the fragment matching the usage entry's
+    /// `lastContentId` when a snippet gains selection, falling back to the
+    /// first fragment.
+    fn last_used_fragment_index(&self, snippet: &Snippet) -> usize {
+        let Some(entry) = self.usage.iter().find(|entry| entry.snippet_id == snippet.id) else {
+            return 0;
+        };
+        let Some(content_id) = entry.last_content_id else {
+            return 0;
+        };
+        snippet
+            .fragments
+            .iter()
+            .position(|fragment| fragment.id == content_id)
+            .unwrap_or(0)
+    }
+
+    fn reset_fragment_to_last_used(&mut self) {
+        self.fragment_index = self
+            .picked_snippet()
+            .map(|snippet| self.last_used_fragment_index(snippet))
+            .unwrap_or(0);
+    }
+
     fn picked_snippet(&self) -> Option<&Snippet> {
         let hit = self.results.get(self.picked)?;
         self.vault.as_ref()?.snippet(hit.snippet_id)
@@ -182,7 +206,16 @@ impl PickerState {
         let fragment = &snippet.fragments[fragment_index];
         let content = fragment.value.clone();
         let content_id = fragment.id;
-        tx.copy(content.clone());
+        // Upstream paste mode puts the fragment on the clipboard only as a
+        // vehicle for pasting, then optionally restores the previous clipboard
+        // — net effect with restoreClipboard on is an unchanged clipboard.
+        // Scripta pastes by typing through xdotool rather than the clipboard,
+        // so with restore enabled the copy is skipped entirely; with it off
+        // the fragment stays on the clipboard exactly like upstream.
+        let paste = self.action_mode == "paste" && xdotool_available();
+        if !(paste && self.restore_clipboard) {
+            tx.copy(content.clone());
+        }
         record_snippet_usage(
             &mut self.usage,
             snippet.id,
@@ -196,8 +229,6 @@ impl PickerState {
         // upstream COPY_FEEDBACK_MS is 140ms of in-panel feedback before the
         // panel hides; paste mode types into the previously focused window
         // where xdotool is available (X11), otherwise copy is the fallback.
-        let paste = self.action_mode == "paste" && xdotool_available();
-        let _restore_clipboard = self.restore_clipboard;
         if let Some(me) = &self.me {
             me.hide();
         }
@@ -223,12 +254,20 @@ impl PickerState {
         self.reload_vault();
         self.flash_copied = false;
         self.refresh_results();
+        self.reset_fragment_to_last_used();
         if let Some(me) = &self.me {
+            // Upstream places the panel on the display under the cursor
+            // (`screen.getDisplayNearestPoint`), centered horizontally at 20%
+            // of the display's height.
+            let margin = rune::displays()
+                .first()
+                .map(|display| display.size.1 as f32 / display.scale as f32 * 0.2)
+                .unwrap_or(150.0);
             me.place(
-                DisplayTarget::Primary,
+                DisplayTarget::UnderPointer,
                 OverlayPlacement::Edge {
                     edge: ScreenEdge::Top,
-                    margin: 150.0,
+                    margin,
                     align: Align::Center,
                     inset: 0.0,
                 },
@@ -290,12 +329,12 @@ pub fn picker_on_key(s: &mut PickerState, ev: &KeyEvent, tx: &mut Tx) -> bool {
         }
         Key::Down if !s.results.is_empty() => {
             s.picked = (s.picked + 1).min(s.results.len() - 1);
-            s.fragment_index = 0;
+            s.reset_fragment_to_last_used();
             true
         }
         Key::Up if !s.results.is_empty() => {
             s.picked = s.picked.saturating_sub(1);
-            s.fragment_index = 0;
+            s.reset_fragment_to_last_used();
             true
         }
         Key::Tab => {
@@ -409,8 +448,8 @@ pub fn picker_view(s: &PickerState, _cx: &mut rune::Cx<PickerState>) -> El {
                 .on_edit(|s: &mut PickerState| &mut s.query)
                 .on_input_change(|s: &mut PickerState, _: &mut Tx| {
                     s.picked = 0;
-                    s.fragment_index = 0;
                     s.refresh_results();
+                    s.reset_fragment_to_last_used();
                 })
                 .on_submit(|s: &mut PickerState, tx: &mut Tx| s.execute(tx)),
         )
