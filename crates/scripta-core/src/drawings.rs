@@ -94,13 +94,48 @@ pub fn drawing_shape_points(
     let min_y = start[1].min(end[1]);
     let max_y = start[1].max(end[1]);
     match kind {
-        DrawingElementKind::Rectangle => vec![
-            [min_x, min_y],
-            [max_x, min_y],
-            [max_x, max_y],
-            [min_x, max_y],
-            [min_x, min_y],
-        ],
+        DrawingElementKind::Rectangle => {
+            // excalidraw rounds rectangle corners by default: replace each corner with a
+            // quarter-circle arc at a proportional radius so the roughening pass picks it up
+            let width = max_x - min_x;
+            let height = max_y - min_y;
+            let radius = (width.min(height) * 0.15).min(32.0);
+            if radius < 1.0 {
+                return vec![
+                    [min_x, min_y],
+                    [max_x, min_y],
+                    [max_x, max_y],
+                    [min_x, max_y],
+                    [min_x, min_y],
+                ];
+            }
+            let mut points = Vec::new();
+            // screen y grows downward, so the quarter arcs run: top-right 270°→360°,
+            // bottom-right 0°→90°, bottom-left 90°→180°, top-left 180°→270°
+            let corners = [
+                (max_x - radius, min_y + radius, 270.0_f32), // top-right
+                (max_x - radius, max_y - radius, 0.0),       // bottom-right
+                (min_x + radius, max_y - radius, 90.0),      // bottom-left
+                (min_x + radius, min_y + radius, 180.0),     // top-left
+            ];
+            // start on the top edge after the top-left arc so the path runs clockwise
+            points.push([min_x + radius, min_y]);
+            points.push([max_x - radius, min_y]);
+            for (corner_index, (cx, cy, base_deg)) in corners.iter().enumerate() {
+                for step in 0..=3 {
+                    let angle = (*base_deg + step as f32 * 30.0).to_radians();
+                    points.push([cx + radius * angle.cos(), cy + radius * angle.sin()]);
+                }
+                match corner_index {
+                    0 => points.push([max_x, max_y - radius]),
+                    1 => points.push([min_x + radius, max_y]),
+                    2 => points.push([min_x, min_y + radius]),
+                    _ => {}
+                }
+            }
+            points.push([min_x + radius, min_y]);
+            points
+        }
         DrawingElementKind::Diamond => {
             let cx = (min_x + max_x) / 2.0;
             let cy = (min_y + max_y) / 2.0;

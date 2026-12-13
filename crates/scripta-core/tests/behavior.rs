@@ -3128,7 +3128,18 @@ fn drawing_shapes_round_trip_excalidraw_element_types() {
     let parsed = scripta_core::parse_drawing_strokes(&serialized);
     assert_eq!(parsed[0].kind, scripta_core::DrawingElementKind::Rectangle);
     assert_eq!(parsed[1].kind, scripta_core::DrawingElementKind::Arrow);
-    assert!((parsed[0].points[2][0] - 90.0).abs() < 0.01);
+    // rectangles round-trip through excalidraw x/y/width/height and regenerate their
+    // rounded-corner point paths with the same bounding box
+    let max_x = parsed[0].points.iter().map(|point| point[0]).fold(f32::NEG_INFINITY, f32::max);
+    let max_y = parsed[0].points.iter().map(|point| point[1]).fold(f32::NEG_INFINITY, f32::max);
+    let min_x = parsed[0].points.iter().map(|point| point[0]).fold(f32::INFINITY, f32::min);
+    let min_y = parsed[0].points.iter().map(|point| point[1]).fold(f32::INFINITY, f32::min);
+    assert!((max_x - 90.0).abs() < 0.01);
+    assert!((max_y - 80.0).abs() < 0.01);
+    assert!((min_x - 20.0).abs() < 0.01);
+    assert!((min_y - 30.0).abs() < 0.01);
+    // rounded corners pull the path off the sharp corner positions
+    assert!(!parsed[0].points.contains(&[max_x, max_y]));
     assert_eq!(parsed[1].points[1], [120.0, 60.0]);
 }
 
