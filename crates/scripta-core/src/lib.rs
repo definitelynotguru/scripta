@@ -13,6 +13,7 @@ mod global_picker;
 #[allow(unused_imports)]
 pub use community_themes::CommunityThemes;
 pub mod diff;
+pub mod donations;
 mod doctor;
 mod drawings;
 mod error;

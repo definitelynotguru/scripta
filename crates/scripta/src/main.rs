@@ -2027,6 +2027,11 @@ struct Toast {
     kind: ToastKind,
     message: String,
     expires_at_ms: u64,
+    /// Donation toasts are sticky (upstream's `duration: Infinity`) and carry
+    /// the support body plus a Support action opening the donate page.
+    body: Option<String>,
+    action_label: Option<String>,
+    action_url: Option<String>,
 }
 fn app_now_ms() -> u64 {
     std::time::SystemTime::now()
@@ -2233,6 +2238,7 @@ struct State {
     http_terminal_input: TextEdit,
     http_cookie_dialog_open: bool,
     toasts: Vec<Toast>,
+    donations: scripta_core::donations::DonationsState,
     next_toast_id: u64,
     http_cookie_query: TextEdit,
     http_cookie_edit_index: Option<usize>,
@@ -2966,6 +2972,7 @@ impl State {
             http_terminal_input: TextEdit::new(""),
             http_cookie_dialog_open: false,
             toasts: Vec::new(),
+            donations: scripta_core::donations::DonationsState::load(),
             next_toast_id: 1,
             http_cookie_query: TextEdit::new(""),
             http_cookie_edit_index: None,
@@ -5042,6 +5049,7 @@ impl State {
                 self.select_note(id);
                 self.note_editor_mode = NotesEditorMode::LivePreview;
                 self.status = "Note created".into();
+                self.donation_created("notes");
             }
             Err(error) => self.status = format!("Create note failed: {error}"),
         }
@@ -7950,7 +7958,10 @@ Current vault context:
             self.save_math_current();
         }
         match self.math.create_sheet() {
-            Ok(_) => self.load_math_editor(),
+            Ok(_) => {
+                self.load_math_editor();
+                self.donation_created("math");
+            }
             Err(error) => self.status = format!("Math sheet failed: {error}"),
         }
     }
@@ -8050,6 +8061,7 @@ Current vault context:
                 self.drawing_selected = Some(drawing.id);
                 self.load_drawing();
                 self.persist_ui();
+                self.donation_created("drawings");
             }
             Err(error) => self.status = format!("Drawing failed: {error}"),
         }
@@ -8656,6 +8668,23 @@ Current vault context:
     /// 5s; duplicates replace themselves and at most three are visible.
     fn toast(&mut self, kind: ToastKind, message: impl Into<String>) {
         let message = message.into();
+        if kind == ToastKind::Success && message == "Copied to clipboard" {
+            let space = self.donation_space_key().to_string();
+            if let Some(trigger) = self.donations.increment_copy(&space) {
+                self.donations.save();
+                // upstream counts first, toasts second: the copy toast itself
+                // still fires, then the donation toast joins it.
+                let trigger = trigger.clone();
+                self.push_copy_toast(kind, message);
+                self.donation_trigger_fired(trigger);
+                return;
+            }
+            self.donations.save();
+        }
+        self.push_copy_toast(kind, message);
+    }
+
+    fn push_copy_toast(&mut self, kind: ToastKind, message: String) {
         let duration = match kind {
             ToastKind::Success => 3000,
             ToastKind::Error => 8000,
@@ -8669,11 +8698,67 @@ Current vault context:
             kind,
             message,
             expires_at_ms: app_now_ms() + duration,
+            body: None,
+            action_label: None,
+            action_url: None,
         });
         while self.toasts.len() > 3 {
             self.toasts.remove(0);
         }
     }
+    /// upstream's donation triggers: milestone toasts are sticky, carry the
+    /// full greeting once per day (short otherwise), and are suppressed while
+    /// another donation toast is visible.
+    fn donation_trigger_fired(&mut self, trigger: scripta_core::donations::DonationTrigger) {
+        use scripta_core::donations::{DONATE_BODY_FULL, DONATE_BODY_SHORT, trigger_title};
+        if self.toasts.iter().any(|toast| toast.action_url.is_some()) {
+            self.donations.save();
+            return;
+        }
+        let variant = self.donations.greeting_variant();
+        let title = trigger_title(&trigger);
+        let body = if variant == "full" { DONATE_BODY_FULL } else { DONATE_BODY_SHORT };
+        let id = self.next_toast_id;
+        self.next_toast_id += 1;
+        self.toasts.push(Toast {
+            id,
+            kind: ToastKind::Info,
+            message: title,
+            expires_at_ms: u64::MAX,
+            body: Some(body.into()),
+            action_label: Some("Support".into()),
+            action_url: Some("https://masscode.io/donate".into()),
+        });
+        self.donations.save();
+    }
+
+    fn donation_space_key(&self) -> &'static str {
+        match self.active_space {
+            Space::Code => "code",
+            Space::Notes => "notes",
+            Space::Http => "http",
+            Space::Math => "math",
+            Space::Drawings => "drawings",
+            _ => "tools",
+        }
+    }
+
+    fn donation_created(&mut self, space: &str) {
+        if let Some(trigger) = self.donations.increment_created(space) {
+            self.donation_trigger_fired(trigger);
+        } else {
+            self.donations.save();
+        }
+    }
+
+    fn donation_sent(&mut self) {
+        if let Some(trigger) = self.donations.increment_sent() {
+            self.donation_trigger_fired(trigger);
+        } else {
+            self.donations.save();
+        }
+    }
+
     fn open_http_import_dialog(&mut self) {
         self.http_import_dialog = Some(HttpImportDialogState::default());
         self.status = "Choose HTTP import files".into();
@@ -10104,6 +10189,7 @@ Current vault context:
             Ok(id) => {
                 self.select_http_request(id);
                 self.status = "Request created".into();
+                self.donation_created("http");
             }
             Err(error) => self.status = format!("Create request failed: {error}"),
         }
@@ -11967,6 +12053,8 @@ log: {log}"
             scripta_core::http_cookies_enabled(&cookie_scope, &request.id.to_string());
         let cancel = Arc::new(AtomicBool::new(false));
         self.http_cancel = Some(cancel.clone());
+        // upstream increments the sent counter as the execution starts
+        self.donation_sent();
         let (sender, receiver) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let request = effective_request.clone();
@@ -12339,6 +12427,7 @@ log: {log}"
                 self.last_selected_snippet = Some(id);
                 self.load_editor_from_selection();
                 self.status = format!("Created {name}");
+                self.donation_created("code");
             }
             Err(error) => self.status = format!("Create failed: {error}"),
         }
@@ -37278,13 +37367,42 @@ fn toast_overlay(s: &State, window_width: f32, window_height: f32) -> Option<El>
                 .fill(MC.list)
                 .border(1.0, accent_color.alpha(0.25))
                 .child(text(glyph).font(type_::BODY).color(accent_color))
-                .child(
-                    col()
+                .child({
+                    let mut content = col()
                         .w(0.0)
                         .grow(1.0)
                         .min_w(0.0)
-                        .child(text(toast.message.clone()).font(type_::LABEL).color(MC.text)),
-                )
+                        .gap(3.0)
+                        .child(text(toast.message.clone()).font(type_::LABEL).color(MC.text));
+                    if let Some(body) = &toast.body {
+                        content = content.child(
+                            text(body.clone()).font(type_::LABEL).color(MC.muted).wrap(),
+                        );
+                    }
+                    if let (Some(label), Some(url)) = (&toast.action_label, &toast.action_url) {
+                        let label = label.clone();
+                        let url = url.clone();
+                        content = content.child(
+                            row()
+                                .key(format!("toast-action-{id}"))
+                                .role("button")
+                                .label(label.clone())
+                                .focusable(true)
+                                .h(22.0)
+                                .px(8.0)
+                                .w(74.0)
+                                .center()
+                                .radius(4.0)
+                                .fill(MC.accent)
+                                .on_press(move |s: &mut State, tx: &mut Tx| {
+                                    let _ = tx.open_url(&url);
+                                    s.toasts.retain(|toast| toast.id != id);
+                                })
+                                .child(text(label).font(type_::LABEL).color(Color::WHITE)),
+                        );
+                    }
+                    content
+                })
                 .child(
                     row()
                         .key(format!("toast-close-{id}"))
