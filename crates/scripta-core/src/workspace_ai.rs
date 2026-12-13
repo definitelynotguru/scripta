@@ -881,6 +881,80 @@ fn apply_runtime_patch(
     Ok(())
 }
 
+/// massCode `tagNames` verbatim: the `tags` write field is a full replacement
+/// set — associations missing from the wanted names are removed, missing tag
+/// records are created, and wanted names not yet associated are added.
+fn apply_snippet_tags(vault: &mut Vault, id: crate::model::Id, names: &[String]) -> Result<(), String> {
+    let wanted: std::collections::HashSet<&str> = names.iter().map(String::as_str).collect();
+    let current: Vec<(crate::model::Id, String)> = vault
+        .snippet(id)
+        .map(|snippet| {
+            snippet
+                .tags
+                .iter()
+                .filter_map(|tag_id| {
+                    vault
+                        .tags()
+                        .iter()
+                        .find(|tag| tag.id == *tag_id)
+                        .map(|tag| (tag.id, tag.name.clone()))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    for (tag_id, name) in &current {
+        if !wanted.contains(name.as_str()) {
+            vault
+                .remove_tag_from_snippet(id, *tag_id)
+                .map_err(|error| error.to_string())?;
+        }
+    }
+    for name in &wanted {
+        if current.iter().any(|(_, existing)| existing == name) {
+            continue;
+        }
+        let tag_id = match vault.tags().iter().find(|tag| tag.name == *name) {
+            Some(tag) => tag.id,
+            None => vault.create_tag(name).map_err(|error| error.to_string())?,
+        };
+        vault
+            .add_tag_to_snippet(id, tag_id)
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
+fn apply_note_tags(notes: &mut NotesVault, id: crate::model::Id, names: &[String]) -> Result<(), String> {
+    let wanted: std::collections::HashSet<&str> = names.iter().map(String::as_str).collect();
+    let mut ids = Vec::new();
+    for name in &wanted {
+        let tag_id = match notes.tags().iter().find(|tag| tag.name == *name) {
+            Some(tag) => tag.id,
+            None => notes.create_tag(name).map_err(|error| error.to_string())?,
+        };
+        ids.push(tag_id);
+    }
+    notes
+        .update_note(
+            id,
+            NotePatch {
+                tags: Some(ids),
+                ..Default::default()
+            },
+        )
+        .map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+fn tag_names(fields: &Value) -> Option<Vec<String>> {
+    fields.get("tags").and_then(Value::as_array).map(|tags| {
+        tags.iter()
+            .filter_map(Value::as_str)
+            .map(str::to_string)
+            .collect()
+    })
+}
+
 fn update_snippet_fields(vault: &mut Vault, id: crate::model::Id, fields: &Value) -> Result<(), String> {
     let mut patch = SnippetPatch::default();
     if let Some(name) = fields.get("name").and_then(Value::as_str) {
@@ -903,9 +977,11 @@ fn update_snippet_fields(vault: &mut Vault, id: crate::model::Id, fields: &Value
             .map(|value| value as crate::model::Id);
         patch.folder_id = Some(folder);
     }
-    vault
-        .update_snippet(id, patch)
-        .map_err(|error| error.to_string())?;
+    if patch != SnippetPatch::default() {
+        vault
+            .update_snippet(id, patch)
+            .map_err(|error| error.to_string())?;
+    }
     if let Some(content) = fields.get("content").and_then(Value::as_str) {
         let fragment_id = vault
             .snippet(id)
@@ -935,6 +1011,9 @@ fn update_snippet_fields(vault: &mut Vault, id: crate::model::Id, fields: &Value
                 .map_err(|error| error.to_string())?;
         }
     }
+    if let Some(names) = tag_names(fields) {
+        apply_snippet_tags(vault, id, &names)?;
+    }
     Ok(())
 }
 
@@ -963,9 +1042,15 @@ fn update_note_fields(notes: &mut NotesVault, id: crate::model::Id, fields: &Val
             .map(|value| value as crate::model::Id);
         patch.folder_id = Some(folder);
     }
-    notes
-        .update_note(id, patch)
-        .map_err(|error| error.to_string())
+    if patch != NotePatch::default() {
+        notes
+            .update_note(id, patch)
+            .map_err(|error| error.to_string())?;
+    }
+    if let Some(names) = tag_names(fields) {
+        apply_note_tags(notes, id, &names)?;
+    }
+    Ok(())
 }
 
 /// Apply a captured undo batch in reverse order, mirroring massCode's task
@@ -1063,6 +1148,23 @@ fn restore_snippet(vault: &mut Vault, before: &crate::model::Snippet) -> Result<
             },
         )
         .map_err(|error| error.to_string())?;
+    // tag associations are not part of the scalar patch: reconcile them back
+    // to the captured state exactly
+    let wanted: std::collections::HashSet<crate::model::Id> = before.tags.iter().copied().collect();
+    let current: Vec<crate::model::Id> = vault
+        .snippet(before.id)
+        .map(|snippet| snippet.tags.clone())
+        .unwrap_or_default();
+    for tag_id in &current {
+        if !wanted.contains(tag_id) {
+            let _ = vault.remove_tag_from_snippet(before.id, *tag_id);
+        }
+    }
+    for tag_id in &wanted {
+        if !current.contains(tag_id) {
+            let _ = vault.add_tag_to_snippet(before.id, *tag_id);
+        }
+    }
     if let Some(current) = vault.snippet(before.id) {
         let pairs: Vec<(crate::model::Id, crate::model::Id)> = before
             .fragments

@@ -358,3 +358,7 @@ Scripted flow taps Preferences → Appearance → Browse Registry (live fetch of
 ## Drawing tool depth proof
 
 The drawing canvas now covers Excalidraw's shape keyboard map — 2 rectangle, 3 diamond (new), 4 ellipse, 5 arrow, 6 line, 7 freedraw — plus the 0 eraser toggle with radius hit-testing that removes whole intersecting strokes, and Ctrl/Cmd+Z / Ctrl/Cmd+Shift+Z undo-redo over 50-deep stroke snapshots. Diamond elements serialize with Excalidraw's own "diamond" element type so files stay compatible both directions. Honest gaps versus Excalidraw: no selection/move/resize of existing elements, no text or image tools, no stroke color/width pickers.
+
+## AI tag write proof
+
+`ai_tag_write_support` pins massCode's tagNames semantics end-to-end: the `tags` write field is a full replacement set — associations missing from the wanted names are removed (an existing keep association survives, a stale one is dropped), missing tag records are created on demand, and undo reconciles associations back to the captured pre-write state exactly. Tags-only operations pass through the scalar-patch guards both for snippets and notes.

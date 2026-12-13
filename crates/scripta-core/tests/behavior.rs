@@ -5519,3 +5519,64 @@ mod community_themes_support {
         assert_eq!(a, 255);
     }
 }
+
+mod ai_tag_write_support {
+    use scripta_core::{NotesVault, Vault, workspace_ai};
+
+    #[test]
+    fn tag_writes_replace_associations_and_create_missing_tags() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut vault = Vault::open(directory.path().join("code")).unwrap();
+        let mut notes = NotesVault::open(directory.path().join("notes")).unwrap();
+        let mut http = scripta_core::HttpVault::open(directory.path().join("http")).unwrap();
+        let snippet_id = vault.create_snippet("tagged", None, None).unwrap();
+        // seed one existing tag association
+        let existing = vault.create_tag("keep").unwrap();
+        vault.add_tag_to_snippet(snippet_id, existing).unwrap();
+        let stale = vault.create_tag("stale").unwrap();
+        vault.add_tag_to_snippet(snippet_id, stale).unwrap();
+
+        let result = workspace_ai::execute_workspace_write(
+            &mut vault,
+            &mut notes,
+            &mut http,
+            "propose_workspace_changes",
+            &serde_json::json!({
+                "operations": [{
+                    "kind": "item",
+                    "space": "code",
+                    "action": "update",
+                    "id": snippet_id,
+                    "fields": { "tags": ["keep", "fresh"] }
+                }]
+            }).to_string(),
+        );
+        assert!(result.result.get("error").is_none(), "write failed: {}", result.result);
+        let names: Vec<String> = vault
+            .snippet(snippet_id)
+            .unwrap()
+            .tags
+            .iter()
+            .filter_map(|id| vault.tags().iter().find(|tag| tag.id == *id))
+            .map(|tag| tag.name.clone())
+            .collect();
+        assert!(names.contains(&"keep".to_string()), "keep stays: {names:?}");
+        assert!(names.contains(&"fresh".to_string()), "fresh created+added: {names:?}");
+        assert!(!names.contains(&"stale".to_string()), "stale removed: {names:?}");
+        assert!(vault.tags().iter().any(|tag| tag.name == "fresh"), "tag record created");
+
+        // undo restores the original association set
+        let undone = workspace_ai::apply_undo(&mut vault, &mut notes, &mut http, &result.undo);
+        assert!(undone >= 1);
+        let names: Vec<String> = vault
+            .snippet(snippet_id)
+            .unwrap()
+            .tags
+            .iter()
+            .filter_map(|id| vault.tags().iter().find(|tag| tag.id == *id))
+            .map(|tag| tag.name.clone())
+            .collect();
+        assert!(names.contains(&"stale".to_string()), "undo restores stale: {names:?}");
+        assert!(!names.contains(&"fresh".to_string()), "undo drops fresh: {names:?}");
+    }
+}
