@@ -761,6 +761,61 @@ fn folder_icon_el(
     icon(&icons::FOLDER, size).color(fallback_color).into()
 }
 
+
+/// massCode's unicode emoji catalog (unicode-emoji v2.8.0 data, exact upstream
+/// set) with upstream's category mapping and keyword format.
+pub mod emoji_catalog {
+    use serde::Deserialize;
+    use std::sync::OnceLock;
+
+    #[derive(Deserialize)]
+    struct RawEmoji {
+        e: String,
+        c: String,
+        d: String,
+        k: String,
+    }
+
+    pub struct EmojiEntry {
+        pub emoji: String,
+        pub category: &'static str,
+        pub keywords: String,
+    }
+
+    fn map_category(raw: &str) -> &'static str {
+        match raw {
+            "face-emotion" | "person-people" => "people",
+            "animals-nature" => "nature",
+            "food-drink" => "food",
+            "activities-events" => "activities",
+            "travel-places" => "travel",
+            "objects" => "objects",
+            "symbols" => "symbols",
+            "flags" => "flags",
+            _ => "symbols",
+        }
+    }
+
+    pub const EMOJI_CATEGORIES: &[&str] = &[
+        "people", "nature", "food", "activities", "travel", "objects", "symbols", "flags",
+    ];
+
+    pub fn emojis() -> &'static [EmojiEntry] {
+        static DATA: OnceLock<Vec<EmojiEntry>> = OnceLock::new();
+        DATA.get_or_init(|| {
+            let raw: Vec<RawEmoji> =
+                serde_json::from_str(include_str!("../assets/emojis.json")).expect("emoji catalog json");
+            raw.into_iter()
+                .map(|entry| EmojiEntry {
+                    emoji: entry.e,
+                    category: map_category(&entry.c),
+                    keywords: format!("{} {}", entry.d, entry.k).to_lowercase(),
+                })
+                .collect()
+        })
+    }
+}
+
 fn custom_folder_icon_pixels(
     cache: &rune::ImageCache,
     folder_dir: &std::path::Path,
@@ -1974,10 +2029,17 @@ enum IconPickerSpace {
     Http,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum IconPickerTab {
+    Icons,
+    Emoji,
+}
+
 struct IconPickerState {
     space: IconPickerSpace,
     folder_id: Id,
     index: usize,
+    tab: IconPickerTab,
 }
 
 struct State {
@@ -4118,6 +4180,7 @@ impl State {
             space,
             folder_id,
             index: 0,
+            tab: IconPickerTab::Icons,
         });
         self.icon_picker_query.replace_text("");
         tx.focus("icon-picker-search", true);
@@ -4144,6 +4207,31 @@ impl State {
                     .map(|name| ("lucide", *name)),
             )
             .collect()
+    }
+
+    fn emoji_picker_matches(&self) -> Vec<&'static emoji_catalog::EmojiEntry> {
+        if self.icon_picker.is_none() {
+            return Vec::new();
+        }
+        let query = self.icon_picker_query.text.trim().to_lowercase();
+        emoji_catalog::emojis()
+            .iter()
+            .filter(|entry| {
+                query.is_empty() || entry.emoji.contains(&query) || entry.keywords.contains(&query)
+            })
+            .collect()
+    }
+
+    fn apply_icon_picker_emoji(&mut self, emoji: &str) {
+        let Some(picker) = self.icon_picker.take() else {
+            return;
+        };
+        let value = Some(format!("emoji:{emoji}"));
+        match picker.space {
+            IconPickerSpace::Code => self.set_folder_icon(picker.folder_id, value),
+            IconPickerSpace::Notes => self.set_note_folder_icon(picker.folder_id, value),
+            IconPickerSpace::Http => self.set_http_folder_icon(picker.folder_id, value),
+        }
     }
 
     fn apply_icon_picker_icon(&mut self, source: &str, name: &str) {
@@ -33519,18 +33607,38 @@ fn http_cookie_dialog_overlay(s: &State, window_width: f32, window_height: f32) 
 
 fn icon_picker_overlay(s: &State, window_width: f32, window_height: f32) -> Option<El> {
     let picker = s.icon_picker.as_ref()?;
-    let all_matches = s.icon_picker_matches();
-    let total = all_matches.len();
-    let matches: Vec<(&'static str, &'static str)> = all_matches.into_iter().take(96).collect();
     let columns = 8usize;
     let cell = 40.0f32;
-    let selected = if matches.is_empty() {
+    let emoji_mode = picker.tab == IconPickerTab::Emoji;
+
+    // shared match math per tab
+    let icon_all = s.icon_picker_matches();
+    let icon_total = icon_all.len();
+    let icon_matches: Vec<(&'static str, &'static str)> =
+        icon_all.into_iter().take(96).collect();
+    let emoji_all_count = if emoji_mode {
+        s.emoji_picker_matches().len()
+    } else {
+        0
+    };
+    let emoji_matches: Vec<&emoji_catalog::EmojiEntry> = if emoji_mode {
+        s.emoji_picker_matches().into_iter().take(96).collect()
+    } else {
+        Vec::new()
+    };
+    let match_count = if emoji_mode {
+        emoji_matches.len()
+    } else {
+        icon_matches.len()
+    };
+    let selected = if match_count == 0 {
         None
     } else {
-        Some(picker.index.min(matches.len() - 1))
+        Some(picker.index.min(match_count - 1))
     };
+
     let mut grid = col().key("icon-picker-grid").w_full().gap(2.0);
-    if matches.is_empty() {
+    if match_count == 0 {
         grid = grid.child(
             row()
                 .key("icon-picker-empty")
@@ -33539,51 +33647,135 @@ fn icon_picker_overlay(s: &State, window_width: f32, window_height: f32) -> Opti
                 .child(text("No icons match").font(type_::BODY).color(MC.faint)),
         );
     }
-    for (row_index, chunk) in matches.chunks(columns).enumerate() {
-        let mut line = row().key(format!("icon-picker-row-{row_index}")).w_full().gap(2.0);
-        for (column, (source, name)) in chunk.iter().enumerate() {
-            let index = row_index * columns + column;
-            let picked = selected == Some(index);
-            let icon_source = *source;
-            let icon_name = *name;
-            let cell_el = {
-                let svg = match icon_source {
-                    "lucide" => folder_icon_catalog::lucide_icon_svg(icon_name)
-                        .map(|svg| String::from_utf8_lossy(svg).replace("currentColor", &color_hex(MC.text)).into_bytes()),
-                    _ => folder_icon_catalog::material_icon_svg(icon_name).map(|svg| svg.to_vec()),
-                };
-                let inner: El = if let (Some(cache), Some(svg)) = (s.image_cache.as_ref(), svg) {
-                    let image = cache.svg(svg, 44.0, 1.0);
-                    if image.error().is_none() && !image.is_not_found() {
+
+    if emoji_mode {
+        // upstream emoji rows: category headers + chunks of 8 per category
+        for category in emoji_catalog::EMOJI_CATEGORIES {
+            let mut indexed: Vec<(usize, &emoji_catalog::EmojiEntry)> = Vec::new();
+            for (index, entry) in emoji_matches.iter().enumerate() {
+                if entry.category == *category {
+                    indexed.push((index, entry));
+                }
+            }
+            if indexed.is_empty() {
+                continue;
+            }
+            grid = grid.child(
+                row()
+                    .key(format!("emoji-cat-{category}"))
+                    .w_full()
+                    .h(20.0)
+                    .px(2.0)
+                    .center_y()
+                    .child(
+                        text(category.to_string())
+                            .font(type_::LABEL)
+                            .color(MC.faint),
+                    ),
+            );
+            for (row_index, chunk) in indexed.chunks(columns).enumerate() {
+                let mut line = row()
+                    .key(format!("emoji-row-{category}-{row_index}"))
+                    .w_full()
+                    .gap(2.0);
+                for (index, entry) in chunk {
+                    let index = *index;
+                    let picked = selected == Some(index);
+                    let emoji_char = entry.emoji.clone();
+                    line = line.child(
                         el()
-                            .size(22.0, 22.0)
-                            .pixels_fit(image.pixels(), rune::SurfaceFit::Fit)
-                            .into()
+                            .key(format!("icon-picker-cell-{index}"))
+                            .role("button")
+                            .label(format!("{} emoji folder icon", entry.keywords))
+                            .focusable(true)
+                            .size(cell, cell)
+                            .center()
+                            .radius(6.0)
+                            .fill(if picked { MC.selected } else { Color::TRANSPARENT })
+                            .hover(MC.hover)
+                            .on_press(move |s: &mut State, _: &mut Tx| {
+                                s.apply_icon_picker_emoji(&emoji_char);
+                            })
+                            .child(text(entry.emoji.clone()).font(type_::TITLE)),
+                    );
+                }
+                grid = grid.child(line);
+            }
+        }
+    } else {
+        for (row_index, chunk) in icon_matches.chunks(columns).enumerate() {
+            let mut line = row().key(format!("icon-picker-row-{row_index}")).w_full().gap(2.0);
+            for (column, (source, name)) in chunk.iter().enumerate() {
+                let index = row_index * columns + column;
+                let picked = selected == Some(index);
+                let icon_source = *source;
+                let icon_name = *name;
+                let cell_el = {
+                    let svg = match icon_source {
+                        "lucide" => folder_icon_catalog::lucide_icon_svg(icon_name)
+                            .map(|svg| String::from_utf8_lossy(svg).replace("currentColor", &color_hex(MC.text)).into_bytes()),
+                        _ => folder_icon_catalog::material_icon_svg(icon_name).map(|svg| svg.to_vec()),
+                    };
+                    let inner: El = if let (Some(cache), Some(svg)) = (s.image_cache.as_ref(), svg) {
+                        let image = cache.svg(svg, 44.0, 1.0);
+                        if image.error().is_none() && !image.is_not_found() {
+                            el()
+                                .size(22.0, 22.0)
+                                .pixels_fit(image.pixels(), rune::SurfaceFit::Fit)
+                                .into()
+                        } else {
+                            icon(&icons::FOLDER, 20.0).color(MC.muted).into()
+                        }
                     } else {
                         icon(&icons::FOLDER, 20.0).color(MC.muted).into()
-                    }
-                } else {
-                    icon(&icons::FOLDER, 20.0).color(MC.muted).into()
+                    };
+                    el()
+                        .key(format!("icon-picker-cell-{index}"))
+                        .role("button")
+                        .label(format!("{icon_name} folder icon"))
+                        .focusable(true)
+                        .size(cell, cell)
+                        .center()
+                        .radius(6.0)
+                        .fill(if picked { MC.selected } else { Color::TRANSPARENT })
+                        .hover(MC.hover)
+                        .on_press(move |s: &mut State, _: &mut Tx| {
+                            s.apply_icon_picker_icon(icon_source, icon_name);
+                        })
+                        .child(inner)
                 };
-                el()
-                    .key(format!("icon-picker-cell-{index}"))
-                    .role("button")
-                    .label(format!("{icon_name} folder icon"))
-                    .focusable(true)
-                    .size(cell, cell)
-                    .center()
-                    .radius(6.0)
-                    .fill(if picked { MC.selected } else { Color::TRANSPARENT })
-                    .hover(MC.hover)
-                    .on_press(move |s: &mut State, _: &mut Tx| {
-                        s.apply_icon_picker_icon(icon_source, icon_name);
-                    })
-                    .child(inner)
-            };
-            line = line.child(cell_el);
+                line = line.child(cell_el);
+            }
+            grid = grid.child(line);
         }
-        grid = grid.child(line);
     }
+
+    let tab_button = |label: &'static str, tab: IconPickerTab, active: bool| {
+        el()
+            .key(format!("icon-picker-tab-{label}"))
+            .role("button")
+            .label(format!("{label} tab"))
+            .focusable(true)
+            .h(24.0)
+            .px(10.0)
+            .center()
+            .radius(5.0)
+            .fill(if active { MC.selected } else { Color::TRANSPARENT })
+            .hover(MC.hover)
+            .on_press(move |s: &mut State, tx: &mut Tx| {
+                if let Some(picker) = s.icon_picker.as_mut() {
+                    picker.tab = tab;
+                    picker.index = 0;
+                }
+                tx.focus("icon-picker-search", true);
+            })
+            .child(
+                text(label)
+                    .font(type_::BODY)
+                    .color(if active { MC.text_strong } else { MC.muted }),
+            )
+    };
+
     let height = 420.0f32.min(window_height - 80.0);
     let width = (columns as f32 * (cell + 2.0)) + 28.0;
     let dialog = col()
@@ -33622,7 +33814,16 @@ fn icon_picker_overlay(s: &State, window_width: f32, window_height: f32) -> Opti
                             &mut s.icon_picker_query
                         })
                         .on_input_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
-                            let len = s.icon_picker_matches().len().min(96);
+                            let emoji_mode = s
+                                .icon_picker
+                                .as_ref()
+                                .map(|picker| picker.tab == IconPickerTab::Emoji)
+                                .unwrap_or(false);
+                            let len = if emoji_mode {
+                                s.emoji_picker_matches().len().min(96)
+                            } else {
+                                s.icon_picker_matches().len().min(96)
+                            };
                             let columns = 8usize;
                             match ev.key {
                                 Key::Escape => {
@@ -33659,9 +33860,17 @@ fn icon_picker_overlay(s: &State, window_width: f32, window_height: f32) -> Opti
                                         .as_ref()
                                         .map(|picker| picker.index.min(len - 1))
                                         .unwrap_or(0);
-                                    let matches = s.icon_picker_matches();
-                                    if let Some((source, name)) = matches.get(index).copied() {
-                                        s.apply_icon_picker_icon(source, name);
+                                    if emoji_mode {
+                                        let matches = s.emoji_picker_matches();
+                                        if let Some(entry) = matches.get(index) {
+                                            let emoji = entry.emoji.clone();
+                                            s.apply_icon_picker_emoji(&emoji);
+                                        }
+                                    } else {
+                                        let matches = s.icon_picker_matches();
+                                        if let Some((source, name)) = matches.get(index).copied() {
+                                            s.apply_icon_picker_icon(source, name);
+                                        }
                                     }
                                     let _ = tx;
                                     true
@@ -33670,6 +33879,17 @@ fn icon_picker_overlay(s: &State, window_width: f32, window_height: f32) -> Opti
                             }
                         }),
                 ),
+        )
+        .child(
+            row()
+                .key("icon-picker-tabs")
+                .w_full()
+                .h(32.0)
+                .px(10.0)
+                .center_y()
+                .gap(4.0)
+                .child(tab_button("Icons", IconPickerTab::Icons, !emoji_mode))
+                .child(tab_button("Emoji", IconPickerTab::Emoji, emoji_mode)),
         )
         .child(
             col()
@@ -33690,10 +33910,16 @@ fn icon_picker_overlay(s: &State, window_width: f32, window_height: f32) -> Opti
                 .px(12.0)
                 .center_y()
                 .child(
-                    text(if total > 96 {
-                        format!("first 96 of {total} icons — refine the search")
+                    text(if emoji_mode {
+                        if emoji_all_count > 96 {
+                            format!("first 96 of {emoji_all_count} emojis — refine the search")
+                        } else {
+                            format!("{emoji_all_count} emojis")
+                        }
+                    } else if icon_total > 96 {
+                        format!("first 96 of {icon_total} icons — refine the search")
                     } else {
-                        format!("{total} icons")
+                        format!("{icon_total} icons")
                     })
                     .font(type_::LABEL)
                     .color(MC.faint),
