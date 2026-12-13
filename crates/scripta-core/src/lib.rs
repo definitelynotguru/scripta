@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 pub mod community_themes;
+pub mod currency;
 #[allow(unused_imports)]
 pub use community_themes::CommunityThemes;
 pub mod diff;

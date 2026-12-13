@@ -3032,6 +3032,24 @@ impl State {
         });
         state.load_http_editor();
         state.load_http_environment_editor();
+        {
+            // mirror massCode's currency service: resolve fiat+crypto rates in
+            // the background, publish them to the math evaluator, and wake a
+            // frame so open sheets re-render with live conversions.
+            let root = state.root.clone();
+            std::thread::spawn(move || {
+                if let Some(cache) = scripta_core::currency::resolve_currency_rates(&root) {
+                    scripta_core::currency::set_active_currency_rates(cache.rates);
+                    if let Some(waker) = REMOTE_IMAGE_WAKER
+                        .lock()
+                        .expect("remote image waker")
+                        .as_ref()
+                    {
+                        waker();
+                    }
+                }
+            });
+        }
         state.load_math_editor();
         state.drawing_selected = persisted
             .selected_drawing

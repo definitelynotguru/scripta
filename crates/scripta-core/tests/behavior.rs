@@ -1483,6 +1483,42 @@ fn math_notebook_persists_sheets_and_evaluates_variables() {
     assert!(temp.path().join("math/.state.yaml").exists());
 }
 
+
+#[test]
+fn math_currency_conversion_uses_live_rates() {
+    // upstream normalizes rates to per-USD units with USD pinned at 1
+    let mut rates = std::collections::BTreeMap::new();
+    rates.insert("USD".to_string(), 1.0);
+    rates.insert("EUR".to_string(), 0.92);
+    rates.insert("GBP".to_string(), 0.79);
+    rates.insert("BTC".to_string(), 0.00001);
+    scripta_core::currency::set_active_currency_rates(rates);
+
+    let eval = |source: &str| scripta_core::evaluate_math_lines(source).remove(0).output;
+
+    // fiat conversion pivots through the per-USD table
+    assert_eq!(eval("100 USD to EUR"), "92 EUR");
+
+    // symbol and word rewrites feed the same conversion pipeline
+    assert_eq!(eval("$100 to EUR"), "92 EUR");
+    assert_eq!(eval("100 dollars to EUR"), "92 EUR");
+
+    // cross-currency non-USD pairs pivot through the canonical base
+    let output = eval("100 EUR to GBP");
+    assert!(output.starts_with("85.86956521"), "got {output}");
+    assert!(output.ends_with(" GBP"));
+
+    // crypto codes convert through the inverted CoinGecko table
+    assert_eq!(eval("100000 USD to BTC"), "1 BTC");
+
+    // pounds stay mass in a weight context rather than rewriting to GBP
+    let output = eval("5 pounds to kg");
+    assert!(output.starts_with("2.26796185"), "got {output}");
+
+    // outside conversions currency markers strip so arithmetic stays numeric
+    assert_eq!(eval("$100 + $50"), "150");
+}
+
 #[test]
 fn math_highlight_tokens_match_masscode_classification() {
     use scripta_core::{MathHighlightKind, math_highlight_tokens};

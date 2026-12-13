@@ -666,6 +666,13 @@ fn unit_factor(unit: &str) -> Option<(f64, &'static str)> {
     })
 }
 
+/// Currency codes resolve through the live rates table as a `currency`
+/// dimension whose canonical base is the US dollar: since rates are units
+/// per USD, the canonical factor is `1 / rate`.
+fn conversion_currency_factor(unit: &str) -> Option<(f64, &'static str)> {
+    crate::currency::currency_rate(unit).map(|rate| (1.0 / rate, "currency"))
+}
+
 fn temperature_to_celsius(value: f64, unit: &str) -> Option<f64> {
     match unit.to_ascii_lowercase().as_str() {
         "c" | "celsius" | "°c" => Some(value),
@@ -713,8 +720,10 @@ fn evaluate_unit_conversion(
                 .ok_or_else(|| format!("cannot convert {source_unit} to {target_unit}")),
         );
     }
-    let (source_factor, source_kind) = unit_factor(source_unit)?;
-    let (target_factor, target_kind) = unit_factor(target_unit)?;
+    let (source_factor, source_kind) = unit_factor(source_unit)
+        .or_else(|| conversion_currency_factor(source_unit))?;
+    let (target_factor, target_kind) = unit_factor(target_unit)
+        .or_else(|| conversion_currency_factor(target_unit))?;
     if source_kind != target_kind {
         return Some(Err(format!(
             "cannot convert {source_unit} to {target_unit}"
@@ -724,8 +733,102 @@ fn evaluate_unit_conversion(
     Some(Ok(format!("{} {}", format_number(converted), target_unit)))
 }
 
+/// Pre-currency-support behavior for non-conversion lines: drop currency
+/// symbols and words so money arithmetic still evaluates numerically.
+fn rewrite_currency_strip(expression: String) -> String {
+    let mut output = expression;
+    output = Regex::new(r"(?i)(?:US\$|NZ\$|CA\$|C\$|AU\$|A\$|HK\$|S\$|NT\$|R\$|\$|\u{20ac}|\u{00a3}|\u{00a5}|\u{20bd}|\u{20b4}|\u{20a9}|\u{20b9})\s*(\d+(?:\.\d+)?)")
+        .expect("currency symbol strip regex")
+        .replace_all(&output, "$1")
+        .into_owned();
+    output = Regex::new(r"(?i)(\d+(?:\.\d+)?)\s+(dollars?|euros?|pounds?|roubles?|rubles?|yen|yuan|rupees?|reais|real|pesos?|usd|eur|gbp)\b")
+        .expect("currency word strip regex")
+        .replace_all(&output, "$1")
+        .into_owned();
+    output
+}
+
+/// massCode's currency rewrite pair: symbol-prefix amounts become
+/// `<amount> <CODE>` (`$100` -> `100 USD`, `R$5` -> `5 BRL`), then currency
+/// word names rewrite likewise, except `pound(s)` in a weight context where
+/// the mass unit wins. Ordered exactly like upstream so multi-char symbols
+/// match before the bare `$`.
+fn rewrite_currency(expression: String) -> String {
+    const SYMBOLS: &[(&str, &str)] = &[
+        ("US$", "USD"),
+        ("NZ$", "NZD"),
+        ("CA$", "CAD"),
+        ("C$", "CAD"),
+        ("AU$", "AUD"),
+        ("A$", "AUD"),
+        ("HK$", "HKD"),
+        ("S$", "SGD"),
+        ("NT$", "TWD"),
+        ("R$", "BRL"),
+        ("$", "USD"),
+        ("\u{20ac}", "EUR"),
+        ("\u{00a3}", "GBP"),
+        ("\u{00a5}", "JPY"),
+        ("\u{20bd}", "RUB"),
+        ("\u{20b4}", "UAH"),
+        ("\u{20a9}", "KRW"),
+        ("\u{20b9}", "INR"),
+    ];
+    const WORDS: &[(&str, &str)] = &[
+        ("dollars?", "USD"),
+        ("euros?", "EUR"),
+        ("pounds?", "GBP"),
+        ("roubles?", "RUB"),
+        ("rubles?", "RUB"),
+        ("yen", "JPY"),
+        ("yuan", "CNY"),
+        ("rupees?", "INR"),
+        ("reais", "BRL"),
+        ("real", "BRL"),
+        ("pesos?", "MXN"),
+    ];
+    let mut output = expression;
+    for (symbol, code) in SYMBOLS {
+        let escaped = regex::escape(symbol);
+        let pattern = format!("{escaped}\\s*(\\d+(?:\\.\\d+)?)\\b");
+        output = Regex::new(&pattern)
+            .expect("currency symbol regex")
+            .replace_all(&output, format!("$1 {code}").as_str())
+            .into_owned();
+    }
+    let weight_context = Regex::new(r"(?i)\b(?:lb|lbs|kg|gram|grams|ounce|ounces|tonne|tonnes|stone|stones|centner|centners|carat|carats)\b")
+        .expect("weight context regex")
+        .is_match(&output);
+    for (word, code) in WORDS {
+        let pattern = format!("(?i)(\\d+(?:\\.\\d+)?)\\s+({word})\\b");
+        let regex = Regex::new(&pattern).expect("currency word regex");
+        output = regex
+            .replace_all(&output, |captures: &regex::Captures| {
+                let word_text = captures.get(2).map(|m| m.as_str()).unwrap_or("");
+                if weight_context
+                    && matches!(word_text.to_ascii_lowercase().as_str(), "pound" | "pounds")
+                {
+                    return captures.get(0).map(|m| m.as_str()).unwrap_or("").to_string();
+                }
+                format!("{} {code}", captures.get(1).map(|m| m.as_str()).unwrap_or(""))
+            })
+            .into_owned();
+    }
+    output
+}
+
 fn rewrite_math_expression(expression: &str) -> String {
     let mut output = expression.trim().to_string();
+    if Regex::new(r"(?i)\s(?:to|into|as)\s")
+        .expect("conversion operator regex")
+        .is_match(&output)
+    {
+        output = rewrite_currency(output);
+    } else {
+        // evalexpr has no unit values, so outside conversions currency
+        // markers strip away and arithmetic keeps the plain numeric result.
+        output = rewrite_currency_strip(output);
+    }
     let replacements = [
         (r"(?i)\bmultiplied by\b", "*"),
         (r"(?i)\bdivide by\b", "/"),
@@ -776,14 +879,6 @@ fn rewrite_math_expression(expression: &str) -> String {
     output = Regex::new(r"(?i)([-+]?\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)%")
         .expect("minus percent regex")
         .replace_all(&output, "($1) * (1.0 - ($2) / 100.0)")
-        .into_owned();
-    output = Regex::new(r"(?i)\$(\d+(?:\.\d+)?)")
-        .expect("dollar regex")
-        .replace_all(&output, "$1")
-        .into_owned();
-    output = Regex::new(r"(?i)(\d+(?:\.\d+)?)\s+(dollars?|usd|euros?|eur)\b")
-        .expect("currency words regex")
-        .replace_all(&output, "$1")
         .into_owned();
     output = Regex::new(r"(^|[^0-9.])(\d+)\s*/\s*(\d+)([^0-9.]|$)")
         .expect("integer division regex")
@@ -1456,6 +1551,8 @@ pub fn evaluate_math_lines(source: &str) -> Vec<MathLineResult> {
             evaluated.push(index + 1, output, error);
             continue;
         }
+        let currency_rewritten = rewrite_currency(expression.to_string());
+        let expression = currency_rewritten.as_str();
         if let Some(result) = evaluate_unit_conversion(expression, &mut context) {
             let (output, error) = match result {
                 Ok(output) => (output, false),
