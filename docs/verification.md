@@ -399,6 +399,15 @@ The update pipeline is real end-to-end: v0.1.0 is published on GitHub releases w
 
 `fixtures/scripts/drawing-zoom-flow.json` draws a rectangle, zooms in one wheel step anchored at the pointer, and draws a second rectangle at fixed screen coordinates. The second element's file coordinates match the pointer-anchored transform math exactly ((140+26.4)/1.12 = 148.5714, (366+28.32)/1.12 = 352.0714 — the file holds 148.57142639160156/352.0714416503906), proving screen→canvas conversion, anchored zoom, and serialization end-to-end. Wheel zoom is pointer-anchored (0.25–4×); dragging empty space in selection mode pans. Documented limitation: overlaid text elements do not scale their font size with zoom, matching neither Excalidraw's canvas scaling nor its DOM-text behavior — positions track correctly, glyph size does not.
 
+## Editor multi-caret proof
+
+`fixtures/scripts/editor-multicaret-flow.json` types `foo bar foo bar foo` into a snippet, presses
+Ctrl+D three times, then types `zzz`. The persisted fragment becomes exactly `zzz bar zzz bar zzz`:
+the first chord selects the word at the caret, each subsequent chord adds the next occurrence as a
+live caret, and typing replaces all selections simultaneously — CodeMirror's
+`allowMultipleSelections` behavior that massCode enables. Ctrl+Alt+Up/Down add line-wise carets and
+Escape collapses extra carets through the same bindings.
+
 ## Drawing embedded images proof
 
 `fixtures/scripts/drawing-image-paste-flow.json` (capture `docs/assets/drawing-image.png`)

@@ -15389,6 +15389,22 @@ fn detail(s: &State) -> El {
         )
         .on_edit(|s: &mut State| &mut s.editor)
         .on_input_key(|s: &mut State, ev: &KeyEvent, _: &mut Tx| {
+            // CodeMirror-parity multi-caret chords: Ctrl/Cmd+D grows the selection onto the next
+            // occurrence, Ctrl+Alt+Up/Down add carets line-wise, Escape collapses extra carets
+            if ev.edit_command() == Some('d') {
+                return s.editor.add_next_occurrence();
+            }
+            if ev.mods.ctrl && ev.mods.alt && matches!(ev.key, Key::Down | Key::Up) {
+                let added = if ev.key == Key::Down {
+                    s.editor.add_caret_below(None)
+                } else {
+                    s.editor.add_caret_above(None)
+                };
+                return added;
+            }
+            if ev.key == Key::Escape && s.editor.has_extra_carets() {
+                return s.editor.clear_extra_carets();
+            }
             let Key::Text(typed) = &ev.key else {
                 return false;
             };
