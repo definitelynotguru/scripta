@@ -39,6 +39,7 @@ mod prompt_history;
 mod i18n;
 pub mod locale_data;
 pub mod terminal_text;
+pub mod json_diff;
 mod semantic;
 mod snippet_import;
 mod vault;

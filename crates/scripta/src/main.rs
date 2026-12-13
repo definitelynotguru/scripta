@@ -2140,6 +2140,12 @@ struct State {
     community_registry_status: String,
     community_search: TextEdit,
     community_filter: usize,
+    diff_nodes: Vec<scripta_core::json_diff::DiffNode>,
+    diff_expanded: BTreeMap<String, bool>,
+    diff_filter_added: bool,
+    diff_filter_removed: bool,
+    diff_filter_modified: bool,
+    diff_error: String,
     community_installed: Vec<(String, String)>,
     community_error: String,
     semantic_status: String,
@@ -2840,6 +2846,12 @@ impl State {
             community_registry_status: String::new(),
             community_search: TextEdit::new(""),
             community_filter: 0,
+            diff_nodes: Vec::new(),
+            diff_expanded: BTreeMap::new(),
+            diff_filter_added: false,
+            diff_filter_removed: false,
+            diff_filter_modified: false,
+            diff_error: String::new(),
             community_installed: Vec::new(),
             community_error: String::new(),
             ai_store: None,
@@ -8130,6 +8142,34 @@ Current vault context:
     }
 
     fn run_tool(&mut self) {
+        if self.tool_selected == 18 {
+            let left_text = self.tool_input.text.trim().to_string();
+            let right_text = self.tool_secret_input.text.trim().to_string();
+            self.diff_nodes.clear();
+            self.diff_error.clear();
+            if left_text.is_empty() || right_text.is_empty() {
+                self.tool_output.text.clear();
+                return;
+            }
+            let left = serde_json::from_str::<serde_json::Value>(&left_text);
+            let right = serde_json::from_str::<serde_json::Value>(&right_text);
+            match (left, right) {
+                (Err(left_error), Err(_)) => {
+                    self.diff_error = format!("left JSON error: {left_error}");
+                }
+                (Err(left_error), Ok(_)) => {
+                    self.diff_error = format!("left JSON error: {left_error}");
+                }
+                (Ok(_), Err(right_error)) => {
+                    self.diff_error = format!("right JSON error: {right_error}");
+                }
+                (Ok(left), Ok(right)) => {
+                    self.diff_nodes = scripta_core::json_diff::diff_json_trees(&left, &right);
+                }
+            }
+            self.tool_output.text.clear();
+            return;
+        }
         let output = if self.tool_selected == 17 {
             let count = self.tool_lorem_count.text.trim().parse::<usize>().unwrap_or(10).min(1000);
             let lorem_type = match self.tool_lorem_type {
@@ -30026,6 +30066,303 @@ fn settings_space(s: &State) -> El {
         )
 }
 
+
+use scripta_core::json_diff::{ChangeType as DiffChange, DiffNode, NodeType as DiffNodeType};
+
+struct DiffFlatRow {
+    path: String,
+    key: String,
+    depth: usize,
+    change_type: DiffChange,
+    hidden: bool,
+    expandable: bool,
+    expanded: bool,
+    content: String,
+    closing: bool,
+}
+
+fn diff_value_string(value: Option<&serde_json::Value>) -> String {
+    match value {
+        Some(value) => serde_json::to_string(value).unwrap_or_default(),
+        None => String::new(),
+    }
+}
+
+fn diff_node_expanded(s: &State, node: &DiffNode, depth: usize) -> bool {
+    if node.has_visible_descendant {
+        return true;
+    }
+    let stored = s.diff_expanded.get(&node.path).copied();
+    if depth == 0 {
+        stored.unwrap_or(true)
+    } else {
+        stored.unwrap_or(false)
+    }
+}
+
+fn flatten_diff_nodes(
+    s: &State,
+    nodes: &[DiffNode],
+    side_left: bool,
+    depth: usize,
+    rows: &mut Vec<DiffFlatRow>,
+) {
+    for node in nodes {
+        let hidden = (node.change_type == DiffChange::Added && side_left)
+            || (node.change_type == DiffChange::Removed && !side_left);
+        let expandable = !node.children.is_empty();
+        let expanded = diff_node_expanded(s, node, depth);
+        let value = if side_left {
+            node.left_value.as_ref()
+        } else {
+            node.right_value.as_ref()
+        };
+        let content = if hidden {
+            "-".to_string()
+        } else if expandable {
+            if expanded {
+                if node.node_type == DiffNodeType::Array { "[" } else { "{" }.to_string()
+            } else {
+                format!(
+                    "{}{}{}",
+                    if node.node_type == DiffNodeType::Array { "[" } else { "{" },
+                    node.children.len(),
+                    if node.node_type == DiffNodeType::Array { "]" } else { "}" },
+                )
+            }
+        } else {
+            diff_value_string(value)
+        };
+        rows.push(DiffFlatRow {
+            path: node.path.clone(),
+            key: node.key.clone(),
+            depth,
+            change_type: node.change_type,
+            hidden,
+            expandable,
+            expanded,
+            content,
+            closing: false,
+        });
+        if expandable && expanded {
+            flatten_diff_nodes(s, &node.children, side_left, depth + 1, rows);
+            rows.push(DiffFlatRow {
+                path: format!("{}-close", node.path),
+                key: String::new(),
+                depth,
+                change_type: node.change_type,
+                hidden,
+                expandable: false,
+                expanded: true,
+                content: if node.node_type == DiffNodeType::Array { "]" } else { "}" }.to_string(),
+                closing: true,
+            });
+        }
+    }
+}
+
+fn diff_pane(s: &State, side_left: bool) -> El {
+    use scripta_core::json_diff::filter_nodes;
+    let filtered = filter_nodes(
+        &s.diff_nodes,
+        s.diff_filter_added,
+        s.diff_filter_removed,
+        s.diff_filter_modified,
+    );
+    let mut flat = Vec::new();
+    flatten_diff_nodes(s, &filtered, side_left, 0, &mut flat);
+    let added_bg = rgb(35, 82, 62);
+    let removed_bg = rgb(94, 44, 50);
+    let modified_bg = rgb(90, 82, 38);
+    let pane = if side_left { "left" } else { "right" };
+    let mut rows_col = col()
+        .key(format!("diff-{pane}-rows"))
+        .w_full()
+        .gap(0.0)
+        .px(4.0)
+        .py(6.0);
+    for row_data in flat {
+        let bg = if row_data.hidden {
+            None
+        } else {
+            match row_data.change_type {
+                DiffChange::Added => Some(added_bg),
+                DiffChange::Removed => Some(removed_bg),
+                DiffChange::Modified => Some(modified_bg),
+                DiffChange::Unchanged => None,
+            }
+        };
+        let indent = if row_data.closing {
+            row_data.depth as f32 * 16.0 + 24.0
+        } else {
+            row_data.depth as f32 * 16.0 + 4.0
+        };
+        let mut row_el = row()
+            .key(format!("diff-{pane}-{}", row_data.path))
+            .w_full()
+            .center_y()
+            .h(20.0)
+            .pl(indent)
+            .gap(2.0);
+        if let Some(bg) = bg {
+            row_el = row_el.fill(bg);
+        }
+        if row_data.closing {
+            rows_col = rows_col.child(
+                row_el.child(
+                    text(row_data.content.clone())
+                        .font(type_::BODY.mono())
+                        .color(MC.faint),
+                ),
+            );
+            continue;
+        }
+        if row_data.expandable {
+            let path = row_data.path.clone();
+            let chevron = if row_data.expanded { "▾" } else { "▸" };
+            row_el = row_el.child(
+                row()
+                    .key(format!("diff-toggle-{}", row_data.path))
+                    .role("button")
+                    .label(format!("Toggle {}", row_data.path))
+                    .focusable(true)
+                    .w(16.0)
+                    .center()
+                    .on_press(move |s: &mut State, _: &mut Tx| {
+                        let current = s.diff_expanded.get(&path).copied();
+                        let default = current.unwrap_or(false);
+                        // upstream toggles the stored value from its current
+                        // effective state; the effective default differs by
+                        // depth, so read the rendered expansion instead.
+                        let _ = default;
+                        let effective = {
+                            // recompute effective expansion for the toggled node
+                            fn find_depth(nodes: &[DiffNode], path: &str, depth: usize) -> Option<usize> {
+                                for node in nodes {
+                                    if node.path == path {
+                                        return Some(depth);
+                                    }
+                                    if let Some(found) = find_depth(&node.children, path, depth + 1) {
+                                        return Some(found);
+                                    }
+                                }
+                                None
+                            }
+                            let depth = find_depth(&s.diff_nodes, &path, 0).unwrap_or(0);
+                            let node_expanded = s
+                                .diff_expanded
+                                .get(&path)
+                                .copied()
+                                .unwrap_or(depth == 0);
+                            node_expanded
+                        };
+                        s.diff_expanded.insert(path.clone(), !effective);
+                    })
+                    .child(text(chevron).font(type_::LABEL).color(MC.faint)),
+            );
+        } else {
+            row_el = row_el.child(text(" ").font(type_::LABEL).w(16.0));
+        }
+        row_el = row_el.child(
+            text(format!("{}:", row_data.key))
+                .font(type_::BODY.mono())
+                .color(MC.text_strong),
+        );
+        let content_color = if row_data.hidden {
+            MC.faint
+        } else if row_data.expandable {
+            MC.faint
+        } else {
+            MC.text
+        };
+        row_el = row_el.child(
+            text(row_data.content.clone())
+                .font(type_::BODY.mono())
+                .color(content_color)
+                .pl(4.0),
+        );
+        rows_col = rows_col.child(row_el);
+    }
+    rows_col
+        .scroll(ScrollSpec::default())
+        .key(format!("diff-{pane}-scroll"))
+        .w(0.0)
+        .grow(1.0)
+        .min_w(0.0)
+        .h_full()
+        .into()
+}
+
+fn diff_output_panel(s: &State) -> El {
+    let mut panel = col()
+        .key("diff-viewer")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .gap(4.0);
+    let mut chips = row()
+        .key("diff-filter-row")
+        .w_full()
+        .h(28.0)
+        .px(10.0)
+        .gap(6.0)
+        .center_y();
+    for (index, label) in ["Added", "Removed", "Modified"].iter().enumerate() {
+        let on = match index {
+            0 => s.diff_filter_added,
+            1 => s.diff_filter_removed,
+            _ => s.diff_filter_modified,
+        };
+        chips = chips.child(
+            row()
+                .key(format!("diff-filter-{}", label.to_lowercase()))
+                .role("button")
+                .label(format!("Filter {label}"))
+                .focusable(true)
+                .h(22.0)
+                .px(7.0)
+                .center()
+                .radius(11.0)
+                .fill(if on { MC.accent.alpha(0.25) } else { MC.hover })
+                .hover(MC.selected)
+                .on_press(move |s: &mut State, _: &mut Tx| match index {
+                    0 => s.diff_filter_added = !s.diff_filter_added,
+                    1 => s.diff_filter_removed = !s.diff_filter_removed,
+                    _ => s.diff_filter_modified = !s.diff_filter_modified,
+                })
+                .child(text(*label).font(type_::LABEL).color(if on { MC.accent } else { MC.faint })),
+        );
+    }
+    if !s.diff_error.is_empty() {
+        chips = chips.child(
+            text(s.diff_error.clone())
+                .font(type_::LABEL)
+                .color(MC.danger)
+                .pl(8.0),
+        );
+    }
+    panel = panel.child(chips);
+    if s.diff_error.is_empty() && !s.diff_nodes.is_empty() {
+        panel = panel.child(
+            row()
+                .key("diff-panes")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .child(diff_pane(s, true))
+                .child(diff_pane(s, false)),
+        );
+    } else if s.diff_error.is_empty() {
+        panel = panel.child(
+            text("Enter JSON on both sides to compare")
+                .font(type_::LABEL)
+                .color(MC.faint)
+                .px(10.0),
+        );
+    }
+    panel.into()
+}
+
 fn tools_space(s: &State) -> El {
     let mut tool_rows = col().key("tool-rows").w_full().gap(1.0);
     for (index, name) in DEV_TOOLS.iter().enumerate() {
@@ -30507,7 +30844,9 @@ fn tools_space(s: &State) -> El {
                                         .center_y()
                                         .child(text("OUTPUT").font(type_::SECTION).color(MC.faint)),
                                 )
-                                .child(if matches!(s.tool_selected, 0 | 8 | 9 | 10 | 13) {
+                                .child(if s.tool_selected == 18 {
+                                    diff_output_panel(s)
+                                } else if matches!(s.tool_selected, 0 | 8 | 9 | 10 | 13) {
                                     let mut hash_rows = col()
                                         .key("tool-output-rows")
                                         .w_full()
