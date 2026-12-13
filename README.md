@@ -9,13 +9,20 @@ Scripta is a native Rust + [Rune](https://github.com/anomalyco/rune) rewrite of 
 
 ## What works
 
-- massCode Markdown Vault layout: `<vault>/code`, real folders, `.meta.yaml`, `.masscode/state.json`, inbox, and trash.
-- Frontmatter + fragment parsing and serialization, including code fences containing backticks.
-- Stable ids across reloads, atomic file writes, exact-name Markdown files, external edit reloads.
-- Folder/tag/inbox/trash filtering, favorite flags, Unicode-insensitive content search.
-- Rune desktop UI with virtualized snippet rows, direct mutable state, keyboard shortcuts, scenes, PNG snapshots, and accessibility-tree export.
-- Fixture vault in `fixtures/demo-vault` for repeatable local runs.
-- Loopback integration API for snippets, notes, folders, tags, tasks, HTTP requests/collections/environments/history, and import preview/apply plus token-authenticated code, notes, and HTTP captures.
+- **massCode-compatible Markdown vault** — flat space directories (`code`, `notes`, `http`, `drawings`), frontmatter + fragment parsing, `.meta.yaml`, `.masscode/state.json`, inbox/trash/favorites, stable ids, atomic writes, external-edit reload.
+- **Snippets** — folders, tags, fragments, syntax-highlighted editor with raw/live-preview/preview modes, prettier formatting, HTML/CSS/JS code preview, context menus, multi-select bulk actions, drag and drop.
+- **Notes** — markdown editor with live concealment, task libraries, links inspector with hover previews, sorting, nested folders, HTML/PDF export, static-site export.
+- **HTTP client** — full request runtime with collections, environments (with secrets), pre/post JavaScript through a sandboxed engine, extractions/assertions, cookie jars, redirects, cancellation, forced HTTP/2 with massCode's exact ALPN semantics, history with retention controls, collection runner, WebSockets, devtools console with a real PTY shell.
+- **AI assistant** — the agentic loop across massCode's 9-provider matrix with native Anthropic/Gemini/OpenAI-compatible streaming protocols: the model can search and read the vault, create/update/delete snippets/notes/folders/HTTP requests/environments with reversible batch undo, and propose live-editor edits with per-hunk diff review.
+- **Neural semantic search** — local all-MiniLM-L6-v2 embeddings (pure-Rust candle inference, no cloud), hybrid meaning+keyword ranking with massCode's z-score noise-gate scoring ported verbatim.
+- **Integration API + MCP** — the loopback REST surface (vault CRUD with revision conflicts, import preview/apply, system routes, Swagger docs) plus all 24 massCode MCP tools at `/mcp` with integration auth.
+- **System** — light/dark/system themes plus the live masscode-themes community registry (sha256-verified installs, live application), 18-locale localization with per-key fallback, application menubar, deep links, single instance, update checks with release downloads, supporter licensing verified against massCode's real Ed25519 public key.
+- **Cloud placeholders** — iCloud/Dropbox-style sparse-file detection with hydration tracking, matching upstream's simulation escape hatch.
+- **Math notebook, drawings, devtools, command palette** — mathjs-compatible evaluation, excalidraw-format drawings with shape/arrow/eraser/undo tools, Cmd/Ctrl+K cross-space palette.
+
+## Install
+
+Prebuilt Linux packages are on the [releases page](https://github.com/definitelynotguru/scripta/releases): an AppImage and a `.deb`, both smoke-verified end-to-end through the scripted harness.
 
 ## Run
 
@@ -50,7 +57,7 @@ cargo build -p scripta
 SCRIPTA_API_VERIFY_XVFB=1 python3 fixtures/verify_api.py target/debug/scripta
 ```
 
-Current verification: seventy-four core behavior tests pass; headless rendering exports accessibility trees; scripted input automation verifies snippet editing, Notes, HTTP runtime execution, Math, Drawings, DevTools, scripts, collections, environments, transport overrides, history restore, and persistence through to Markdown/YAML on disk. See [docs/verification.md](docs/verification.md).
+Current verification: 127 core behavior tests pass; headless rendering exports accessibility trees; scripted input automation verifies snippet editing, Notes, HTTP runtime execution, Math, Drawings, DevTools, scripts, collections, environments, transport overrides, history restore, and persistence through to Markdown/YAML on disk. See [docs/verification.md](docs/verification.md).
 
 ## Design documents
 
