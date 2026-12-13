@@ -1929,6 +1929,9 @@ struct State {
     http_assertion_path_edits: Vec<TextEdit>,
     http_assertion_operator: Vec<String>,
     http_assertion_expected_edits: Vec<TextEdit>,
+    http_param_description_edits: Vec<TextEdit>,
+    http_header_description_edits: Vec<TextEdit>,
+    http_form_description_edits: Vec<TextEdit>,
     http_param_key_edits: Vec<TextEdit>,
     http_param_value_edits: Vec<TextEdit>,
     http_header_key_edits: Vec<TextEdit>,
@@ -2604,6 +2607,9 @@ impl State {
             http_assertion_path_edits: Vec::new(),
             http_assertion_operator: Vec::new(),
             http_assertion_expected_edits: Vec::new(),
+            http_param_description_edits: Vec::new(),
+            http_header_description_edits: Vec::new(),
+            http_form_description_edits: Vec::new(),
             http_param_key_edits: Vec::new(),
             http_param_value_edits: Vec::new(),
             http_header_key_edits: Vec::new(),
@@ -5247,6 +5253,11 @@ impl State {
                 .iter()
                 .map(|entry| entry.enabled.unwrap_or(true))
                 .collect();
+            self.http_form_description_edits = request
+                .form_data
+                .iter()
+                .map(|entry| TextEdit::new(entry.description.clone().unwrap_or_default()))
+                .collect();
             self.http_form_file = request
                 .form_data
                 .iter()
@@ -5304,6 +5315,11 @@ impl State {
                 .iter()
                 .map(|entry| entry.enabled.unwrap_or(true))
                 .collect();
+            self.http_param_description_edits = request
+                .query
+                .iter()
+                .map(|entry| TextEdit::new(entry.description.clone().unwrap_or_default()))
+                .collect();
             self.http_header_key_edits = request
                 .headers
                 .iter()
@@ -5318,6 +5334,11 @@ impl State {
                 .headers
                 .iter()
                 .map(|entry| entry.enabled.unwrap_or(true))
+                .collect();
+            self.http_header_description_edits = request
+                .headers
+                .iter()
+                .map(|entry| TextEdit::new(entry.description.clone().unwrap_or_default()))
                 .collect();
             let websocket = request.protocol.as_deref() == Some("websocket");
             if websocket
@@ -5381,6 +5402,9 @@ impl State {
             self.http_header_value_edits.clear();
             self.http_param_enabled.clear();
             self.http_header_enabled.clear();
+            self.http_param_description_edits.clear();
+            self.http_header_description_edits.clear();
+            self.http_form_description_edits.clear();
         }
         self.http_dirty = false;
         self.http_dirty_deadline = None;
@@ -5616,6 +5640,7 @@ runtime:
         keys: &[TextEdit],
         values: &[TextEdit],
         enabled: &[bool],
+        descriptions: &[TextEdit],
     ) -> Vec<HttpKeyValue> {
         keys.iter()
             .zip(values)
@@ -5625,6 +5650,10 @@ runtime:
                 key: key.text.trim().to_string(),
                 value: value.text.clone(),
                 enabled: Some(enabled.get(index).copied().unwrap_or(true)),
+                description: descriptions
+                    .get(index)
+                    .map(|edit| edit.text.trim().to_string())
+                    .filter(|text| !text.is_empty()),
                 ..HttpKeyValue::default()
             })
             .collect()
@@ -5636,17 +5665,20 @@ runtime:
                 self.http_param_key_edits.push(TextEdit::new(""));
                 self.http_param_value_edits.push(TextEdit::new(""));
                 self.http_param_enabled.push(true);
+                self.http_param_description_edits.push(TextEdit::new(""));
             }
             HttpTableKind::Headers => {
                 self.http_header_key_edits.push(TextEdit::new(""));
                 self.http_header_value_edits.push(TextEdit::new(""));
                 self.http_header_enabled.push(true);
+                self.http_header_description_edits.push(TextEdit::new(""));
             }
             HttpTableKind::FormData => {
                 self.http_form_key_edits.push(TextEdit::new(""));
                 self.http_form_value_edits.push(TextEdit::new(""));
                 self.http_form_enabled.push(true);
                 self.http_form_file.push(false);
+                self.http_form_description_edits.push(TextEdit::new(""));
             }
         }
         self.mark_http_dirty(tx);
@@ -5658,6 +5690,9 @@ runtime:
                 if index < self.http_param_key_edits.len() {
                     self.http_param_key_edits.remove(index);
                     self.http_param_value_edits.remove(index);
+                    if index < self.http_param_description_edits.len() {
+                        self.http_param_description_edits.remove(index);
+                    }
                     self.http_param_enabled.remove(index);
                 }
             }
@@ -5666,6 +5701,9 @@ runtime:
                     self.http_header_key_edits.remove(index);
                     self.http_header_value_edits.remove(index);
                     self.http_header_enabled.remove(index);
+                    if index < self.http_header_description_edits.len() {
+                        self.http_header_description_edits.remove(index);
+                    }
                 }
             }
             HttpTableKind::FormData => {
@@ -5674,6 +5712,9 @@ runtime:
                     self.http_form_value_edits.remove(index);
                     self.http_form_enabled.remove(index);
                     self.http_form_file.remove(index);
+                    if index < self.http_form_description_edits.len() {
+                        self.http_form_description_edits.remove(index);
+                    }
                 }
             }
         }
@@ -5717,6 +5758,11 @@ runtime:
                     .into(),
                 ),
                 enabled: Some(self.http_form_enabled.get(index).copied().unwrap_or(true)),
+                description: self
+                    .http_form_description_edits
+                    .get(index)
+                    .map(|edit| edit.text.trim().to_string())
+                    .filter(|text| !text.is_empty()),
                 ..scripta_core::HttpFormDataEntry::default()
             })
             .collect()
@@ -8708,11 +8754,13 @@ Current vault context:
             &self.http_param_key_edits,
             &self.http_param_value_edits,
             &self.http_param_enabled,
+            &self.http_param_description_edits,
         );
         let headers = Self::collect_http_entries(
             &self.http_header_key_edits,
             &self.http_header_value_edits,
             &self.http_header_enabled,
+            &self.http_header_description_edits,
         );
         let (extractions, assertions) = match self.collect_http_runtime_rules() {
             Ok(rules) => rules,
@@ -22167,11 +22215,12 @@ fn http_editable_key_value_rows(s: &State, kind: HttpTableKind) -> El {
 }
 
 fn http_editable_key_value_rows_height(s: &State, kind: HttpTableKind, height: f32) -> El {
-    let (key_edits, value_edits, enabled, prefix, empty_label) = match kind {
+    let (key_edits, value_edits, enabled, description_edits, prefix, empty_label) = match kind {
         HttpTableKind::Params => (
             &s.http_param_key_edits,
             &s.http_param_value_edits,
             &s.http_param_enabled,
+            &s.http_param_description_edits,
             "http-param-edit",
             "Add query parameter",
         ),
@@ -22179,6 +22228,7 @@ fn http_editable_key_value_rows_height(s: &State, kind: HttpTableKind, height: f
             &s.http_header_key_edits,
             &s.http_header_value_edits,
             &s.http_header_enabled,
+            &s.http_header_description_edits,
             "http-header-edit",
             "Add header",
         ),
@@ -22186,6 +22236,7 @@ fn http_editable_key_value_rows_height(s: &State, kind: HttpTableKind, height: f
             &s.http_form_key_edits,
             &s.http_form_value_edits,
             &s.http_form_enabled,
+            &s.http_form_description_edits,
             "http-form-edit",
             "Add form entry",
         ),
@@ -22267,6 +22318,27 @@ fn http_editable_key_value_rows_height(s: &State, kind: HttpTableKind, height: f
                                 HttpTableKind::Params => &mut s.http_param_value_edits,
                                 HttpTableKind::Headers => &mut s.http_header_value_edits,
                                 HttpTableKind::FormData => &mut s.http_form_value_edits,
+                            };
+                            edits.get_mut(index).unwrap_or(&mut s.http_editor_scratch)
+                        })
+                        .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx)),
+                )
+                .child(
+                    text_input(&description_edits[index], type_::BODY.mono())
+                        .key(format!("{prefix}-description-{index}"))
+                        .label("Entry description")
+                        .placeholder("description", MC.faint)
+                        .single_line()
+                        .color(if row_enabled { MC.text } else { MC.faint })
+                        .w(150.0)
+                        .h(28.0)
+                        .px(5.0)
+                        .fill(Color::TRANSPARENT)
+                        .on_edit(move |s: &mut State| {
+                            let edits = match kind {
+                                HttpTableKind::Params => &mut s.http_param_description_edits,
+                                HttpTableKind::Headers => &mut s.http_header_description_edits,
+                                HttpTableKind::FormData => &mut s.http_form_description_edits,
                             };
                             edits.get_mut(index).unwrap_or(&mut s.http_editor_scratch)
                         })
