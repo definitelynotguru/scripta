@@ -353,6 +353,111 @@ fn render_markdown(
     render_markdown_with_image_sources(content, notes, drawings, diagrams, None, None)
 }
 
+/// Export-loss accounting mirroring massCode's `NoteExportWarnings`: counts content
+/// that the HTML/PDF pipeline cannot faithfully carry, keyed by upstream kind.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct NoteExportWarnings {
+    pub mermaid: usize,
+    pub drawings: usize,
+    pub managed_images: usize,
+    pub remote_images: usize,
+    pub internal_links: usize,
+}
+
+impl NoteExportWarnings {
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.mermaid == 0
+            && self.drawings == 0
+            && self.managed_images == 0
+            && self.remote_images == 0
+            && self.internal_links == 0
+    }
+
+    /// Upstream `messages:warning.noteExportIncomplete` details: `<label>: <count>`
+    /// entries joined with `; `, using massCode's exact English kind labels.
+    #[must_use]
+    pub fn details(&self) -> String {
+        let mut parts = Vec::new();
+        if self.mermaid > 0 {
+            parts.push(format!("Diagrams kept as source: {}", self.mermaid));
+        }
+        if self.drawings > 0 {
+            parts.push(format!("Missing drawing previews: {}", self.drawings));
+        }
+        if self.managed_images > 0 {
+            parts.push(format!("Unavailable managed images: {}", self.managed_images));
+        }
+        if self.remote_images > 0 {
+            parts.push(format!("Remote images blocked: {}", self.remote_images));
+        }
+        if self.internal_links > 0 {
+            parts.push(format!("Internal links kept as text: {}", self.internal_links));
+        }
+        parts.join("; ")
+    }
+}
+
+/// Compute the export-loss counts for one note before export, mirroring the
+/// conditions under which massCode's export pipeline warns: mermaid blocks
+/// without rendered previews fall back to source, unresolved drawing/asset
+/// references stay as dead `masscode://` links, remote images are blocked by
+/// the export document CSP, and unresolved internal links degrade to text.
+#[must_use]
+pub fn note_export_warnings(
+    content: &str,
+    notes: &NotesVault,
+    drawings: Option<&DrawingsVault>,
+    diagrams: Option<&BTreeMap<String, String>>,
+) -> NoteExportWarnings {
+    let mut warnings = NoteExportWarnings::default();
+    for code in note_mermaid_code_blocks(content) {
+        let has_preview = diagrams
+            .and_then(|diagrams| diagrams.get(code.trim()))
+            .is_some_and(|svg| safe_export_svg(svg));
+        if !has_preview {
+            warnings.mermaid += 1;
+        }
+    }
+    static DRAWING_REF: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"masscode://drawing/([A-Za-z0-9%._-]+)").expect("drawing ref regex")
+    });
+    for capture in DRAWING_REF.captures_iter(content) {
+        let id = percent_decode(capture.get(1).map_or("", |part| part.as_str()));
+        let resolves = drawings.is_some_and(|drawings| drawings.read(&id).is_ok());
+        if !resolves {
+            warnings.drawings += 1;
+        }
+    }
+    static ASSET_REF: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"masscode://notes-asset/([A-Za-z0-9%._-]+)").expect("asset ref regex")
+    });
+    for capture in ASSET_REF.captures_iter(content) {
+        let name = capture.get(1).map_or("", |part| part.as_str());
+        if notes_asset_bytes(notes, name).is_none() {
+            warnings.managed_images += 1;
+        }
+    }
+    static REMOTE_IMAGE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"!\[[^\]]*\]\(\s*https?://[^)\s]+").expect("remote image regex")
+    });
+    warnings.remote_images += REMOTE_IMAGE.find_iter(content).count();
+    static WIKILINK: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"\[\[([^\[\]|]+)(?:\|([^\[\]]+))?\]\]").expect("wikilink regex")
+    });
+    for capture in WIKILINK.captures_iter(content) {
+        let target = capture.get(1).map_or("", |part| part.as_str()).trim();
+        let resolves = notes
+            .notes()
+            .iter()
+            .any(|note| note.is_deleted == 0 && note.name.eq_ignore_ascii_case(target));
+        if !resolves {
+            warnings.internal_links += 1;
+        }
+    }
+    warnings
+}
+
 /// Extract trimmed Mermaid code blocks using the same Markdown parser as note export.
 #[must_use]
 pub fn note_mermaid_code_blocks(content: &str) -> Vec<String> {

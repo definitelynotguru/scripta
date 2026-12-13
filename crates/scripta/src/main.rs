@@ -5327,6 +5327,12 @@ impl State {
             return;
         };
         let diagrams = note_export_diagram_previews(std::iter::once(note.content.as_str()));
+        let warnings = scripta_core::note_export_warnings(
+            &note.content,
+            &self.notes,
+            Some(&self.drawings),
+            Some(&diagrams),
+        );
         let html = scripta_core::note_html_document_with_previews(
             &note.name,
             &note.content,
@@ -5377,8 +5383,20 @@ impl State {
                     .map_err(|_| scripta_core::CoreError::InvalidInput("HTML write failed"))
             };
             match write_result {
-                Ok(()) => s.status = format!("Note exported to {}", path.display()),
-                Err(error) => s.status = format!("Note export failed: {error}"),
+                Ok(()) => {
+                    s.status = format!("Note exported to {}", path.display());
+                    if !warnings.is_empty() {
+                        s.toast(
+                            ToastKind::Warning,
+                            format!("Export saved with limitations: {}", warnings.details()),
+                        );
+                    }
+                }
+                Err(error) => {
+                    s.status = format!("Note export failed: {error}");
+                    let toast_message = s.status.clone();
+                    s.toast(ToastKind::Error, toast_message);
+                }
             }
         });
     }

@@ -22,6 +22,10 @@ SCRIPTS = os.path.join(REPO, "fixtures/scripts")
 FLOW_VAULTS = {
     "http-history-flow.json": "fixtures/http-history-vault",
     "http-history-retention-flow.json": "fixtures/http-history-vault",
+    "http-history-request-flow.json": "fixtures/http-history-vault",
+    "vault-doctor-flow.json": "fixtures/doctor-vault",
+    "vault-doctor-decision-flow.json": "fixtures/doctor-vault",
+    "vault-doctor-apply-flow.json": "fixtures/doctor-vault",
 }
 
 # flows whose expectations predate the current demo vault or harness behavior,
