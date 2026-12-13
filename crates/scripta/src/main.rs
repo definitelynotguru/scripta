@@ -7230,18 +7230,68 @@ runtime:
                 let path = std::env::temp_dir().join("scripta-ai-settings.json");
                 scripta_core::AiSettingsStore::open_at(path).ok()
             });
-            if let Some(loaded) = &store {
+            if let Some(loaded) = &mut store {
+                // migrate pre-keyring plaintext keys into the system store,
+                // then scrub them from the json — inline here so the store
+                // instance is reused instead of re-entering ai_store.
+                let pending: Vec<(String, String)> = loaded
+                    .settings()
+                    .profiles
+                    .iter()
+                    .filter(|(_, profile)| !profile.api_key.is_empty())
+                    .map(|(provider, profile)| (provider.clone(), profile.api_key.clone()))
+                    .collect();
+                let mut scrubbed = Vec::new();
+                for (provider, key) in pending {
+                    if self.ai_keyring_write(&provider, &key).is_ok() {
+                        scrubbed.push(provider);
+                    }
+                }
+                if !scrubbed.is_empty() {
+                    let _ = loaded.update(|settings| {
+                        for provider in &scrubbed {
+                            settings.profile_mut(provider).api_key = String::new();
+                        }
+                    });
+                }
                 let settings = loaded.settings();
                 self.ai_provider_edit = settings.provider.clone();
                 let profile = settings.profile(&settings.provider);
                 self.ai_base_url_edit = TextEdit::new(&profile.base_url);
                 self.ai_model_edit = TextEdit::new(&profile.model);
-                self.ai_api_key_edit = SecretInput::new(profile.api_key.as_str());
+                let hydrated = self.ai_keyring_read(&settings.provider).unwrap_or_default();
+                self.ai_api_key_edit = SecretInput::new(hydrated.as_str());
                 self.ai_instructions_edit = TextEdit::new(&settings.user_instructions);
             }
             self.ai_store = store.take();
         }
         self.ai_store.as_mut().expect("ai settings store")
+    }
+
+    /// AI keys live in the system keyring, never in the settings json —
+    /// massCode's safeStorage semantics: on keyring-less systems upstream
+    /// refuses to persist the key at all, so a write failure surfaces as an
+    /// error rather than falling back to plaintext.
+    fn ai_keyring_read(&self, provider: &str) -> Option<String> {
+        keyring::Entry::new("scripta-ai", provider)
+            .ok()?
+            .get_password()
+            .ok()
+    }
+
+    fn ai_keyring_write(&self, provider: &str, key: &str) -> std::result::Result<(), String> {
+        if key.is_empty() {
+            // clearing is best-effort: upstream only refuses when there is a
+            // key to encrypt, so an empty write never errors.
+            if let Ok(entry) = keyring::Entry::new("scripta-ai", provider) {
+                let _ = entry.delete_credential();
+            }
+            return Ok(());
+        }
+        keyring::Entry::new("scripta-ai", provider)
+            .map_err(|error| error.to_string())?
+            .set_password(key)
+            .map_err(|error| error.to_string())
     }
 
     fn ai_persist_edits(&mut self) {
@@ -7250,12 +7300,17 @@ runtime:
         let model = self.ai_model_edit.text.trim().to_string();
         let api_key = self.ai_api_key_edit.expose_secret(|value| value.trim().to_string());
         let instructions = self.ai_instructions_edit.text.trim().to_string();
+        if let Err(error) = self.ai_keyring_write(&provider, &api_key) {
+            self.status = format!("Key encryption unavailable: {error}");
+            let toast_message = self.status.clone();
+            self.toast(ToastKind::Error, toast_message);
+        }
         let store = self.ai_store();
         let _ = store.update(|settings| {
             let profile = settings.profile_mut(&provider);
             profile.base_url = base_url;
             profile.model = model;
-            profile.api_key = api_key;
+            profile.api_key = String::new();
             settings.user_instructions = instructions;
         });
     }
@@ -7263,15 +7318,16 @@ runtime:
     fn ai_set_provider(&mut self, provider: &'static str) {
         self.ai_persist_edits();
         let provider = provider.to_string();
-        let (base_url, model, api_key, instructions) = {
+        let (base_url, model, instructions) = {
             let store = self.ai_store();
             let _ = store.update(|settings| {
                 settings.provider = provider.clone();
             });
             let settings = store.settings();
             let profile = settings.profile(&provider);
-            (profile.base_url, profile.model, profile.api_key, settings.user_instructions.clone())
+            (profile.base_url, profile.model, settings.user_instructions.clone())
         };
+        let api_key = self.ai_keyring_read(&provider).unwrap_or_default();
         self.ai_base_url_edit = TextEdit::new(&base_url);
         self.ai_model_edit = TextEdit::new(&model);
         self.ai_api_key_edit = SecretInput::new(api_key.as_str());
@@ -7394,11 +7450,12 @@ runtime:
             (
                 settings.provider.clone(),
                 profile.base_url.clone(),
-                profile.api_key.clone(),
+                String::new(),
                 profile.model.clone(),
                 settings.user_instructions.clone(),
             )
         };
+        let api_key = self.ai_keyring_read(&provider).unwrap_or_default();
         if model.is_empty() {
             self.ai_status = "Choose a model in Settings → AI first".into();
             return;
