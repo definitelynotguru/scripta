@@ -16150,6 +16150,7 @@ fn detail(s: &State) -> El {
         }
     }
     let editor = text_input(&s.editor, code_editor_text_style(s.preferences.preferences()))
+        .multi_caret_click(rune::MultiCaretClick::Primary)
         .key("snippet-editor")
         .label("Snippet editor")
         .placeholder("", MC.faint)
@@ -21210,6 +21211,7 @@ fn note_detail(s: &State) -> El {
             notes_editor_text_style(notes_editor_preferences),
         )
         .key("note-editor")
+        .multi_caret_click(rune::MultiCaretClick::Primary)
         .label("Markdown note editor")
         .color(MC.text)
         .caret(MC.text_strong, MC.accent.alpha(0.25))
