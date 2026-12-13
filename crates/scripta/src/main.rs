@@ -1929,6 +1929,8 @@ struct State {
     http_assertion_path_edits: Vec<TextEdit>,
     http_assertion_operator: Vec<String>,
     http_assertion_expected_edits: Vec<TextEdit>,
+    http_bulk_edit_kind: Option<HttpTableKind>,
+    http_bulk_edit: TextEdit,
     http_param_description_edits: Vec<TextEdit>,
     http_header_description_edits: Vec<TextEdit>,
     http_form_description_edits: Vec<TextEdit>,
@@ -2607,6 +2609,8 @@ impl State {
             http_assertion_path_edits: Vec::new(),
             http_assertion_operator: Vec::new(),
             http_assertion_expected_edits: Vec::new(),
+            http_bulk_edit_kind: None,
+            http_bulk_edit: TextEdit::new(""),
             http_param_description_edits: Vec::new(),
             http_header_description_edits: Vec::new(),
             http_form_description_edits: Vec::new(),
@@ -5657,6 +5661,97 @@ runtime:
                 ..HttpKeyValue::default()
             })
             .collect()
+    }
+
+    fn http_table_entries(&self, kind: HttpTableKind) -> Vec<scripta_core::HttpKeyValue> {
+        match kind {
+            HttpTableKind::Params => Self::collect_http_entries(
+                &self.http_param_key_edits,
+                &self.http_param_value_edits,
+                &self.http_param_enabled,
+                &self.http_param_description_edits,
+            ),
+            HttpTableKind::Headers => Self::collect_http_entries(
+                &self.http_header_key_edits,
+                &self.http_header_value_edits,
+                &self.http_header_enabled,
+                &self.http_header_description_edits,
+            ),
+            HttpTableKind::FormData => self
+                .collect_http_form_entries()
+                .iter()
+                .map(|entry| scripta_core::HttpKeyValue {
+                    key: entry.key.clone(),
+                    value: entry.value.clone(),
+                    enabled: entry.enabled,
+                    description: entry.description.clone(),
+                })
+                .collect(),
+        }
+    }
+
+    fn apply_http_table_entries(
+        &mut self,
+        kind: HttpTableKind,
+        entries: &[scripta_core::HttpKeyValue],
+    ) {
+        let keys: Vec<TextEdit> = entries
+            .iter()
+            .map(|entry| TextEdit::new(entry.key.clone()))
+            .collect();
+        let values: Vec<TextEdit> = entries
+            .iter()
+            .map(|entry| TextEdit::new(entry.value.clone()))
+            .collect();
+        let descriptions: Vec<TextEdit> = entries
+            .iter()
+            .map(|entry| TextEdit::new(entry.description.clone().unwrap_or_default()))
+            .collect();
+        let enabled: Vec<bool> = entries
+            .iter()
+            .map(|entry| entry.enabled.unwrap_or(true))
+            .collect();
+        match kind {
+            HttpTableKind::Params => {
+                self.http_param_key_edits = keys;
+                self.http_param_value_edits = values;
+                self.http_param_enabled = enabled;
+                self.http_param_description_edits = descriptions;
+            }
+            HttpTableKind::Headers => {
+                self.http_header_key_edits = keys;
+                self.http_header_value_edits = values;
+                self.http_header_enabled = enabled;
+                self.http_header_description_edits = descriptions;
+            }
+            HttpTableKind::FormData => {
+                self.http_form_key_edits = keys;
+                self.http_form_value_edits = values;
+                self.http_form_enabled = enabled;
+                self.http_form_description_edits = descriptions;
+                self.http_form_file = entries.iter().map(|_| false).collect();
+            }
+        }
+    }
+
+    fn toggle_http_bulk_edit(&mut self, kind: HttpTableKind, tx: &mut Tx) {
+        if self.http_bulk_edit_kind == Some(kind) {
+            let previous = self.http_table_entries(kind);
+            let parsed = scripta_core::parse_bulk_entries(&self.http_bulk_edit.text, &previous);
+            self.apply_http_table_entries(kind, &parsed);
+            self.http_bulk_edit_kind = None;
+            self.mark_http_dirty(tx);
+            return;
+        }
+        if let Some(open) = self.http_bulk_edit_kind {
+            let previous = self.http_table_entries(open);
+            let parsed = scripta_core::parse_bulk_entries(&self.http_bulk_edit.text, &previous);
+            self.apply_http_table_entries(open, &parsed);
+        }
+        let entries = self.http_table_entries(kind);
+        self.http_bulk_edit
+            .replace_text(scripta_core::serialize_bulk_entries(&entries));
+        self.http_bulk_edit_kind = Some(kind);
     }
 
     fn add_http_table_row(&mut self, kind: HttpTableKind, tx: &mut Tx) {
@@ -22241,6 +22336,56 @@ fn http_editable_key_value_rows_height(s: &State, kind: HttpTableKind, height: f
             "Add form entry",
         ),
     };
+    let mut panel = col().key(format!("{prefix}-panel")).w_full();
+    panel = panel.child(
+        row()
+            .key(format!("{prefix}-bulk-row"))
+            .h(20.0)
+            .px(8.0)
+            .center_y()
+            .child(spacer())
+            .child(
+                row()
+                    .key(format!("{prefix}-bulk-toggle"))
+                    .role("button")
+                    .label("Toggle bulk edit")
+                    .focusable(true)
+                    .h(18.0)
+                    .px(5.0)
+                    .center()
+                    .radius(3.0)
+                    .hover(MC.hover)
+                    .on_press(move |s: &mut State, tx: &mut Tx| s.toggle_http_bulk_edit(kind, tx))
+                    .child(
+                        text(if s.http_bulk_edit_kind == Some(kind) {
+                            "Done editing"
+                        } else {
+                            "Bulk Edit"
+                        })
+                        .font(type_::LABEL)
+                        .color(MC.faint),
+                    ),
+            ),
+    );
+    if s.http_bulk_edit_kind == Some(kind) {
+        return panel
+            .child(
+                text_input(&s.http_bulk_edit, type_::BODY.mono().lh(18.0))
+                    .key(format!("{prefix}-bulk-editor"))
+                    .label("Bulk edit entries")
+                    .placeholder("key:value per line, // disables a row", MC.faint)
+                    .color(MC.text)
+                    .caret(MC.text_strong, MC.accent.alpha(0.25))
+                    .w_full()
+                    .h(height - 24.0)
+                    .px(8.0)
+                    .py(6.0)
+                    .fill(MC.editor)
+                    .return_inserts_newline(true)
+                    .on_edit(|s: &mut State| &mut s.http_bulk_edit),
+            )
+            .into();
+    }
     let mut rows = col().key(prefix).w_full().gap(1.0);
     for index in 0..key_edits.len() {
         let row_enabled = enabled.get(index).copied().unwrap_or(true);
@@ -22407,12 +22552,15 @@ fn http_editable_key_value_rows_height(s: &State, kind: HttpTableKind, height: f
             .child(icon(&icons::PLUS, 11.0).color(MC.faint))
             .child(text(empty_label).font(type_::BODY).color(MC.muted)),
     );
-    col()
-        .key(format!("{prefix}-scroll"))
-        .w_full()
-        .h(height)
-        .scroll(ScrollSpec::default())
-        .child(rows)
+    panel
+        .child(
+            col()
+                .key(format!("{prefix}-scroll"))
+                .w_full()
+                .h(height - 20.0)
+                .scroll(ScrollSpec::default())
+                .child(rows),
+        )
         .into()
 }
 

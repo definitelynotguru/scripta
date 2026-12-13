@@ -5697,3 +5697,42 @@ fn drawing_images_round_trip_excalidraw_files_section() {
     });
     assert!(scripta_core::parse_drawing_images(&payloadless.to_string()).is_empty());
 }
+
+#[test]
+fn http_bulk_edit_entries_follow_masscode_format() {
+    let previous = vec![
+        scripta_core::HttpKeyValue {
+            key: "category".into(),
+            value: "bags".into(),
+            description: Some("Product category".into()),
+            enabled: Some(true),
+        },
+        scripta_core::HttpKeyValue {
+            key: "legacy".into(),
+            value: "1".into(),
+            description: Some("kept".into()),
+            enabled: Some(false),
+        },
+    ];
+    let serialized = scripta_core::serialize_bulk_entries(&previous);
+    assert_eq!(serialized, "category:bags\n//legacy:1");
+
+    let parsed = scripta_core::parse_bulk_entries("category:bags\nnewkey: new val\n//legacy:1", &previous);
+    assert_eq!(parsed.len(), 3);
+    // exact match keeps the description
+    assert_eq!(parsed[0].description.as_deref(), Some("Product category"));
+    assert_eq!(parsed[0].enabled, Some(true));
+    // new entries default enabled with no description
+    assert_eq!(parsed[1].key, "newkey");
+    assert_eq!(parsed[1].value, " new val");
+    assert_eq!(parsed[1].enabled, Some(true));
+    // key-only match preserves the original description even when disabled flips
+    assert_eq!(parsed[2].description.as_deref(), Some("kept"));
+    assert_eq!(parsed[2].enabled, Some(false));
+
+    // no separator means empty value; blank lines are skipped
+    let parsed = scripta_core::parse_bulk_entries("solokey\n\n  \nother:v", &[]);
+    assert_eq!(parsed.len(), 2);
+    assert_eq!(parsed[0].key, "solokey");
+    assert_eq!(parsed[0].value, "");
+}

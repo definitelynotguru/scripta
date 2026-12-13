@@ -65,7 +65,8 @@ pub use http::{
     http_cookie_header_for_url, http_cookies_enabled, interpolate_http_variables,
     list_http_cookie_records, merge_http_collection_runtime, parse_http_cookie_fields,
     parse_http_request_markdown, read_http_runtime_rules, read_http_runtime_scripts,
-    save_http_cookie_record, serialize_http_cookie_fields, serialize_http_request_markdown,
+    parse_bulk_entries, save_http_cookie_record, serialize_bulk_entries,
+    serialize_http_cookie_fields, serialize_http_request_markdown,
     set_http_cookies_enabled, write_http_runtime_rules, write_http_runtime_scripts,
     http_h2_hop_for_test,
 };

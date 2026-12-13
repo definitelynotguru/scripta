@@ -4309,3 +4309,52 @@ pub fn http_h2_hop_for_test(
     execute_h2_hop(target, method, headers, body, send_body, insecure, timeout_ms)
         .map(|result| (result.status, result.headers, result.body))
 }
+
+/// Serialize key-value rows to massCode's bulk-edit text format:
+/// one `key:value` per line, disabled rows prefixed with `//`.
+#[must_use]
+pub fn serialize_bulk_entries(entries: &[HttpKeyValue]) -> String {
+    entries
+        .iter()
+        .map(|entry| {
+            format!(
+                "{}{}:{}",
+                if entry.enabled == Some(false) { "//" } else { "" },
+                entry.key,
+                entry.value
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Parse bulk-edit text back into rows, matching massCode's semantics:
+/// lines starting with `//` are disabled, the first `:` separates key and
+/// value, and existing entries are matched (exact key+value first, then by
+/// key occurrence) so descriptions survive the round trip.
+#[must_use]
+pub fn parse_bulk_entries(text: &str, previous: &[HttpKeyValue]) -> Vec<HttpKeyValue> {
+    let mut available: Vec<HttpKeyValue> = previous.to_vec();
+    text.split('\n')
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| {
+            let enabled = !line.starts_with("//");
+            let content = if enabled { line } else { &line[2..] };
+            let (key, value) = match content.find(':') {
+                Some(separator) => (&content[..separator], &content[separator + 1..]),
+                None => (content, ""),
+            };
+            let exact = available
+                .iter()
+                .position(|entry| entry.key == key && entry.value == value)
+                .or_else(|| available.iter().position(|entry| entry.key == key));
+            let mut entry = exact
+                .map(|index| available.remove(index))
+                .unwrap_or_default();
+            entry.key = key.to_string();
+            entry.value = value.to_string();
+            entry.enabled = Some(enabled);
+            entry
+        })
+        .collect()
+}
