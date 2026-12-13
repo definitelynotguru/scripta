@@ -1,0 +1,8 @@
+[
+  {"t":0.1,"type":"tap","key":"space-tools"},
+  {"t":0.4,"type":"tap","key":"tool-4"},
+  {"t":0.7,"type":"tap","key":"tool-input"},
+  {"t":0.9,"type":"paste","text":"aGVsbG8="},
+  {"t":1.2,"type":"tap","key":"mode-decode"},
+  {"t":1.7,"type":"mark","name":"done"}
+]

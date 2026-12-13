@@ -2299,6 +2299,10 @@ struct State {
     tool_password_lowercase: bool,
     tool_lorem_count: TextEdit,
     tool_lorem_type: usize,
+    tool_unicode_decode: bool,
+    tool_ascii_decode: bool,
+    tool_base64_decode: bool,
+    tool_url_decode: bool,
     note_visible: Vec<Note>,
     note_query: TextEdit,
     note_editor: TextEdit,
@@ -3006,6 +3010,10 @@ impl State {
             tool_password_lowercase: true,
             tool_lorem_count: TextEdit::new("10"),
             tool_lorem_type: 1,
+            tool_unicode_decode: false,
+            tool_ascii_decode: false,
+            tool_base64_decode: false,
+            tool_url_decode: false,
             note_visible: Vec::new(),
             note_query: TextEdit::new(""),
             note_editor: TextEdit::new(""),
@@ -8099,6 +8107,13 @@ Current vault context:
                 self.tool_selected,
                 &self.tool_input.text,
                 &self.tool_secret_input.text,
+                match self.tool_selected {
+                    1 => self.tool_unicode_decode,
+                    2 => self.tool_ascii_decode,
+                    4 => self.tool_base64_decode,
+                    14 => self.tool_url_decode,
+                    _ => false,
+                },
             )
         };
         self.tool_output.replace_text(output);
@@ -30107,6 +30122,56 @@ fn tools_space(s: &State) -> El {
                 } else {
                     col().key("lorem-options-empty").w(0.0).into()
                 })
+                .child(if matches!(s.tool_selected, 1 | 2 | 4 | 14) {
+                    let (encode_label, decode_label) = match s.tool_selected {
+                        1 => ("Text → Unicode", "Unicode → Text"),
+                        2 => ("Text → ASCII", "ASCII → Text"),
+                        4 => ("Text → Base64", "Base64 → Text"),
+                        _ => ("URL Encode", "URL Decode"),
+                    };
+                    let decode = match s.tool_selected {
+                        1 => s.tool_unicode_decode,
+                        2 => s.tool_ascii_decode,
+                        4 => s.tool_base64_decode,
+                        _ => s.tool_url_decode,
+                    };
+                    let mut mode_row = row()
+                        .key("tool-mode-options")
+                        .w_full()
+                        .px(12.0)
+                        .py(6.0)
+                        .gap(8.0)
+                        .center_y();
+                    for (is_decode, label) in [(false, encode_label), (true, decode_label)] {
+                        let on = decode == is_decode;
+                        mode_row = mode_row.child(
+                            row()
+                                .key(if is_decode { "mode-decode".to_string() } else { "mode-encode".to_string() })
+                                .role("button")
+                                .label(label)
+                                .focusable(true)
+                                .h(24.0)
+                                .px(8.0)
+                                .center()
+                                .radius(12.0)
+                                .fill(if on { MC.accent.alpha(0.25) } else { MC.hover })
+                                .hover(MC.selected)
+                                .on_press(move |s: &mut State, _: &mut Tx| {
+                                    match s.tool_selected {
+                                        1 => s.tool_unicode_decode = is_decode,
+                                        2 => s.tool_ascii_decode = is_decode,
+                                        4 => s.tool_base64_decode = is_decode,
+                                        _ => s.tool_url_decode = is_decode,
+                                    }
+                                    s.run_tool();
+                                })
+                                .child(text(label).font(type_::LABEL).color(if on { MC.accent } else { MC.faint })),
+                        );
+                    }
+                    mode_row.into()
+                } else {
+                    col().key("tool-mode-options-empty").w(0.0).into()
+                })
                 .child(
                     row()
                         .w_full()
@@ -31362,20 +31427,60 @@ fn lorem_tool_output(count: usize, lorem_type: LoremType) -> String {
     }
 }
 
-fn transform_tool(tool: usize, input: &str, secret: &str) -> String {
+fn transform_tool(tool: usize, input: &str, secret: &str, decode_mode: bool) -> String {
     use base64::Engine as _;
     match tool {
         0 => case_tool_output(input),
-        1 => input
-            .chars()
-            .map(|ch| format!("U+{:04X} {}", ch as u32, ch))
-            .collect::<Vec<_>>()
-            .join("\n"),
-        2 => input
-            .chars()
-            .map(|ch| format!("{} {:03} {:08b}", ch, ch as u32, ch as u32))
-            .collect::<Vec<_>>()
-            .join("\n"),
+        1 => {
+            if input.is_empty() {
+                String::new()
+            } else if decode_mode {
+                let mut output = String::new();
+                let input_chars: Vec<char> = input.chars().collect();
+                let mut index = 0;
+                while index < input_chars.len() {
+                    let ch = input_chars[index];
+                    if ch == '\\' && input_chars.get(index + 1) == Some(&'u') {
+                        let hex: String = input_chars[index + 2..input_chars.len().min(index + 6)].iter().collect();
+                        if hex.len() == 4 && hex.chars().all(|c| c.is_ascii_hexdigit()) {
+                            if let Some(unit) = u32::from_str_radix(&hex, 16).ok().and_then(char::from_u32) {
+                                output.push(unit);
+                                index += 6;
+                                continue;
+                            }
+                        }
+                        output.push(ch);
+                        index += 1;
+                    } else {
+                        output.push(ch);
+                        index += 1;
+                    }
+                }
+                output
+            } else {
+                input
+                    .encode_utf16()
+                    .map(|unit| format!("\\u{unit:04X}"))
+                    .collect::<String>()
+            }
+        },
+        2 => {
+            if input.is_empty() {
+                String::new()
+            } else if decode_mode {
+                input
+                    .split_whitespace()
+                    .filter_map(|token| u32::from_str_radix(token, 2).ok())
+                    .filter_map(char::from_u32)
+                    .collect::<String>()
+            } else {
+                input
+                    .encode_utf16()
+                    .map(|unit| format!("{unit:08b}"))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            }
+        },
         3 => format!(
             "LF count: {}\nCRLF count: {}\nCR-only count: {}\nNormalized LF:\n{}",
             input.matches('\n').count(),
@@ -31384,13 +31489,17 @@ fn transform_tool(tool: usize, input: &str, secret: &str) -> String {
             input.replace("\r\n", "\n").replace('\r', "\n")
         ),
         4 => {
-            let encoded = base64::engine::general_purpose::STANDARD.encode(input);
-            let decoded = base64::engine::general_purpose::STANDARD
-                .decode(input.trim())
-                .ok()
-                .and_then(|bytes| String::from_utf8(bytes).ok())
-                .unwrap_or_else(|| "input is not valid UTF-8 base64".into());
-            format!("encoded:\n{encoded}\n\ndecoded:\n{decoded}")
+            if input.is_empty() {
+                String::new()
+            } else if decode_mode {
+                base64::engine::general_purpose::STANDARD
+                    .decode(input.trim())
+                    .ok()
+                    .and_then(|bytes| String::from_utf8(bytes).ok())
+                    .unwrap_or_default()
+            } else {
+                base64::engine::general_purpose::STANDARD.encode(input)
+            }
         }
         5 => serde_json::from_str::<serde_json::Value>(input)
             .map_err(|error| error.to_string())
@@ -31454,33 +31563,36 @@ fn transform_tool(tool: usize, input: &str, secret: &str) -> String {
             Err(error) => format!("URL error: {error}"),
         },
         14 => {
-            let encoded = input
-                .bytes()
-                .map(|byte| {
-                    if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
-                        (byte as char).to_string()
-                    } else {
-                        format!("%{byte:02X}")
+            if input.is_empty() {
+                String::new()
+            } else if decode_mode {
+                let mut decoded_bytes = Vec::new();
+                let bytes = input.as_bytes();
+                let mut index = 0;
+                while index < bytes.len() {
+                    if bytes[index] == b'%' && index + 2 < bytes.len() + 1 && index + 3 <= bytes.len() {
+                        if let Ok(value) = u8::from_str_radix(&input[index + 1..index + 3], 16) {
+                            decoded_bytes.push(value);
+                            index += 3;
+                            continue;
+                        }
                     }
-                })
-                .collect::<String>();
-            let mut decoded_bytes = Vec::new();
-            let bytes = input.as_bytes();
-            let mut index = 0;
-            while index < bytes.len() {
-                if bytes[index] == b'%' && index + 2 < bytes.len() {
-                    if let Ok(value) = u8::from_str_radix(&input[index + 1..index + 3], 16) {
-                        decoded_bytes.push(value);
-                        index += 3;
-                        continue;
-                    }
+                    decoded_bytes.push(bytes[index]);
+                    index += 1;
                 }
-                decoded_bytes.push(bytes[index]);
-                index += 1;
+                String::from_utf8(decoded_bytes).unwrap_or_default()
+            } else {
+                input
+                    .bytes()
+                    .map(|byte| {
+                        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')') {
+                            (byte as char).to_string()
+                        } else {
+                            format!("%{byte:02X}")
+                        }
+                    })
+                    .collect::<String>()
             }
-            let decoded = String::from_utf8(decoded_bytes)
-                .unwrap_or_else(|_| "input is not valid UTF-8 percent-encoding".into());
-            format!("encoded:\n{encoded}\n\ndecoded:\n{decoded}")
         }
         15 => slugify_text(input),
         16 => json_generator_tool_output(input),
