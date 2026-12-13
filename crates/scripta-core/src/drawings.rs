@@ -720,7 +720,7 @@ pub fn drawing_strokes_svg(strokes: &[DrawingStroke], images: &[DrawingImage]) -
                     .replace('<', "&lt;")
                     .replace('>', "&gt;");
                 body.push_str(&format!(
-                    "<text x=\"{:.2}\" y=\"{line_y:.2}\" font-family=\"sans-serif\" font-size=\"20\" fill=\"{color}\">{escaped}</text>\n",
+                    "<text x=\"{:.2}\" y=\"{line_y:.2}\" font-family=\"Virgil, cursive, sans-serif\" font-size=\"20\" fill=\"{color}\">{escaped}</text>\n",
                     stroke.points[0][0]
                 ));
                 line_y += 25.0;

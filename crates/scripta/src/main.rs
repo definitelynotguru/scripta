@@ -102,6 +102,10 @@ fn note_folder_scope_ids(notes: &NotesVault, root: Id) -> Vec<Id> {
     scope
 }
 
+fn virgil_font(base: rune::tok::TextStyle) -> rune::tok::TextStyle {
+    base.family(rune::tok::Family::Named("Virgil"))
+}
+
 fn cached_font_family(family: &str) -> rune::tok::Family {
     static CACHE: LazyLock<Mutex<BTreeMap<String, &'static str>>> =
         LazyLock::new(|| Mutex::new(BTreeMap::new()));
@@ -26565,7 +26569,7 @@ fn drawings_space(s: &State) -> El {
                             canvas_area = canvas_area.child(
                                 text(stroke.text.clone())
                                     .key(format!("drawing-text-{stroke_index}"))
-                                    .font(type_::BODY)
+                                    .font(virgil_font(type_::BODY))
                                     .color(color)
                                     .absolute(
                                         stroke.points[0][0] * s.drawing_zoom + s.drawing_pan[0],
@@ -26575,7 +26579,7 @@ fn drawings_space(s: &State) -> El {
                         }
                         if let Some(position) = s.drawing_text_position {
                             canvas_area = canvas_area.child(
-                                text_input(&s.drawing_text_input, type_::BODY)
+                                text_input(&s.drawing_text_input, virgil_font(type_::BODY))
                                     .key("drawing-text-input")
                                     .label("Drawing text")
                                     .color(MC.text)
@@ -35295,6 +35299,9 @@ fn percent_decode(value: &str) -> String {
 }
 
 fn main() {
+    for family in rune::text::add_font(include_bytes!("../assets/Virgil-Regular.woff2").to_vec()) {
+        eprintln!("scripta: registered drawing font family {family}");
+    }
     rune::set_app_id(APP_ID);
     rune::url_schemes(["masscode"]);
     let scripted = std::env::args().any(|arg| {

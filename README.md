@@ -73,3 +73,8 @@ This is a serious rewrite in progress, not yet feature parity with massCode v6. 
 ## License
 
 AGPL-3.0-only, matching massCode's license posture.
+
+## Font attribution
+
+Scripta embeds the [Virgil](https://github.com/excalidraw/excalidraw) handwritten typeface
+(MIT-licensed as part of Excalidraw) for drawing text, matching massCode's Excalidraw canvas.

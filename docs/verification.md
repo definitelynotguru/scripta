@@ -408,6 +408,13 @@ live caret, and typing replaces all selections simultaneously — CodeMirror's
 `allowMultipleSelections` behavior that massCode enables. Ctrl+Alt+Up/Down add line-wise carets and
 Escape collapses extra carets through the same bindings.
 
+## Drawing Virgil font proof
+
+`docs/assets/drawing-virgil.png` shows drawing text rendered in the embedded Virgil handwritten
+typeface (the same font Excalidraw ships), matching massCode's canvas text exactly rather than
+falling back to a system sans. The font is embedded at compile time from
+`crates/scripta/assets/Virgil-Regular.woff2` and registered through Rune's `add_font` at startup.
+
 ## Drawing dark-canvas sketch rendering proof
 
 `docs/assets/drawing-dark-canvas.png` shows the canvas after the Excalidraw dark-theme rework:
