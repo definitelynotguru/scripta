@@ -1,0 +1,9 @@
+[
+  {"t":0.1,"type":"tap","key":"space-drawings"},
+  {"t":0.4,"type":"tap","key":"new-drawing"},
+  {"t":0.7,"type":"tap","key":"drawing-stroke-e03131"},
+  {"t":1.0,"type":"tap","key":"drawing-fill-a5d8ff"},
+  {"t":1.3,"type":"tap","key":"drawing-tool-rectangle"},
+  {"t":1.6,"type":"drag","x":500,"y":250,"dx":150,"dy":110,"dur":0.4},
+  {"t":2.4,"type":"mark","name":"done"}
+]

@@ -408,6 +408,15 @@ live caret, and typing replaces all selections simultaneously — CodeMirror's
 `allowMultipleSelections` behavior that massCode enables. Ctrl+Alt+Up/Down add line-wise carets and
 Escape collapses extra carets through the same bindings.
 
+## Drawing stroke/fill color swatches proof
+
+`docs/assets/drawing-swatches.png` shows a rectangle drawn after picking the red stroke and
+light-blue fill swatches: hand-drawn doubled red strokes around a filled interior, serialized
+as exact Excalidraw `strokeColor: #e03131` / `backgroundColor: #a5d8ff` in the vault file.
+The swatch pill beside the toolbar carries upstream's palette — stroke `#ececf1/#e03131/#2f9e44/
+#1971c2/#f08c00`, fill transparent plus `#ffc9c9/#b2f2bb/#a5d8ff/#ffec99` — and recolors the
+selected stroke when one is active in selection mode, as excalidraw's properties panel does.
+
 ## Notes internal-link pill rendering proof
 
 `docs/assets/note-link-pills.png` shows live-preview internal links drawn as massCode's rounded

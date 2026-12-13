@@ -2091,6 +2091,8 @@ struct State {
     drawing_text_position: Option<[f32; 2]>,
     drawing_selecting: bool,
     drawing_selected_stroke: Option<usize>,
+    drawing_stroke_color: String,
+    drawing_fill_color: String,
     drawing_selected_image: Option<usize>,
     drawing_editing_text_stroke: Option<usize>,
     drawing_text_edit_candidate: Option<usize>,
@@ -2782,6 +2784,8 @@ impl State {
             drawing_text_position: None,
             drawing_selecting: false,
             drawing_selected_stroke: None,
+            drawing_stroke_color: "#ececf1".into(),
+            drawing_fill_color: "transparent".into(),
             drawing_selected_image: None,
             drawing_editing_text_stroke: None,
             drawing_text_edit_candidate: None,
@@ -7226,9 +7230,9 @@ Current vault context:
         self.drawing_strokes.push(scripta_core::DrawingStroke {
             kind: scripta_core::DrawingElementKind::Text,
             points: [position, [position[0] + width, position[1] + height]].into(),
-            color: "#ececf1".into(),
+            color: self.drawing_stroke_color.clone(),
             text: content,
- fill: "transparent".into(),
+            fill: "transparent".into(),
         });
         self.mark_drawing_dirty(tx);
     }
@@ -7456,9 +7460,9 @@ Current vault context:
                     self.drawing_strokes.push(scripta_core::DrawingStroke {
                         kind: self.drawing_tool,
                         points: self.drawing_current.clone(),
-                        color: "#ececf1".into(),
+                        color: self.drawing_stroke_color.clone(),
                         text: String::new(),
- fill: "transparent".into(),
+                        fill: self.drawing_fill_color.clone(),
                     });
                     self.mark_drawing_dirty(tx);
                 }
@@ -26083,6 +26087,77 @@ fn drawing_shape(
     shape
 }
 
+fn drawing_color_swatch(
+    key: String,
+    color: &'static str,
+    active: bool,
+    fill_mode: bool,
+) -> El {
+    let chip_fill = if color == "transparent" {
+        Color::TRANSPARENT
+    } else {
+        hex_color(color).unwrap_or(MC.text)
+    };
+    row()
+        .key(key)
+        .role("button")
+        .label(format!(
+            "Use {} {}",
+            color,
+            if fill_mode { "fill" } else { "stroke" }
+        ))
+        .help(format!(
+            "{} color {}",
+            if fill_mode { "Fill" } else { "Stroke" },
+            color
+        ))
+        .focusable(true)
+        .w(22.0)
+        .h(28.0)
+        .center()
+        .radius(4.0)
+        .hover(MC.hover)
+        .on_press(move |s: &mut State, tx: &mut Tx| {
+            if fill_mode {
+                s.drawing_fill_color = color.into();
+            } else {
+                s.drawing_stroke_color = color.into();
+            }
+            // with a selected stroke the swatch recolors it, as excalidraw's panel does
+            if s.drawing_selecting
+                && let Some(index) = s.drawing_selected_stroke
+                && index < s.drawing_strokes.len()
+            {
+                s.drawing_snapshot();
+                if let Some(stroke) = s.drawing_strokes.get_mut(index) {
+                    if fill_mode {
+                        stroke.fill = color.into();
+                    } else {
+                        stroke.color = color.into();
+                    }
+                }
+                s.mark_drawing_dirty(tx);
+            }
+        })
+        .child(
+            col()
+                .size(13.0, 13.0)
+                .fill(chip_fill)
+                .radius(if fill_mode { 2.0 } else { 7.0 })
+                .border(
+                    1.0,
+                    if color == "transparent" {
+                        MC.muted
+                    } else if active {
+                        MC.accent
+                    } else {
+                        MC.border
+                    },
+                ),
+        )
+        .into()
+}
+
 fn drawing_tool_button(
     tool: scripta_core::DrawingElementKind,
     active: bool,
@@ -26645,7 +26720,42 @@ fn drawings_space(s: &State) -> El {
                                                 .absolute(21.0, 15.0),
                                         ),
                                 ),
-                        ),
+                        )
+                        .child({
+                            // excalidraw's stroke/background swatch rows, compacted beside the tools
+                            let mut swatches = row()
+                                .key("drawing-color-swatches")
+                                .px(5.0)
+                                .h(32.0)
+                                .center_y()
+                                .gap(1.0)
+                                .ml(6.0)
+                                .radius(8.0)
+                                .fill(MC.list)
+                                .border(1.0, MC.border);
+                            for color in ["#ececf1", "#e03131", "#2f9e44", "#1971c2", "#f08c00"] {
+                                let active = s.drawing_stroke_color == color;
+                                swatches = swatches.child(drawing_color_swatch(
+                                    format!("drawing-stroke-{}", color.trim_start_matches('#')),
+                                    color,
+                                    active,
+                                    false,
+                                ));
+                            }
+                            swatches = swatches.child(
+                                col().key("drawing-swatch-divider").w(1.0).h(18.0).fill(MC.border).mx(3.0),
+                            );
+                            for color in ["transparent", "#ffc9c9", "#b2f2bb", "#a5d8ff", "#ffec99"] {
+                                let active = s.drawing_fill_color == color;
+                                swatches = swatches.child(drawing_color_swatch(
+                                    format!("drawing-fill-{}", color.trim_start_matches('#')),
+                                    color,
+                                    active,
+                                    true,
+                                ));
+                            }
+                            swatches
+                        }),
                 )
                 .child({
                     let mut canvas_area = col()
