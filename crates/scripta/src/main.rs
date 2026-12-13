@@ -40138,10 +40138,11 @@ fn main() {
         };
         let picker_builder = rune::App::new(picker_spec).windowless();
         let picker_handle = picker_builder.handle();
-        let mut picker_builder = picker_builder
+        let picker_builder = picker_builder
             .init(move || {
                 let mut state = picker::PickerState::new();
                 state.me = Some(picker_handle);
+                state.apply_hotkey_prefs();
                 state
             })
             // massCode hides the panel on blur — but blur only exists after
@@ -40156,20 +40157,6 @@ fn main() {
                     s.blurred_since = Some(app_now_ms());
                 }
             });
-        let picker_enabled = scripta_core::PreferencesStore::open_default()
-            .map(|store| store.preferences().global_picker_enabled)
-            .unwrap_or(false);
-        let picker_shortcut = scripta_core::PreferencesStore::open_default()
-            .map(|store| store.preferences().global_picker_shortcut.clone())
-            .unwrap_or_default();
-        if picker_enabled
-            && let Some(normalized) = scripta_core::normalize_shortcut(&picker_shortcut)
-        {
-            let accelerator = normalized.to_lowercase();
-            picker_builder = picker_builder.global_shortcut(&accelerator, |s, tx| {
-                s.show_panel(tx);
-            });
-        }
         let picker_options = rune::WindowOptions::default()
             .visible(false)
             .borderless(true)

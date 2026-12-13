@@ -46,6 +46,13 @@ pub struct PickerState {
     /// has persisted 150ms, riding out transient focus churn while the window
     /// manager settles focus on the newly shown panel.
     pub blurred_since: Option<u64>,
+    /// Live hotkey registration: the accelerator and enable toggle apply
+    /// without restart — the frame poll watches the preferences file and
+    /// re-registers through the runtime shortcut service when they change.
+    pub hotkey_id: Option<rune::ShortcutId>,
+    pub registered_accel: Option<String>,
+    prefs_last_poll_ms: u64,
+    prefs_mtime: Option<std::time::SystemTime>,
 }
 
 #[derive(Clone)]
@@ -93,6 +100,41 @@ impl PickerState {
             flash_at: 0,
             ever_focused: false,
             blurred_since: None,
+            hotkey_id: None,
+            registered_accel: None,
+            prefs_last_poll_ms: 0,
+            prefs_mtime: None,
+        }
+    }
+
+    /// Register or re-register the global hotkey from current preferences.
+    /// Runs at startup and whenever the preferences file changes, so the
+    /// accelerator and the enable toggle apply live — upstream's exact
+    /// apply-on-change semantics, modulo the sub-second polling delay.
+    pub fn apply_hotkey_prefs(&mut self) {
+        let preferences = scripta_core::PreferencesStore::open_default()
+            .map(|store| store.preferences().clone())
+            .unwrap_or_default();
+        let desired = if preferences.global_picker_enabled {
+            scripta_core::normalize_shortcut(&preferences.global_picker_shortcut)
+                .map(|accel| accel.to_lowercase())
+        } else {
+            None
+        };
+        if desired == self.registered_accel {
+            return;
+        }
+        if let (Some(me), Some(id)) = (&self.me, self.hotkey_id) {
+            let _ = me.unregister_shortcut(id);
+        }
+        self.hotkey_id = None;
+        self.registered_accel = None;
+        if let (Some(me), Some(accel)) = (&self.me, desired.clone())
+            && let Ok(shortcut) = accel.parse::<rune::Shortcut>()
+            && let Ok(id) = me.register_shortcut(shortcut, |s, tx| s.show_panel(tx))
+        {
+            self.hotkey_id = Some(id);
+            self.registered_accel = Some(accel);
         }
     }
 
@@ -483,11 +525,30 @@ pub fn picker_view(s: &PickerState, _cx: &mut rune::Cx<PickerState>) -> El {
 /// massCode's 150ms blur grace, enforced from the frame poll: a focus loss
 /// only closes the panel once it has persisted past the grace window.
 pub fn picker_poll(s: &mut PickerState, _clock: f64, tx: &mut Tx) -> bool {
+    // Hidden windows only poll when woken, so the preferences watch re-arms
+    // its own one-second wake on every pass — that keeps hotkey live-apply
+    // working while the panel has never been shown.
+    tx.wake_after_key(rune::WakeKey::new(1), std::time::Duration::from_millis(1000));
     if let Some(since) = s.blurred_since
         && app_now_ms().saturating_sub(since) >= 150
     {
         s.blurred_since = None;
         tx.close_window();
+    }
+    let now = app_now_ms();
+    if now.saturating_sub(s.prefs_last_poll_ms) >= 1000 {
+        s.prefs_last_poll_ms = now;
+        let prefs_path = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("."))
+            .join(".config/scripta/preferences.json");
+        let mtime = std::fs::metadata(&prefs_path)
+            .and_then(|meta| meta.modified())
+            .ok();
+        if mtime != s.prefs_mtime {
+            s.prefs_mtime = mtime;
+            s.apply_hotkey_prefs();
+        }
     }
     false
 }
