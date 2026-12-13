@@ -38,6 +38,7 @@ mod license;
 mod prompt_history;
 mod i18n;
 pub mod locale_data;
+pub mod terminal_text;
 mod semantic;
 mod snippet_import;
 mod vault;

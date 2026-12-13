@@ -31481,13 +31481,7 @@ fn transform_tool(tool: usize, input: &str, secret: &str, decode_mode: bool) -> 
                     .join(" ")
             }
         },
-        3 => format!(
-            "LF count: {}\nCRLF count: {}\nCR-only count: {}\nNormalized LF:\n{}",
-            input.matches('\n').count(),
-            input.matches("\r\n").count(),
-            input.replace("\r\n", "").matches('\r').count(),
-            input.replace("\r\n", "\n").replace('\r', "\n")
-        ),
+        3 => scripta_core::terminal_text::normalize_terminal_text(input),
         4 => {
             if input.is_empty() {
                 String::new()
