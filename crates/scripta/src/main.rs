@@ -10649,7 +10649,8 @@ log: {log}"
                 parser: vt100::Parser::new(
                     core::num::NonZeroU16::new(rows).expect("terminal rows"),
                     core::num::NonZeroU16::new(cols).expect("terminal columns"),
-                    0,
+                    // xterm.js's default scrollback, matching upstream's terminal
+                    1000,
                 ),
             })
         })();
@@ -27451,6 +27452,23 @@ fn http_devtools_panel(s: &State) -> El {
                     .py(5.0)
                     .radius(4.0)
                     .fill(rgb(15, 18, 22))
+                    .on_wheel(|s: &mut State, ev: rune::WheelEvent, tx: &mut Tx| {
+                        // xterm-style scrollback: the wheel moves the viewport
+                        // through vt100's own scrollback, three lines per notch.
+                        if let Some(session) = &mut s.http_terminal {
+                            let screen = session.parser.screen_mut();
+                            let pos = screen.scrollback();
+                            let max = screen.scrollback_len();
+                            let next = if ev.dy > 0.0 {
+                                pos.saturating_add(3).min(max)
+                            } else {
+                                pos.saturating_sub(3)
+                            };
+                            screen.set_scrollback(next);
+                            tx.live_only();
+                        }
+                        true
+                    })
                     .on_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
                         // Direct terminal input, upstream's xterm model: keystrokes
                         // land in the PTY as bytes while the terminal has focus.
@@ -27470,6 +27488,8 @@ fn http_devtools_panel(s: &State) -> El {
                         };
                         s.start_http_terminal();
                         if let Some(session) = &mut s.http_terminal {
+                            // xterm snaps the viewport to the live tail on input
+                            session.parser.screen_mut().set_scrollback(0);
                             let write_result = session
                                 .writer
                                 .write_all(&bytes)
