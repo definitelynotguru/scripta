@@ -2303,6 +2303,11 @@ struct State {
     tool_ascii_decode: bool,
     tool_base64_decode: bool,
     tool_url_decode: bool,
+    tool_color_hex: TextEdit,
+    tool_color_rgb: TextEdit,
+    tool_color_hsl: TextEdit,
+    tool_color_hsv: TextEdit,
+    tool_color_syncing: bool,
     note_visible: Vec<Note>,
     note_query: TextEdit,
     note_editor: TextEdit,
@@ -3014,6 +3019,11 @@ impl State {
             tool_ascii_decode: false,
             tool_base64_decode: false,
             tool_url_decode: false,
+            tool_color_hex: TextEdit::new(""),
+            tool_color_rgb: TextEdit::new(""),
+            tool_color_hsl: TextEdit::new(""),
+            tool_color_hsv: TextEdit::new(""),
+            tool_color_syncing: false,
             note_visible: Vec::new(),
             note_query: TextEdit::new(""),
             note_editor: TextEdit::new(""),
@@ -8084,6 +8094,37 @@ Current vault context:
         self.run_tool();
     }
 
+    fn sync_color_fields(&mut self, source: usize) {
+        if self.tool_color_syncing {
+            return;
+        }
+        let text = match source {
+            0 => self.tool_color_hex.text.clone(),
+            1 => self.tool_color_rgb.text.clone(),
+            2 => self.tool_color_hsl.text.clone(),
+            _ => self.tool_color_hsv.text.clone(),
+        };
+        let Some((r, g, b, a)) = parse_color_any(&text) else {
+            return;
+        };
+        self.tool_color_syncing = true;
+        let (hex, rgb, hsl, hsv) = format_color_fields(r, g, b, a);
+        if source != 0 {
+            self.tool_color_hex.replace_text(hex);
+        }
+        if source != 1 {
+            self.tool_color_rgb.replace_text(rgb);
+        }
+        if source != 2 {
+            self.tool_color_hsl.replace_text(hsl);
+        }
+        if source != 3 {
+            self.tool_color_hsv.replace_text(hsv);
+        }
+        self.tool_color_syncing = false;
+        self.run_tool();
+    }
+
     fn run_tool(&mut self) {
         let output = if self.tool_selected == 17 {
             let count = self.tool_lorem_count.text.trim().parse::<usize>().unwrap_or(10).min(1000);
@@ -8103,9 +8144,16 @@ Current vault context:
                 self.tool_password_lowercase,
             )
         } else {
+            let color_input;
+            let tool_text = if self.tool_selected == 8 {
+                color_input = self.tool_color_hex.text.clone();
+                &color_input
+            } else {
+                &self.tool_input.text
+            };
             transform_tool(
                 self.tool_selected,
-                &self.tool_input.text,
+                tool_text,
                 &self.tool_secret_input.text,
                 match self.tool_selected {
                     1 => self.tool_unicode_decode,
@@ -29896,7 +29944,52 @@ fn tools_space(s: &State) -> El {
                             .color(MC.faint),
                     ),
             )
-            .child({
+            .child(if s.tool_selected == 8 {
+                let mut fields = col()
+                    .key("color-input-fields")
+                    .w_full()
+                    .grow(1.0)
+                    .min_h(0.0)
+                    .px(10.0)
+                    .py(8.0)
+                    .gap(8.0);
+                for (index, label) in ["HEX", "RGB", "HSL", "HSV"].iter().enumerate() {
+                    let edit = match index {
+                        0 => &s.tool_color_hex,
+                        1 => &s.tool_color_rgb,
+                        2 => &s.tool_color_hsl,
+                        _ => &s.tool_color_hsv,
+                    };
+                    fields = fields.child(
+                        row()
+                            .key(format!("color-field-row-{}", label.to_lowercase()))
+                            .w_full()
+                            .center_y()
+                            .gap(8.0)
+                            .child(text(*label).font(type_::LABEL).color(MC.faint).w(34.0))
+                            .child(
+                                text_input(edit, type_::BODY.mono())
+                                    .key(format!("color-input-{}", label.to_lowercase()))
+                                    .label(format!("{label} color value"))
+                                    .color(MC.text_strong)
+                                    .single_line()
+                                    .h(30.0)
+                                    .grow(1.0)
+                                    .min_w(0.0)
+                                    .px(6.0)
+                                    .fill(MC.editor)
+                                    .on_edit(move |s: &mut State| match index {
+                                        0 => &mut s.tool_color_hex,
+                                        1 => &mut s.tool_color_rgb,
+                                        2 => &mut s.tool_color_hsl,
+                                        _ => &mut s.tool_color_hsv,
+                                    })
+                                    .on_input_change(move |s: &mut State, _: &mut Tx| s.sync_color_fields(index)),
+                            ),
+                    );
+                }
+                fields.into()
+            } else {
                 let editor = text_input(&s.tool_input, type_::BODY.mono())
                     .key("tool-input")
                     .label("Developer tool input")
@@ -30980,6 +31073,168 @@ fn analyze_color(input: &str) -> Result<String, String> {
     .map(|(label, text)| format!("{label}:\n{text}"))
     .collect::<Vec<_>>()
     .join("\n\n"))
+}
+
+fn hsl_to_rgb(hue: f32, saturation: f32, lightness: f32) -> (u8, u8, u8) {
+    let c = (1.0 - (2.0 * lightness - 1.0).abs()) * saturation;
+    let h = (hue / 60.0).rem_euclid(6.0);
+    let x = c * (1.0 - ((h % 2.0) - 1.0).abs());
+    let (r, g, b) = match h as i32 {
+        0 => (c, x, 0.0),
+        1 => (x, c, 0.0),
+        2 => (0.0, c, x),
+        3 => (0.0, x, c),
+        4 => (x, 0.0, c),
+        _ => (c, 0.0, x),
+    };
+    let m = lightness - c / 2.0;
+    (
+        ((r + m) * 255.0).round().clamp(0.0, 255.0) as u8,
+        ((g + m) * 255.0).round().clamp(0.0, 255.0) as u8,
+        ((b + m) * 255.0).round().clamp(0.0, 255.0) as u8,
+    )
+}
+fn hsv_to_rgb(hue: f32, saturation: f32, value: f32) -> (u8, u8, u8) {
+    let c = value * saturation;
+    let h = (hue / 60.0).rem_euclid(6.0);
+    let x = c * (1.0 - ((h % 2.0) - 1.0).abs());
+    let (r, g, b) = match h as i32 {
+        0 => (c, x, 0.0),
+        1 => (x, c, 0.0),
+        2 => (0.0, c, x),
+        3 => (0.0, x, c),
+        4 => (x, 0.0, c),
+        _ => (c, 0.0, x),
+    };
+    let m = value - c;
+    (
+        ((r + m) * 255.0).round().clamp(0.0, 255.0) as u8,
+        ((g + m) * 255.0).round().clamp(0.0, 255.0) as u8,
+        ((b + m) * 255.0).round().clamp(0.0, 255.0) as u8,
+    )
+}
+fn rgb_to_hsl_hsv(r: u8, g: u8, b: u8) -> ((f32, f32, f32), (f32, f32, f32)) {
+    let (rf, gf, bf) = (f32::from(r) / 255.0, f32::from(g) / 255.0, f32::from(b) / 255.0);
+    let max = rf.max(gf).max(bf);
+    let min = rf.min(gf).min(bf);
+    let delta = max - min;
+    let lightness = (max + min) / 2.0;
+    let hue = if delta == 0.0 {
+        0.0
+    } else if max == rf {
+        60.0 * (((gf - bf) / delta) % 6.0)
+    } else if max == gf {
+        60.0 * ((bf - rf) / delta + 2.0)
+    } else {
+        60.0 * ((rf - gf) / delta + 4.0)
+    };
+    let hue = hue.rem_euclid(360.0);
+    let hsl_saturation = if delta == 0.0 {
+        0.0
+    } else {
+        delta / (1.0 - (2.0 * lightness - 1.0).abs())
+    };
+    let hsv_saturation = if max == 0.0 { 0.0 } else { delta / max };
+    ((hue, hsl_saturation, lightness), (hue, hsv_saturation, max))
+}
+fn parse_numeric_list(inner: &str) -> Option<Vec<f32>> {
+    inner
+        .split(',')
+        .map(|part| part.trim().trim_end_matches('%').parse::<f32>().ok())
+        .collect()
+}
+fn parse_color_any(text: &str) -> Option<(u8, u8, u8, f32)> {
+    let text = text.trim();
+    let lower = text.to_lowercase();
+    if let Some(hex) = text.strip_prefix('#').or(if lower.chars().all(|c| c.is_ascii_hexdigit()) && matches!(lower.len(), 3 | 4 | 6 | 8) { Some(text) } else { None }) {
+        let expand = |s: &str| -> Option<u8> {
+            if s.len() == 1 {
+                u8::from_str_radix(&format!("{s}{s}"), 16).ok()
+            } else {
+                u8::from_str_radix(s, 16).ok()
+            }
+        };
+        let short = hex.len() <= 4;
+        let step = if short { 1 } else { 2 };
+        if hex.len() / step < 3 {
+            return None;
+        }
+        let r = expand(&hex[0..step])?;
+        let g = expand(&hex[step..step * 2])?;
+        let b = expand(&hex[step * 2..step * 3])?;
+        let a = if hex.len() >= step * 4 {
+            f32::from(expand(&hex[step * 3..step * 4])?) / 255.0
+        } else {
+            1.0
+        };
+        return Some((r, g, b, a));
+    }
+    let (prefix, inner) = lower.split_once('(')?;
+    let inner = inner.trim_end_matches(')');
+    let parts = parse_numeric_list(inner)?;
+    match prefix.trim() {
+        "rgb" | "rgba" if parts.len() >= 3 => {
+            let a = parts.get(3).copied().unwrap_or(1.0);
+            Some((parts[0] as u8, parts[1] as u8, parts[2] as u8, a))
+        }
+        "hsl" | "hsla" if parts.len() >= 3 => {
+            let (r, g, b) = hsl_to_rgb(parts[0], parts[1] / 100.0, parts[2] / 100.0);
+            let a = parts.get(3).copied().unwrap_or(1.0);
+            Some((r, g, b, a))
+        }
+        "hsv" | "hsva" if parts.len() >= 3 => {
+            let (r, g, b) = hsv_to_rgb(parts[0], parts[1] / 100.0, parts[2] / 100.0);
+            let a = parts.get(3).copied().unwrap_or(1.0);
+            Some((r, g, b, a))
+        }
+        _ => None,
+    }
+}
+fn format_color_fields(r: u8, g: u8, b: u8, a: f32) -> (String, String, String, String) {
+    let ((hue, hsl_s, lightness), (_, hsv_s, value)) = rgb_to_hsl_hsv(r, g, b);
+    let hex = if a < 1.0 {
+        format!("#{:02x}{:02x}{:02x}{:02x}", r, g, b, (a * 255.0).round() as u8)
+    } else {
+        format!("#{:02x}{:02x}{:02x}", r, g, b)
+    };
+    let rgb = if a < 1.0 {
+        format!("rgba({}, {}, {}, {:.2})", r, g, b, a)
+    } else {
+        format!("rgb({r},{g},{b})")
+    };
+    let hsl = if a < 1.0 {
+        format!(
+            "hsla({}, {}%, {}%, {:.2})",
+            hue.round() as i32,
+            (hsl_s * 100.0).round() as i32,
+            (lightness * 100.0).round() as i32,
+            a
+        )
+    } else {
+        format!(
+            "hsl({}, {}%, {}%)",
+            hue.round() as i32,
+            (hsl_s * 100.0).round() as i32,
+            (lightness * 100.0).round() as i32
+        )
+    };
+    let hsv = if a < 1.0 {
+        format!(
+            "hsva({}, {}%, {}%, {:.2})",
+            hue.round() as i32,
+            (hsv_s * 100.0).round() as i32,
+            (value * 100.0).round() as i32,
+            a
+        )
+    } else {
+        format!(
+            "hsv({}, {}%, {}%)",
+            hue.round() as i32,
+            (hsv_s * 100.0).round() as i32,
+            (value * 100.0).round() as i32
+        )
+    };
+    (hex, rgb, hsl, hsv)
 }
 
 fn digest_hex<D: Digest>(input: &str) -> String {
