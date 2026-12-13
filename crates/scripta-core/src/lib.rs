@@ -47,7 +47,7 @@ pub use doctor::{
 };
 pub use drawings::{
     DrawingElementKind, DrawingImage, DrawingRecord, DrawingStroke, DrawingsVault,
-    drawing_shape_points, drawing_strokes_svg, empty_drawing_content, parse_drawing_images,
+    drawing_shape_points, drawing_strokes_svg, empty_drawing_content, hachure_segments, parse_drawing_images,
     parse_drawing_strokes, serialize_drawing_strokes,
 };
 pub use error::{CoreError, Result};

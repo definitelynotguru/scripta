@@ -26330,10 +26330,12 @@ fn drawing_shape(
                     | scripta_core::DrawingElementKind::Diamond
             );
             if closed && stroke.fill != "transparent" {
-                if let Some(fill_color) = hex_color(&stroke.fill) {
-                    shape = shape.fill(projected.to_vec(), fill_color);
-                } else {
-                    shape = shape.fill(projected.to_vec(), color.alpha(0.2));
+                let fill_color = hex_color(&stroke.fill).unwrap_or(color.alpha(0.2));
+                // spacing scales with zoom so the density is constant in canvas space,
+                // matching how excalidraw's hachure grows as you zoom in
+                for segment in scripta_core::hachure_segments(&projected, 8.0 * zoom) {
+                    let sketched = roughen_points(&segment, stroke_seed(stroke, 3));
+                    shape = shape.stroke(sketched, 1.0, fill_color);
                 }
             }
             for pass in 0..2u32 {

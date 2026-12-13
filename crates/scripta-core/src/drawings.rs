@@ -561,7 +561,7 @@ pub fn serialize_drawing_strokes(strokes: &[DrawingStroke], images: &[DrawingIma
                 "angle": 0,
                 "strokeColor": stroke.color,
                 "backgroundColor": stroke.fill,
-                "fillStyle": "solid",
+                "fillStyle": "hachure",
                 "strokeWidth": 2,
                 "strokeStyle": "solid",
                 "roughness": 0,
@@ -647,7 +647,7 @@ pub fn serialize_drawing_strokes(strokes: &[DrawingStroke], images: &[DrawingIma
             "angle": 0,
             "strokeColor": "transparent",
             "backgroundColor": "transparent",
-            "fillStyle": "solid",
+            "fillStyle": "hachure",
             "strokeWidth": 2,
             "strokeStyle": "solid",
             "roughness": 0,
@@ -695,6 +695,56 @@ pub fn serialize_drawing_strokes(strokes: &[DrawingStroke], images: &[DrawingIma
 /// Render the locally editable subset as a standalone SVG document, embedding raster images
 /// inline through their data URLs.
 #[must_use]
+/// excalidraw's default fillStyle is `hachure`: diagonal hand-drawn hatch lines clipped to the
+/// shape rather than a solid fill. Clipping works on any polygon (rectangles, rounded corners,
+/// ellipse approximations) by intersecting scan lines with every edge and pairing the hits
+/// even-odd, so the fill inherits whatever geometry the stroke already uses.
+pub fn hachure_segments(polygon: &[[f32; 2]], spacing: f32) -> Vec<Vec<[f32; 2]>> {
+    if polygon.len() < 3 || spacing < 0.5 {
+        return Vec::new();
+    }
+    // hatch direction down-right at 45° in screen space
+    let d = [std::f32::consts::FRAC_1_SQRT_2, std::f32::consts::FRAC_1_SQRT_2];
+    let n = [d[1], -d[0]];
+    let cross = |u: [f32; 2], v: [f32; 2]| u[0] * v[1] - u[1] * v[0];
+    let mut min_c = f32::INFINITY;
+    let mut max_c = f32::NEG_INFINITY;
+    for point in polygon {
+        let c = point[0] * n[0] + point[1] * n[1];
+        min_c = min_c.min(c);
+        max_c = max_c.max(c);
+    }
+    let mut segments = Vec::new();
+    let mut c = min_c + spacing * 0.5;
+    while c < max_c && segments.len() < 400 {
+        let origin = [n[0] * c, n[1] * c];
+        let mut hits = Vec::new();
+        for edge in polygon.windows(2) {
+            let a = edge[0];
+            let e = [edge[1][0] - a[0], edge[1][1] - a[1]];
+            let denom = cross(d, e);
+            if denom.abs() < 1e-6 {
+                continue;
+            }
+            let rel = [a[0] - origin[0], a[1] - origin[1]];
+            let t = cross(rel, e) / denom;
+            let s = cross(rel, d) / denom;
+            if (0.0..=1.0).contains(&s) {
+                hits.push(t);
+            }
+        }
+        hits.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        hits.dedup_by(|a, b| (*a - *b).abs() < 0.5);
+        for pair in hits.chunks_exact(2) {
+            let start = [origin[0] + d[0] * pair[0], origin[1] + d[1] * pair[0]];
+            let end = [origin[0] + d[0] * pair[1], origin[1] + d[1] * pair[1]];
+            segments.push(vec![start, end]);
+        }
+        c += spacing;
+    }
+    segments
+}
+
 pub fn drawing_strokes_svg(strokes: &[DrawingStroke], images: &[DrawingImage]) -> String {
     let mut min_x = f32::INFINITY;
     let mut min_y = f32::INFINITY;
@@ -774,10 +824,22 @@ pub fn drawing_strokes_svg(strokes: &[DrawingStroke], images: &[DrawingImage]) -
                 DrawingElementKind::Rectangle | DrawingElementKind::Ellipse | DrawingElementKind::Diamond
             )
         {
-            body.push_str(&format!(
-                "<polygon fill=\"{fill_color}\" stroke=\"none\" points=\"{points}\"/>\n",
-                fill_color = stroke.fill
-            ));
+            // hachure fills like the canvas: clipped diagonal hatch lines in the fill color
+            let fill_color = if stroke.fill.starts_with('#') {
+                stroke.fill.clone()
+            } else {
+                color.clone()
+            };
+            for segment in hachure_segments(&stroke.points, 8.0) {
+                let hatch = segment
+                    .iter()
+                    .map(|point| format!("{:.2},{:.2}", point[0], point[1]))
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                body.push_str(&format!(
+                    "<polyline fill=\"none\" stroke=\"{fill_color}\" stroke-width=\"1\" points=\"{hatch}\"/>\n"
+                ));
+            }
         }
         body.push_str(&format!(
             "<polyline fill=\"none\" stroke=\"{color}\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" points=\"{points}\"/>\n"
