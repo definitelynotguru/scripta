@@ -29975,9 +29975,9 @@ fn tools_space(s: &State) -> El {
                                         .center_y()
                                         .child(text("OUTPUT").font(type_::SECTION).color(MC.faint)),
                                 )
-                                .child(if s.tool_selected == 9 {
+                                .child(if matches!(s.tool_selected, 0 | 8 | 9 | 13) {
                                     let mut hash_rows = col()
-                                        .key("tool-output-hash-rows")
+                                        .key("tool-output-rows")
                                         .w_full()
                                         .grow(1.0)
                                         .min_h(0.0)
@@ -29990,14 +29990,14 @@ fn tools_space(s: &State) -> El {
                                         };
                                         let label = label.trim().to_string();
                                         let value = value.trim().to_string();
-                                        if label.is_empty() || value.is_empty() {
+                                        if label.is_empty() {
                                             continue;
                                         }
                                         let copy_value = value.clone();
-                                        let copy_key = format!("hash-copy-{}", label.replace(' ', "-").to_lowercase());
+                                        let copy_key = format!("tool-copy-{}", label.replace(' ', "-").to_lowercase());
                                         hash_rows = hash_rows.child(
                                             row()
-                                                .key(format!("hash-row-{}", label.replace(' ', "-").to_lowercase()))
+                                                .key(format!("tool-row-{}", label.replace(' ', "-").to_lowercase()))
                                                 .w_full()
                                                 .center_y()
                                                 .gap(8.0)
@@ -30734,11 +30734,34 @@ fn analyze_color(input: &str) -> Result<String, String> {
         60.0 * ((rf - gf) / delta + 4.0)
     };
     let hue = hue.rem_euclid(360.0);
-    Ok(format!(
-        "hex: #{hex}\nrgb: rgb({r}, {g}, {b})\nhsl: hsl({hue:.1}, {:.1}%, {:.1}%)",
-        saturation * 100.0,
-        lightness * 100.0
-    ))
+    let brightness = max;
+    let hsv_saturation = if max == 0.0 { 0.0 } else { delta / max };
+    Ok([
+        ("HEX", format!("#{hex}")),
+        ("RGB", format!("rgb({r}, {g}, {b})")),
+        (
+            "HSL",
+            format!(
+                "hsl({}, {}%, {}%)",
+                hue.round() as i32,
+                (saturation * 100.0).round() as i32,
+                (lightness * 100.0).round() as i32
+            ),
+        ),
+        (
+            "HSV",
+            format!(
+                "hsv({}, {}%, {}%)",
+                hue.round() as i32,
+                (hsv_saturation * 100.0).round() as i32,
+                (brightness * 100.0).round() as i32
+            ),
+        ),
+    ]
+    .into_iter()
+    .map(|(label, text)| format!("{label}:\n{text}"))
+    .collect::<Vec<_>>()
+    .join("\n\n"))
 }
 
 fn digest_hex<D: Digest>(input: &str) -> String {
@@ -31023,37 +31046,78 @@ fn json_diff_tool_output(left_input: &str, right_input: &str) -> String {
     }
 }
 
+fn case_tool_words(input: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    for segment in input.split(|ch: char| !ch.is_alphanumeric()) {
+        if segment.is_empty() {
+            continue;
+        }
+        let chars: Vec<char> = segment.chars().collect();
+        let mut current = String::new();
+        for (index, &ch) in chars.iter().enumerate() {
+            let previous = index.checked_sub(1).and_then(|i| chars.get(i));
+            let next = chars.get(index + 1);
+            let boundary = index > 0
+                && ch.is_uppercase()
+                && (previous.is_some_and(|p| p.is_lowercase() || p.is_ascii_digit())
+                    || (previous.is_some_and(|p| p.is_uppercase())
+                        && next.is_some_and(|n| n.is_lowercase())));
+            if boundary && !current.is_empty() {
+                words.push(std::mem::take(&mut current));
+            }
+            current.push(ch);
+        }
+        if !current.is_empty() {
+            words.push(current);
+        }
+    }
+    words
+}
+fn case_capitalize(word: &str) -> String {
+    let lower = word.to_lowercase();
+    let mut chars = lower.chars();
+    chars.next().map_or_else(String::new, |first| {
+        first.to_uppercase().collect::<String>() + chars.as_str()
+    })
+}
+fn case_tool_output(input: &str) -> String {
+    if input.is_empty() {
+        return String::new();
+    }
+    let words = case_tool_words(input);
+    let lowered: Vec<String> = words.iter().map(|word| word.to_lowercase()).collect();
+    let capitalized: Vec<String> = words.iter().map(|word| case_capitalize(word)).collect();
+    let camel = if lowered.is_empty() {
+        String::new()
+    } else {
+        let mut result = lowered[0].clone();
+        for word in &capitalized[1..] {
+            result.push_str(word);
+        }
+        result
+    };
+    [
+        ("Uppercase", input.to_uppercase()),
+        ("Lowercase", input.to_lowercase()),
+        ("Camelcase", camel),
+        ("Snakecase", lowered.join("_")),
+        ("Kebabcase", lowered.join("-")),
+        ("Pascalcase", capitalized.concat()),
+        ("Constantcase", lowered.join("_").to_uppercase()),
+        ("Capitalize", capitalized.join(" ")),
+        ("Dotcase", lowered.join(".")),
+        ("Pathcase", lowered.join("/")),
+    ]
+    .into_iter()
+    .map(|(label, value)| format!("{label}:\n{value}"))
+    .collect::<Vec<_>>()
+    .join("\n\n")
+}
+
 fn transform_tool(tool: usize, input: &str, secret: &str) -> String {
     use base64::Engine as _;
     match tool {
-        0 => {
-            let words = input
-                .split(|ch: char| !ch.is_ascii_alphanumeric())
-                .filter(|word| !word.is_empty())
-                .collect::<Vec<_>>();
-            let lower = input.to_lowercase();
-            let upper = input.to_uppercase();
-            let camel = words
-                .iter()
-                .enumerate()
-                .map(|(index, word)| {
-                    let lower = word.to_lowercase();
-                    if index == 0 {
-                        lower
-                    } else {
-                        let mut chars = lower.chars();
-                        chars.next().map_or_else(String::new, |first| {
-                            first.to_uppercase().collect::<String>() + chars.as_str()
-                        })
-                    }
-                })
-                .collect::<String>();
-            format!(
-                "lower: {lower}\nupper: {upper}\ncamel: {camel}\nkebab: {}\nsnake: {}",
-                slugify_text(input),
-                slugify_text(input).replace('-', "_")
-            )
-        }
+        0 => case_tool_output(input),
         1 => input
             .chars()
             .map(|ch| format!("U+{:04X} {}", ch as u32, ch))
@@ -31113,15 +31177,37 @@ fn transform_tool(tool: usize, input: &str, secret: &str) -> String {
             .collect(),
         12 => uuid::Uuid::new_v4().to_string(),
         13 => match url::Url::parse(input.trim()) {
-            Ok(url) => format!(
-                "scheme: {}\nhost: {}\nport: {}\npath: {}\nquery: {}\nfragment: {}",
-                url.scheme(),
-                url.host_str().unwrap_or_default(),
-                url.port().map_or_else(String::new, |port| port.to_string()),
-                url.path(),
-                url.query().unwrap_or_default(),
-                url.fragment().unwrap_or_default()
-            ),
+            Ok(url) => {
+                let protocol = format!("{}:", url.scheme());
+                let hash = url.fragment().map_or_else(String::new, |fragment| format!("#{fragment}"));
+                let query = url.query().map_or_else(String::new, |query| format!("?{query}"));
+                let pathname = url.path().to_string();
+                let host = match url.port() {
+                    Some(port) => format!("{}:{port}", url.host_str().unwrap_or_default()),
+                    None => url.host_str().unwrap_or_default().to_string(),
+                };
+                let port = url.port().map_or_else(String::new, |port| port.to_string());
+                let hostname = url.host_str().unwrap_or_default().to_string();
+                let origin = if matches!(url.scheme(), "http" | "https" | "ftp" | "ws" | "wss") {
+                    format!("{}://{}", url.scheme(), host)
+                } else {
+                    "null".to_string()
+                };
+                [
+                    ("Protocol", protocol),
+                    ("Hash", hash),
+                    ("Query", query),
+                    ("Pathname", pathname),
+                    ("Host", host),
+                    ("Port", port),
+                    ("Hostname", hostname),
+                    ("Origin", origin),
+                ]
+                .into_iter()
+                .map(|(label, value)| format!("{label}:\n{value}"))
+                .collect::<Vec<_>>()
+                .join("\n\n")
+            }
             Err(error) => format!("URL error: {error}"),
         },
         14 => {

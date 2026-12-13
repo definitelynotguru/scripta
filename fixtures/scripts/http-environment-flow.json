@@ -2,9 +2,9 @@
   {"t":0.1,"type":"tap","key":"space-http"},
   {"t":0.45,"type":"tap","key":"http-tab-variables"},
   {"t":0.85,"type":"tap","key":"http-env-variable-add"},
-  {"t":1.2,"type":"tap","key":"http-env-key-1"},
+  {"t":1.2,"type":"tap","key":"http-env-key-2"},
   {"t":1.35,"type":"type","text":"tenant","every":0.02},
-  {"t":1.9,"type":"tap","key":"http-env-value-1"},
+  {"t":1.9,"type":"tap","key":"http-env-value-2"},
   {"t":2.05,"type":"type","text":"rust-shop","every":0.02},
   {"t":3.0,"type":"mark","name":"done"}
 ]
