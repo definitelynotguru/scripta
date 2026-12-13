@@ -394,3 +394,7 @@ The update pipeline is real end-to-end: v0.1.0 is published on GitHub releases w
 ## Drawing selection/move proof
 
 `fixtures/scripts/drawing-move-flow.json` draws a rectangle, activates the selection tool (`1` or the toolbar button), and drags the shape by +150/+100; the vault file then holds coordinates exactly +150/+100 from a baseline run ((140,156) → (290,256)), verifying hit-test, translation, and persistence end-to-end. `docs/assets/drawing-move.png` shows the moved element with its accent selection bbox. Closed shapes and text hit-test by bbox interior, open strokes by 12px path proximity; moving snapshots undo first, and a no-movement click just selects without dirtying the file.
+
+## Drawing zoom/pan proof
+
+`fixtures/scripts/drawing-zoom-flow.json` draws a rectangle, zooms in one wheel step anchored at the pointer, and draws a second rectangle at fixed screen coordinates. The second element's file coordinates match the pointer-anchored transform math exactly ((140+26.4)/1.12 = 148.5714, (366+28.32)/1.12 = 352.0714 — the file holds 148.57142639160156/352.0714416503906), proving screen→canvas conversion, anchored zoom, and serialization end-to-end. Wheel zoom is pointer-anchored (0.25–4×); dragging empty space in selection mode pans. Documented limitation: overlaid text elements do not scale their font size with zoom, matching neither Excalidraw's canvas scaling nor its DOM-text behavior — positions track correctly, glyph size does not.

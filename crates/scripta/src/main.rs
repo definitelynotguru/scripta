@@ -2019,6 +2019,9 @@ struct State {
     drawing_selecting: bool,
     drawing_selected_stroke: Option<usize>,
     drawing_move_last: Option<[f32; 2]>,
+    drawing_zoom: f32,
+    drawing_pan: [f32; 2],
+    drawing_pan_last: Option<[f32; 2]>,
     drawing_undo: Vec<Vec<scripta_core::DrawingStroke>>,
     drawing_redo: Vec<Vec<scripta_core::DrawingStroke>>,
     drawing_dirty: bool,
@@ -2703,6 +2706,9 @@ impl State {
             drawing_selecting: false,
             drawing_selected_stroke: None,
             drawing_move_last: None,
+            drawing_zoom: 1.0,
+            drawing_pan: [0.0, 0.0],
+            drawing_pan_last: None,
             drawing_undo: Vec::new(),
             drawing_redo: Vec::new(),
             drawing_dirty: false,
@@ -7081,13 +7087,37 @@ Current vault context:
         if self.drawing_selected.is_none() {
             return;
         }
+        // screen coordinates arrive already zoomed/panned; convert to canvas space
+        let zoom = self.drawing_zoom.max(0.01);
+        let canvas_x = (drag.x - self.drawing_pan[0]) / zoom;
+        let canvas_y = (drag.y - self.drawing_pan[1]) / zoom;
         if self.drawing_selecting {
+            if self.drawing_pan_last.is_some() && !matches!(drag.phase, Phase::Down) {
+                match drag.phase {
+                    Phase::Move => {
+                        if let Some(last) = self.drawing_pan_last {
+                            self.drawing_pan[0] += drag.x - last[0];
+                            self.drawing_pan[1] += drag.y - last[1];
+                            self.drawing_pan_last = Some([drag.x, drag.y]);
+                            tx.instant();
+                        }
+                        return;
+                    }
+                    Phase::Up => {
+                        self.drawing_pan_last = None;
+                        return;
+                    }
+                    Phase::Down => {}
+                }
+            }
             match drag.phase {
                 Phase::Down => {
-                    self.drawing_selected_stroke = self.drawing_hit_stroke(drag.x, drag.y);
-                    self.drawing_move_last = Some([drag.x, drag.y]);
+                    self.drawing_selected_stroke = self.drawing_hit_stroke(canvas_x, canvas_y);
                     if self.drawing_selected_stroke.is_some() {
                         self.drawing_snapshot();
+                        self.drawing_move_last = Some([canvas_x, canvas_y]);
+                    } else {
+                        self.drawing_pan_last = Some([drag.x, drag.y]);
                     }
                     tx.instant();
                 }
@@ -7095,7 +7125,7 @@ Current vault context:
                     if let (Some(index), Some(last)) =
                         (self.drawing_selected_stroke, self.drawing_move_last)
                     {
-                        let delta = [drag.x - last[0], drag.y - last[1]];
+                        let delta = [canvas_x - last[0], canvas_y - last[1]];
                         if delta[0].abs() > 0.01 || delta[1].abs() > 0.01 {
                             if let Some(stroke) = self.drawing_strokes.get_mut(index) {
                                 for point in &mut stroke.points {
@@ -7103,7 +7133,7 @@ Current vault context:
                                     point[1] += delta[1];
                                 }
                             }
-                            self.drawing_move_last = Some([drag.x, drag.y]);
+                            self.drawing_move_last = Some([canvas_x, canvas_y]);
                             tx.instant();
                         }
                     }
@@ -7133,14 +7163,14 @@ Current vault context:
         if self.drawing_tool == scripta_core::DrawingElementKind::Text {
             if drag.phase == Phase::Down {
                 self.drawing_commit_text(tx);
-                self.drawing_text_position = Some([drag.x, drag.y]);
+                self.drawing_text_position = Some([canvas_x, canvas_y]);
                 tx.focus("drawing-text-input", true);
             }
             return;
         }
         if self.drawing_eraser {
             if matches!(drag.phase, Phase::Down | Phase::Move) {
-                self.drawing_erase_at(drag.x, drag.y, tx);
+                self.drawing_erase_at(canvas_x, canvas_y, tx);
             }
             return;
         }
@@ -7150,8 +7180,8 @@ Current vault context:
         );
         match drag.phase {
             Phase::Down => {
-                self.drawing_shape_start = Some([drag.x, drag.y]);
-                self.drawing_current = vec![[drag.x, drag.y]];
+                self.drawing_shape_start = Some([canvas_x, canvas_y]);
+                self.drawing_current = vec![[canvas_x, canvas_y]];
             }
             Phase::Move => {
                 if shape_tool {
@@ -7159,30 +7189,32 @@ Current vault context:
                         self.drawing_current = scripta_core::drawing_shape_points(
                             self.drawing_tool,
                             start,
-                            [drag.x, drag.y],
+                            [canvas_x, canvas_y],
                         );
                         tx.instant();
                     }
                 } else if self
                     .drawing_current
                     .last()
-                    .is_none_or(|point| (point[0] - drag.x).abs() + (point[1] - drag.y).abs() > 1.0)
+                    .is_none_or(|point| {
+                        (point[0] - canvas_x).abs() + (point[1] - canvas_y).abs() > 1.0
+                    })
                 {
-                    self.drawing_current.push([drag.x, drag.y]);
+                    self.drawing_current.push([canvas_x, canvas_y]);
                     tx.instant();
                 }
             }
             Phase::Up => {
                 let enough_shape = !shape_tool
                     || self.drawing_shape_start.is_some_and(|start| {
-                        (start[0] - drag.x).abs() > 2.0 || (start[1] - drag.y).abs() > 2.0
+                        (start[0] - canvas_x).abs() > 2.0 || (start[1] - canvas_y).abs() > 2.0
                     });
                 if self.drawing_current.len() >= 2 && enough_shape {
                     if shape_tool && let Some(start) = self.drawing_shape_start {
                         self.drawing_current = scripta_core::drawing_shape_points(
                             self.drawing_tool,
                             start,
-                            [drag.x, drag.y],
+                            [canvas_x, canvas_y],
                         );
                     }
                     self.drawing_snapshot();
@@ -25755,7 +25787,16 @@ fn drawing_shape(
     current: &[[f32; 2]],
     current_kind: scripta_core::DrawingElementKind,
     selected_stroke: Option<usize>,
+    zoom: f32,
+    pan: [f32; 2],
 ) -> Shape {
+    let zoom = zoom.max(0.01);
+    let project = |points: &[[f32; 2]]| -> Vec<[f32; 2]> {
+        points
+            .iter()
+            .map(|point| [point[0] * zoom + pan[0], point[1] * zoom + pan[1]])
+            .collect()
+    };
     fn stroke_shape(shape: Shape, points: &[[f32; 2]], color: Color, arrow: bool) -> Shape {
         let mut shape = shape.stroke(points.to_vec(), 2.0, color);
         if arrow && points.len() >= 2 {
@@ -25782,7 +25823,7 @@ fn drawing_shape(
         let color = hex_color(&stroke.color).unwrap_or(rgb(31, 35, 40));
         shape = stroke_shape(
             shape,
-            &stroke.points,
+            &project(&stroke.points),
             color,
             stroke.kind == scripta_core::DrawingElementKind::Arrow,
         );
@@ -25791,10 +25832,11 @@ fn drawing_shape(
         && let Some(stroke) = strokes.get(index)
         && !stroke.points.is_empty()
     {
-        let min_x = stroke.points.iter().map(|point| point[0]).fold(f32::INFINITY, f32::min) - 5.0;
-        let min_y = stroke.points.iter().map(|point| point[1]).fold(f32::INFINITY, f32::min) - 5.0;
-        let max_x = stroke.points.iter().map(|point| point[0]).fold(f32::NEG_INFINITY, f32::max) + 5.0;
-        let max_y = stroke.points.iter().map(|point| point[1]).fold(f32::NEG_INFINITY, f32::max) + 5.0;
+        let projected = project(&stroke.points);
+        let min_x = projected.iter().map(|point| point[0]).fold(f32::INFINITY, f32::min) - 5.0;
+        let min_y = projected.iter().map(|point| point[1]).fold(f32::INFINITY, f32::min) - 5.0;
+        let max_x = projected.iter().map(|point| point[0]).fold(f32::NEG_INFINITY, f32::max) + 5.0;
+        let max_y = projected.iter().map(|point| point[1]).fold(f32::NEG_INFINITY, f32::max) + 5.0;
         let accent = rgb(105, 145, 214);
         for (start, end) in [
             ([min_x, min_y], [max_x, min_y]),
@@ -25808,7 +25850,7 @@ fn drawing_shape(
     if current.len() >= 2 {
         shape = stroke_shape(
             shape,
-            current,
+            &project(current),
             rgb(31, 35, 40),
             current_kind == scripta_core::DrawingElementKind::Arrow,
         );
@@ -25956,6 +25998,8 @@ fn drawings_space(s: &State) -> El {
             &s.drawing_current,
             s.drawing_tool,
             s.drawing_selected_stroke.filter(|_| s.drawing_selecting),
+            s.drawing_zoom,
+            s.drawing_pan,
         ))
         .key("drawing-canvas")
         .label("Drawing canvas")
@@ -26006,6 +26050,21 @@ fn drawings_space(s: &State) -> El {
             true
         })
         .on_drag(|s: &mut State, drag: &mut Drag, tx: &mut Tx| s.drawing_drag(drag, tx))
+        .on_wheel(|s: &mut State, event, tx: &mut Tx| {
+            let factor = if event.dy < 0.0 { 1.12 } else { 1.0 / 1.12 };
+            let old_zoom = s.drawing_zoom;
+            let new_zoom = (old_zoom * factor).clamp(0.25, 4.0);
+            if (new_zoom - old_zoom).abs() > 0.001 {
+                // keep the canvas point under the pointer stationary
+                let canvas_x = (event.x - s.drawing_pan[0]) / old_zoom.max(0.01);
+                let canvas_y = (event.y - s.drawing_pan[1]) / old_zoom.max(0.01);
+                s.drawing_zoom = new_zoom;
+                s.drawing_pan[0] = event.x - canvas_x * new_zoom;
+                s.drawing_pan[1] = event.y - canvas_y * new_zoom;
+                tx.instant();
+            }
+            true
+        })
         .into()
     } else {
         col()
@@ -26303,7 +26362,10 @@ fn drawings_space(s: &State) -> El {
                                     .key(format!("drawing-text-{stroke_index}"))
                                     .font(type_::BODY)
                                     .color(color)
-                                    .absolute(stroke.points[0][0], stroke.points[0][1]),
+                                    .absolute(
+                                        stroke.points[0][0] * s.drawing_zoom + s.drawing_pan[0],
+                                        stroke.points[0][1] * s.drawing_zoom + s.drawing_pan[1],
+                                    ),
                             );
                         }
                         if let Some(position) = s.drawing_text_position {
@@ -26318,7 +26380,10 @@ fn drawings_space(s: &State) -> El {
                                     .fill(MC.list)
                                     .border(1.0, MC.accent)
                                     .radius(3.0)
-                                    .absolute(position[0], position[1])
+                                    .absolute(
+                                        position[0] * s.drawing_zoom + s.drawing_pan[0],
+                                        position[1] * s.drawing_zoom + s.drawing_pan[1],
+                                    )
                                     .on_edit(|s: &mut State| &mut s.drawing_text_input)
                                     .on_input_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
                                         if ev.key == Key::Escape {

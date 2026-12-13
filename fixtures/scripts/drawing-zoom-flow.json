@@ -1,0 +1,9 @@
+[
+  {"t": 0.1, "type": "tap", "key": "space-drawings"},
+  {"t": 0.4, "type": "tap", "key": "new-drawing"},
+  {"t": 0.6, "type": "tap", "key": "drawing-tool-rectangle"},
+  {"t": 0.8, "type": "drag", "x": 420, "y": 220, "dx": 120, "dy": 90, "dur": 0.3},
+  {"t": 1.4, "type": "wheel", "x": 500, "y": 300, "dy": -40},
+  {"t": 1.8, "type": "drag", "x": 420, "y": 430, "dx": 120, "dy": 90, "dur": 0.3},
+  {"t": 3.0, "type": "mark", "name": "done"}
+]
