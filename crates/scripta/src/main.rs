@@ -33997,6 +33997,20 @@ fn seed_http_demo(s: &mut State) {
             )
             .expect("demo HTTP request patch");
         if name == "Products list" {
+            // a seeded assertion keeps the demo's Assertions tab non-empty, matching
+            // how massCode's own examples document the testing workflow
+            let runtime = serde_yaml::from_str(
+                "assertions:\n  - name: status ok\n    source: status\n    operator: eq\n    expected: 200\n",
+            );
+            if let Ok(runtime) = runtime {
+                let _ = s.http.update_request(
+                    id,
+                    HttpRequestPatch {
+                        runtime: Some(Some(runtime)),
+                        ..HttpRequestPatch::default()
+                    },
+                );
+            }
             s.http_selected = Some(id);
             s.load_http_editor();
         }

@@ -1979,6 +1979,17 @@ fn bruno_opencollection_import_preserves_hierarchy_requests_and_runtime() {
     assert_eq!(assertions[0].expected, Some(serde_json::json!(200)));
     assert_eq!(assertions[1].source, "json");
     assert_eq!(assertions[1].path.as_deref(), Some("/token"));
+
+    // a runtime document carrying only one side must still parse — massCode request
+    // files routinely carry assertions without extractions and vice versa
+    let assertions_only = serde_yaml::from_str("assertions:\n  - name: status ok\n    source: status\n    operator: eq\n    expected: 200\n").unwrap();
+    let (extractions, assertions) = scripta_core::read_http_runtime_rules(Some(&assertions_only));
+    assert!(extractions.is_empty());
+    assert_eq!(assertions.len(), 1);
+    let extractions_only = serde_yaml::from_str("extractions:\n  - name: token\n    source: json\n    path: /token\n").unwrap();
+    let (extractions, assertions) = scripta_core::read_http_runtime_rules(Some(&extractions_only));
+    assert_eq!(extractions.len(), 1);
+    assert!(assertions.is_empty());
     let update = vault
         .requests()
         .iter()

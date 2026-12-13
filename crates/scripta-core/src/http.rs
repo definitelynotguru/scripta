@@ -3702,8 +3702,8 @@ pub struct HttpRuntimeEvaluation {
     pub assertions: Vec<HttpRuntimeResult>,
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 struct RuntimeDocument {
     extractions: Vec<HttpRuntimeExtraction>,
     assertions: Vec<HttpRuntimeAssertion>,
