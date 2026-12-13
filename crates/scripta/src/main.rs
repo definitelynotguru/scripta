@@ -1183,7 +1183,7 @@ fn markdown_live_table_widget(source: &str, key: usize, width: f32) -> Option<(f
                 .key(format!("notes-live-table-{key}"))
                 .w_full()
                 .py(4.0)
-                .child(Markdown::new(source_key).build(&KIT))
+                .child(Markdown::new(source_key).selectable(true).build(&KIT))
         },
     );
     Some((height, widget))
@@ -22153,6 +22153,10 @@ fn note_detail(s: &State) -> El {
             .child(
                 Markdown::new(s.note_editor.text.clone())
                     .style(markdown_style)
+                    // upstream is a web app: all rendered preview text is
+                    // selectable/copyable. Copying copies the rendered text
+                    // (copy_source stays off), matching browser semantics.
+                    .selectable(true)
                     .images(move |source| {
                         let (root, path) = preview_image_context.as_ref()?;
                         let image = embedded_note_image_for_source(
@@ -22523,6 +22527,7 @@ fn note_presentation(s: &State) -> El {
                 .scale(s.note_presentation_zoom)
                 .child(
                     Markdown::new(s.note_editor.text.clone())
+                        .selectable(true)
                         .input_transform(link_transform)
                         .link_pill(|url| {
                             (url.starts_with("masscode-note:")
@@ -26140,6 +26145,7 @@ fn http_detail(s: &State) -> El {
                                     "```{}
 {}
 ```",
+
                                     match format.as_str() {
                                         "curl" => "bash",
                                         "fetch" | "axios" => "javascript",
@@ -26147,6 +26153,7 @@ fn http_detail(s: &State) -> El {
                                     },
                                     content
                                 ))
+                                .selectable(true)
                                 .wrap_code(s.preferences.preferences().http_wrap_lines)
                                 .build(&KIT),
                             ),
@@ -37155,6 +37162,7 @@ fn ai_panel_overlay(s: &State, window_width: f32, window_height: f32) -> Option<
                 text("…").font(type_::BODY).color(MC.faint).into()
             } else {
                 Markdown::new(message.content.clone())
+                    .selectable(true)
                     .build(&AI_KIT)
                     .into()
             };
