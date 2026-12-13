@@ -1,1 +1,1 @@
-[{"t": 0.1, "type": "tap", "key": "space-notes"}, {"t": 0.6, "type": "tap", "key": "note-inspector-tab-outline"}, {"t": 1.1, "type": "drag", "key": "note-outline-528", "dx": 0, "dy": 32, "dur": 0.35}, {"t": 2.6, "type": "mark", "name": "moved"}]
+[{"t": 0.1, "type": "tap", "key": "space-notes"}, {"t": 0.6, "type": "tap", "key": "note-inspector-tab-outline"}, {"t": 1.1, "type": "drag", "key": "note-outline-665", "dx": 0, "dy": 32, "dur": 0.35}, {"t": 2.6, "type": "mark", "name": "done"}]
