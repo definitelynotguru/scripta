@@ -2138,6 +2138,8 @@ struct State {
     community_receiver: Option<std::sync::mpsc::Receiver<CommunityEvent>>,
     community_registry: Vec<scripta_core::community_themes::CommunityThemeEntry>,
     community_registry_status: String,
+    community_search: TextEdit,
+    community_filter: usize,
     community_installed: Vec<(String, String)>,
     community_error: String,
     semantic_status: String,
@@ -2836,6 +2838,8 @@ impl State {
             community_receiver: None,
             community_registry: Vec::new(),
             community_registry_status: String::new(),
+            community_search: TextEdit::new(""),
+            community_filter: 0,
             community_installed: Vec::new(),
             community_error: String::new(),
             ai_store: None,
@@ -28107,9 +28111,22 @@ fn community_themes_section(s: &State) -> El {
         }
     };
     let active_theme = s.preferences.preferences().community_theme.clone();
+    let community_query = s.community_search.text.trim().to_lowercase();
     let rows: Vec<El> = s
         .community_registry
         .iter()
+        .filter(|entry| {
+            let type_match = match s.community_filter {
+                1 => entry.theme_type == "dark",
+                2 => entry.theme_type == "light",
+                3 => s.community_installed.iter().any(|(installed_id, _)| *installed_id == entry.id),
+                _ => true,
+            };
+            type_match
+                && (community_query.is_empty()
+                    || entry.name.to_lowercase().contains(&community_query)
+                    || entry.author.to_lowercase().contains(&community_query))
+        })
         .take(30)
         .map(|entry| {
             let id = entry.id.clone();
@@ -28259,6 +28276,50 @@ fn community_themes_section(s: &State) -> El {
                         .child(text("Browse Registry").font(type_::LABEL).color(MC.text)),
                 )
                 .child(text(status_text).font(type_::LABEL).color(MC.faint)),
+        )
+        .child(
+            row()
+                .key("community-filter-row")
+                .w_full()
+                .gap(6.0)
+                .center_y()
+                .child(
+                    text_input(&s.community_search, type_::BODY)
+                        .key("community-search")
+                        .label("Search community themes")
+                        .placeholder("Search themes", MC.faint)
+                        .color(MC.text_strong)
+                        .single_line()
+                        .h(26.0)
+                        .w(150.0)
+                        .px(6.0)
+                        .fill(MC.editor)
+                        .on_edit(|s: &mut State| &mut s.community_search),
+                )
+                .child({
+                    let mut chips = row().gap(5.0).center_y();
+                    for (index, label) in ["All", "Dark", "Light", "Installed"].iter().enumerate() {
+                        let on = s.community_filter == index;
+                        chips = chips.child(
+                            row()
+                                .key(format!("community-filter-{}", label.to_lowercase()))
+                                .role("button")
+                                .label(format!("Filter {label} themes"))
+                                .focusable(true)
+                                .h(22.0)
+                                .px(7.0)
+                                .center()
+                                .radius(11.0)
+                                .fill(if on { MC.accent.alpha(0.25) } else { MC.hover })
+                                .hover(MC.selected)
+                                .on_press(move |s: &mut State, _: &mut Tx| {
+                                    s.community_filter = index;
+                                })
+                                .child(text(*label).font(type_::LABEL).color(if on { MC.accent } else { MC.faint })),
+                        );
+                    }
+                    chips
+                }),
         )
         .child(registry_list)
         .child(

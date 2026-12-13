@@ -202,3 +202,5 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 4. Implement devtools first among missing spaces because each tool is small and highly testable.
 5. Implement notes persistence/editor, then HTTP runtime, then drawings/math advanced rendering.
 6. Track every Rune framework blocker in `docs/rune-issues.md` with a concrete reproduction and proposed upstream issue.
+
+Community theme browsing now includes upstream's search field and All/Dark/Light/Installed filter tabs; per-mode system theme slot choices remain unported.

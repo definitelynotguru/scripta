@@ -1,0 +1,9 @@
+[
+  {"t":0.2,"type":"tap","key":"open-preferences"},
+  {"t":0.8,"type":"tap","key":"settings-section-8"},
+  {"t":1.3,"type":"tap","key":"community-browse"},
+  {"t":5.5,"type":"tap","key":"community-filter-light"},
+  {"t":6.0,"type":"tap","key":"community-search"},
+  {"t":6.3,"type":"paste","text":"latte"},
+  {"t":7.2,"type":"mark","name":"done"}
+]
