@@ -6165,10 +6165,11 @@ runtime:
             .remember(&prompt, scripta_core::AI_PROMPT_HISTORY_DEFAULT_LIMIT);
         save_ai_prompt_history(self.ai_prompt_history.entries());
         self.ai_persist_edits();
-        let (base_url, api_key, model, instructions) = {
+        let (provider, base_url, api_key, model, instructions) = {
             let settings = self.ai_store().settings();
             let profile = settings.profile(&settings.provider);
             (
+                settings.provider.clone(),
                 profile.base_url.clone(),
                 profile.api_key.clone(),
                 profile.model.clone(),
@@ -6241,7 +6242,8 @@ Current vault context:
                     return;
                 }
                 let round_cancel = cancel.clone();
-                let result = scripta_core::stream_chat_with_tools(
+                let result = scripta_core::stream_chat_provider(
+                    &provider,
                     &base_url,
                     &api_key,
                     &model,
@@ -12388,7 +12390,7 @@ fn snippet_row_content(snippet: &scripta_core::Snippet, location: &str, compact:
         // massCode pendingCloudDownload rows: visible in the list but their
         // content is not local yet — dimmed with a download state instead of
         // fragment metadata
-        let mut row_content = row()
+        let row_content = row()
             .w_full()
             .center_y()
             .gap(6.0)
@@ -26893,7 +26895,7 @@ fn settings_space(s: &State) -> El {
                 .w_full()
                 .gap(10.0)
                 .child(text("AI Assistant").font(type_::TITLE).color(MC.text_strong))
-                .child(text("Multi-provider chat mirroring massCode's AI settings. Keys are stored in the user-only config file; massCode encrypts them with OS safeStorage, which is documented as a gap. OpenAI-compatible streaming is implemented; Anthropic/Gemini native protocols and the agentic tool loop are not ported yet.").font(type_::LABEL).color(MC.faint))
+                .child(text("Multi-provider chat mirroring massCode's AI settings. Keys are stored in the user-only config file; massCode encrypts them with OS safeStorage, which is documented as a gap. OpenAI-compatible streaming plus Anthropic and Gemini native protocols are implemented; the agentic tool loop with workspace writes, undo and cancellation is ported.").font(type_::LABEL).color(MC.faint))
                 .child(settings_menu_row(
                     "settings-ai-provider",
                     "Provider",

@@ -4891,3 +4891,193 @@ mod workspace_ai_support {
         assert_eq!(request.is_deleted, 0);
     }
 }
+
+
+mod ai_protocols_support {
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::net::TcpListener;
+
+    fn serve_once(response_body: &'static str) -> (String, std::sync::mpsc::Receiver<String>) {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let port = listener.local_addr().unwrap().port();
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept");
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut captured = String::new();
+            let mut content_length = 0usize;
+            loop {
+                let mut line = String::new();
+                if reader.read_line(&mut line).unwrap_or(0) == 0 {
+                    break;
+                }
+                let lower = line.to_lowercase();
+                if lower.starts_with("content-length:") {
+                    content_length = lower.split(':').nth(1).unwrap().trim().parse().unwrap_or(0);
+                }
+                if line == "\r\n" {
+                    captured.push('\n');
+                    break;
+                }
+                captured.push_str(&line);
+            }
+            if captured.to_lowercase().contains("transfer-encoding: chunked") {
+                // minimal dechunking: hex-size lines followed by data and CRLF
+                loop {
+                    let mut size_line = String::new();
+                    if reader.read_line(&mut size_line).unwrap_or(0) == 0 {
+                        break;
+                    }
+                    let size = usize::from_str_radix(size_line.trim(), 16).unwrap_or(0);
+                    if size == 0 {
+                        break;
+                    }
+                    let mut chunk = vec![0u8; size];
+                    reader.read_exact(&mut chunk).unwrap_or(());
+                    captured.push_str(&String::from_utf8_lossy(&chunk));
+                    let mut crlf = String::new();
+                    let _ = reader.read_line(&mut crlf);
+                }
+            } else {
+                let mut body = vec![0u8; content_length];
+                reader.read_exact(&mut body).unwrap_or(());
+                captured.push_str(&String::from_utf8_lossy(&body));
+            }
+            let payload = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
+                response_body.len(),
+                response_body
+            );
+            stream.write_all(payload.as_bytes()).unwrap();
+            stream.flush().unwrap();
+            let _ = tx.send(captured);
+        });
+        (format!("http://127.0.0.1:{}/v1", port), rx)
+    }
+
+    fn text(role: &str, content: &str) -> scripta_core::AiMessage {
+        scripta_core::AiMessage::text(role, content.to_string())
+    }
+
+    fn history() -> Vec<scripta_core::AiMessage> {
+        let mut assistant = text("assistant", "checking");
+        assistant.tool_calls = Some(vec![serde_json::json!({
+            "id": "call-1",
+            "type": "function",
+            "function": { "name": "search_vault", "arguments": "{\"query\":\"retry\",\"type\":\"all\"}" },
+        })]);
+        let mut tool = text("tool", "{\"results\":[]}");
+        tool.tool_call_id = Some("call-1".into());
+        tool.name = Some("search_vault".into());
+        vec![
+            text("system", "be brief"),
+            text("user", "find retries"),
+            assistant,
+            tool,
+        ]
+    }
+
+    fn body_json(captured: &str) -> serde_json::Value {
+        // headers end with CRLF followed by the bare LF the harness pushes
+        // for the blank line; everything after that boundary is the body
+        let body = captured
+            .split_once("\r\n\n")
+            .or_else(|| captured.split_once("\n\n"))
+            .map(|(_, body)| body)
+            .unwrap_or(captured);
+        serde_json::from_str(body).expect("json body")
+    }
+
+    #[test]
+    fn anthropic_streaming_parses_text_and_tool_use() {
+        let sse = concat!(
+            "data: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\r\n\r\n",
+            "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Hello\"}}\r\n\r\n",
+            "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\" there\"}}\r\n\r\n",
+            "data: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"read_vault_item\"}}\r\n\r\n",
+            "data: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"type\\\":\"}}\r\n\r\n",
+            "data: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"\\\"snippet\\\",\\\"id\\\":7}\"}}\r\n\r\n",
+            "data: {\"type\":\"message_stop\"}\r\n\r\n",
+        );
+        let (base, rx) = serve_once(sse);
+        let mut deltas = String::new();
+        let outcome = scripta_core::stream_chat_anthropic(
+            &base, "sk-test", "claude-test", &history(), None,
+            |delta| deltas.push_str(delta), None,
+        )
+        .expect("stream");
+        assert_eq!(outcome.text, "Hello there");
+        assert_eq!(deltas, "Hello there");
+        assert_eq!(outcome.tool_calls.len(), 1);
+        assert_eq!(outcome.tool_calls[0].name, "read_vault_item");
+        assert_eq!(outcome.tool_calls[0].id, "toolu_1");
+        assert_eq!(outcome.tool_calls[0].arguments, "{\"type\":\"snippet\",\"id\":7}");
+        let captured = rx.recv_timeout(std::time::Duration::from_secs(5)).expect("captured");
+        assert!(captured.contains("x-api-key: sk-test"), "api key header");
+        assert!(captured.contains("anthropic-version: 2023-06-01"), "version header");
+        let body = body_json(&captured);
+        assert_eq!(body["system"], "be brief");
+        let roles: Vec<&str> = body["messages"].as_array().unwrap().iter().map(|m| m["role"].as_str().unwrap()).collect();
+        assert_eq!(roles, ["user", "assistant", "user"]);
+        assert_eq!(body["messages"][1]["content"][1]["type"], "tool_use");
+        assert_eq!(body["messages"][1]["content"][1]["input"]["query"], "retry");
+        assert_eq!(body["messages"][2]["content"][0]["type"], "tool_result");
+        assert_eq!(body["messages"][2]["content"][0]["tool_use_id"], "call-1");
+    }
+
+    #[test]
+    fn gemini_streaming_parses_text_and_function_calls() {
+        let sse = concat!(
+            "data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"Partial\"}]}}]}\r\n\r\n",
+            "data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\" answer\"}]}}]}\r\n\r\n",
+            "data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"functionCall\":{\"name\":\"search_vault\",\"args\":{\"query\":\"retry\",\"type\":\"all\"}}}]}}]}\r\n\r\n",
+        );
+        let (base, rx) = serve_once(sse);
+        let base = base.replace("/v1", "/v1beta");
+        let mut deltas = String::new();
+        let outcome = scripta_core::stream_chat_gemini(
+            &base, "gm-key", "gemini-test", &history(), None,
+            |delta| deltas.push_str(delta), None,
+        )
+        .expect("stream");
+        assert_eq!(outcome.text, "Partial answer");
+        assert_eq!(outcome.tool_calls.len(), 1);
+        assert_eq!(outcome.tool_calls[0].name, "search_vault");
+        assert_eq!(outcome.tool_calls[0].arguments, "{\"query\":\"retry\",\"type\":\"all\"}");
+        let captured = rx.recv_timeout(std::time::Duration::from_secs(5)).expect("captured");
+        assert!(captured.contains("x-goog-api-key: gm-key"), "api key header");
+        assert!(captured.contains("streamGenerateContent?alt=sse"), "sse endpoint");
+        let body = body_json(&captured);
+        assert_eq!(body["system_instruction"]["parts"][0]["text"], "be brief");
+        let roles: Vec<&str> = body["contents"].as_array().unwrap().iter().map(|m| m["role"].as_str().unwrap()).collect();
+        assert_eq!(roles, ["user", "model", "user"]);
+        assert_eq!(body["contents"][1]["parts"][1]["functionCall"]["name"], "search_vault");
+        assert_eq!(body["contents"][1]["parts"][1]["functionCall"]["args"]["query"], "retry");
+        assert_eq!(body["contents"][2]["parts"][0]["functionResponse"]["name"], "search_vault");
+    }
+
+    #[test]
+    fn consecutive_tool_results_merge_into_one_user_turn() {
+        let mut first = text("tool", "{\"a\":1}");
+        first.tool_call_id = Some("c1".into());
+        first.name = Some("search_vault".into());
+        let mut second = text("tool", "{\"b\":2}");
+        second.tool_call_id = Some("c2".into());
+        second.name = Some("read_vault_item".into());
+        let messages = vec![
+            text("system", "s"),
+            text("user", "u"),
+            text("assistant", "a"),
+            first,
+            second,
+        ];
+        let sse = "data: {\"type\":\"message_stop\"}\r\n\r\n";
+        let (base, rx) = serve_once(sse);
+        scripta_core::stream_chat_anthropic(&base, "k", "m", &messages, None, |_| {}, None).expect("stream");
+        let captured = rx.recv_timeout(std::time::Duration::from_secs(5)).expect("captured");
+        let body = body_json(&captured);
+        let roles: Vec<&str> = body["messages"].as_array().unwrap().iter().map(|m| m["role"].as_str().unwrap()).collect();
+        assert_eq!(roles, ["user", "assistant", "user"]);
+        assert_eq!(body["messages"][2]["content"].as_array().unwrap().len(), 2);
+    }
+}
