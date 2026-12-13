@@ -30695,6 +30695,47 @@ fn json_generator_input_panel(s: &State) -> El {
                 .center_y()
                 .gap(5.0)
                 .child(
+                    // upstream rows drag-reorder through vuedraggable's grip
+                    // handle; reordering applies in row-height steps on drop.
+                    row()
+                        .key(format!("gen-grip-{id}"))
+                        .role("button")
+                        .label("Drag to reorder field")
+                        .focusable(true)
+                        .w(14.0)
+                        .h(28.0)
+                        .center()
+                        .cursor(Cursor::Grab)
+                        .help("Drag to reorder")
+                        .on_drag(move |s: &mut State, d: &mut rune::Drag, tx: &mut Tx| {
+                            tx.instant();
+                            match d.phase {
+                                Phase::Down => {
+                                    d.data = row_index as f32;
+                                }
+                                Phase::Up => {
+                                    let start = (d.data as usize).min(s.gen_fields.len());
+                                    if start < s.gen_fields.len() {
+                                        let stride = 31.0_f32;
+                                        let shift = (d.dy / stride).round() as isize;
+                                        let target = (start as isize + shift)
+                                            .clamp(0, s.gen_fields.len() as isize - 1)
+                                            as usize;
+                                        if target != start {
+                                            let field = s.gen_fields.remove(start);
+                                            s.gen_fields.insert(target, field);
+                                            if s.tool_selected == 16 {
+                                                s.run_tool();
+                                            }
+                                        }
+                                    }
+                                }
+                                _ => {}
+                            }
+                        })
+                        .child(text("\u{283f}").font(type_::LABEL).color(MC.faint)),
+                )
+                .child(
                     text_input(&field.name, type_::BODY)
                         .key(format!("gen-name-{id}"))
                         .label("Field name")
@@ -38141,6 +38182,22 @@ fn menu_copy_snippet(s: &mut State, tx: &mut Tx) {
     }
 }
 
+fn menu_normalize_line_breaks(s: &mut State, _: &mut Tx) {
+    // Upstream `main-menu:normalize-code-line-breaks`: whole-document terminal
+    // normalization in the code editor, no-op when already normalized.
+    if s.active_space != Space::Code || s.selected_fragment.is_none() {
+        return;
+    }
+    let before = s.editor.text.clone();
+    let normalized = scripta_core::terminal_text::normalize_terminal_text(&before);
+    if normalized == before {
+        return;
+    }
+    s.editor.replace_text_recorded(normalized);
+    s.dirty = true;
+    s.save_current();
+}
+
 fn menu_format(s: &mut State, _: &mut Tx) {
     s.format_current_fragment();
 }
@@ -38703,6 +38760,8 @@ fn app_menu_items(s: &State) -> Vec<MenuItem<State>> {
         menu_entry(&tr(s, "menu.editor.copySnippet"), menu_copy_snippet, &m_editor, None, None)
             .enabled((s.active_space == Space::Code && s.selected_snippet.is_some()) || (s.active_space == Space::Notes && s.selected_note.is_some())),
         menu_entry(&tr(s, "menu.editor.format"), menu_format, &m_editor, Some("mod+shift+f"), None)
+            .enabled(s.active_space == Space::Code && s.selected_fragment.is_some()),
+        menu_entry("Normalize Line Breaks", menu_normalize_line_breaks, &m_editor, None, None)
             .enabled(s.active_space == Space::Code && s.selected_fragment.is_some()),
         menu_entry(&tr(s, "menu.editor.sendRequest"), menu_send_request, &m_editor, None, None)
             .enabled(s.active_space == Space::Http),

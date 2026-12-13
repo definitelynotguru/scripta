@@ -295,3 +295,43 @@ mod tests {
         );
     }
 }
+
+/// massCode's `mapNormalizedCursorIndex` verbatim: best-effort cursor remapping
+/// across the normalization, keeping the cursor at the same logical position.
+pub fn map_normalized_cursor_index(value: &str, cursor_index: usize, normalized: &str) -> usize {
+    let index = cursor_index.min(value.len());
+    let byte_at = value.as_bytes().get(index).copied();
+    if byte_at == Some(b'\n') || byte_at == Some(b'\r') {
+        return normalize_terminal_text(&value[..index])
+            .len()
+            .min(normalized.len());
+    }
+    let normalized_suffix = normalize_terminal_text(&value[index..]);
+    if normalized_suffix.is_empty() {
+        return normalized.len();
+    }
+    if normalized.ends_with(&normalized_suffix) {
+        return normalized.len() - normalized_suffix.len();
+    }
+    normalize_terminal_text(&value[..index])
+        .len()
+        .min(normalized.len())
+}
+
+#[cfg(test)]
+mod cursor_tests {
+    use super::*;
+    #[test]
+    fn cursor_at_newline_maps_to_prefix_length() {
+        let value = "hello\nworld";
+        let normalized = normalize_terminal_text(value);
+        assert_eq!(map_normalized_cursor_index(value, 5, &normalized), 5);
+    }
+    #[test]
+    fn cursor_inside_suffix_survives() {
+        let value = "hello\nworld";
+        let normalized = normalize_terminal_text(value);
+        // normalized is "hello world"; cursor before "world" should track it
+        assert_eq!(map_normalized_cursor_index(value, 6, &normalized), 6);
+    }
+}
