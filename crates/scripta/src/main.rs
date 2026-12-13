@@ -5942,6 +5942,12 @@ runtime:
         });
     }
 
+    fn toggle_editor_match_brackets(&mut self) {
+        self.update_preferences(|preferences| {
+            preferences.editor_match_brackets = !preferences.editor_match_brackets;
+        });
+    }
+
     fn save_notes_editor_settings(&mut self) {
         let font_size = self
             .settings_notes_font_size_edit
@@ -15011,7 +15017,8 @@ fn detail(s: &State) -> El {
         Vec::new()
     };
     let (selection_start, selection_end) = s.editor.range();
-    if selection_start == selection_end
+    if s.preferences.preferences().editor_match_brackets
+        && selection_start == selection_end
         && let Some((open, close)) = bracket_pair_at(&s.editor.text, selection_end)
     {
         for position in [open, close] {
@@ -15050,6 +15057,45 @@ fn detail(s: &State) -> El {
                 .gutter_divider(Color::TRANSPARENT),
         )
         .on_edit(|s: &mut State| &mut s.editor)
+        .on_input_key(|s: &mut State, ev: &KeyEvent, _: &mut Tx| {
+            let Key::Text(typed) = &ev.key else {
+                return false;
+            };
+            if typed.len() != 1 {
+                return false;
+            }
+            let (selection_start, selection_end) = s.editor.range();
+            let pairs = [('(', ')'), ('[', ']'), ('{', '}'), ('"', '"'), ('\'', '\'')];
+            let typed_char = typed.chars().next().unwrap_or('\0');
+            if let Some((_, close)) = pairs.iter().find(|(open, _)| *open == typed_char) {
+                if selection_start == selection_end {
+                    let caret = selection_end;
+                    s.editor.insert(&format!("{typed_char}{close}"));
+                    s.editor.set_caret(caret + 1);
+                } else {
+                    let selected = s
+                        .editor
+                        .text
+                        .get(selection_start..selection_end)
+                        .unwrap_or_default()
+                        .to_string();
+                    s.editor
+                        .insert(&format!("{typed_char}{selected}{close}"));
+                    s.editor.set_caret(selection_end + 2);
+                }
+                return true;
+            }
+            let closers = [')', ']', '}', '"', '\''];
+            if closers.contains(&typed_char) {
+                let caret = selection_end;
+                let next = s.editor.text.as_bytes().get(caret).copied().unwrap_or(0) as char;
+                if next == typed_char {
+                    s.editor.set_caret(caret + 1);
+                    return true;
+                }
+            }
+            false
+        })
         .on_input_change(|s: &mut State, tx: &mut Tx| {
             s.dirty = true;
             s.save_retry_attempts = 0;
@@ -27409,6 +27455,13 @@ fn settings_space(s: &State) -> El {
                 "Wrap long code lines instead of horizontal overflow",
                 preferences.editor_wrap,
                 |s: &mut State| s.toggle_editor_wrap(),
+            ))
+            .child(settings_toggle_row(
+                "settings-editor-match-brackets",
+                "Match brackets",
+                "Highlight the matching bracket pair at the caret",
+                preferences.editor_match_brackets,
+                |s: &mut State| s.toggle_editor_match_brackets(),
             ))
             .child(text("Active-line highlighting is not ported yet.").font(type_::LABEL).color(MC.faint))
             .into(),

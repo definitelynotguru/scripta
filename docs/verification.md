@@ -382,3 +382,7 @@ The update pipeline is real end-to-end: v0.1.0 is published on GitHub releases w
 ## Editor bracket matching proof
 
 `fixtures/scripts/bracket-match-flow.json` types `const total = (1 + 2)` into the snippet editor so the caret lands immediately after the close paren; `docs/assets/editor-bracket-match.png` shows both parens ring-highlighted in accent, matching CodeMirror's matchbrackets behavior. Matching is caret-adjacent either side of a bracket, scans with depth counting over `()`/`[]`/`{}`, and composes with content-search highlights through the same `text_highlights` channel. Documented limitation: the scan is not syntax-aware, so brackets inside strings or comments can produce a mismatched pair where CodeMirror's syntax tree would suppress it.
+
+## Editor auto-close brackets proof
+
+`fixtures/scripts/editor-autoclose-flow.json` types `const y = (12` with no closing paren and saves; the vault file then holds `const y = (12)` — the close paren was auto-inserted at the open, matching massCode's unconditional CodeMirror `closeBrackets()` extension. Typing a closer when the next character is already that closer types over it instead of doubling, and typing an opener with an active selection wraps the selection. Bracket matching is gated behind the new Settings → Editor → Match brackets toggle (default on, massCode `editor.code.matchBrackets` default `true`), and the highlight verifies in `fixtures/scripts/bracket-match-flow.json`.
