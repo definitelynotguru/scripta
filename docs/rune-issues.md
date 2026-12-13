@@ -210,3 +210,9 @@ Measured evidence from the demo note at a 265-point editor width: the mounted ta
 ## RU-016: both harness workarounds resolved upstream-guided
 
 Two updates closed out the remaining harness instability. For the release-mode non-progression (#6807), the upstream bot diagnosed it as intended behavior rather than a bug: release builds without rune's `tooling` cargo feature skip parsing the harness CLI flags by design, so the binary opened a normal interactive window and sat idle. Scripta now enables `features = ["tooling"]` on its rune dependency, which is the documented opt-in for release builds. For the llvmpipe deadlock (#6735), the bot's suggested environment tests pinned the race precisely: `LP_NUM_THREADS=0` does not help (the contention survives inside inline rasterization, now tripping wgpu's deadlock detection instead of hanging), while `GALLIUM_DRIVER=softpipe` completes the same scale-2 streaming flow without deadlock — the race is specific to mesa 23.2's multithreaded llvmpipe rasterizer. However softpipe is NOT a verification substitute: its `--snap` captures come out solid black despite real scene content in layout, so capture-dependent verification stays on llvmpipe at reduced render load (`--scale 1`), which produces correct pixels. The correction was posted to the upstream thread.
+
+## RU-016 — no pointer entry point for additive carets (filed)
+
+**Status:** filed as [anomalyco/rune#6877](https://github.com/anomalyco/rune/issues/6877).
+
+`rune-edit` supports keyboard-driven multiple carets end to end, but there is no way to add a caret at a click position (CodeMirror's Ctrl/Cmd+click), because hit-testing click coordinates against laid-out text is internal to the widget's pointer dispatch. Scripta's editor therefore implements all of massCode's keyboard multi-caret surface but cannot match the mouse-driven additive-caret interaction until the upstream feature lands.
