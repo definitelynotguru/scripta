@@ -26197,6 +26197,53 @@ fn drawing_tool_button(
         .into()
 }
 
+
+/// Drawing keyboard shortcuts, upstream-exact: 1 selection, 2 rectangle, 3 diamond, 4 ellipse,
+/// 5 arrow, 6 line, 7 freedraw, 8 text, 0 eraser, Cmd/Ctrl+Z undo/redo. Attached both to the
+/// canvas and to the drawings-space root so the keys work regardless of which child holds
+/// focus (text inputs consume printable keys first, so typing is unaffected).
+fn drawing_space_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    let Key::Text(value) = &ev.key else {
+        return false;
+    };
+    if ev.mods.cmd && value.as_str() == "z" {
+        if ev.mods.shift {
+            s.drawing_redo(tx);
+        } else {
+            s.drawing_undo(tx);
+        }
+        return true;
+    }
+    if value.as_str() == "0" {
+        s.drawing_eraser = !s.drawing_eraser;
+        s.drawing_selecting = false;
+        return true;
+    }
+    if value.as_str() == "1" {
+        s.drawing_commit_text(tx);
+        s.drawing_selecting = true;
+        s.drawing_eraser = false;
+        return true;
+    }
+    let tool = match value.as_str() {
+        "2" => scripta_core::DrawingElementKind::Rectangle,
+        "3" => scripta_core::DrawingElementKind::Diamond,
+        "4" => scripta_core::DrawingElementKind::Ellipse,
+        "5" => scripta_core::DrawingElementKind::Arrow,
+        "6" => scripta_core::DrawingElementKind::Line,
+        "7" => scripta_core::DrawingElementKind::Freedraw,
+        "8" => scripta_core::DrawingElementKind::Text,
+        _ => return false,
+    };
+    if tool != scripta_core::DrawingElementKind::Text {
+        s.drawing_commit_text(tx);
+    }
+    s.drawing_tool = tool;
+    s.drawing_eraser = false;
+    s.drawing_selecting = false;
+    true
+}
+
 fn hex_color(value: &str) -> Option<Color> {
     let hex = value.strip_prefix('#')?;
     if hex.len() != 6 {
@@ -26317,47 +26364,7 @@ fn drawings_space(s: &State) -> El {
         .min_h(0.0)
         .fill(rgb(33, 33, 33))
         .focusable(true)
-        .on_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
-            let Key::Text(value) = &ev.key else {
-                return false;
-            };
-            if ev.mods.cmd && value.as_str() == "z" {
-                if ev.mods.shift {
-                    s.drawing_redo(tx);
-                } else {
-                    s.drawing_undo(tx);
-                }
-                return true;
-            }
-            if value.as_str() == "0" {
-                s.drawing_eraser = !s.drawing_eraser;
-                s.drawing_selecting = false;
-                return true;
-            }
-            if value.as_str() == "1" {
-                s.drawing_commit_text(tx);
-                s.drawing_selecting = true;
-                s.drawing_eraser = false;
-                return true;
-            }
-            let tool = match value.as_str() {
-                "2" => scripta_core::DrawingElementKind::Rectangle,
-                "3" => scripta_core::DrawingElementKind::Diamond,
-                "4" => scripta_core::DrawingElementKind::Ellipse,
-                "5" => scripta_core::DrawingElementKind::Arrow,
-                "6" => scripta_core::DrawingElementKind::Line,
-                "7" => scripta_core::DrawingElementKind::Freedraw,
-                "8" => scripta_core::DrawingElementKind::Text,
-                _ => return false,
-            };
-            if tool != scripta_core::DrawingElementKind::Text {
-                s.drawing_commit_text(tx);
-            }
-            s.drawing_tool = tool;
-            s.drawing_eraser = false;
-            s.drawing_selecting = false;
-            true
-        })
+        .on_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| drawing_space_key(s, ev, tx))
         .on_drag(|s: &mut State, drag: &mut Drag, tx: &mut Tx| s.drawing_drag(drag, tx))
         .on_wheel(|s: &mut State, event, tx: &mut Tx| {
             let factor = if event.dy < 0.0 { 1.12 } else { 1.0 / 1.12 };
@@ -26397,6 +26404,7 @@ fn drawings_space(s: &State) -> El {
         .w_full()
         .grow(1.0)
         .min_h(0.0)
+        .on_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| drawing_space_key(s, ev, tx))
         .child(
             col()
                 .key("drawings-sidebar")
