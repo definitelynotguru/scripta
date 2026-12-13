@@ -34,7 +34,6 @@ KNOWN_STALE = {
     # and the demo vault seeds different content than these flows assume
     # math flows assume seeded sheets the demo vault no longer carries
     # notes flows depending on seeded tasks/outline positions/drawing embeds that drifted
-    "notes-live-blocks-drawing-live-open-flow.json": "embed sits below the window fold; neither wheel nor ctrl+End scrolls the notes editor in the harness",
     "notes-table-menu-open-flow.json": "popup submenu renders outside the harness window bounds; fixture needs repositioned interaction",
     # http flows depending on seeded environments/assertions that drifted
     "http-history-request-flow.json": "history entry ids regenerate per run; the pinned id no longer matches",
