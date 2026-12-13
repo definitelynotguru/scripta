@@ -15,12 +15,12 @@
   "key": "settings-vault-doctor-scan"
  },
  {
-  "t": 1.8,
+  "t": 3.5,
   "type": "tap",
   "key": "vault-doctor-keep-0-0"
  },
  {
-  "t": 2.3,
+  "t": 4.0,
   "type": "mark",
   "name": "done"
  }

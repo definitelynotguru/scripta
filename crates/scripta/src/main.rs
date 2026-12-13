@@ -36859,6 +36859,43 @@ fn seed_http_demo(s: &mut State) {
             },
         )
         .expect("demo websocket request patch");
+    // Deterministic history entry so the history dialog has content on first
+    // open: written directly because record_history stamps time-based ids.
+    if let Some(first) = s.http.requests().first().map(|request| request.id) {
+        let directory = s.http.http_root().join(".history").join(first.to_string());
+        if std::fs::create_dir_all(&directory).is_ok() {
+            let record = serde_yaml::to_string(&vec![scripta_core::HttpHistoryRecord {
+                id: 1796991866858,
+                request_id: Some(first),
+                method: "GET".into(),
+                url: "{{baseUrl}}/products".into(),
+                status: Some(200),
+                duration_ms: 142,
+                size_bytes: 1024,
+                requested_at: 1796991866858,
+                error: None,
+                snapshot_file: Some("1796991866858.json".into()),
+            }])
+            .unwrap_or_default();
+            let _ = std::fs::write(directory.join("index.yaml"), record);
+            let snapshot = scripta_core::HttpResponseSnapshot {
+                status: Some(200),
+                headers: vec![scripta_core::HttpKeyValue {
+                    key: "content-type".into(),
+                    value: "application/json".into(),
+                    enabled: Some(true),
+                    description: None,
+                }],
+                body: "{\"products\": []}".into(),
+                body_kind: "json".into(),
+                truncated: false,
+                error: None,
+            };
+            if let Ok(json) = serde_json::to_string_pretty(&snapshot) {
+                let _ = std::fs::write(directory.join("1796991866858.json"), json);
+            }
+        }
+    }
 }
 
 fn seed_math_demo(s: &mut State) {
