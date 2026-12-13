@@ -27,6 +27,7 @@ pub enum DrawingElementKind {
     Ellipse,
     Line,
     Arrow,
+    Text,
 }
 
 impl DrawingElementKind {
@@ -38,6 +39,7 @@ impl DrawingElementKind {
             "ellipse" => Some(Self::Ellipse),
             "line" => Some(Self::Line),
             "arrow" => Some(Self::Arrow),
+            "text" => Some(Self::Text),
             _ => None,
         }
     }
@@ -50,6 +52,7 @@ impl DrawingElementKind {
             Self::Ellipse => "ellipse",
             Self::Line => "line",
             Self::Arrow => "arrow",
+            Self::Text => "text",
         }
     }
 }
@@ -59,6 +62,7 @@ pub struct DrawingStroke {
     pub kind: DrawingElementKind,
     pub points: Vec<[f32; 2]>,
     pub color: String,
+    pub text: String,
 }
 
 /// Build the absolute point outline for a draggable Excalidraw shape.
@@ -103,7 +107,9 @@ pub fn drawing_shape_points(
                 })
                 .collect()
         }
-        DrawingElementKind::Line | DrawingElementKind::Arrow => vec![start, end],
+        DrawingElementKind::Line | DrawingElementKind::Arrow | DrawingElementKind::Text => {
+            vec![start, end]
+        }
         DrawingElementKind::Freedraw => vec![start, end],
     }
 }
@@ -338,7 +344,22 @@ pub fn parse_drawing_strokes(content: &str) -> Vec<DrawingStroke> {
                         .get("y")
                         .and_then(serde_json::Value::as_f64)
                         .unwrap_or(0.0) as f32;
-                    let points = if matches!(
+                    let element_text = element
+                        .get("text")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or_default()
+                        .to_string();
+                    let points = if kind == DrawingElementKind::Text {
+                        let width = element
+                            .get("width")
+                            .and_then(serde_json::Value::as_f64)
+                            .unwrap_or(0.0) as f32;
+                        let height = element
+                            .get("height")
+                            .and_then(serde_json::Value::as_f64)
+                            .unwrap_or(0.0) as f32;
+                        vec![[x, y], [x + width.max(1.0), y + height.max(20.0)]]
+                    } else if matches!(
                         kind,
                         DrawingElementKind::Rectangle | DrawingElementKind::Ellipse
                     ) {
@@ -373,6 +394,7 @@ pub fn parse_drawing_strokes(content: &str) -> Vec<DrawingStroke> {
                             .and_then(serde_json::Value::as_str)
                             .unwrap_or("#e6edf3")
                             .to_string(),
+                        text: element_text,
                     })
                 })
                 .collect()
@@ -445,7 +467,19 @@ pub fn serialize_drawing_strokes(strokes: &[DrawingStroke]) -> String {
                 "startArrowhead": null,
                 "endArrowhead": if stroke.kind == DrawingElementKind::Arrow { serde_json::Value::String("arrow".into()) } else { serde_json::Value::Null }
             });
-            if !matches!(stroke.kind, DrawingElementKind::Rectangle | DrawingElementKind::Ellipse)
+            if stroke.kind == DrawingElementKind::Text {
+                if let Some(object) = element.as_object_mut() {
+                    object.insert("text".into(), serde_json::Value::String(stroke.text.clone()));
+                    object.insert("rawText".into(), serde_json::Value::String(stroke.text.clone()));
+                    object.insert("fontSize".into(), serde_json::json!(20));
+                    object.insert("fontFamily".into(), serde_json::json!(1));
+                    object.insert("textAlign".into(), serde_json::json!("left"));
+                    object.insert("verticalAlign".into(), serde_json::json!("top"));
+                    object.insert("lineHeight".into(), serde_json::json!(1.25));
+                    object.insert("containerId".into(), serde_json::Value::Null);
+                    object.insert("originalText".into(), serde_json::Value::String(stroke.text.clone()));
+                }
+            } else if !matches!(stroke.kind, DrawingElementKind::Rectangle | DrawingElementKind::Ellipse)
                 && let Some(object) = element.as_object_mut()
             {
                 object.insert("points".into(), serde_json::Value::Array(points));
@@ -470,6 +504,13 @@ pub fn serialize_drawing_strokes(strokes: &[DrawingStroke]) -> String {
             {
                 object.remove("startArrowhead");
                 object.remove("endArrowhead");
+            }
+            if stroke.kind == DrawingElementKind::Text
+                && let Some(object) = element.as_object_mut()
+            {
+                object.remove("pressures");
+                object.remove("simulatePressure");
+                object.remove("lastCommittedPoint");
             }
             element
         })
@@ -523,6 +564,21 @@ pub fn drawing_strokes_svg(strokes: &[DrawingStroke]) -> String {
         } else {
             "#1f2328".into()
         };
+        if stroke.kind == DrawingElementKind::Text {
+            let mut line_y = stroke.points[0][1] + 16.0;
+            for line in stroke.text.split('\n') {
+                let escaped = line
+                    .replace('&', "&amp;")
+                    .replace('<', "&lt;")
+                    .replace('>', "&gt;");
+                body.push_str(&format!(
+                    "<text x=\"{:.2}\" y=\"{line_y:.2}\" font-family=\"sans-serif\" font-size=\"20\" fill=\"{color}\">{escaped}</text>\n",
+                    stroke.points[0][0]
+                ));
+                line_y += 25.0;
+            }
+            continue;
+        }
         let points = stroke
             .points
             .iter()

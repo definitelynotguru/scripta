@@ -1,0 +1,9 @@
+[
+  {"t": 0.1, "type": "tap", "key": "space-drawings"},
+  {"t": 0.4, "type": "tap", "key": "new-drawing"},
+  {"t": 0.7, "type": "tap", "key": "drawing-tool-text"},
+  {"t": 0.9, "type": "drag", "x": 420, "y": 220, "dx": 0, "dy": 0, "dur": 0.1},
+  {"t": 1.3, "type": "type", "text": "hello canvas", "every": 0.02},
+  {"t": 2.4, "type": "tap", "key": "drawing-tool-freedraw"},
+  {"t": 3.2, "type": "mark", "name": "done"}
+]

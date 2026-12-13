@@ -2014,6 +2014,8 @@ struct State {
     drawing_tool: scripta_core::DrawingElementKind,
     drawing_shape_start: Option<[f32; 2]>,
     drawing_eraser: bool,
+    drawing_text_input: TextEdit,
+    drawing_text_position: Option<[f32; 2]>,
     drawing_undo: Vec<Vec<scripta_core::DrawingStroke>>,
     drawing_redo: Vec<Vec<scripta_core::DrawingStroke>>,
     drawing_dirty: bool,
@@ -2693,6 +2695,8 @@ impl State {
             drawing_tool: scripta_core::DrawingElementKind::Freedraw,
             drawing_shape_start: None,
             drawing_eraser: false,
+            drawing_text_input: TextEdit::new(""),
+            drawing_text_position: None,
             drawing_undo: Vec::new(),
             drawing_redo: Vec::new(),
             drawing_dirty: false,
@@ -6850,6 +6854,8 @@ Current vault context:
     }
 
     fn select_drawing(&mut self, id: String) {
+        self.drawing_text_input.replace_text("");
+        self.drawing_text_position = None;
         if self.drawing_dirty {
             self.save_drawing_current();
         }
@@ -6971,6 +6977,13 @@ Current vault context:
     fn drawing_erase_at(&mut self, x: f32, y: f32, tx: &mut Tx) {
         const RADIUS: f32 = 12.0;
         let hit = |stroke: &scripta_core::DrawingStroke| {
+            if stroke.kind == scripta_core::DrawingElementKind::Text && stroke.points.len() >= 2 {
+                let min_x = stroke.points[0][0].min(stroke.points[1][0]) - RADIUS;
+                let max_x = stroke.points[0][0].max(stroke.points[1][0]) + RADIUS;
+                let min_y = stroke.points[0][1].min(stroke.points[1][1]) - RADIUS;
+                let max_y = stroke.points[0][1].max(stroke.points[1][1]) + RADIUS;
+                return x >= min_x && x <= max_x && y >= min_y && y <= max_y;
+            }
             stroke
                 .points
                 .iter()
@@ -6990,8 +7003,43 @@ Current vault context:
         }
     }
 
+    fn drawing_commit_text(&mut self, tx: &mut Tx) {
+        let Some(position) = self.drawing_text_position.take() else {
+            return;
+        };
+        let content = self.drawing_text_input.text.trim_end().to_string();
+        self.drawing_text_input.replace_text("");
+        if content.is_empty() {
+            return;
+        }
+        let line_count = content.split('\n').count() as f32;
+        let longest = content
+            .split('\n')
+            .map(|line| line.chars().count())
+            .max()
+            .unwrap_or(1) as f32;
+        let width = (longest * 10.0).max(20.0);
+        let height = (line_count * 25.0).max(25.0);
+        self.drawing_snapshot();
+        self.drawing_strokes.push(scripta_core::DrawingStroke {
+            kind: scripta_core::DrawingElementKind::Text,
+            points: [position, [position[0] + width, position[1] + height]].into(),
+            color: "#1f2328".into(),
+            text: content,
+        });
+        self.mark_drawing_dirty(tx);
+    }
+
     fn drawing_drag(&mut self, drag: &mut Drag, tx: &mut Tx) {
         if self.drawing_selected.is_none() {
+            return;
+        }
+        if self.drawing_tool == scripta_core::DrawingElementKind::Text {
+            if drag.phase == Phase::Down {
+                self.drawing_commit_text(tx);
+                self.drawing_text_position = Some([drag.x, drag.y]);
+                tx.focus("drawing-text-input", true);
+            }
             return;
         }
         if self.drawing_eraser {
@@ -7046,6 +7094,7 @@ Current vault context:
                         kind: self.drawing_tool,
                         points: self.drawing_current.clone(),
                         color: "#1f2328".into(),
+                        text: String::new(),
                     });
                     self.mark_drawing_dirty(tx);
                 }
@@ -25516,6 +25565,9 @@ fn drawing_shape(
 
     let mut shape = Shape::new();
     for stroke in strokes {
+        if stroke.kind == scripta_core::DrawingElementKind::Text {
+            continue;
+        }
         let color = hex_color(&stroke.color).unwrap_or(rgb(31, 35, 40));
         shape = stroke_shape(
             shape,
@@ -25554,7 +25606,13 @@ fn drawing_tool_button(
         .radius(4.0)
         .fill(if active { MC.selected } else { MC.hover })
         .hover(MC.selected)
-        .on_press(move |s: &mut State, _: &mut Tx| s.drawing_tool = tool)
+        .on_press(move |s: &mut State, tx: &mut Tx| {
+            if tool != scripta_core::DrawingElementKind::Text {
+                s.drawing_commit_text(tx);
+            }
+            s.drawing_tool = tool;
+            s.drawing_eraser = false;
+        })
         .child(icon(tool_icon, 13.0).color(MC.text))
         .into()
 }
@@ -25592,7 +25650,10 @@ fn drawings_space(s: &State) -> El {
                     Color::TRANSPARENT
                 })
                 .hover(MC.hover)
-                .on_press(move |s: &mut State, _: &mut Tx| s.select_drawing(id.clone()))
+                .on_press(move |s: &mut State, tx: &mut Tx| {
+                    s.drawing_commit_text(tx);
+                    s.select_drawing(id.clone());
+                })
                 .on_secondary_press(move |_: &mut State, press, tx: &mut Tx| {
                     let id = menu_id.clone();
                     tx.popup_menu(
@@ -25696,8 +25757,12 @@ fn drawings_space(s: &State) -> El {
                 "5" => scripta_core::DrawingElementKind::Arrow,
                 "6" => scripta_core::DrawingElementKind::Line,
                 "7" => scripta_core::DrawingElementKind::Freedraw,
+                "8" => scripta_core::DrawingElementKind::Text,
                 _ => return false,
             };
+            if tool != scripta_core::DrawingElementKind::Text {
+                s.drawing_commit_text(tx);
+            }
             s.drawing_tool = tool;
             s.drawing_eraser = false;
             true
@@ -25817,6 +25882,13 @@ fn drawings_space(s: &State) -> El {
                             "arrow",
                             "Arrow",
                             &icons::ARROW_RIGHT,
+                        ))
+                        .child(drawing_tool_button(
+                            scripta_core::DrawingElementKind::Text,
+                            s.drawing_tool == scripta_core::DrawingElementKind::Text,
+                            "text",
+                            "Text",
+                            &icons::TEXT,
                         ))
                         .child({
                             let svg = export_svg.clone();
@@ -25941,7 +26013,62 @@ fn drawings_space(s: &State) -> El {
                             }),
                         ),
                 )
-                .child(canvas_or_empty),
+                .child({
+                    let mut canvas_area = col()
+                        .key("drawing-canvas-area")
+                        .w_full()
+                        .grow(1.0)
+                        .min_h(0.0)
+                        .child(canvas_or_empty);
+                    if active_name.is_some() {
+                        for (stroke_index, stroke) in s.drawing_strokes.iter().enumerate() {
+                            if stroke.kind != scripta_core::DrawingElementKind::Text
+                                || stroke.points.is_empty()
+                            {
+                                continue;
+                            }
+                            let color = scripta_core::community_themes::css_color_to_rgba(
+                                &stroke.color,
+                            )
+                            .map(|(red, green, blue, _alpha)| rgb(red, green, blue))
+                            .unwrap_or(MC.text);
+                            canvas_area = canvas_area.child(
+                                text(stroke.text.clone())
+                                    .key(format!("drawing-text-{stroke_index}"))
+                                    .font(type_::BODY)
+                                    .color(color)
+                                    .absolute(stroke.points[0][0], stroke.points[0][1]),
+                            );
+                        }
+                        if let Some(position) = s.drawing_text_position {
+                            canvas_area = canvas_area.child(
+                                text_input(&s.drawing_text_input, type_::BODY)
+                                    .key("drawing-text-input")
+                                    .label("Drawing text")
+                                    .color(MC.text)
+                                    .w(220.0)
+                                    .px(4.0)
+                                    .py(2.0)
+                                    .fill(MC.list)
+                                    .border(1.0, MC.accent)
+                                    .radius(3.0)
+                                    .absolute(position[0], position[1])
+                                    .on_edit(|s: &mut State| &mut s.drawing_text_input)
+                                    .on_input_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
+                                        if ev.key == Key::Escape {
+                                            s.drawing_text_input.replace_text("");
+                                            s.drawing_text_position = None;
+                                            let _ = tx;
+                                            true
+                                        } else {
+                                            false
+                                        }
+                                    }),
+                            );
+                        }
+                    }
+                    canvas_area
+                }),
         )
 }
 

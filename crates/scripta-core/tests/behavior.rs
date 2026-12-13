@@ -1655,6 +1655,7 @@ fn drawings_vault_persists_excalidraw_freedraw_files() {
         kind: scripta_core::DrawingElementKind::Freedraw,
         points: vec![[10.0, 20.0], [40.0, 60.0], [80.0, 30.0]],
         color: "#ff7b72".into(),
+        text: String::new(),
     }];
     vault
         .write(
@@ -3102,11 +3103,13 @@ fn drawing_shapes_round_trip_excalidraw_element_types() {
                 [90.0, 80.0],
             ),
             color: "#aa3333".into(),
+            text: String::new(),
         },
         scripta_core::DrawingStroke {
             kind: scripta_core::DrawingElementKind::Arrow,
             points: vec![[10.0, 10.0], [120.0, 60.0]],
             color: "#1f2328".into(),
+            text: String::new(),
         },
     ];
     let serialized = scripta_core::serialize_drawing_strokes(&strokes);
@@ -3127,11 +3130,38 @@ fn drawing_shapes_round_trip_excalidraw_element_types() {
 }
 
 #[test]
+fn drawing_text_elements_round_trip_excalidraw_format() {
+    let strokes = vec![scripta_core::DrawingStroke {
+        kind: scripta_core::DrawingElementKind::Text,
+        points: vec![[50.0, 60.0], [170.0, 110.0]],
+        color: "#1f2328".into(),
+        text: "hello\ncanvas".into(),
+    }];
+    let serialized = scripta_core::serialize_drawing_strokes(&strokes);
+    let json: serde_json::Value = serde_json::from_str(&serialized).unwrap();
+    let element = &json["elements"][0];
+    assert_eq!(element["type"], "text");
+    assert_eq!(element["text"], "hello\ncanvas");
+    assert_eq!(element["fontSize"], 20);
+    assert!(element.get("points").is_none());
+    assert!(element.get("pressures").is_none());
+    let parsed = scripta_core::parse_drawing_strokes(&serialized);
+    assert_eq!(parsed.len(), 1);
+    assert_eq!(parsed[0].kind, scripta_core::DrawingElementKind::Text);
+    assert_eq!(parsed[0].text, "hello\ncanvas");
+    assert!((parsed[0].points[0][0] - 50.0).abs() < 0.01);
+    let svg = scripta_core::drawing_strokes_svg(&parsed);
+    assert!(svg.contains("<text"), "svg must render text elements: {svg}");
+    assert!(svg.contains("hello"));
+}
+
+#[test]
 fn drawing_strokes_export_svg_bounds_and_geometry() {
     let svg = scripta_core::drawing_strokes_svg(&[scripta_core::DrawingStroke {
         kind: scripta_core::DrawingElementKind::Freedraw,
         points: vec![[10.0, 20.0], [110.0, 80.0], [140.0, 30.0]],
         color: "#1f2328".into(),
+        text: String::new(),
     }]);
     assert!(svg.starts_with("<svg"));
     assert!(svg.contains("viewBox=\"-6.00 4.00 162.00 92.00\""));
