@@ -22387,6 +22387,37 @@ fn http_editable_key_value_rows_height(s: &State, kind: HttpTableKind, height: f
             .into();
     }
     let mut rows = col().key(prefix).w_full().gap(1.0);
+    rows = rows.child(
+        row()
+            .key(format!("{prefix}-columns"))
+            .h(20.0)
+            .px(7.0)
+            .center_y()
+            .gap(5.0)
+            .child(row().key(format!("{prefix}-columns-check")).w(22.0).h(1.0))
+            .child(
+                row()
+                    .key(format!("{prefix}-columns-key"))
+                    .w(190.0)
+                    .px(5.0)
+                    .child(text("KEY").font(type_::LABEL).color(MC.faint)),
+            )
+            .child(
+                row()
+                    .key(format!("{prefix}-columns-value"))
+                    .grow(1.0)
+                    .px(5.0)
+                    .child(text("VALUE").font(type_::LABEL).color(MC.faint)),
+            )
+            .child(
+                row()
+                    .key(format!("{prefix}-columns-description"))
+                    .w(150.0)
+                    .px(5.0)
+                    .child(text("DESCRIPTION").font(type_::LABEL).color(MC.faint)),
+            )
+            .child(row().key(format!("{prefix}-columns-tail")).w(22.0).h(1.0)),
+    );
     for index in 0..key_edits.len() {
         let row_enabled = enabled.get(index).copied().unwrap_or(true);
         rows = rows.child(
