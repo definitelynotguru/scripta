@@ -1,56 +1,57 @@
 [
-  {
-    "t": 0.1,
-    "type": "tap",
-    "key": "space-notes"
-  },
-  {
-    "t": 0.7,
-    "type": "tap",
-    "key": "note-editor"
-  },
-  {
-    "t": 0.9,
-    "type": "key",
-    "name": "a",
-    "cmd": true
-  },
-  {
-    "t": 1.0,
-    "type": "type",
-    "text": "Link to [[PlannedHttpTargetX"
-  },
-  {
-    "t": 2.8,
-    "type": "tap",
-    "key": "note-link-picker-2"
-  },
-  {
-    "t": 3.3,
-    "type": "tap",
-    "key": "note-editor-mode-menu"
-  },
-  {
-    "t": 3.5,
-    "type": "menu-pick",
-    "id": "mode-preview"
-  },
-  {
-    "t": 3.75,
-    "hold": "cmd"
-  },
-  {
-    "t": 3.8,
-    "type": "tap",
-    "key": "masscode-planned:http-request:PlannedHttpTargetX"
-  },
-  {
-    "t": 3.92,
-    "hold": ""
-  },
-  {
-    "t": 4.8,
-    "type": "mark",
-    "name": "done"
-  }
+ {
+  "t": 0.1,
+  "type": "tap",
+  "key": "space-notes"
+ },
+ {
+  "t": 0.7,
+  "type": "tap",
+  "key": "note-editor"
+ },
+ {
+  "t": 0.9,
+  "type": "key",
+  "name": "a",
+  "cmd": true
+ },
+ {
+  "t": 1.0,
+  "type": "type",
+  "text": "Link to [[PlannedHttpTargetX",
+  "every": 0.03
+ },
+ {
+  "t": 2.5,
+  "type": "tap",
+  "key": "note-link-picker-2"
+ },
+ {
+  "t": 3.0,
+  "type": "tap",
+  "key": "note-editor-mode-menu"
+ },
+ {
+  "t": 3.2,
+  "type": "menu-pick",
+  "id": "mode-preview"
+ },
+ {
+  "t": 3.5,
+  "hold": "cmd"
+ },
+ {
+  "t": 3.6,
+  "type": "tap",
+  "key": "masscode-planned:http-request:PlannedHttpTargetX"
+ },
+ {
+  "t": 3.75,
+  "hold": ""
+ },
+ {
+  "t": 4.5,
+  "type": "mark",
+  "name": "done"
+ }
 ]
