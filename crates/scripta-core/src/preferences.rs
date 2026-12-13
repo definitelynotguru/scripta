@@ -63,6 +63,15 @@ pub struct AppPreferences {
     pub math_locale: String,
     pub math_decimal_places: u32,
     pub math_date_format: String,
+    /// massCode `globalPicker.enabled`: register the system-wide hotkey.
+    pub global_picker_enabled: bool,
+    /// massCode `globalPicker.shortcut` (default Alt+Shift+Space).
+    pub global_picker_shortcut: String,
+    /// massCode `globalPicker.actionMode`: copy or paste.
+    pub global_picker_action_mode: String,
+    /// massCode `globalPicker.restoreClipboard`: restore the prior clipboard
+    /// contents after a paste execution.
+    pub global_picker_restore_clipboard: bool,
 }
 
 impl Default for AppPreferences {
@@ -117,6 +126,10 @@ impl Default for AppPreferences {
             math_locale: "en-US".into(),
             math_decimal_places: 6,
             math_date_format: "numeric".into(),
+            global_picker_enabled: false,
+            global_picker_shortcut: crate::DEFAULT_GLOBAL_PICKER_SHORTCUT.into(),
+            global_picker_action_mode: "copy".into(),
+            global_picker_restore_clipboard: true,
         }
     }
 }

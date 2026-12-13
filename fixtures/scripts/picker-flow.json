@@ -1,0 +1,10 @@
+{"displays": [{"id": 1, "frame": [0, 0, 1280, 800], "scale": 1, "primary": true}],
+ "events": [
+  {"t": 2.50, "type": "shortcut", "chord": "alt+shift+space"},
+  {"t": 3.50, "mark": "picker-shown"},
+  {"t": 3.80, "type": "type", "text": "plugin", "every": 0.15},
+  {"t": 4.80, "mark": "picker-filtered"},
+  {"t": 5.20, "type": "key", "name": "Enter"},
+  {"t": 6.20, "mark": "picker-copied"},
+  {"t": 6.80, "mark": "done"}
+]}

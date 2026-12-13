@@ -5,6 +5,7 @@
 
 mod api;
 mod folder_icon_catalog;
+mod picker;
 mod mcp;
 mod http_scripts;
 mod icons;
@@ -2207,6 +2208,7 @@ struct State {
     ai_prompt_history: scripta_core::PromptHistory,
     license_store: Option<scripta_core::LicenseStore>,
     license_input: TextEdit,
+    picker_shortcut_edit: TextEdit,
     license_feedback: Option<String>,
     http_runner_receiver: Option<std::sync::mpsc::Receiver<HttpRunnerResult>>,
     http_devtools_open: bool,
@@ -2923,6 +2925,7 @@ impl State {
             ai_prompt_history: scripta_core::PromptHistory::new(load_ai_prompt_history()),
             license_store: scripta_core::LicenseStore::open_default().ok(),
             license_input: TextEdit::default(),
+            picker_shortcut_edit: TextEdit::new(&scripta_core::PreferencesStore::open_default().map(|store| store.preferences().global_picker_shortcut.clone()).unwrap_or_else(|_| scripta_core::DEFAULT_GLOBAL_PICKER_SHORTCUT.to_string())),
             license_feedback: None,
             http_runner_receiver: None,
             http_devtools_open: false,
@@ -29093,7 +29096,7 @@ fn settings_menu_row(
 
 fn settings_space(s: &State) -> El {
     const SECTIONS: &[&str] = &[
-        "General", "HTTP", "Storage", "About", "Notes", "Math", "Editor", "API", "Appearance", "Search", "AI", "Supporter",
+        "General", "HTTP", "Storage", "About", "Notes", "Math", "Editor", "API", "Appearance", "Search", "AI", "Supporter", "Picker",
     ];
     let mut section_rows = col().key("settings-sections").w_full().gap(1.0);
     for (index, name) in SECTIONS.iter().enumerate() {
@@ -30393,6 +30396,88 @@ fn settings_space(s: &State) -> El {
                 }
             }
             pane.into()
+        }
+        12 => {
+            let xdotool = picker::xdotool_available();
+            col()
+                .key("settings-picker")
+                .w_full()
+                .gap(10.0)
+                .child(text("Global Picker").font(type_::TITLE).color(MC.text_strong))
+                .child(text("massCode's system-wide snippet picker (#1026). Changing these settings takes effect after restart.").font(type_::LABEL).color(MC.faint))
+                .child(settings_toggle_row(
+                    "setting-picker-enabled",
+                    "Enable global picker",
+                    "Register the shortcut system-wide and show the snippet panel",
+                    preferences.global_picker_enabled,
+                    |s: &mut State| {
+                        let enabled = !s.preferences.preferences().global_picker_enabled;
+                        s.update_preferences(move |preferences| {
+                            preferences.global_picker_enabled = enabled;
+                        });
+                    },
+                ))
+                .child(settings_input_row(
+                    "setting-picker-shortcut",
+                    "Shortcut",
+                    "Accelerator like Alt+Shift+Space; invalid input keeps the saved value",
+                    &s.picker_shortcut_edit,
+                    |s: &mut State| &mut s.picker_shortcut_edit,
+                    |s: &mut State| {
+                        let candidate = s.picker_shortcut_edit.text.trim().to_string();
+                        if let Some(normalized) = scripta_core::normalize_shortcut(&candidate) {
+                            s.update_preferences(move |preferences| {
+                                preferences.global_picker_shortcut = normalized.clone();
+                            });
+                        }
+                    },
+                ))
+                .child(settings_menu_row(
+                    "setting-picker-action-mode",
+                    "Action mode",
+                    "copy places the fragment on the clipboard; paste also types it into the previous window where supported",
+                    if preferences.global_picker_action_mode == "paste" { "paste" } else { "copy" },
+                    &[("copy", "copy"), ("paste", "paste")],
+                    |s: &mut State, picked, _| {
+                        s.update_preferences(move |preferences| {
+                            preferences.global_picker_action_mode = picked.to_string();
+                        });
+                    },
+                ))
+                .child(settings_toggle_row(
+                    "setting-picker-restore-clipboard",
+                    "Restore clipboard after paste",
+                    "Paste mode only: put the previous clipboard contents back after typing",
+                    preferences.global_picker_restore_clipboard,
+                    |s: &mut State| {
+                        let restore = !s.preferences.preferences().global_picker_restore_clipboard;
+                        s.update_preferences(move |preferences| {
+                            preferences.global_picker_restore_clipboard = restore;
+                        });
+                    },
+                ))
+                .child(
+                    row()
+                        .key("setting-picker-xdotool")
+                        .w_full()
+                        .min_h(42.0)
+                        .px(10.0)
+                        .center_y()
+                        .radius(5.0)
+                        .fill(MC.list)
+                        .child(
+                            col()
+                                .grow(1.0)
+                                .child(text("Paste support (X11)").font(type_::BODY).color(MC.text))
+                                .child(text("Paste mode types through xdotool on X11 sessions").font(type_::LABEL).color(MC.faint)),
+                        )
+                        .child(
+                            text(if xdotool { "xdotool found" } else { "xdotool missing" })
+                                .font(type_::LABEL)
+                                .color(if xdotool { MC.success } else { MC.danger }),
+                        ),
+                )
+                .into()
         }
         _ => col()
             .key("settings-about")
@@ -39145,21 +39230,78 @@ fn main() {
     if !scripted && !rune::single_instance(APP_ID) {
         return;
     }
-    rune::App::new(AppSpec::<State> {
-        scenes: &[("demo", seed_demo)],
-        setup: Some(setup),
-        poll: Some(poll),
-        on_key: Some(on_key),
-        ..AppSpec::new("Scripta", (1180.0, 760.0), State::open, view)
-    })
-    .on_modifiers(note_link_modifiers)
-    .on_popup_menu(|s: &mut State, request, _: &mut Tx| {
-        s.popup_menu = Some(request);
-    })
-    .on_open_url(|s: &mut State, url: &str, tx: &mut Tx| {
-        s.navigate_deep_link(url, tx);
-    })
-    .on_close_request(close_request)
-    .on_quit_request(quit_request)
-    .run();
+    rune::run_windows(|_displays| {
+        let main_app = rune::App::new(AppSpec::<State> {
+            scenes: &[("demo", seed_demo)],
+            setup: Some(setup),
+            poll: Some(poll),
+            on_key: Some(on_key),
+            ..AppSpec::new("Scripta", (1180.0, 760.0), State::open, view)
+        })
+        .on_modifiers(note_link_modifiers)
+        .on_popup_menu(|s: &mut State, request, _: &mut Tx| {
+            s.popup_menu = Some(request);
+        })
+        .on_open_url(|s: &mut State, url: &str, tx: &mut Tx| {
+            s.navigate_deep_link(url, tx);
+        })
+        .on_close_request(close_request)
+        .on_quit_request(quit_request);
+
+        let picker_spec = AppSpec::<picker::PickerState> {
+            // Multi-window launches apply `--scene` to every window: the picker
+            // reloads the vault on each show, so the shared demo scene is a no-op here.
+            scenes: &[("demo", |_| {})],
+            on_key: Some(picker::picker_on_key),
+            poll: Some(picker::picker_poll),
+            ..AppSpec::new("Picker", (picker::PICKER_WIDTH_F32, picker::PICKER_HEIGHT_F32), || unreachable!(), picker::picker_view)
+        };
+        let picker_builder = rune::App::new(picker_spec).windowless();
+        let picker_handle = picker_builder.handle();
+        let mut picker_builder = picker_builder
+            .init(move || {
+                let mut state = picker::PickerState::new();
+                state.me = Some(picker_handle);
+                state
+            })
+            // massCode hides the panel on blur — but blur only exists after
+            // focus; a window that never gained focus (focus-follows WM
+            // timing, or no WM at all) must not close on its initial
+            // unfocused state.
+            .on_focus(|s, focused, _tx| {
+                if focused {
+                    s.ever_focused = true;
+                    s.blurred_since = None;
+                } else if s.ever_focused {
+                    s.blurred_since = Some(app_now_ms());
+                }
+            });
+        let picker_enabled = scripta_core::PreferencesStore::open_default()
+            .map(|store| store.preferences().global_picker_enabled)
+            .unwrap_or(false);
+        let picker_shortcut = scripta_core::PreferencesStore::open_default()
+            .map(|store| store.preferences().global_picker_shortcut.clone())
+            .unwrap_or_default();
+        if picker_enabled
+            && let Some(normalized) = scripta_core::normalize_shortcut(&picker_shortcut)
+        {
+            let accelerator = normalized.to_lowercase();
+            picker_builder = picker_builder.global_shortcut(&accelerator, |s, tx| {
+                s.show_panel(tx);
+            });
+        }
+        let picker_options = rune::WindowOptions::default()
+            .visible(false)
+            .borderless(true)
+            .transparent(std::env::var_os("SCRIPTA_PICKER_OPAQUE").is_none())
+            .resizable(false)
+            .always_on_top(true);
+        let windows: Vec<rune::AnyWindowSpec> = vec![
+            rune::WindowSpec::from_app("main", main_app).into(),
+            rune::WindowSpec::from_app("picker", picker_builder)
+                .options(picker_options)
+                .into(),
+        ];
+        windows
+    });
 }

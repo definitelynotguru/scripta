@@ -9,6 +9,7 @@
 pub mod community_themes;
 pub mod currency;
 pub mod folder_icons;
+mod global_picker;
 #[allow(unused_imports)]
 pub use community_themes::CommunityThemes;
 pub mod diff;
@@ -54,6 +55,11 @@ pub use doctor::{
     VaultDoctorConflictGroup, VaultDoctorFingerprint, VaultDoctorItem, VaultDoctorReport,
     VaultDoctorSummary, VaultDoctorWarning, apply_vault_doctor,
     apply_vault_doctor_duplicate_decision, scan_vault_doctor,
+};
+pub use global_picker::{
+    DEFAULT_GLOBAL_PICKER_SHORTCUT, GlobalPickerActionMode, GlobalPickerSettings,
+    GlobalPickerUsageEntry, apply_usage_tie_break, load_usage, normalize_shortcut,
+    record_snippet_usage, save_usage, usage_rank_score,
 };
 pub use drawings::{
     DrawingElementKind, DrawingImage, DrawingRecord, DrawingStroke, DrawingsVault,

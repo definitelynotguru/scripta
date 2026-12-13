@@ -3856,6 +3856,69 @@ text
 }
 
 #[test]
+#[test]
+fn note_export_warnings_count_lossy_content() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut notes = scripta_core::NotesVault::open(temp.path()).unwrap();
+    let existing = notes.create_note("Existing Target", None, None).unwrap();
+    let note_id = notes.create_note("Lossy Export", None, None).unwrap();
+    notes
+        .update_note(
+            note_id,
+            scripta_core::NotePatch {
+                content: Some(
+                    "# Lossy\n\n[[Existing Target]] and [[No Such Note]]\n\n![remote](https://example.com/x.png)\n\n![asset](masscode://notes-asset/missing.png)\n\n![sketch](masscode://drawing/Missing)\n\n```mermaid\ngraph TD\nA-->B\n```\n"
+                        .into(),
+                ),
+                ..scripta_core::NotePatch::default()
+            },
+        )
+        .unwrap();
+    let _ = existing;
+    let note = notes.note(note_id).unwrap().clone();
+    let drawings = scripta_core::DrawingsVault::open(temp.path()).unwrap();
+
+    // no diagram previews: the mermaid block falls back to source
+    let warnings = scripta_core::note_export_warnings(
+        &note.content,
+        &notes,
+        Some(&drawings),
+        None,
+    );
+    assert_eq!(warnings.mermaid, 1);
+    assert_eq!(warnings.drawings, 1);
+    assert_eq!(warnings.managed_images, 1);
+    assert_eq!(warnings.remote_images, 1);
+    assert_eq!(warnings.internal_links, 1);
+    assert!(!warnings.is_empty());
+    let details = warnings.details();
+    assert!(details.contains("Diagrams kept as source: 1"), "{details}");
+    assert!(details.contains("Internal links kept as text: 1"), "{details}");
+    assert!(details.contains("Remote images blocked: 1"), "{details}");
+
+    // resolved content produces no warnings
+    let clean = "[[Existing Target]]\n";
+    let clean_warnings =
+        scripta_core::note_export_warnings(clean, &notes, Some(&drawings), None);
+    assert!(clean_warnings.is_empty());
+
+    // a mermaid block with an available preview does not warn
+    let blocks = scripta_core::note_mermaid_code_blocks(&note.content);
+    let diagrams = std::collections::BTreeMap::from([(
+        blocks[0].clone(),
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>"#.to_string(),
+    )]);
+    let with_previews = scripta_core::note_export_warnings(
+        &note.content,
+        &notes,
+        Some(&drawings),
+        Some(&diagrams),
+    );
+    assert_eq!(with_previews.mermaid, 0);
+    assert_eq!(with_previews.drawings, 1);
+}
+
+#[test]
 fn note_export_embeds_managed_assets_and_drawing_previews() {
     let temp = tempfile::tempdir().unwrap();
     let mut notes = scripta_core::NotesVault::open(temp.path()).unwrap();

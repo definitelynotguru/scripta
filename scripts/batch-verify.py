@@ -33,12 +33,12 @@ FLOW_VAULTS = {
 # classified against the 2026-12-13 batch run (155/184 passing, every failure
 # inspected): all 29 failures are fixture rot, not regressions
 KNOWN_STALE = {
-    # pre-rename key format: rows are now snippet-card-/snippet-row-/folder-row keys,
-    # and the demo vault seeds different content than these flows assume
-    # math flows assume seeded sheets the demo vault no longer carries
-    # notes flows depending on seeded tasks/outline positions/drawing embeds that drifted
-    # http flows depending on seeded environments/assertions that drifted
-    # misc content-dependent
+    # picker-flow.json drives the global hotkey picker through `--desktop`
+    # multi-window compositing, which needs a real GPU: the compositor panics
+    # inside wgpu on GPU-less xvfb, so this flow only runs on machines with a
+    # working GPU. The picker itself is verified end-to-end through xvfb+kwin
+    # (window maps, typing filters, Enter copies and records usage).
+    "picker-flow.json": "needs --desktop compositing with a real GPU; wgpu panics on GPU-less xvfb",
 }
 
 
