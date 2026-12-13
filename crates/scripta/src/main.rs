@@ -2018,6 +2018,8 @@ struct State {
     drawing_text_position: Option<[f32; 2]>,
     drawing_selecting: bool,
     drawing_selected_stroke: Option<usize>,
+    drawing_editing_text_stroke: Option<usize>,
+    drawing_text_edit_candidate: Option<usize>,
     drawing_move_last: Option<[f32; 2]>,
     drawing_zoom: f32,
     drawing_pan: [f32; 2],
@@ -2705,6 +2707,8 @@ impl State {
             drawing_text_position: None,
             drawing_selecting: false,
             drawing_selected_stroke: None,
+            drawing_editing_text_stroke: None,
+            drawing_text_edit_candidate: None,
             drawing_move_last: None,
             drawing_zoom: 1.0,
             drawing_pan: [0.0, 0.0],
@@ -7033,6 +7037,33 @@ Current vault context:
         };
         let content = self.drawing_text_input.text.trim_end().to_string();
         self.drawing_text_input.replace_text("");
+        if let Some(editing) = self.drawing_editing_text_stroke.take() {
+            if content.is_empty() {
+                return;
+            }
+            let changed = self
+                .drawing_strokes
+                .get(editing)
+                .is_some_and(|stroke| stroke.text != content);
+            if changed {
+                self.drawing_snapshot();
+                let line_count = content.split('\n').count() as f32;
+                let longest = content
+                    .split('\n')
+                    .map(|line| line.chars().count())
+                    .max()
+                    .unwrap_or(1) as f32;
+                if let Some(stroke) = self.drawing_strokes.get_mut(editing) {
+                    stroke.text = content;
+                    stroke.points[1] = [
+                        stroke.points[0][0] + (longest * 10.0).max(20.0),
+                        stroke.points[0][1] + (line_count * 25.0).max(25.0),
+                    ];
+                }
+                self.mark_drawing_dirty(tx);
+            }
+            return;
+        }
         if content.is_empty() {
             return;
         }
@@ -7112,7 +7143,24 @@ Current vault context:
             }
             match drag.phase {
                 Phase::Down => {
-                    self.drawing_selected_stroke = self.drawing_hit_stroke(canvas_x, canvas_y);
+                    let hit = self.drawing_hit_stroke(canvas_x, canvas_y);
+                    self.drawing_commit_text(tx);
+                    // a clean click on the already-selected text element edits it in place,
+                    // but a drag still moves — the decision lands on release
+                    self.drawing_text_edit_candidate = if hit.is_some()
+                        && hit == self.drawing_selected_stroke
+                        && self
+                            .drawing_strokes
+                            .get(hit.unwrap_or(usize::MAX))
+                            .is_some_and(|stroke| {
+                                stroke.kind == scripta_core::DrawingElementKind::Text
+                            })
+                    {
+                        hit
+                    } else {
+                        None
+                    };
+                    self.drawing_selected_stroke = hit;
                     if self.drawing_selected_stroke.is_some() {
                         self.drawing_snapshot();
                         self.drawing_move_last = Some([canvas_x, canvas_y]);
@@ -7126,6 +7174,9 @@ Current vault context:
                         (self.drawing_selected_stroke, self.drawing_move_last)
                     {
                         let delta = [canvas_x - last[0], canvas_y - last[1]];
+                        if delta[0].abs() > 0.5 || delta[1].abs() > 0.5 {
+                            self.drawing_text_edit_candidate = None;
+                        }
                         if delta[0].abs() > 0.01 || delta[1].abs() > 0.01 {
                             if let Some(stroke) = self.drawing_strokes.get_mut(index) {
                                 for point in &mut stroke.points {
@@ -7139,12 +7190,13 @@ Current vault context:
                     }
                 }
                 Phase::Up => {
+                    let moved = self
+                        .drawing_undo
+                        .last()
+                        .is_some_and(|snapshot| *snapshot != self.drawing_strokes);
                     if self.drawing_selected_stroke.is_some()
                         && self.drawing_move_last.is_some()
-                        && self
-                            .drawing_undo
-                            .last()
-                            .is_some_and(|snapshot| *snapshot != self.drawing_strokes)
+                        && moved
                     {
                         self.mark_drawing_dirty(tx);
                     } else if self
@@ -7156,6 +7208,18 @@ Current vault context:
                         self.drawing_undo.pop();
                     }
                     self.drawing_move_last = None;
+                    if !moved
+                        && let Some(index) = self.drawing_text_edit_candidate.take()
+                        && let Some(stroke) = self.drawing_strokes.get(index)
+                    {
+                        self.drawing_text_input.replace_text(stroke.text.clone());
+                        self.drawing_text_position = Some(stroke.points[0]);
+                        self.drawing_editing_text_stroke = Some(index);
+                        tx.focus("drawing-text-input", true);
+                        tx.instant();
+                    } else {
+                        self.drawing_text_edit_candidate = None;
+                    }
                 }
             }
             return;
@@ -26349,6 +26413,7 @@ fn drawings_space(s: &State) -> El {
                         for (stroke_index, stroke) in s.drawing_strokes.iter().enumerate() {
                             if stroke.kind != scripta_core::DrawingElementKind::Text
                                 || stroke.points.is_empty()
+                                || s.drawing_editing_text_stroke == Some(stroke_index)
                             {
                                 continue;
                             }

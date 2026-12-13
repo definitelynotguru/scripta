@@ -398,3 +398,7 @@ The update pipeline is real end-to-end: v0.1.0 is published on GitHub releases w
 ## Drawing zoom/pan proof
 
 `fixtures/scripts/drawing-zoom-flow.json` draws a rectangle, zooms in one wheel step anchored at the pointer, and draws a second rectangle at fixed screen coordinates. The second element's file coordinates match the pointer-anchored transform math exactly ((140+26.4)/1.12 = 148.5714, (366+28.32)/1.12 = 352.0714 — the file holds 148.57142639160156/352.0714416503906), proving screen→canvas conversion, anchored zoom, and serialization end-to-end. Wheel zoom is pointer-anchored (0.25–4×); dragging empty space in selection mode pans. Documented limitation: overlaid text elements do not scale their font size with zoom, matching neither Excalidraw's canvas scaling nor its DOM-text behavior — positions track correctly, glyph size does not.
+
+## Drawing in-place text editing proof
+
+`fixtures/scripts/drawing-text-edit-flow.json` places `hello`, switches to the selection tool, clicks the text once to select and again cleanly to open its editor in place, types `X`, and clicks empty canvas to commit. The vault file then holds exactly one text element with content `helloX` — editing rewrote the same element rather than duplicating it, and the caret lands at the end of the existing content. A drag instead of a clean click still moves the element: movement past 0.5 canvas units cancels the edit candidacy.
