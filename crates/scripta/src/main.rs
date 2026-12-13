@@ -23488,7 +23488,7 @@ fn http_editable_key_value_rows_height(s: &State, kind: HttpTableKind, height: f
             &s.http_param_enabled,
             &s.http_param_description_edits,
             "http-param-edit",
-            "Add query parameter",
+            "Add row",
         ),
         HttpTableKind::Headers => (
             &s.http_header_key_edits,
@@ -23496,7 +23496,7 @@ fn http_editable_key_value_rows_height(s: &State, kind: HttpTableKind, height: f
             &s.http_header_enabled,
             &s.http_header_description_edits,
             "http-header-edit",
-            "Add header",
+            "Add row",
         ),
         HttpTableKind::FormData => (
             &s.http_form_key_edits,
@@ -23504,7 +23504,7 @@ fn http_editable_key_value_rows_height(s: &State, kind: HttpTableKind, height: f
             &s.http_form_enabled,
             &s.http_form_description_edits,
             "http-form-edit",
-            "Add form entry",
+            "Add row",
         ),
     };
     let mut panel = col().key(format!("{prefix}-panel")).w_full();
