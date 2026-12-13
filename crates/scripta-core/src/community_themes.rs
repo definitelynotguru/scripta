@@ -225,6 +225,21 @@ impl CommunityThemes {
     }
 }
 
+impl CommunityThemes {
+    /// Load the optional editor color tokens of an installed theme.
+    pub fn editor_colors(&self, id: &str) -> Option<BTreeMap<String, String>> {
+        let path = self.theme_path(id)?;
+        let content = fs::read_to_string(path).ok()?;
+        let document: serde_json::Value = serde_json::from_str(&content).ok()?;
+        let colors = document.get("editorColors")?.as_object()?;
+        Some(
+            colors
+                .iter()
+                .filter_map(|(key, value)| value.as_str().map(|value| (key.clone(), value.to_string())))
+                .collect(),
+        )
+    }
+}
 pub fn sha256_hex(content: &str) -> String {
     use std::fmt::Write;
     let digest = <sha2::Sha256 as sha2::Digest>::digest(content.as_bytes());

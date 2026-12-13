@@ -12873,6 +12873,9 @@ struct McDispatch;
 /// static dispatch can return plain references. Themes apply at most a handful
 /// of times per session, so the leak is bounded and trivial.
 static MC_OVERRIDE: std::sync::Mutex<Option<&'static Mc>> = std::sync::Mutex::new(None);
+static EDITOR_TOKEN_OVERRIDE: std::sync::Mutex<Option<std::collections::HashMap<String, Color>>> =
+    std::sync::Mutex::new(None);
+static HIGHLIGHT_GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 fn scripta_config_dir() -> Option<PathBuf> {
     std::env::var_os("HOME")
@@ -12948,10 +12951,26 @@ fn apply_community_theme(id: Option<&str>) {
         let themes = scripta_core::community_themes::CommunityThemes::open(dir).ok()?;
         let meta = themes.installed().into_iter().find(|meta| meta.id == id)?;
         let colors = themes.colors(id)?;
+        if let Some(editor_colors) = themes.editor_colors(id) {
+            let parsed: std::collections::HashMap<String, Color> = editor_colors
+                .iter()
+                .filter_map(|(token, value)| {
+                    let key = token.strip_prefix("editor-")?;
+                    parse_hex_rgb(value).map(|color| (key.to_string(), color))
+                })
+                .collect();
+            *EDITOR_TOKEN_OVERRIDE.lock().unwrap() = (!parsed.is_empty()).then_some(parsed);
+        } else {
+            *EDITOR_TOKEN_OVERRIDE.lock().unwrap() = None;
+        }
         Some(build_override_palette(&meta.theme_type, &colors))
     });
+    if palette.is_none() {
+        *EDITOR_TOKEN_OVERRIDE.lock().unwrap() = None;
+    }
     let leaked: Option<&'static Mc> = palette.map(|palette| &*Box::leak(Box::new(palette)));
     *MC_OVERRIDE.lock().unwrap() = leaked;
+    HIGHLIGHT_GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 }
 
 impl std::ops::Deref for McDispatch {
@@ -14237,7 +14256,54 @@ fn snippet_list(s: &State) -> El {
         })
 }
 
+fn cm_token_for(ts_token: &str) -> &'static str {
+    if ts_token.starts_with("punctuation.bracket") || ts_token.starts_with("bracket") {
+        "bracket"
+    } else if ts_token.starts_with("comment") {
+        "comment"
+    } else if ts_token.starts_with("string") {
+        "string"
+    } else if ts_token.starts_with("number") || ts_token.starts_with("float") {
+        "number"
+    } else if ts_token.starts_with("constant") {
+        "atom"
+    } else if ts_token.starts_with("keyword")
+        || ts_token.starts_with("control")
+        || ts_token.starts_with("conditional")
+        || ts_token.starts_with("repeat")
+        || ts_token.starts_with("include")
+        || ts_token.starts_with("storageclass")
+    {
+        "keyword"
+    } else if ts_token.starts_with("function")
+        || ts_token.starts_with("method")
+        || ts_token.starts_with("constructor")
+    {
+        "def"
+    } else if ts_token.starts_with("property")
+        || ts_token.starts_with("field")
+        || ts_token.starts_with("member")
+    {
+        "property"
+    } else if ts_token.starts_with("attribute") {
+        "attribute"
+    } else if ts_token.starts_with("tag") {
+        "tag"
+    } else if ts_token.starts_with("operator") || ts_token.starts_with("punctuation") {
+        "operator"
+    } else {
+        "variable"
+    }
+}
+fn editor_token_override(token: &str) -> Option<Color> {
+    let guard = EDITOR_TOKEN_OVERRIDE.lock().unwrap();
+    let map = guard.as_ref()?;
+    map.get(cm_token_for(token)).copied()
+}
 fn syntax_color(token: &str) -> Color {
+    if let Some(override_color) = editor_token_override(token) {
+        return override_color;
+    }
     let dark = mc_is_dark();
     if token.starts_with("comment") {
         if dark { rgb(106, 153, 85) } else { rgb(0, 128, 0) }
@@ -14279,6 +14345,9 @@ fn syntax_spans(source: &str, language: &str) -> Vec<Span> {
     };
     let mut hash = DefaultHasher::new();
     source.hash(&mut hash);
+    HIGHLIGHT_GENERATION
+        .load(std::sync::atomic::Ordering::Relaxed)
+        .hash(&mut hash);
     let key = hash.finish();
     if let Some(cached) = HIGHLIGHT_CACHE.with(|cache| {
         cache
