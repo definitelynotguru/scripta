@@ -6,6 +6,9 @@
 
 #![forbid(unsafe_code)]
 
+pub mod community_themes;
+#[allow(unused_imports)]
+pub use community_themes::CommunityThemes;
 pub mod diff;
 mod doctor;
 mod drawings;

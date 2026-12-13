@@ -350,3 +350,7 @@ api verification passed
 ## mathjs breadth proof
 
 `math_breadth_support` pins the number-theory, combinatorics, statistics, interpolation and angle-conversion functions registered into the evaluator beyond evalexpr's built-ins: factorial/gcd/lcm, combinations/permutations, sample variance/std, mode, clamp/lerp and rad/deg round-trips all evaluate to mathjs-identical values. Full mathjs parity (matrices, complex numbers, arbitrary-precision, units inside expressions beyond massCode's own conversion syntax) remains an open depth gap, as it is upstream-shaped but unbounded.
+
+## Community themes proof
+
+Scripted flow taps Preferences → Appearance → Browse Registry (live fetch of the masscode-themes catalog), installs Dracula and lets the pipeline auto-apply it: the capture shows the entire shell — rail, sidebar, settings surface — rendered in Dracula's purple-dark palette with the row marked Active and other themes offering Install. Core behavior tests pin upstream's validation surface: CSS color acceptance (hex lengths, hsl/rgba functions, injection rejection), required-token validation, sha256 pinning with mismatch rejection, reserved/invalid id rejection, path-traversal protection, install/uninstall round-trips and hsl→rgba conversion fidelity. Honest gaps versus upstream: no theme preview swatches, no submit-your-own flow, and token mapping onto Scripta's palette is approximate (background/card/foreground/primary/border/muted-foreground) since the shell does not consume massCode's full CSS variable set.

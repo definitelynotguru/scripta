@@ -5424,3 +5424,98 @@ mod math_breadth_support {
         assert_eq!(output("rad(90)"), "1.5707963268");
     }
 }
+
+mod community_themes_support {
+    use scripta_core::community_themes::{
+        CommunityThemeEntry, CommunityThemes, css_color_to_rgba, sha256_hex, valid_css_color,
+    };
+
+    fn entry(id: &str, sha256: &str) -> CommunityThemeEntry {
+        CommunityThemeEntry {
+            id: id.into(),
+            name: "Test Theme".into(),
+            author: "tester".into(),
+            author_url: String::new(),
+            theme_type: "dark".into(),
+            file: format!("themes/{id}.json"),
+            sha256: sha256.into(),
+            preview: Default::default(),
+        }
+    }
+
+    fn document() -> serde_json::Value {
+        serde_json::json!({
+            "colors": {
+                "background": "#1e1e2e",
+                "foreground": "#cdd6f4",
+                "primary": "#89b4fa",
+                "card": "hsl(240, 21%, 15%)",
+                "border": "rgba(255, 255, 255, 0.1)"
+            }
+        })
+    }
+
+    #[test]
+    fn css_color_validation_matches_upstream_rules() {
+        assert!(valid_css_color("#fff"));
+        assert!(valid_css_color("#89b4fa"));
+        assert!(valid_css_color("#89b4fa80"));
+        assert!(valid_css_color("hsl(229, 70%, 75%)"));
+        assert!(valid_css_color("rgba(255, 255, 255, 0.1)"));
+        assert!(!valid_css_color("red"));
+        assert!(!valid_css_color("url(evil)"));
+        assert!(!valid_css_color("#fff; DROP"));
+        assert!(!valid_css_color(""));
+    }
+
+    #[test]
+    fn document_validation_requires_core_tokens() {
+        let validated = CommunityThemes::validate_theme_document(&document()).unwrap();
+        assert_eq!(validated.get("background").unwrap(), "#1e1e2e");
+        let missing = serde_json::json!({"colors": {"background": "#000000"}});
+        let error = CommunityThemes::validate_theme_document(&missing).unwrap_err();
+        assert!(error.contains("foreground"), "error: {error}");
+    }
+
+    #[test]
+    fn install_verifies_sha256_and_writes_theme() {
+        let directory = tempfile::tempdir().unwrap();
+        let themes = CommunityThemes::open(directory.path()).unwrap();
+        let doc = document();
+        let content = serde_json::to_string(&doc).unwrap();
+        let hash = sha256_hex(&content);
+        let path = themes.install(&entry("test-theme", &hash), &doc, &hash, 1000).unwrap();
+        assert!(path.exists());
+        let installed = themes.installed();
+        assert_eq!(installed.len(), 1);
+        assert_eq!(installed[0].id, "test-theme");
+        let mismatch = themes.install(&entry("other-theme", &hash), &doc, "deadbeef", 1000);
+        assert!(mismatch.unwrap_err().contains("sha256"));
+        assert!(themes.colors("test-theme").unwrap().contains_key("primary"));
+        themes.uninstall("test-theme").unwrap();
+        assert!(themes.installed().is_empty());
+    }
+
+    #[test]
+    fn invalid_and_reserved_ids_are_rejected() {
+        let directory = tempfile::tempdir().unwrap();
+        let themes = CommunityThemes::open(directory.path()).unwrap();
+        let doc = document();
+        let hash = "x".repeat(64);
+        assert!(themes.install(&entry("../escape", &hash), &doc, &hash, 0).is_err());
+        assert!(themes.install(&entry("dark", &hash), &doc, &hash, 0).is_err());
+        assert!(themes.install(&entry("UPPER", &hash), &doc, &hash, 0).is_err());
+        assert!(themes.uninstall("../escape").is_err());
+    }
+
+    #[test]
+    fn css_colors_convert_to_rgba() {
+        assert_eq!(css_color_to_rgba("#89b4fa"), Some((137, 180, 250, 255)));
+        // hsl(220, 23%, 95%) is catppuccin latte's background
+        let (r, g, b, a) = css_color_to_rgba("hsl(220, 23%, 95%)").unwrap();
+        assert!((238..=242).contains(&r), "r {r}");
+        assert!((240..=243).contains(&g), "g {g}");
+        assert!((244..=245).contains(&b), "b {b}");
+        assert_eq!(a, 255);
+    }
+}

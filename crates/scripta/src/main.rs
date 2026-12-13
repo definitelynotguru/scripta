@@ -1880,6 +1880,11 @@ struct State {
     update_receiver: Option<std::sync::mpsc::Receiver<UpdateCheckResult>>,
     semantic_sender: Option<std::sync::mpsc::Sender<SemanticJob>>,
     semantic_event_receiver: Option<std::sync::mpsc::Receiver<SemanticEvent>>,
+    community_receiver: Option<std::sync::mpsc::Receiver<CommunityEvent>>,
+    community_registry: Vec<scripta_core::community_themes::CommunityThemeEntry>,
+    community_registry_status: String,
+    community_installed: Vec<(String, String)>,
+    community_error: String,
     semantic_status: String,
     semantic_indexed: usize,
     semantic_progress_done: usize,
@@ -2530,6 +2535,11 @@ impl State {
             update_receiver: None,
             semantic_sender: None,
             semantic_event_receiver: None,
+            community_receiver: None,
+            community_registry: Vec::new(),
+            community_registry_status: String::new(),
+            community_installed: Vec::new(),
+            community_error: String::new(),
             ai_store: None,
             ai_provider_edit: String::new(),
             ai_base_url_edit: TextEdit::new(""),
@@ -2833,6 +2843,11 @@ impl State {
             state.restore_window_size = Some(size);
         }
         state.watch_fingerprint = vault_fingerprint(&state.root);
+        state.refresh_installed_themes();
+        let persisted_theme = state.preferences.preferences().community_theme.clone();
+        if !persisted_theme.is_empty() {
+            apply_community_theme(Some(&persisted_theme));
+        }
         if state.preferences.preferences().semantic_search_enabled {
             state.semantic_start();
         }
@@ -6401,6 +6416,93 @@ Current vault context:
                 self.semantic_status = "indexing".into();
             }
         }
+    }
+
+    fn refresh_installed_themes(&mut self) {
+        let Some(dir) = scripta_config_dir().map(|dir| dir.join("themes")) else {
+            return;
+        };
+        self.community_installed = scripta_core::community_themes::CommunityThemes::open(dir)
+            .map(|themes| {
+                themes
+                    .installed()
+                    .into_iter()
+                    .map(|meta| (meta.id, meta.name))
+                    .collect()
+            })
+            .unwrap_or_default();
+    }
+
+    fn set_community_theme(&mut self, id: &str) {
+        let owned = id.to_string();
+        self.update_preferences(move |preferences| {
+            preferences.community_theme = owned;
+        });
+        apply_community_theme((!id.is_empty()).then_some(id));
+        self.refresh_installed_themes();
+    }
+
+    fn browse_community_themes(&mut self) {
+        if self.community_receiver.is_some() {
+            return;
+        }
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let result = scripta_core::community_themes::fetch_registry(
+                scripta_core::community_themes::REGISTRY_URL,
+            )
+            .map(|registry| registry.themes);
+            let _ = sender.send(CommunityEvent::Registry(result));
+        });
+        self.community_receiver = Some(receiver);
+        self.community_registry_status = "loading".into();
+    }
+
+    fn install_community_theme(&mut self, id: &str) {
+        let Some(entry) = self
+            .community_registry
+            .iter()
+            .find(|entry| entry.id == id)
+            .cloned()
+        else {
+            return;
+        };
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let outcome = (|| {
+                let (content, document) = scripta_core::community_themes::fetch_theme_document(
+                    scripta_core::community_themes::RAW_BASE_URL,
+                    &entry,
+                )?;
+                let hash = scripta_core::community_themes::sha256_hex(&content);
+                let dir = scripta_config_dir()
+                    .ok_or_else(|| "no config directory".to_string())?
+                    .join("themes");
+                let themes = scripta_core::community_themes::CommunityThemes::open(dir)
+                    .map_err(|error| error.to_string())?;
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|duration| duration.as_millis() as u64)
+                    .unwrap_or(0);
+                themes
+                    .install(&entry, &document, &hash, now)
+                    .map(|_| entry.id.clone())
+            })();
+            let _ = sender.send(CommunityEvent::Installed(outcome));
+        });
+        self.community_receiver = Some(receiver);
+    }
+
+    fn uninstall_community_theme(&mut self, id: &str) {
+        if let Some(dir) = scripta_config_dir().map(|dir| dir.join("themes")) {
+            if let Ok(themes) = scripta_core::community_themes::CommunityThemes::open(dir) {
+                let _ = themes.uninstall(id);
+            }
+        }
+        if self.preferences.preferences().community_theme == id {
+            self.set_community_theme("");
+        }
+        self.refresh_installed_themes();
     }
 
     fn toggle_semantic_search(&mut self) {
@@ -11486,10 +11588,100 @@ fn mc_is_dark() -> bool {
 
 struct McDispatch;
 
+/// A community theme overrides the built-in palette wholesale: the override
+/// palette is derived from the base matching the theme's type (light/dark)
+/// with the theme's CSS tokens mapped onto MC's fields, then leaked so the
+/// static dispatch can return plain references. Themes apply at most a handful
+/// of times per session, so the leak is bounded and trivial.
+static MC_OVERRIDE: std::sync::Mutex<Option<&'static Mc>> = std::sync::Mutex::new(None);
+
+fn scripta_config_dir() -> Option<PathBuf> {
+    std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .map(|home| home.join(".config/scripta"))
+}
+
+fn community_theme_colors(id: &str) -> Option<std::collections::BTreeMap<String, String>> {
+    let dir = scripta_config_dir()?.join("themes");
+    scripta_core::community_themes::CommunityThemes::open(dir).ok()?.colors(id)
+}
+
+fn build_override_palette(theme_type: &str, colors: &std::collections::BTreeMap<String, String>) -> Mc {
+    let base = if theme_type == "light" { &*MC_LIGHT } else { &*MC_DARK };
+    let mut palette = Mc {
+        app_bg: base.app_bg,
+        rail: base.rail,
+        sidebar: base.sidebar,
+        list: base.list,
+        editor: base.editor,
+        border: base.border,
+        hover: base.hover,
+        selected: base.selected,
+        text: base.text,
+        text_strong: base.text_strong,
+        muted: base.muted,
+        faint: base.faint,
+        accent: base.accent,
+        success: base.success,
+        danger: base.danger,
+    };
+    let color = |key: &str| -> Option<Color> {
+        colors
+            .get(key)
+            .and_then(|value| scripta_core::community_themes::css_color_to_rgba(value))
+            .map(|(r, g, b, _)| rgb(r, g, b))
+    };
+    if let Some(background) = color("background") {
+        palette.app_bg = background;
+        palette.rail = background;
+        palette.sidebar = background;
+        palette.editor = background;
+    }
+    if let Some(card) = color("card") {
+        palette.list = card;
+        palette.hover = card;
+    }
+    if let Some(popover) = color("popover") {
+        palette.selected = popover;
+    } else if let Some(card) = color("card") {
+        palette.selected = card;
+    }
+    if let Some(foreground) = color("foreground") {
+        palette.text = foreground;
+        palette.text_strong = foreground;
+    }
+    if let Some(muted) = color("mutedForeground").or_else(|| color("muted-foreground")) {
+        palette.muted = muted;
+        palette.faint = muted;
+    }
+    if let Some(primary) = color("primary") {
+        palette.accent = primary;
+    }
+    if let Some(border) = color("border") {
+        palette.border = border;
+    }
+    palette
+}
+
+fn apply_community_theme(id: Option<&str>) {
+    let palette = id.and_then(|id| {
+        let dir = scripta_config_dir()?.join("themes");
+        let themes = scripta_core::community_themes::CommunityThemes::open(dir).ok()?;
+        let meta = themes.installed().into_iter().find(|meta| meta.id == id)?;
+        let colors = themes.colors(id)?;
+        Some(build_override_palette(&meta.theme_type, &colors))
+    });
+    let leaked: Option<&'static Mc> = palette.map(|palette| &*Box::leak(Box::new(palette)));
+    *MC_OVERRIDE.lock().unwrap() = leaked;
+}
+
 impl std::ops::Deref for McDispatch {
     type Target = Mc;
 
     fn deref(&self) -> &Mc {
+        if let Some(override_palette) = *MC_OVERRIDE.lock().unwrap() {
+            return override_palette;
+        }
         if mc_is_dark() { &MC_DARK } else { &MC_LIGHT }
     }
 }
@@ -25899,6 +26091,193 @@ fn locale_display_name(value: &str) -> &'static str {
         .map_or("System", |(_, name)| *name)
 }
 
+fn community_themes_section(s: &State) -> El {
+    let status_text = if s.community_registry_status == "loading" {
+        "Fetching registry…".to_string()
+    } else if let Some(error) = s.community_registry_status.strip_prefix("error: ") {
+        format!("Registry error: {error}")
+    } else if !s.community_error.is_empty() {
+        s.community_error.clone()
+    } else {
+        let active = s.preferences.preferences().community_theme.clone();
+        if active.is_empty() {
+            "Built-in palette active".to_string()
+        } else {
+            format!("Active: {active}")
+        }
+    };
+    let active_theme = s.preferences.preferences().community_theme.clone();
+    let rows: Vec<El> = s
+        .community_registry
+        .iter()
+        .take(30)
+        .map(|entry| {
+            let id = entry.id.clone();
+            let installed = s.community_installed.iter().any(|(installed_id, _)| *installed_id == id);
+            let active = active_theme == id;
+            let install_id = id.clone();
+            let apply_id = id.clone();
+            let remove_id = id.clone();
+            let action: El = if !installed {
+                row()
+                    .key(format!("community-install-{install_id}"))
+                    .role("button")
+                    .label("Install this theme")
+                    .focusable(true)
+                    .h(24.0)
+                    .px(8.0)
+                    .center_y()
+                    .radius(4.0)
+                    .fill(MC.list)
+                    .hover(MC.hover)
+                    .on_press(move |s: &mut State, _: &mut Tx| {
+                        s.install_community_theme(&install_id)
+                    })
+                    .child(text("Install").font(type_::LABEL).color(MC.accent))
+                    .into()
+            } else if active {
+                row()
+                    .key(format!("community-active-{apply_id}"))
+                    .h(24.0)
+                    .px(8.0)
+                    .center_y()
+                    .child(text("Active").font(type_::LABEL).color(MC.success))
+                    .into()
+            } else {
+                row()
+                    .key(format!("community-actions-{apply_id}"))
+                    .gap(6.0)
+                    .center_y()
+                    .child(
+                        row()
+                            .key(format!("community-apply-{apply_id}"))
+                            .role("button")
+                            .label("Apply this theme")
+                            .focusable(true)
+                            .h(24.0)
+                            .px(8.0)
+                            .center_y()
+                            .radius(4.0)
+                            .fill(MC.list)
+                            .hover(MC.hover)
+                            .on_press(move |s: &mut State, _: &mut Tx| {
+                                s.set_community_theme(&apply_id)
+                            })
+                            .child(text("Apply").font(type_::LABEL).color(MC.accent)),
+                    )
+                    .child(
+                        row()
+                            .key(format!("community-remove-{remove_id}"))
+                            .role("button")
+                            .label("Uninstall this theme")
+                            .focusable(true)
+                            .h(24.0)
+                            .px(8.0)
+                            .center_y()
+                            .radius(4.0)
+                            .fill(MC.list)
+                            .hover(MC.hover)
+                            .on_press(move |s: &mut State, _: &mut Tx| {
+                                s.uninstall_community_theme(&remove_id)
+                            })
+                            .child(text("Remove").font(type_::LABEL).color(MC.danger)),
+                    )
+                    .into()
+            };
+            row()
+                .key(format!("community-entry-{id}"))
+                .w_full()
+                .h(40.0)
+                .px(8.0)
+                .center_y()
+                .gap(8.0)
+                .child(
+                    col()
+                        .grow(1.0)
+                        .child(
+                            text(format!("{} · {}", entry.name, entry.theme_type))
+                                .font(type_::BODY)
+                                .color(MC.text),
+                        )
+                        .child(
+                            text(format!("by {}", entry.author))
+                                .font(type_::LABEL)
+                                .color(MC.faint),
+                        ),
+                )
+                .child(action)
+                .into()
+        })
+        .collect();
+    let registry_list: El = if rows.is_empty() {
+        col()
+            .key("community-registry-empty")
+            .w_full()
+            .child(
+                text(if s.community_registry_status == "ready" {
+                    "Registry loaded but empty"
+                } else {
+                    "Browse the registry to list installable themes"
+                })
+                .font(type_::LABEL)
+                .color(MC.faint),
+            )
+            .into()
+    } else {
+        col()
+            .key("community-registry-list")
+            .w_full()
+            .max_h(220.0)
+            .scroll(ScrollSpec::default())
+            .gap(2.0)
+            .children(rows)
+            .into()
+    };
+    col()
+        .key("community-themes")
+        .w_full()
+        .gap(6.0)
+        .child(
+            row()
+                .key("community-browse-row")
+                .gap(8.0)
+                .center_y()
+                .child(
+                    row()
+                        .key("community-browse")
+                        .role("button")
+                        .label("Browse the community theme registry")
+                        .focusable(true)
+                        .h(28.0)
+                        .px(10.0)
+                        .center_y()
+                        .radius(5.0)
+                        .fill(MC.list)
+                        .hover(MC.hover)
+                        .on_press(|s: &mut State, _: &mut Tx| s.browse_community_themes())
+                        .child(text("Browse Registry").font(type_::LABEL).color(MC.text)),
+                )
+                .child(text(status_text).font(type_::LABEL).color(MC.faint)),
+        )
+        .child(registry_list)
+        .child(
+            row()
+                .key("community-reset")
+                .role("button")
+                .label("Reset to the built-in palette")
+                .focusable(true)
+                .h(26.0)
+                .px(10.0)
+                .center_y()
+                .radius(5.0)
+                .fill(MC.list)
+                .hover(MC.hover)
+                .on_press(|s: &mut State, _: &mut Tx| s.set_community_theme(""))
+                .child(text("Reset to Built-in Palette").font(type_::LABEL).color(MC.text)),
+        )
+        .into()
+}
+
 fn settings_menu_row(
     key: &'static str,
     title: &'static str,
@@ -26857,7 +27236,9 @@ fn settings_space(s: &State) -> El {
                     THEME_OPTIONS,
                     |s: &mut State, value, tx: &mut Tx| s.set_theme(value, tx),
                 ))
-                .child(text("Custom community themes, per-mode system theme choices, and dock badge sources are not ported yet.").font(type_::LABEL).color(MC.faint))
+                .child(text("Community Themes").font(type_::SECTION).color(MC.text_strong))
+                .child(community_themes_section(s))
+                .child(text("Per-mode system theme choices and dock badge sources are not ported yet.").font(type_::LABEL).color(MC.faint))
                 .into()
         }
         9 => {
@@ -32586,6 +32967,41 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             }
         }
     }
+    let mut community_events = Vec::new();
+    let mut community_disconnected = false;
+    if let Some(receiver) = &s.community_receiver {
+        loop {
+            match receiver.try_recv() {
+                Ok(event) => community_events.push(event),
+                Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    community_disconnected = true;
+                    break;
+                }
+            }
+        }
+    }
+    if community_disconnected {
+        s.community_receiver = None;
+    }
+    for event in community_events {
+        match event {
+            CommunityEvent::Registry(Ok(entries)) => {
+                s.community_registry = entries;
+                s.community_registry_status = "ready".into();
+            }
+            CommunityEvent::Registry(Err(error)) => {
+                s.community_registry_status = format!("error: {error}");
+            }
+            CommunityEvent::Installed(Ok(id)) => {
+                s.refresh_installed_themes();
+                s.set_community_theme(&id);
+            }
+            CommunityEvent::Installed(Err(error)) => {
+                s.community_error = error;
+            }
+        }
+    }
     if s.command_palette_open && s.semantic_status == "ready" {
         let query = s.command_palette_query.text.trim().to_string();
         if query.len() >= 3 && query != s.semantic_last_query {
@@ -33629,6 +34045,11 @@ enum AiStreamEvent {
 enum SemanticJob {
     Reindex(Vec<scripta_core::CorpusEntry>),
     Query { id: u64, text: String },
+}
+
+enum CommunityEvent {
+    Registry(std::result::Result<Vec<scripta_core::community_themes::CommunityThemeEntry>, String>),
+    Installed(std::result::Result<String, String>),
 }
 
 enum SemanticEvent {
