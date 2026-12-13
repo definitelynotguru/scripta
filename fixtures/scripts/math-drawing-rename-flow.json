@@ -1,18 +1,89 @@
 [
-  {"t":0.1,"type":"tap","key":"space-math"},
-  {"t":0.3,"type":"secondary-click","key":"math-sheet-sheet-one"},
-  {"t":0.55,"type":"menu-pick","id":"rename"},
-  {"t":0.8,"type":"tap","key":"math-rename-input"},
-  {"t":0.85,"type":"key","name":"a","cmd":true},
-  {"t":1.0,"type":"paste","text":"Budget Model"},
-  {"t":1.25,"type":"key","name":"Enter"},
-  {"t":1.55,"type":"tap","key":"space-drawings"},
-  {"t":1.8,"type":"secondary-click","key":"drawing-Sketch"},
-  {"t":2.05,"type":"menu-pick","id":"rename"},
-  {"t":2.3,"type":"tap","key":"drawing-rename-input"},
-  {"t":2.35,"type":"key","name":"a","cmd":true},
-  {"t":2.5,"type":"paste","text":"Roadmap"},
-  {"t":2.75,"type":"key","name":"Enter"},
-  {"t":3.05,"type":"tap","key":"drawing-Roadmap"},
-  {"t":3.35,"type":"mark","name":"done"}
+ {
+  "t": 0.1,
+  "type": "tap",
+  "key": "space-math"
+ },
+ {
+  "t": 0.3,
+  "type": "secondary-click",
+  "key": "math-sheet-0"
+ },
+ {
+  "t": 0.55,
+  "type": "menu-pick",
+  "id": "rename"
+ },
+ {
+  "t": 0.8,
+  "type": "tap",
+  "key": "math-rename-input"
+ },
+ {
+  "t": 0.85,
+  "type": "key",
+  "name": "a",
+  "cmd": true
+ },
+ {
+  "t": 1.0,
+  "type": "paste",
+  "text": "Budget Model"
+ },
+ {
+  "t": 1.25,
+  "type": "key",
+  "name": "Enter"
+ },
+ {
+  "t": 1.55,
+  "type": "tap",
+  "key": "space-drawings"
+ },
+ {
+  "t": 1.8,
+  "type": "tap",
+  "key": "new-drawing"
+ },
+ {
+  "t": 2.1,
+  "type": "secondary-click",
+  "key": "drawing-Untitled"
+ },
+ {
+  "t": 2.35,
+  "type": "menu-pick",
+  "id": "rename"
+ },
+ {
+  "t": 2.6,
+  "type": "tap",
+  "key": "drawing-rename-input"
+ },
+ {
+  "t": 2.65,
+  "type": "key",
+  "name": "a",
+  "cmd": true
+ },
+ {
+  "t": 2.8,
+  "type": "paste",
+  "text": "Roadmap"
+ },
+ {
+  "t": 3.05,
+  "type": "key",
+  "name": "Enter"
+ },
+ {
+  "t": 3.35,
+  "type": "tap",
+  "key": "drawing-Roadmap"
+ },
+ {
+  "t": 3.65,
+  "type": "mark",
+  "name": "done"
+ }
 ]

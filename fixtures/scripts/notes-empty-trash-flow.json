@@ -3,7 +3,7 @@
   {"t":0.35,"type":"tap","key":"new-note-kind-menu"},
   {"t":0.7,"type":"menu-pick","id":"task"},
   {"t":1.15,"type":"tap","key":"new-note"},
-  {"t":1.45,"type":"tap","key":"note-task-row-toggle-2"},
+  {"t":1.45,"type":"tap","key":"note-task-row-toggle-10"},
   {"t":1.8,"type":"secondary-click","key":"note-library-tasks"},
   {"t":2.05,"type":"menu-pick","id":"cleanup-completed"},
   {"t":2.3,"type":"tap","key":"confirm-delete"},
