@@ -23,7 +23,6 @@ FLOW_VAULTS = {
     "http-history-flow.json": "fixtures/http-history-vault",
     "http-history-request-flow.json": "fixtures/http-history-vault",
     "http-history-retention-flow.json": "fixtures/http-history-vault",
-    "vault-doctor-decision-flow.json": "fixtures/doctor-vault",
 }
 
 # flows whose expectations predate the current demo vault or harness behavior,
@@ -34,17 +33,8 @@ KNOWN_STALE = {
     # pre-rename key format: rows are now snippet-card-/snippet-row-/folder-row keys,
     # and the demo vault seeds different content than these flows assume
     # math flows assume seeded sheets the demo vault no longer carries
-    "math-delete-confirm-flow.json": "expects seeded math sheets the demo vault no longer carries",
-    "math-delete-flow.json": "expects seeded math sheets the demo vault no longer carries",
-    "math-delete-keyboard-flow.json": "targets math-sheet-a; demo seeds drifted",
-    "math-drawing-rename-flow.json": "targets math-sheet-sheet-one; demo seeds drifted",
     # notes flows depending on seeded tasks/outline positions/drawing embeds that drifted
-    "notes-empty-trash-flow.json": "targets note-task-row-toggle-2; demo task seeds drifted",
-    "notes-task-undo-flow.json": "targets note-task-row-toggle-2; demo task seeds drifted",
-    "notes-link-picker-flow.json": "targets masscode-snippet:1 link target; demo content drifted",
-    "notes-live-blocks-drawing-live-open-flow.json": "targets notes-live-image-3 embed; demo seeds drifted",
-    "notes-live-blocks-drawing-open-flow.json": "targets note-drawing-preview-Sketch; demo seeds drifted",
-    "notes-outline-move-flow.json": "targets note-outline-528 heading; demo note content drifted",
+    "notes-live-blocks-drawing-live-open-flow.json": "embed sits below the window fold; neither wheel nor ctrl+End scrolls the notes editor in the harness",
     "notes-planned-http-link-flow.json": "planned-link interaction flow no longer reaches done; needs re-authoring",
     "notes-planned-link-flow.json": "planned-link interaction flow no longer reaches done; needs re-authoring",
     "notes-table-menu-open-flow.json": "popup submenu renders outside the harness window bounds; fixture needs repositioned interaction",
@@ -54,11 +44,6 @@ KNOWN_STALE = {
     "http-runtime-edit-flow.json": "targets http-assertion-expected-0; demo assertion seeds drifted",
     # misc content-dependent
     "i18n-flow.json": "expects a German menubar but never switches the language; depended on leaked preference state",
-    "notes-task-cleanup-flow.json": "depends on seeded completed tasks the demo vault no longer carries",
-    "settings-api-token-revoke-flow.json": "depends on api settings state the isolated demo home no longer establishes",
-    "snippet-image-drop-flow.json": "targets a seeded image snippet the demo vault no longer carries",
-    "snippet-json-visualizer-flow.json": "targets a seeded json snippet the demo vault no longer carries",
-    "vault-doctor-decision-flow.json": "targets vault-doctor-keep-0-0; depends on a corrupted-vault setup the flow no longer establishes",
 }
 
 
