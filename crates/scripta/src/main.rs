@@ -3885,6 +3885,8 @@ impl State {
                 Ok(()) => count += 1,
                 Err(error) => {
                     self.status = format!("Backlink rewrite failed for note {id}: {error}");
+                    let toast_message = self.status.clone();
+                    self.toast(ToastKind::Error, toast_message);
                     break;
                 }
             }
@@ -4204,6 +4206,8 @@ impl State {
                     Ok(_) => return,
                     Err(error) => {
                         s.status = format!("Icon dialog failed: {error}");
+                        let toast_message = s.status.clone();
+                        s.toast(ToastKind::Error, toast_message);
                         return;
                     }
                 };
@@ -4211,6 +4215,8 @@ impl State {
                     Ok(bytes) => bytes,
                     Err(error) => {
                         s.status = format!("Icon read failed: {error}");
+                        let toast_message = s.status.clone();
+                        s.toast(ToastKind::Error, toast_message);
                         return;
                     }
                 };
@@ -4236,6 +4242,8 @@ impl State {
                     Ok(_) => return,
                     Err(error) => {
                         s.status = format!("Icon dialog failed: {error}");
+                        let toast_message = s.status.clone();
+                        s.toast(ToastKind::Error, toast_message);
                         return;
                     }
                 };
@@ -4243,6 +4251,8 @@ impl State {
                     Ok(bytes) => bytes,
                     Err(error) => {
                         s.status = format!("Icon read failed: {error}");
+                        let toast_message = s.status.clone();
+                        s.toast(ToastKind::Error, toast_message);
                         return;
                     }
                 };
@@ -4342,6 +4352,8 @@ impl State {
                     Ok(_) => return,
                     Err(error) => {
                         s.status = format!("Icon dialog failed: {error}");
+                        let toast_message = s.status.clone();
+                        s.toast(ToastKind::Error, toast_message);
                         return;
                     }
                 };
@@ -4349,6 +4361,8 @@ impl State {
                     Ok(bytes) => bytes,
                     Err(error) => {
                         s.status = format!("Icon read failed: {error}");
+                        let toast_message = s.status.clone();
+                        s.toast(ToastKind::Error, toast_message);
                         return;
                     }
                 };
@@ -4385,6 +4399,8 @@ impl State {
             },
         ) {
             self.status = format!("Remove tag failed: {error}");
+            let toast_message = self.status.clone();
+            self.toast(ToastKind::Error, toast_message);
         } else {
             self.refresh_note_visible();
         }
@@ -4517,6 +4533,8 @@ impl State {
                 Ok(id) => id,
                 Err(error) => {
                     self.status = format!("Create note tag failed: {error}");
+                    let toast_message = self.status.clone();
+                    self.toast(ToastKind::Error, toast_message);
                     return;
                 }
             },
@@ -4542,6 +4560,8 @@ impl State {
         });
         if let Err(error) = result {
             self.status = format!("Dashboard preference failed: {error}");
+            let toast_message = self.status.clone();
+            self.toast(ToastKind::Error, toast_message);
         }
     }
 
@@ -4555,6 +4575,8 @@ impl State {
         });
         if let Err(error) = result {
             self.status = format!("Dashboard preference failed: {error}");
+            let toast_message = self.status.clone();
+            self.toast(ToastKind::Error, toast_message);
         }
     }
 
@@ -4626,6 +4648,8 @@ impl State {
             }
             Err(error) => {
                 self.status = format!("Image insert failed: {error}");
+                let toast_message = self.status.clone();
+                self.toast(ToastKind::Error, toast_message);
                 true
             }
         }
@@ -4647,6 +4671,8 @@ impl State {
                 Ok(properties) => properties,
                 Err(error) => {
                     self.status = format!("Note properties invalid: {error}");
+                    let toast_message = self.status.clone();
+                    self.toast(ToastKind::Error, toast_message);
                     return;
                 }
             }
@@ -4668,6 +4694,8 @@ impl State {
             }
             Err(error) => {
                 self.status = format!("Note save failed: {error}");
+                let toast_message = self.status.clone();
+                self.toast(ToastKind::Error, toast_message);
             }
         }
     }
@@ -4773,6 +4801,8 @@ impl State {
                     },
                 ) {
                     self.status = format!("Create task failed: {error}");
+                    let toast_message = self.status.clone();
+                    self.toast(ToastKind::Error, toast_message);
                     return;
                 }
                 if folder.is_none()
@@ -4833,6 +4863,8 @@ impl State {
                     preferences.notes_last_tasks_cleanup_at = now;
                 }) {
                     self.status = format!("Cleanup timestamp save failed: {error}");
+                    let toast_message = self.status.clone();
+                    self.toast(ToastKind::Error, toast_message);
                 }
                 self.refresh_note_visible();
                 self.status = if count == 1 {
@@ -4872,8 +4904,12 @@ impl State {
         }
         if let Some(ref error) = cleanup_failed {
             self.status = format!("Auto task cleanup failed: {error}");
+            let toast_message = self.status.clone();
+            self.toast(ToastKind::Error, toast_message);
         } else if let Some(ref error) = timestamp_failed {
             self.status = format!("Auto cleanup timestamp save failed: {error}");
+            let toast_message = self.status.clone();
+            self.toast(ToastKind::Error, toast_message);
         } else if count > 0 {
             self.status = if count == 1 {
                 "Auto cleanup moved 1 completed task to trash".into()
@@ -5000,6 +5036,8 @@ impl State {
         }
         if let Some(error) = failed {
             self.status = format!("Favorite failed: {error}");
+            let toast_message = self.status.clone();
+            self.toast(ToastKind::Error, toast_message);
         } else {
             self.refresh_note_visible();
         }
@@ -5024,6 +5062,8 @@ impl State {
         }
         if let Some(error) = failed {
             self.status = format!("Note move failed: {error}");
+            let toast_message = self.status.clone();
+            self.toast(ToastKind::Error, toast_message);
         } else {
             self.selected_note_ids
                 .retain(|selected| !ids.contains(selected));
@@ -5047,6 +5087,8 @@ impl State {
         }
         if let Some(error) = failed {
             self.status = format!("Delete note failed: {error}");
+            let toast_message = self.status.clone();
+            self.toast(ToastKind::Error, toast_message);
         } else {
             self.selected_note_ids
                 .retain(|selected| !ids.contains(selected));
@@ -5085,6 +5127,8 @@ impl State {
                 );
                 if let Err(error) = result {
                     self.status = format!("Duplicate note failed: {error}");
+                    let toast_message = self.status.clone();
+                    self.toast(ToastKind::Error, toast_message);
                     return;
                 }
                 self.refresh_note_visible();
@@ -5128,6 +5172,8 @@ impl State {
             },
         ) {
             self.status = format!("Task update failed: {error}");
+            let toast_message = self.status.clone();
+            self.toast(ToastKind::Error, toast_message);
         } else {
             self.refresh_note_visible();
             self.sync_note_properties_editor(id);
@@ -5211,6 +5257,8 @@ impl State {
             },
         ) {
             self.status = format!("Convert note failed: {error}");
+            let toast_message = self.status.clone();
+            self.toast(ToastKind::Error, toast_message);
         } else {
             self.refresh_note_visible();
             if self.selected_note == Some(id) {
@@ -5314,6 +5362,8 @@ impl State {
             let Ok(Some(path)) = result else {
                 if let Err(error) = result {
                     s.status = format!("Note export failed: {error}");
+                    let toast_message = s.status.clone();
+                    s.toast(ToastKind::Error, toast_message);
                 }
                 return;
             };
@@ -5500,6 +5550,8 @@ impl State {
                 Ok(id) => Some(id),
                 Err(error) => {
                     self.status = format!("Planned HTTP collection failed: {error}");
+                    let toast_message = self.status.clone();
+                    self.toast(ToastKind::Error, toast_message);
                     return;
                 }
             }
@@ -5528,6 +5580,8 @@ impl State {
             Ok(id) => id,
             Err(error) => {
                 self.status = format!("Planned link creation failed: {error}");
+                let toast_message = self.status.clone();
+                self.toast(ToastKind::Error, toast_message);
                 return;
             }
         };
@@ -5545,6 +5599,8 @@ impl State {
             },
         ) {
             self.status = format!("Created {name}, but link rewrite failed: {error}");
+            let toast_message = self.status.clone();
+            self.toast(ToastKind::Error, toast_message);
         }
         match target_kind {
             InternalLinkTargetKind::Note => {
@@ -5603,6 +5659,8 @@ impl State {
         {
             if let Err(error) = tx.open_url(url) {
                 self.status = format!("Could not open link: {error}");
+                let toast_message = self.status.clone();
+                self.toast(ToastKind::Error, toast_message);
             }
         }
     }
@@ -6006,6 +6064,8 @@ runtime:
                 Ok(value) => value,
                 Err(error) => {
                     self.status = format!("Collection YAML invalid: {error}");
+                    let toast_message = self.status.clone();
+                    self.toast(ToastKind::Error, toast_message);
                     return;
                 }
             };
@@ -6013,6 +6073,8 @@ runtime:
             serde_yaml::from_value::<scripta_core::HttpCollectionConfig>(parsed.clone())
         {
             self.status = format!("Collection config invalid: {error}");
+            let toast_message = self.status.clone();
+            self.toast(ToastKind::Error, toast_message);
             return;
         }
         match self.http.update_folder(
@@ -6580,6 +6642,8 @@ runtime:
     fn update_preferences(&mut self, mutate: impl FnOnce(&mut scripta_core::AppPreferences)) {
         if let Err(error) = self.preferences.update(mutate) {
             self.status = format!("Preferences save failed: {error}");
+            let toast_message = self.status.clone();
+            self.toast(ToastKind::Error, toast_message);
         }
         self.http
             .set_history_limit(self.preferences.preferences().http_history_limit);
@@ -8362,6 +8426,8 @@ Current vault context:
         for path in paths {
             if let Err(error) = collect_http_import_path(path, &mut picked) {
                 self.status = format!("Import read failed: {error}");
+                let toast_message = self.status.clone();
+                self.toast(ToastKind::Error, toast_message);
                 return;
             }
         }
@@ -8384,6 +8450,8 @@ Current vault context:
                     Ok(None) => return,
                     Err(error) => {
                         s.status = format!("Import dialog failed: {error}");
+                        let toast_message = s.status.clone();
+                        s.toast(ToastKind::Error, toast_message);
                         return;
                     }
                 };
@@ -8393,6 +8461,8 @@ Current vault context:
                         Ok(bytes) => input.push((file.name().to_string(), bytes)),
                         Err(error) => {
                             s.status = format!("Import read failed: {error}");
+                            let toast_message = s.status.clone();
+                            s.toast(ToastKind::Error, toast_message);
                             return;
                         }
                     }
@@ -8459,6 +8529,8 @@ Current vault context:
         for path in paths {
             if let Err(error) = collect_http_import_path(path, &mut picked) {
                 self.status = format!("Import read failed: {error}");
+                let toast_message = self.status.clone();
+                self.toast(ToastKind::Error, toast_message);
                 return;
             }
         }
@@ -8481,6 +8553,8 @@ Current vault context:
                     Ok(None) => return,
                     Err(error) => {
                         s.status = format!("Import dialog failed: {error}");
+                        let toast_message = s.status.clone();
+                        s.toast(ToastKind::Error, toast_message);
                         return;
                     }
                 };
@@ -8490,6 +8564,8 @@ Current vault context:
                         Ok(bytes) => input.push((file.name().to_string(), bytes)),
                         Err(error) => {
                             s.status = format!("Import read failed: {error}");
+                            let toast_message = s.status.clone();
+                            s.toast(ToastKind::Error, toast_message);
                             return;
                         }
                     }
@@ -8575,6 +8651,8 @@ Current vault context:
         for path in paths {
             if let Err(error) = collect_note_import_path(path, &mut picked) {
                 self.status = format!("Import read failed: {error}");
+                let toast_message = self.status.clone();
+                self.toast(ToastKind::Error, toast_message);
                 return;
             }
         }
@@ -8590,6 +8668,8 @@ Current vault context:
                 Ok(None) => return,
                 Err(error) => {
                     s.status = format!("Import dialog failed: {error}");
+                    let toast_message = s.status.clone();
+                    s.toast(ToastKind::Error, toast_message);
                     return;
                 }
             };
@@ -8713,6 +8793,8 @@ Current vault context:
             }
             Err(error) => {
                 self.status = format!("HTTP import failed: {error}");
+                let toast_message = self.status.clone();
+                self.toast(ToastKind::Error, toast_message);
             }
         }
     }
@@ -8805,6 +8887,8 @@ Current vault context:
                 self.http_runner_prepared.clear();
                 self.http_runner_results.clear();
                 self.status = format!("Cannot prepare collection run: {error}");
+                let toast_message = self.status.clone();
+                self.toast(ToastKind::Error, toast_message);
             }
         }
     }
@@ -9085,6 +9169,8 @@ Current vault context:
                     });
                     if let Err(error) = write {
                         self.status = format!("Secret save failed: {error}");
+                        let toast_message = self.status.clone();
+                        self.toast(ToastKind::Error, toast_message);
                     }
                 }
             } else {
@@ -9101,6 +9187,8 @@ Current vault context:
         let name = (!name.is_empty()).then(|| name.to_string());
         if let Err(error) = self.http.update_environment(id, name, Some(variables)) {
             self.status = format!("Environment save failed: {error}");
+            let toast_message = self.status.clone();
+            self.toast(ToastKind::Error, toast_message);
         }
     }
 
@@ -9153,6 +9241,8 @@ Current vault context:
         if !secret {
             if let Err(error) = keyring::Entry::store_status() {
                 self.status = format!("Secret storage unavailable: {error}");
+                let toast_message = self.status.clone();
+                self.toast(ToastKind::Error, toast_message);
                 return;
             }
             let value = self
@@ -9164,6 +9254,8 @@ Current vault context:
                 && let Err(error) = self.write_http_secret(&key, &value)
             {
                 self.status = format!("Secret storage unavailable: {error}");
+                let toast_message = self.status.clone();
+                self.toast(ToastKind::Error, toast_message);
                 return;
             }
         } else {
@@ -9655,6 +9747,8 @@ Current vault context:
             },
         ) {
             self.status = format!("Collection update failed: {error}");
+            let toast_message = self.status.clone();
+            self.toast(ToastKind::Error, toast_message);
         }
     }
 
@@ -9711,6 +9805,8 @@ Current vault context:
             },
         ) {
             self.status = format!("Move request failed: {error}");
+            let toast_message = self.status.clone();
+            self.toast(ToastKind::Error, toast_message);
         }
     }
 
@@ -9806,6 +9902,8 @@ Current vault context:
             },
         ) {
             self.status = format!("Method update failed: {error}");
+            let toast_message = self.status.clone();
+            self.toast(ToastKind::Error, toast_message);
         }
     }
 
@@ -9821,6 +9919,8 @@ Current vault context:
             },
         ) {
             self.status = format!("Favorite failed: {error}");
+            let toast_message = self.status.clone();
+            self.toast(ToastKind::Error, toast_message);
         }
     }
 
@@ -9833,6 +9933,8 @@ Current vault context:
             },
         ) {
             self.status = format!("Request move failed: {error}");
+            let toast_message = self.status.clone();
+            self.toast(ToastKind::Error, toast_message);
         } else {
             self.ensure_http_selection();
         }
@@ -10053,6 +10155,8 @@ Current vault context:
                 self.http_ws_state = "error".into();
                 self.http_ws_error = Some(error.clone());
                 self.status = format!("WebSocket invalid: {error}");
+                let toast_message = self.status.clone();
+                self.toast(ToastKind::Error, toast_message);
             }
         }
     }
@@ -11244,6 +11348,8 @@ log: {log}"
                     let id = environment.id;
                     if let Err(error) = self.http.select_environment(Some(id)) {
                         self.status = format!("Environment select failed: {error}");
+                        let toast_message = self.status.clone();
+                        self.toast(ToastKind::Error, toast_message);
                     } else {
                         self.load_http_environment_editor();
                     }
@@ -11427,6 +11533,8 @@ log: {log}"
             Ok(collection) => collection,
             Err(error) => {
                 self.status = format!("Collection resolution failed: {error}");
+                let toast_message = self.status.clone();
+                self.toast(ToastKind::Error, toast_message);
                 return;
             }
         };
@@ -11602,6 +11710,8 @@ log: {log}"
             }
             Err(error) => {
                 self.status = format!("Rename failed: {error}");
+                let toast_message = self.status.clone();
+                self.toast(ToastKind::Error, toast_message);
                 self.name_edit.replace_text(snippet.name);
             }
         }
@@ -11638,6 +11748,8 @@ log: {log}"
             Ok(bytes) => bytes,
             Err(error) => {
                 self.status = format!("Image insert failed: {error}");
+                let toast_message = self.status.clone();
+                self.toast(ToastKind::Error, toast_message);
                 return;
             }
         };
@@ -11704,6 +11816,8 @@ log: {log}"
             }
             scripta_core::FormatOutcome::Failed(error) => {
                 self.status = format!("Format failed: {error}");
+                let toast_message = self.status.clone();
+                self.toast(ToastKind::Error, toast_message);
             }
         }
     }
@@ -11732,6 +11846,8 @@ log: {log}"
             ) {
                 self.save_retry_attempts = self.save_retry_attempts.saturating_add(1);
                 self.status = format!("Description save failed: {error}");
+                let toast_message = self.status.clone();
+                self.toast(ToastKind::Error, toast_message);
                 return;
             }
         }
@@ -11773,6 +11889,8 @@ log: {log}"
             Err(error) => {
                 self.save_retry_attempts = self.save_retry_attempts.saturating_add(1);
                 self.status = format!("Save failed: {error}");
+                let toast_message = self.status.clone();
+                self.toast(ToastKind::Error, toast_message);
             }
         }
     }
@@ -12051,6 +12169,8 @@ log: {log}"
             if snippet.is_deleted == 1 {
                 if let Err(error) = self.vault.restore_snippet(*id) {
                     self.status = format!("Restore failed: {error}");
+                    let toast_message = self.status.clone();
+                    self.toast(ToastKind::Error, toast_message);
                     continue;
                 }
                 if folder_id.is_none() {
@@ -12102,6 +12222,8 @@ log: {log}"
                 },
             ) {
                 self.status = format!("Favorite failed: {error}");
+                let toast_message = self.status.clone();
+                self.toast(ToastKind::Error, toast_message);
                 return;
             }
         }
@@ -12126,6 +12248,8 @@ log: {log}"
             };
             if let Err(error) = result {
                 self.status = format!("Trash operation failed: {error}");
+                let toast_message = self.status.clone();
+                self.toast(ToastKind::Error, toast_message);
                 return;
             }
         }
@@ -12137,6 +12261,8 @@ log: {log}"
         for id in ids {
             if let Err(error) = self.vault.delete_snippet_permanently(*id) {
                 self.status = format!("Permanent delete failed: {error}");
+                let toast_message = self.status.clone();
+                self.toast(ToastKind::Error, toast_message);
                 return;
             }
         }
@@ -12338,6 +12464,8 @@ log: {log}"
             }
             Err(error) => {
                 self.status = format!("Create folder failed: {error}");
+                let toast_message = self.status.clone();
+                self.toast(ToastKind::Error, toast_message);
                 None
             }
         }
@@ -12398,6 +12526,8 @@ log: {log}"
             },
         ) {
             self.status = format!("Folder toggle failed: {error}");
+            let toast_message = self.status.clone();
+            self.toast(ToastKind::Error, toast_message);
         }
     }
 
@@ -15191,6 +15321,8 @@ fn export_code_image(s: &mut State, format: &'static str, tx: &mut Tx) {
             Ok(png) => png,
             Err(error) => {
                 s.status = format!("Code image export failed: {error}");
+                let toast_message = s.status.clone();
+                s.toast(ToastKind::Error, toast_message);
                 return;
             }
         }
@@ -16866,6 +16998,8 @@ fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32)
                                 },
                             ) {
                                 s.status = format!("Folder expansion failed: {error}");
+                                let toast_message = s.status.clone();
+                                s.toast(ToastKind::Error, toast_message);
                             }
                         })
                         .child(
@@ -18335,6 +18469,8 @@ fn note_external_link_rows(rows_data: &[NoteExternalLinkRow], section: &str) -> 
                                 .on_press(move |s: &mut State, tx: &mut Tx| {
                                     if let Err(error) = tx.open_url(&open_url) {
                                         s.status = format!("Open external link failed: {error}");
+                                        let toast_message = s.status.clone();
+                                        s.toast(ToastKind::Error, toast_message);
                                     }
                                 })
                                 .child(icon(&icons::EXTERNAL_LINK, 11.0).color(MC.faint)),
@@ -19410,6 +19546,8 @@ fn note_mindmap(s: &State, note: &Note) -> El {
                     Ok(png) => png,
                     Err(error) => {
                         s.status = format!("Mindmap export failed: {error}");
+                        let toast_message = s.status.clone();
+                        s.toast(ToastKind::Error, toast_message);
                         return;
                     }
                 };
@@ -21467,6 +21605,8 @@ fn note_detail(s: &State) -> El {
                 if let Some(url) = markdown_external_url_at(&s.note_editor.text, offset) {
                     if let Err(error) = tx.open_url(&url) {
                         s.status = format!("Could not open link: {error}");
+                        let toast_message = s.status.clone();
+                        s.toast(ToastKind::Error, toast_message);
                     }
                     return true;
                 }
@@ -22712,6 +22852,8 @@ fn http_request_sidebar_row(s: &State, request: &HttpRequest, depth: f32) -> El 
                     Some("delete") => {
                         if let Err(error) = s.http.delete_request_permanently(id) {
                             s.status = format!("Delete failed: {error}");
+                            let toast_message = s.status.clone();
+                            s.toast(ToastKind::Error, toast_message);
                         } else {
                             s.ensure_http_selection();
                         }
@@ -22997,6 +23139,8 @@ fn http_sidebar(s: &State) -> El {
                 .on_press(move |s: &mut State, _: &mut Tx| {
                     if let Err(error) = s.http.select_environment(Some(id)) {
                         s.status = format!("Environment failed: {error}");
+                        let toast_message = s.status.clone();
+                        s.toast(ToastKind::Error, toast_message);
                     } else {
                         s.load_http_environment_editor();
                     }
@@ -27720,6 +27864,8 @@ fn drawings_space(s: &State) -> El {
                                         Ok(png) => png,
                                         Err(error) => {
                                             s.status = format!("Drawing export failed: {error}");
+                                            let toast_message = s.status.clone();
+                                            s.toast(ToastKind::Error, toast_message);
                                             return;
                                         }
                                     };
@@ -37825,11 +37971,15 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
                     s.http_ws_state = "error".into();
                     s.http_ws_error = Some(format!("handshake ({status})"));
                     s.status = format!("WebSocket handshake failed ({status})");
+                    let toast_message = s.status.clone();
+                    s.toast(ToastKind::Error, toast_message);
                 }
                 scripta_core::HttpWebSocketEvent::Error(error) => {
                     s.http_ws_state = "error".into();
                     s.http_ws_error = Some(error.clone());
                     s.status = format!("WebSocket error: {error}");
+                    let toast_message = s.status.clone();
+                    s.toast(ToastKind::Error, toast_message);
                 }
             }
         }
@@ -37864,8 +38014,12 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             error.clone(),
         ) {
             s.status = format!("History write failed: {history_error}");
+            let toast_message = s.status.clone();
+            s.toast(ToastKind::Error, toast_message);
         } else if let Some(message) = error {
             s.status = format!("Request failed: {message}");
+            let toast_message = s.status.clone();
+            s.toast(ToastKind::Error, toast_message);
         } else {
             s.status = format!("HTTP {}", response.status.unwrap_or(0));
         }
@@ -37930,6 +38084,8 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
                 result.response.error.clone(),
             ) {
                 s.status = format!("Runner history write failed: {error}");
+                let toast_message = s.status.clone();
+                s.toast(ToastKind::Error, toast_message);
             }
             s.record_http_console_execution(
                 &result.request,
