@@ -1,0 +1,10 @@
+[
+    { "t": 0.1, "type": "tap", "key": "space-notes" },
+    { "t": 0.5, "type": "secondary-click", "key": "note-folder-1" },
+    { "t": 0.9, "type": "menu-pick", "id": "browse-icon-catalog" },
+    { "t": 1.5, "type": "tap", "key": "icon-picker-tab-Emoji" },
+    { "t": 2.1, "type": "type", "text": "rocket", "every": 0.05 },
+    { "t": 3.4, "type": "mark", "name": "mid" },
+    { "t": 3.6, "type": "key", "name": "Enter" },
+    { "t": 4.2, "type": "mark", "name": "done" }
+]
