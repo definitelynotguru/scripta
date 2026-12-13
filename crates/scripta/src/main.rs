@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 mod api;
+mod folder_icon_catalog;
 mod mcp;
 mod http_scripts;
 mod icons;
@@ -700,6 +701,52 @@ fn fetch_remote_image(url: &str) -> Result<(Arc<[u8]>, String), String> {
 /// folder glyph until the material/lucide catalogs are embedded; custom
 /// values load the content-addressed `.icon.png` from the folder directory,
 /// cached by the content hash embedded in the value itself.
+
+/// Render any massCode folder icon value: `emoji:` as text, `custom:` as the
+/// stored raster image, `material:` and bare legacy names as embedded catalog
+/// SVGs, with `lucide:` and unknown values falling back to the generic glyph.
+fn folder_icon_el(
+    cache: Option<&Arc<rune::ImageCache>>,
+    folder_dir: &std::path::Path,
+    icon_value: Option<&str>,
+    size: f32,
+    fallback_color: Color,
+) -> El {
+    let Some(value) = icon_value.filter(|value| !value.is_empty()) else {
+        return icon(&icons::FOLDER, size).color(fallback_color).into();
+    };
+    if let Some(emoji) = value.strip_prefix("emoji:") {
+        return text(emoji.to_string()).font(type_::BODY).into();
+    }
+    if value.starts_with("custom:")
+        && let Some(cache) = cache
+        && let Some(pixels) = custom_folder_icon_pixels(cache, folder_dir, value, size)
+    {
+        return el()
+            .size(size, size)
+            .radius(3.0)
+            .clip_rounded(3.0)
+            .pixels_fit(&pixels, rune::SurfaceFit::Fit)
+            .into();
+    }
+    let material_name = value
+        .strip_prefix("material:")
+        .or(if !value.contains(':') { Some(value) } else { None });
+    if let Some(name) = material_name
+        && let Some(cache) = cache
+        && let Some(svg) = folder_icon_catalog::material_icon_svg(name)
+    {
+        let image = cache.svg(svg.to_vec(), size * 2.0, 1.0);
+        if image.error().is_none() && !image.is_not_found() {
+            return el()
+                .size(size, size)
+                .pixels_fit(image.pixels(), rune::SurfaceFit::Fit)
+                .into();
+        }
+    }
+    icon(&icons::FOLDER, size).color(fallback_color).into()
+}
+
 fn custom_folder_icon_pixels(
     cache: &rune::ImageCache,
     folder_dir: &std::path::Path,
@@ -1906,6 +1953,19 @@ fn tasks_auto_cleanup_interval_ms(value: &str) -> Option<u64> {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum IconPickerSpace {
+    Code,
+    Notes,
+    Http,
+}
+
+struct IconPickerState {
+    space: IconPickerSpace,
+    folder_id: Id,
+    index: usize,
+}
+
 struct State {
     root: PathBuf,
     vault: Vault,
@@ -2071,6 +2131,8 @@ struct State {
     snippet_import_gist_edit: TextEdit,
     note_import_dialog: Option<NoteImportDialogState>,
     command_palette_open: bool,
+    icon_picker: Option<IconPickerState>,
+    icon_picker_query: TextEdit,
     command_palette_query: TextEdit,
     command_palette_index: usize,
     command_palette_recent: Vec<CommandPaletteTarget>,
@@ -2751,6 +2813,8 @@ impl State {
             snippet_import_gist_edit: TextEdit::new(""),
             note_import_dialog: None,
             command_palette_open: false,
+            icon_picker: None,
+            icon_picker_query: TextEdit::new(""),
             command_palette_query: TextEdit::new(""),
             command_palette_index: 0,
             command_palette_recent: palette_history.recent,
@@ -4033,6 +4097,44 @@ impl State {
                 }
             },
         );
+    }
+
+    fn open_icon_picker(&mut self, space: IconPickerSpace, folder_id: Id, tx: &mut Tx) {
+        self.icon_picker = Some(IconPickerState {
+            space,
+            folder_id,
+            index: 0,
+        });
+        self.icon_picker_query.replace_text("");
+        tx.focus("icon-picker-search", true);
+    }
+
+    fn close_icon_picker(&mut self) {
+        self.icon_picker = None;
+    }
+
+    fn icon_picker_matches(&self) -> Vec<&'static str> {
+        if self.icon_picker.is_none() {
+            return Vec::new();
+        }
+        let query = self.icon_picker_query.text.trim().to_lowercase();
+        folder_icon_catalog::MATERIAL_ICON_NAMES
+            .iter()
+            .copied()
+            .filter(|name| query.is_empty() || name.contains(&query))
+            .collect()
+    }
+
+    fn apply_icon_picker_icon(&mut self, name: &str) {
+        let Some(picker) = self.icon_picker.take() else {
+            return;
+        };
+        let value = Some(format!("material:{name}"));
+        match picker.space {
+            IconPickerSpace::Code => self.set_folder_icon(picker.folder_id, value),
+            IconPickerSpace::Notes => self.set_note_folder_icon(picker.folder_id, value),
+            IconPickerSpace::Http => self.set_http_folder_icon(picker.folder_id, value),
+        }
     }
 
     fn choose_note_folder_icon_image(&mut self, id: Id, tx: &mut Tx) {
@@ -13004,8 +13106,9 @@ fn folder_context_menu(name: &str, default_language: &str, has_custom_icon: bool
         .item(PopupItem::new("rename", format!("Rename \"{name}\"")))
         .item(PopupItem::new("delete", format!("Delete \"{name}\"")))
         .separator()
+        .item(PopupItem::new("browse-icon-catalog", "Set Custom Icon…"))
         .item(PopupItem::new("choose-icon-image", "Set Image Icon…"))
-        .submenu("Set Custom Icon", icon_picker)
+        .submenu("Quick Emoji Icon", icon_picker)
         .item(PopupItem::new("remove-custom-icon", "Remove Custom Icon").enabled(has_custom_icon))
         .separator()
         .submenu("Default Language", language_picker)
@@ -13049,31 +13152,13 @@ fn folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32) -> E
     };
 
     let icon_value = folder.icon.clone();
-    let custom_pixels = icon_value.as_deref().and_then(|value| {
-        if value.starts_with("custom:") {
-            s.image_cache.as_ref().and_then(|cache| {
-                let dir = s.vault.code_root().join(&folder.path);
-                custom_folder_icon_pixels(cache, &dir, value, 13.0)
-            })
-        } else {
-            None
-        }
-    });
-    let folder_icon_el: El = if let Some(emoji) = icon_value
-        .as_deref()
-        .and_then(|icon| icon.strip_prefix("emoji:"))
-    {
-        text(emoji.to_string()).font(type_::BODY).into()
-    } else if let Some(pixels) = custom_pixels {
-        el()
-            .size(13.0, 13.0)
-            .radius(3.0)
-            .clip_rounded(3.0)
-            .pixels_fit(&pixels, rune::SurfaceFit::Fit)
-            .into()
-    } else {
-        icon(&icons::FOLDER, 13.0).color(color).into()
-    };
+    let folder_icon_el: El = folder_icon_el(
+        s.image_cache.as_ref(),
+        &s.vault.code_root().join(&folder.path),
+        icon_value.as_deref(),
+        13.0,
+        color,
+    );
     let mut content_row = row()
         .w_full()
         .h_full()
@@ -13222,6 +13307,7 @@ fn folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32) -> E
                     Some("delete") => s.confirm_action = Some(ConfirmAction::DeleteFolder(id)),
                     Some("remove-custom-icon") => s.set_folder_icon(id, None),
                     Some("choose-icon-image") => s.choose_folder_icon_image(id, tx),
+                    Some("browse-icon-catalog") => s.open_icon_picker(IconPickerSpace::Code, id, tx),
                     Some(value) if value.starts_with("icon-") => {
                         let emoji = value.trim_start_matches("icon-");
                         s.set_folder_icon(id, Some(format!("emoji:{emoji}")));
@@ -16042,33 +16128,13 @@ fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32)
             .into()
     };
 
-    let custom_pixels = icon_value.as_deref().and_then(|value| {
-        if value.starts_with("custom:") {
-            s.image_cache.as_ref().and_then(|cache| {
-                let dir = s.notes.notes_root().join(&folder.path);
-                custom_folder_icon_pixels(cache, &dir, value, 15.0)
-            })
-        } else {
-            None
-        }
-    });
-    let icon_el: El = if let Some(emoji) = icon_value
-        .as_deref()
-        .and_then(|icon| icon.strip_prefix("emoji:"))
-    {
-        text(emoji.to_string()).font(type_::BODY).into()
-    } else if let Some(pixels) = custom_pixels {
-        el()
-            .size(15.0, 15.0)
-            .radius(3.0)
-            .clip_rounded(3.0)
-            .pixels_fit(&pixels, rune::SurfaceFit::Fit)
-            .into()
-    } else {
-        icon(&icons::FOLDER, 15.0)
-            .color(if selected { MC.accent } else { MC.muted })
-            .into()
-    };
+    let icon_el: El = folder_icon_el(
+        s.image_cache.as_ref(),
+        &s.notes.notes_root().join(&folder.path),
+        icon_value.as_deref(),
+        15.0,
+        if selected { MC.accent } else { MC.muted },
+    );
 
     row()
         .key(format!("note-folder-{id}"))
@@ -16166,8 +16232,9 @@ fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32)
                 .separator()
                 .item(PopupItem::new("delete", format!("Delete \"{name}\"")))
                 .separator()
+                .item(PopupItem::new("browse-icon-catalog", "Set Custom Icon…"))
                 .item(PopupItem::new("choose-icon-image", "Set Image Icon…"))
-                .submenu("Set Custom Icon", icon_picker)
+                .submenu("Quick Emoji Icon", icon_picker)
                 .item(
                     PopupItem::new("remove-custom-icon", "Remove Custom Icon")
                         .enabled(has_custom_icon),
@@ -16261,11 +16328,9 @@ fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32)
                             }
                         });
                     }
+                    Some("choose-icon-image") => s.choose_note_folder_icon_image(id, tx),
+                    Some("browse-icon-catalog") => s.open_icon_picker(IconPickerSpace::Notes, id, tx),
                     Some(value) if value.starts_with("icon-") => {
-                        if value == "choose-icon-image" {
-                            s.choose_note_folder_icon_image(id, tx);
-                            return;
-                        }
                         if let Some(emoji) = value.strip_prefix("icon-") {
                             s.set_note_folder_icon(id, Some(format!("emoji:{emoji}")));
                         }
@@ -22234,8 +22299,9 @@ fn http_folder_rows(s: &State, parent: Option<Id>, depth: f32) -> Vec<El> {
                         .item(PopupItem::new("new-request", "New Request"))
                         .item(PopupItem::new("delete", "Delete Collection"))
                         .separator()
+                        .item(PopupItem::new("browse-icon-catalog", "Set Custom Icon…"))
                         .item(PopupItem::new("choose-icon-image", "Set Image Icon…"))
-                        .submenu("Set Custom Icon", icon_picker)
+                        .submenu("Quick Emoji Icon", icon_picker)
                         .item(
                             PopupItem::new("remove-custom-icon", "Remove Custom Icon")
                                 .enabled(has_custom_icon),
@@ -22249,6 +22315,7 @@ fn http_folder_rows(s: &State, parent: Option<Id>, depth: f32) -> Vec<El> {
                             Some("delete") => s.delete_http_folder(id),
                             Some("remove-custom-icon") => s.set_http_folder_icon(id, None),
                             Some("choose-icon-image") => s.choose_http_folder_icon_image(id, tx),
+                            Some("browse-icon-catalog") => s.open_icon_picker(IconPickerSpace::Http, id, tx),
                             Some(value) if value.starts_with("icon-") => {
                                 let emoji = value.trim_start_matches("icon-");
                                 s.set_http_folder_icon(id, Some(format!("emoji:{emoji}")));
@@ -22283,33 +22350,13 @@ fn http_folder_rows(s: &State, parent: Option<Id>, depth: f32) -> Vec<El> {
                             .color(MC.faint),
                         ),
                 )
-                .child({
-                    let icon_value = folder_icon_value.clone();
-                    let custom_pixels = icon_value.as_deref().and_then(|value| {
-                        if value.starts_with("custom:") {
-                            s.image_cache.as_ref().and_then(|cache| {
-                                custom_folder_icon_pixels(cache, &s.http.folder_dir(id), value, 13.0)
-                            })
-                        } else {
-                            None
-                        }
-                    });
-                    if let Some(emoji) = icon_value
-                        .as_deref()
-                        .and_then(|icon| icon.strip_prefix("emoji:"))
-                    {
-                        text(emoji.to_string()).font(type_::BODY).into()
-                    } else if let Some(pixels) = custom_pixels {
-                        el()
-                            .size(13.0, 13.0)
-                            .radius(3.0)
-                            .clip_rounded(3.0)
-                            .pixels_fit(&pixels, rune::SurfaceFit::Fit)
-                            .into()
-                    } else {
-                        icon(&icons::FOLDER, 13.0).color(MC.faint).into()
-                    }
-                })
+                .child(folder_icon_el(
+                    s.image_cache.as_ref(),
+                    &s.http.folder_dir(id),
+                    folder_icon_value.as_deref(),
+                    13.0,
+                    MC.faint,
+                ))
                 .child(
                     text(folder.name.clone())
                         .font(type_::BODY)
@@ -33449,6 +33496,196 @@ fn http_cookie_dialog_overlay(s: &State, window_width: f32, window_height: f32) 
     )
 }
 
+fn icon_picker_overlay(s: &State, window_width: f32, window_height: f32) -> Option<El> {
+    let picker = s.icon_picker.as_ref()?;
+    let all_matches = s.icon_picker_matches();
+    let total = all_matches.len();
+    let matches: Vec<&'static str> = all_matches.into_iter().take(96).collect();
+    let columns = 8usize;
+    let cell = 40.0f32;
+    let selected = if matches.is_empty() {
+        None
+    } else {
+        Some(picker.index.min(matches.len() - 1))
+    };
+    let mut grid = col().key("icon-picker-grid").w_full().gap(2.0);
+    if matches.is_empty() {
+        grid = grid.child(
+            row()
+                .key("icon-picker-empty")
+                .h(54.0)
+                .center()
+                .child(text("No icons match").font(type_::BODY).color(MC.faint)),
+        );
+    }
+    for (row_index, chunk) in matches.chunks(columns).enumerate() {
+        let mut line = row().key(format!("icon-picker-row-{row_index}")).w_full().gap(2.0);
+        for (column, name) in chunk.iter().enumerate() {
+            let index = row_index * columns + column;
+            let picked = selected == Some(index);
+            let icon_name = *name;
+            let cell_el = {
+                let svg = folder_icon_catalog::material_icon_svg(icon_name);
+                let inner: El = if let (Some(cache), Some(svg)) = (s.image_cache.as_ref(), svg) {
+                    let image = cache.svg(svg.to_vec(), 44.0, 1.0);
+                    if image.error().is_none() && !image.is_not_found() {
+                        el()
+                            .size(22.0, 22.0)
+                            .pixels_fit(image.pixels(), rune::SurfaceFit::Fit)
+                            .into()
+                    } else {
+                        icon(&icons::FOLDER, 20.0).color(MC.muted).into()
+                    }
+                } else {
+                    icon(&icons::FOLDER, 20.0).color(MC.muted).into()
+                };
+                el()
+                    .key(format!("icon-picker-cell-{index}"))
+                    .role("button")
+                    .label(format!("{icon_name} folder icon"))
+                    .focusable(true)
+                    .size(cell, cell)
+                    .center()
+                    .radius(6.0)
+                    .fill(if picked { MC.selected } else { Color::TRANSPARENT })
+                    .hover(MC.hover)
+                    .on_press(move |s: &mut State, _: &mut Tx| {
+                        s.apply_icon_picker_icon(icon_name);
+                    })
+                    .child(inner)
+            };
+            line = line.child(cell_el);
+        }
+        grid = grid.child(line);
+    }
+    let height = 420.0f32.min(window_height - 80.0);
+    let width = (columns as f32 * (cell + 2.0)) + 28.0;
+    let dialog = col()
+        .key("icon-picker-dialog")
+        .role("dialog")
+        .label("Choose folder icon")
+        .w(width)
+        .h(height)
+        .radius(8.0)
+        .fill(MC.list)
+        .border(1.0, MC.border)
+        .on_press(|_: &mut State, _: &mut Tx| {})
+        .child(
+            row()
+                .key("icon-picker-input-row")
+                .w_full()
+                .h(42.0)
+                .px(12.0)
+                .center_y()
+                .gap(9.0)
+                .border(1.0, MC.border)
+                .child(text("⌕").font(type_::TITLE).color(MC.muted))
+                .child(
+                    text_input(&s.icon_picker_query, type_::BODY)
+                        .key("icon-picker-search")
+                        .label("Search folder icons")
+                        .single_line()
+                        .color(MC.text_strong)
+                        .grow(1.0)
+                        .h(26.0)
+                        .fill(Color::TRANSPARENT)
+                        .on_edit(|s: &mut State| {
+                            if let Some(picker) = s.icon_picker.as_mut() {
+                                picker.index = 0;
+                            }
+                            &mut s.icon_picker_query
+                        })
+                        .on_input_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
+                            let len = s.icon_picker_matches().len().min(96);
+                            let columns = 8usize;
+                            match ev.key {
+                                Key::Escape => {
+                                    s.close_icon_picker();
+                                    true
+                                }
+                                Key::Down if len > 0 => {
+                                    if let Some(picker) = s.icon_picker.as_mut() {
+                                        picker.index = (picker.index + columns).min(len - 1);
+                                    }
+                                    true
+                                }
+                                Key::Up if len > 0 => {
+                                    if let Some(picker) = s.icon_picker.as_mut() {
+                                        picker.index = picker.index.saturating_sub(columns);
+                                    }
+                                    true
+                                }
+                                Key::Right if len > 0 => {
+                                    if let Some(picker) = s.icon_picker.as_mut() {
+                                        picker.index = (picker.index + 1).min(len - 1);
+                                    }
+                                    true
+                                }
+                                Key::Left if len > 0 => {
+                                    if let Some(picker) = s.icon_picker.as_mut() {
+                                        picker.index = picker.index.saturating_sub(1);
+                                    }
+                                    true
+                                }
+                                Key::Enter if len > 0 => {
+                                    let index = s
+                                        .icon_picker
+                                        .as_ref()
+                                        .map(|picker| picker.index.min(len - 1))
+                                        .unwrap_or(0);
+                                    let matches = s.icon_picker_matches();
+                                    if let Some(name) = matches.get(index).copied() {
+                                        s.apply_icon_picker_icon(name);
+                                    }
+                                    let _ = tx;
+                                    true
+                                }
+                                _ => false,
+                            }
+                        }),
+                ),
+        )
+        .child(
+            col()
+                .key("icon-picker-scroll")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .px(10.0)
+                .py(8.0)
+                .scroll(ScrollSpec::default())
+                .child(grid),
+        )
+        .child(
+            row()
+                .key("icon-picker-footer")
+                .w_full()
+                .h(26.0)
+                .px(12.0)
+                .center_y()
+                .child(
+                    text(if total > 96 {
+                        format!("first 96 of {total} icons — refine the search")
+                    } else {
+                        format!("{total} icons")
+                    })
+                    .font(type_::LABEL)
+                    .color(MC.faint),
+                ),
+        );
+    Some(
+        row()
+            .key("icon-picker-backdrop")
+            .absolute(0.0, 0.0)
+            .w(window_width)
+            .h(window_height)
+            .fill(rgb(0, 0, 0).alpha(0.5))
+            .center()
+            .on_press(|s: &mut State, _: &mut Tx| s.close_icon_picker())
+            .child(dialog),
+    )
+}
+
 fn command_palette_overlay(s: &State, window_width: f32, window_height: f32) -> Option<El> {
     if !s.command_palette_open {
         return None;
@@ -33852,6 +34089,9 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     if let Some(palette) = command_palette_overlay(s, window_width, window_height) {
         overlays.push(palette);
+    }
+    if let Some(picker) = icon_picker_overlay(s, window_width, window_height) {
+        overlays.push(picker);
     }
     if let Some(confirmation) = confirmation_overlay(s, window_width, window_height) {
         overlays.push(confirmation);
