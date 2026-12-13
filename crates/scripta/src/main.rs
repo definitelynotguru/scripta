@@ -29045,6 +29045,38 @@ fn settings_space(s: &State) -> El {
                     .on_press(|s: &mut State, _: &mut Tx| start_update_check(s, true))
                     .child(text(if s.update_receiver.is_some() { "Checking…" } else { "Check for Updates" }).font(type_::LABEL).color(MC.text)),
             )
+            .child(text("Links").font(type_::SECTION).color(MC.faint))
+            .child({
+                let mut links = col().key("settings-about-links").w_full().gap(1.0);
+                for (index, (label, url)) in [
+                    ("Website", "https://masscode.io"),
+                    ("Source Code", "https://github.com/definitelynotguru/scripta"),
+                    ("Report an Issue", "https://github.com/definitelynotguru/scripta/issues/new"),
+                    ("License", "https://github.com/definitelynotguru/scripta/blob/HEAD/LICENSE"),
+                    ("Support massCode", "https://masscode.io/donate"),
+                ].iter().enumerate()
+                {
+                    let url = url.to_string();
+                    links = links.child(
+                        row()
+                            .key(format!("settings-about-link-{index}"))
+                            .role("link")
+                            .label(format!("Open {label}"))
+                            .focusable(true)
+                            .h(30.0)
+                            .px(10.0)
+                            .center_y()
+                            .radius(5.0)
+                            .hover(MC.hover)
+                            .on_press(move |_: &mut State, tx: &mut Tx| {
+                                let _ = tx.open_url(&url);
+                            })
+                            .child(text(*label).font(type_::BODY).color(MC.text).grow(1.0))
+                            .child(text("↗").font(type_::BODY).color(MC.faint)),
+                    );
+                }
+                links
+            })
             .child(
                 row()
                     .key("settings-about-view-release")
