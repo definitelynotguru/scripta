@@ -13,7 +13,7 @@
   {
     "t": 0.5,
     "type": "tap",
-    "key": "snippet-6"
+    "key": "snippet-card-6"
   },
   {
     "t": 0.7,
@@ -63,7 +63,7 @@
   {
     "t": 2.4,
     "type": "secondary-click",
-    "key": "snippet-6"
+    "key": "snippet-card-6"
   },
   {
     "t": 2.7,
@@ -78,7 +78,7 @@
   {
     "t": 3.3,
     "type": "drag",
-    "key": "fragment-tab-15",
+    "key": "fragment-tab-20",
     "to": "fragment-tab-6",
     "dur": 0.2
   },

@@ -29481,7 +29481,7 @@ fn math_space(s: &State) -> El {
     let compact_math_rows = s.preferences.preferences().compact_list_mode;
 
     let mut sheet_rows = col().key("math-sheet-rows").w_full().gap(1.0);
-    for sheet in sheets {
+    for (sheet_index, sheet) in sheets.into_iter().enumerate() {
         let id = sheet.id.clone();
         let double_id = sheet.id.clone();
         let menu_id = sheet.id.clone();
@@ -29555,7 +29555,7 @@ fn math_space(s: &State) -> El {
         };
         sheet_rows = sheet_rows.child(
             row()
-                .key(format!("math-sheet-{id}"))
+                .key(format!("math-sheet-{sheet_index}"))
                 .role("button")
                 .label(format!("Open math sheet {}", sheet.name))
                 .focusable(true)

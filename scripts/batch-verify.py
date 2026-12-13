@@ -32,13 +32,6 @@ FLOW_VAULTS = {
 KNOWN_STALE = {
     # pre-rename key format: rows are now snippet-card-/snippet-row-/folder-row keys,
     # and the demo vault seeds different content than these flows assume
-    "edit-flow.json": "targets snippet-6; rows are now snippet-card-{id} and the demo vault drifted",
-    "code-preview-flow.json": "targets snippet-16; pre-rename key format and demo drift",
-    "content-search-flow.json": "targets snippet-6; pre-rename key format and demo drift",
-    "delete-confirm-flow.json": "targets snippet-6; pre-rename key format and demo drift",
-    "drag-folder-flow.json": "targets folder-2; pre-rename key format and demo drift",
-    "drag-snippet-flow.json": "targets snippet-6; pre-rename key format and demo drift",
-    "reorder-folder-flow.json": "targets folder-3; pre-rename key format and demo drift",
     # math flows assume seeded sheets the demo vault no longer carries
     "math-delete-confirm-flow.json": "expects seeded math sheets the demo vault no longer carries",
     "math-delete-flow.json": "expects seeded math sheets the demo vault no longer carries",
@@ -77,7 +70,12 @@ def run_flow(flow: str) -> tuple[str, bool, str]:
     vault = os.path.join(tmp, "vault")
     home = os.path.join(tmp, "home")
     os.makedirs(home, exist_ok=True)
-    shutil.copytree(vault_src, vault)
+    if vault_rel == "fixtures/demo-vault":
+        # the demo scene seeds deterministically into an empty vault; copying the
+        # sparse legacy fixture suppressed snippet seeding and caused the fixture rot
+        os.makedirs(vault, exist_ok=True)
+    else:
+        shutil.copytree(vault_src, vault)
     env = dict(os.environ)
     env["HOME"] = home
     env["MASSCODE_VAULT"] = vault

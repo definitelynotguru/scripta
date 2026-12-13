@@ -1,4 +1,4 @@
 [
-  {"t":0.2,"type":"drag","key":"snippet-6","to":"folder-1","dur":0.35},
+  {"t":0.2,"type":"drag","key":"snippet-card-6","to":"folder-1","dur":0.35},
   {"t":0.9,"type":"mark","name":"done"}
 ]
