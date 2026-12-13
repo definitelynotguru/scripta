@@ -21,7 +21,6 @@ SCRIPTS = os.path.join(REPO, "fixtures/scripts")
 
 FLOW_VAULTS = {
     "http-history-flow.json": "fixtures/http-history-vault",
-    "http-history-request-flow.json": "fixtures/http-history-vault",
     "http-history-retention-flow.json": "fixtures/http-history-vault",
 }
 
@@ -34,10 +33,7 @@ KNOWN_STALE = {
     # and the demo vault seeds different content than these flows assume
     # math flows assume seeded sheets the demo vault no longer carries
     # notes flows depending on seeded tasks/outline positions/drawing embeds that drifted
-    "notes-table-menu-open-flow.json": "popup submenu renders outside the harness window bounds; fixture needs repositioned interaction",
     # http flows depending on seeded environments/assertions that drifted
-    "http-history-request-flow.json": "history entry ids regenerate per run; the pinned id no longer matches",
-    "http-runtime-edit-flow.json": "targets http-assertion-expected-0; demo assertion seeds drifted",
     # misc content-dependent
 }
 
