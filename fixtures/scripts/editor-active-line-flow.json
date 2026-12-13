@@ -1,0 +1,4 @@
+[
+  {"t": 0.1, "type": "tap", "key": "snippet-editor"},
+  {"t": 0.4, "type": "mark", "name": "done"}
+]

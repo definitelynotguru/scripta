@@ -386,3 +386,7 @@ The update pipeline is real end-to-end: v0.1.0 is published on GitHub releases w
 ## Editor auto-close brackets proof
 
 `fixtures/scripts/editor-autoclose-flow.json` types `const y = (12` with no closing paren and saves; the vault file then holds `const y = (12)` — the close paren was auto-inserted at the open, matching massCode's unconditional CodeMirror `closeBrackets()` extension. Typing a closer when the next character is already that closer types over it instead of doubling, and typing an opener with an active selection wraps the selection. Bracket matching is gated behind the new Settings → Editor → Match brackets toggle (default on, massCode `editor.code.matchBrackets` default `true`), and the highlight verifies in `fixtures/scripts/bracket-match-flow.json`.
+
+## Editor active-line highlight proof
+
+`fixtures/scripts/editor-active-line-flow.json` focuses the snippet editor with `editorHighlightLine` seeded on; pixel-diffing the capture against an identical run with the preference off isolates exactly one shaded line band (rows 193–211 in the editor) — the caret line. The toggle lives in Settings → Editor → Highlight active line and defaults off, matching massCode's `editor.code.highlightLine` default `false`. Documented limitation: the highlight covers the line's text extent rather than the full editor width like CodeMirror's `cm-activeLine` line decoration.

@@ -5948,6 +5948,12 @@ runtime:
         });
     }
 
+    fn toggle_editor_highlight_line(&mut self) {
+        self.update_preferences(|preferences| {
+            preferences.editor_highlight_line = !preferences.editor_highlight_line;
+        });
+    }
+
     fn save_notes_editor_settings(&mut self) {
         let font_size = self
             .settings_notes_font_size_edit
@@ -15017,6 +15023,14 @@ fn detail(s: &State) -> El {
         Vec::new()
     };
     let (selection_start, selection_end) = s.editor.range();
+    if s.preferences.preferences().editor_highlight_line {
+        let caret_line = s.editor.line_of_byte(selection_end);
+        let line_range = s.editor.line_range(caret_line);
+        search_highlights.insert(
+            0,
+            TextHighlight::new(line_range, MC.hover.alpha(0.55)),
+        );
+    }
     if s.preferences.preferences().editor_match_brackets
         && selection_start == selection_end
         && let Some((open, close)) = bracket_pair_at(&s.editor.text, selection_end)
@@ -27463,7 +27477,14 @@ fn settings_space(s: &State) -> El {
                 preferences.editor_match_brackets,
                 |s: &mut State| s.toggle_editor_match_brackets(),
             ))
-            .child(text("Active-line highlighting is not ported yet.").font(type_::LABEL).color(MC.faint))
+            .child(settings_toggle_row(
+                "settings-editor-highlight-line",
+                "Highlight active line",
+                "Shade the line containing the caret",
+                preferences.editor_highlight_line,
+                |s: &mut State| s.toggle_editor_highlight_line(),
+            ))
+
             .into(),
         7 => {
             let token_display = if s.generated_api_token.is_empty() {
