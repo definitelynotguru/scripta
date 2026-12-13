@@ -2291,6 +2291,11 @@ struct State {
     tool_input: TextEdit,
     tool_secret_input: TextEdit,
     tool_output: TextEdit,
+    tool_password_length: TextEdit,
+    tool_password_numbers: bool,
+    tool_password_symbols: bool,
+    tool_password_uppercase: bool,
+    tool_password_lowercase: bool,
     note_visible: Vec<Note>,
     note_query: TextEdit,
     note_editor: TextEdit,
@@ -2991,6 +2996,11 @@ impl State {
             tool_input: TextEdit::new(""),
             tool_secret_input: TextEdit::new(""),
             tool_output: TextEdit::new(""),
+            tool_password_length: TextEdit::new("12"),
+            tool_password_numbers: true,
+            tool_password_symbols: true,
+            tool_password_uppercase: true,
+            tool_password_lowercase: true,
             note_visible: Vec::new(),
             note_query: TextEdit::new(""),
             note_editor: TextEdit::new(""),
@@ -8062,11 +8072,22 @@ Current vault context:
     }
 
     fn run_tool(&mut self) {
-        let output = transform_tool(
-            self.tool_selected,
-            &self.tool_input.text,
-            &self.tool_secret_input.text,
-        );
+        let output = if self.tool_selected == 11 {
+            let length = self.tool_password_length.text.trim().parse::<usize>().unwrap_or(12).min(2048);
+            password_tool_output(
+                length,
+                self.tool_password_numbers,
+                self.tool_password_symbols,
+                self.tool_password_uppercase,
+                self.tool_password_lowercase,
+            )
+        } else {
+            transform_tool(
+                self.tool_selected,
+                &self.tool_input.text,
+                &self.tool_secret_input.text,
+            )
+        };
         self.tool_output.replace_text(output);
     }
 
@@ -29972,6 +29993,61 @@ fn tools_space(s: &State) -> El {
                                 .child(text("Copy").font(type_::LABEL).color(MC.text)),
                         ),
                 )
+                .child(if s.tool_selected == 11 {
+                    let mut options_row = row()
+                        .key("password-options")
+                        .w_full()
+                        .px(12.0)
+                        .py(6.0)
+                        .gap(8.0)
+                        .center_y()
+                        .child(text("Length").font(type_::LABEL).color(MC.faint))
+                        .child(
+                            text_input(&s.tool_password_length, type_::BODY.mono())
+                                .key("pw-length-input")
+                                .label("Password length")
+                                .color(MC.text_strong)
+                                .w(52.0)
+                                .px(6.0)
+                                .py(2.0)
+                                .fill(MC.editor)
+                                .on_edit(|s: &mut State| &mut s.tool_password_length)
+                                .on_input_change(|s: &mut State, _: &mut Tx| s.run_tool()),
+                        );
+                    for (key, label, on) in [
+                        ("numbers", "Numbers", s.tool_password_numbers),
+                        ("symbols", "Symbols", s.tool_password_symbols),
+                        ("uppercase", "Uppercase", s.tool_password_uppercase),
+                        ("lowercase", "Lowercase", s.tool_password_lowercase),
+                    ] {
+                        options_row = options_row.child(
+                            row()
+                                .key(format!("pw-toggle-{key}"))
+                                .role("button")
+                                .label(format!("Toggle {label}"))
+                                .focusable(true)
+                                .h(24.0)
+                                .px(8.0)
+                                .center()
+                                .radius(12.0)
+                                .fill(if on { MC.accent.alpha(0.25) } else { MC.hover })
+                                .hover(MC.selected)
+                                .on_press(move |s: &mut State, _: &mut Tx| {
+                                    match key {
+                                        "numbers" => s.tool_password_numbers = !s.tool_password_numbers,
+                                        "symbols" => s.tool_password_symbols = !s.tool_password_symbols,
+                                        "uppercase" => s.tool_password_uppercase = !s.tool_password_uppercase,
+                                        _ => s.tool_password_lowercase = !s.tool_password_lowercase,
+                                    }
+                                    s.run_tool();
+                                })
+                                .child(text(label).font(type_::LABEL).color(if on { MC.accent } else { MC.faint })),
+                        );
+                    }
+                    options_row.into()
+                } else {
+                    col().key("password-options-empty").w(0.0).into()
+                })
                 .child(
                     row()
                         .w_full()
@@ -31132,6 +31208,56 @@ fn case_tool_output(input: &str) -> String {
     .join("\n\n")
 }
 
+fn password_tool_output(length: usize, numbers: bool, symbols: bool, uppercase: bool, lowercase: bool) -> String {
+    const NUMBERS: &str = "0123456789";
+    const SYMBOLS: &str = "!@#$%^&*()_+-=[]{}|;:,.<>?";
+    const UPPERCASE: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    const LOWERCASE: &str = "abcdefghijklmnopqrstuvwxyz";
+    let mut available = String::new();
+    if numbers {
+        available.push_str(NUMBERS);
+    }
+    if symbols {
+        available.push_str(SYMBOLS);
+    }
+    if uppercase {
+        available.push_str(UPPERCASE);
+    }
+    if lowercase {
+        available.push_str(LOWERCASE);
+    }
+    if available.is_empty() {
+        return String::new();
+    }
+    let entropy_len = length.max(4) * 2 + 8;
+    let mut entropy = Vec::with_capacity(entropy_len);
+    while entropy.len() < entropy_len {
+        entropy.extend_from_slice(uuid::Uuid::new_v4().as_bytes());
+    }
+    let mut position = 0usize;
+    let mut next_random = move |range: usize| -> usize {
+        let byte = entropy[position % entropy.len()];
+        position += 1;
+        (byte as usize) % range
+    };
+    let pool: Vec<char> = available.chars().collect();
+    let mut chars: Vec<char> = Vec::new();
+    for (enabled, class) in [(numbers, NUMBERS), (symbols, SYMBOLS), (uppercase, UPPERCASE), (lowercase, LOWERCASE)] {
+        if enabled {
+            let class_chars: Vec<char> = class.chars().collect();
+            chars.push(class_chars[next_random(class_chars.len())]);
+        }
+    }
+    while chars.len() < length {
+        chars.push(pool[next_random(pool.len())]);
+    }
+    for index in (1..chars.len()).rev() {
+        let swap = next_random(index + 1);
+        chars.swap(index, swap);
+    }
+    chars.into_iter().collect()
+}
+
 fn transform_tool(tool: usize, input: &str, secret: &str) -> String {
     use base64::Engine as _;
     match tool {
@@ -31187,12 +31313,7 @@ fn transform_tool(tool: usize, input: &str, secret: &str) -> String {
         10 => {
             hmac_tool_output(input, secret)
         },
-        11 => (0..4)
-            .map(|_| uuid::Uuid::new_v4().simple().to_string())
-            .collect::<String>()
-            .chars()
-            .take(32)
-            .collect(),
+        11 => password_tool_output(12, true, true, true, true),
         12 => uuid::Uuid::new_v4().to_string(),
         13 => match url::Url::parse(input.trim()) {
             Ok(url) => {
