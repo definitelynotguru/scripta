@@ -2469,6 +2469,7 @@ struct State {
     editing_folder: Option<Id>,
     payload_hover_folder: Option<Id>,
     payload_hover_folder_position: FolderDropPosition,
+    payload_hover_note_folder_position: FolderDropPosition,
     payload_hover_note_folder: Option<Id>,
     folder_expand_deadline: Option<(Id, f64)>,
     show_description: bool,
@@ -3222,6 +3223,7 @@ impl State {
             editing_folder: None,
             payload_hover_folder: None,
             payload_hover_folder_position: FolderDropPosition::Center,
+            payload_hover_note_folder_position: FolderDropPosition::Center,
             payload_hover_note_folder: None,
             folder_expand_deadline: None,
             show_description: preference_snapshot.show_snippet_descriptions,
@@ -17123,13 +17125,22 @@ fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32)
         .label(format!("Folder {name}"))
         .focusable(true)
         .w_full()
-        .h(28.0)
+        .h(if s.payload_hover_note_folder == Some(id)
+            && s.payload_hover_note_folder_position != FolderDropPosition::Center
+        {
+            26.0
+        } else {
+            28.0
+        })
         .px(8.0)
         .pl(8.0 + depth * 13.0)
         .center_y()
         .gap(8.0)
         .radius(6.0)
-        .fill(if selected || s.payload_hover_note_folder == Some(id) {
+        .fill(if selected
+            || (s.payload_hover_note_folder == Some(id)
+                && s.payload_hover_note_folder_position == FolderDropPosition::Center)
+        {
             MC.selected
         } else {
             Color::TRANSPARENT
@@ -17143,6 +17154,21 @@ fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32)
             move |s: &mut State, hover, _: &mut Tx| match hover.phase() {
                 PayloadHoverPhase::Enter | PayloadHoverPhase::Over => {
                     s.payload_hover_note_folder = Some(id);
+                    s.payload_hover_note_folder_position = if hover
+                        .downcast_ref::<NoteFolderDrag>()
+                        .is_some()
+                        && let Some(point) = hover.point()
+                    {
+                        if point.y < point.h * 0.3 {
+                            FolderDropPosition::Before
+                        } else if point.y > point.h * 0.7 {
+                            FolderDropPosition::After
+                        } else {
+                            FolderDropPosition::Center
+                        }
+                    } else {
+                        FolderDropPosition::Center
+                    };
                 }
                 PayloadHoverPhase::Leave => {
                     if s.payload_hover_note_folder == Some(id) {
@@ -17383,7 +17409,15 @@ fn note_folder_rows(s: &State, parent: Option<Id>, depth: f32) -> Vec<El> {
     let mut rows = Vec::new();
     for folder in folders {
         let id = folder.id;
+        let indicator = s.payload_hover_note_folder == Some(id)
+            && s.payload_hover_note_folder_position != FolderDropPosition::Center;
+        if indicator && s.payload_hover_note_folder_position == FolderDropPosition::Before {
+            rows.push(drop_position_line(depth));
+        }
         rows.push(note_folder_sidebar_row(s, folder, depth));
+        if indicator && s.payload_hover_note_folder_position == FolderDropPosition::After {
+            rows.push(drop_position_line(depth));
+        }
         let is_open = folder.is_open == 1;
         if is_open {
             rows.extend(note_folder_rows(s, Some(id), depth + 1.0));
