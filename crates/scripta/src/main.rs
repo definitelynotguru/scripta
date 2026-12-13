@@ -13191,6 +13191,61 @@ fn syntax_spans(source: &str, language: &str) -> Vec<Span> {
     spans
 }
 
+fn bracket_pair_at(source: &str, caret: usize) -> Option<(usize, usize)> {
+    let bytes = source.as_bytes();
+    if bytes.is_empty() {
+        return None;
+    }
+    let pairs = |byte: u8| match byte {
+        b'(' => Some((b'(', b')', 1i32)),
+        b'[' => Some((b'[', b']', 1i32)),
+        b'{' => Some((b'{', b'}', 1i32)),
+        b')' => Some((b'(', b')', -1i32)),
+        b']' => Some((b'[', b']', -1i32)),
+        b'}' => Some((b'{', b'}', -1i32)),
+        _ => None,
+    };
+    let candidates = [
+        caret.checked_sub(1).filter(|position| *position < bytes.len()),
+        (caret < bytes.len()).then_some(caret),
+    ];
+    for candidate in candidates.into_iter().flatten() {
+        let Some((open, close, direction)) = pairs(bytes[candidate]) else {
+            continue;
+        };
+        let mut depth = 0i32;
+        if direction > 0 {
+            let mut index = candidate;
+            while index < bytes.len() {
+                if bytes[index] == open {
+                    depth += 1;
+                } else if bytes[index] == close {
+                    depth -= 1;
+                    if depth == 0 {
+                        return Some((candidate, index));
+                    }
+                }
+                index += 1;
+            }
+        } else {
+            let mut index = candidate as i64;
+            while index >= 0 {
+                let byte = bytes[index as usize];
+                if byte == close {
+                    depth += 1;
+                } else if byte == open {
+                    depth -= 1;
+                    if depth == 0 {
+                        return Some((index as usize, candidate));
+                    }
+                }
+                index -= 1;
+            }
+        }
+    }
+    None
+}
+
 fn line_col(source: &str, position: usize) -> (usize, usize) {
     let position = position.min(source.len());
     let before = &source[..position];
@@ -14938,7 +14993,7 @@ fn detail(s: &State) -> El {
         .or_else(|| snippet.fragments.first())
         .map_or("text", |fragment| fragment.language.as_str());
     let spans = syntax_spans(&s.editor.text, language);
-    let search_highlights = if s.content_search_open {
+    let mut search_highlights = if s.content_search_open {
         s.content_search_matches
             .iter()
             .enumerate()
@@ -14955,6 +15010,17 @@ fn detail(s: &State) -> El {
     } else {
         Vec::new()
     };
+    let (selection_start, selection_end) = s.editor.range();
+    if selection_start == selection_end
+        && let Some((open, close)) = bracket_pair_at(&s.editor.text, selection_end)
+    {
+        for position in [open, close] {
+            search_highlights.push(
+                TextHighlight::new(position..position + 1, MC.accent.alpha(0.35))
+                    .ring(MC.accent, 1.0),
+            );
+        }
+    }
     let editor = text_input(&s.editor, code_editor_text_style(s.preferences.preferences()))
         .key("snippet-editor")
         .label("Snippet editor")
@@ -27344,7 +27410,7 @@ fn settings_space(s: &State) -> El {
                 preferences.editor_wrap,
                 |s: &mut State| s.toggle_editor_wrap(),
             ))
-            .child(text("Prettier formatting and active-line/bracket matching controls are not ported yet.").font(type_::LABEL).color(MC.faint))
+            .child(text("Active-line highlighting is not ported yet.").font(type_::LABEL).color(MC.faint))
             .into(),
         7 => {
             let token_display = if s.generated_api_token.is_empty() {
