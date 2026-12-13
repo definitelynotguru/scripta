@@ -10305,9 +10305,10 @@ log: {log}"
             return;
         }
         let pty_system = portable_pty::native_pty_system();
+        let (rows, cols) = terminal_dimensions();
         let size = portable_pty::PtySize {
-            rows: 30,
-            cols: 110,
+            rows,
+            cols,
             pixel_width: 0,
             pixel_height: 0,
         };
@@ -10338,8 +10339,8 @@ log: {log}"
                 writer,
                 receiver,
                 parser: vt100::Parser::new(
-                    core::num::NonZeroU16::new(30).expect("terminal rows"),
-                    core::num::NonZeroU16::new(110).expect("terminal columns"),
+                    core::num::NonZeroU16::new(rows).expect("terminal rows"),
+                    core::num::NonZeroU16::new(cols).expect("terminal columns"),
                     0,
                 ),
             })
@@ -10391,6 +10392,21 @@ log: {log}"
     fn poll_http_terminal(&mut self) -> bool {
         let mut received = false;
         if let Some(session) = &mut self.http_terminal {
+            let (rows, cols) = terminal_dimensions();
+            let nz = |value: u16| core::num::NonZeroU16::new(value).expect("terminal dimensions");
+            if session.parser.screen().size() != (nz(rows), nz(cols)) {
+                let size = portable_pty::PtySize {
+                    rows,
+                    cols,
+                    pixel_width: 0,
+                    pixel_height: 0,
+                };
+                // xterm semantics: the master propagates TIOCSWINSZ+SIGWINCH so
+                // full-screen programs and shell line editing relayout.
+                if session._master.resize(size).is_ok() {
+                    session.parser.set_size(nz(rows), nz(cols));
+                }
+            }
             loop {
                 match session.receiver.try_recv() {
                     Ok(bytes) => {
@@ -26933,7 +26949,7 @@ fn http_devtools_panel(s: &State) -> El {
         })
         .collect::<Vec<_>>();
     let content: El = if s.http_devtools_tab == 1 {
-        let terminal_output = s
+        let terminal_lines = s
             .http_terminal
             .as_ref()
             .map(|session| {
@@ -26948,7 +26964,7 @@ fn http_devtools_panel(s: &State) -> El {
                     lines.pop();
                 }
                 if lines.is_empty() {
-                    "Terminal ready".to_owned()
+                    vec!["Terminal ready".to_owned()]
                 } else {
                     lines
                         .into_iter()
@@ -26958,13 +26974,9 @@ fn http_devtools_panel(s: &State) -> El {
                         .into_iter()
                         .rev()
                         .collect::<Vec<_>>()
-                        .join(
-                            "
-",
-                        )
                 }
             })
-            .unwrap_or_else(|| "Terminal starting…".into());
+            .unwrap_or_else(|| vec!["Terminal starting…".to_owned()]);
         col()
             .key("http-terminal-panel")
             .w_full()
@@ -27004,10 +27016,18 @@ fn http_devtools_panel(s: &State) -> El {
                         }
                         true
                     })
-                    .child(
-                        text(terminal_output)
-                            .font(type_::LABEL)
-                            .color(rgb(205, 214, 224)),
+                    .children(
+                        terminal_lines
+                            .iter()
+                            .enumerate()
+                            .map(|(index, line)| {
+                                text(if line.is_empty() { " ".into() } else { line.clone() })
+                                    .font(type_::LABEL.mono())
+                                    .color(rgb(205, 214, 224))
+                                    .key(format!("http-terminal-line-{index}"))
+                                    .into()
+                            })
+                            .collect::<Vec<El>>(),
                     ),
             )
             .child(
@@ -38563,6 +38583,16 @@ fn format_recorded_shortcut(ev: &KeyEvent) -> Option<String> {
 
 /// xterm.js-style key-to-byte translation for direct terminal input
 /// (upstream drives its PTY through xterm's own key handler).
+/// Terminal grid dimensions derived from the live window size: the dock spans
+/// the editor column (window minus the space rail and the two resizable
+/// sidebar columns) and mono advance is approximately 0.6em.
+fn terminal_dimensions() -> (u16, u16) {
+    let (width, _height) = load_window_size();
+    let chrome = 56.0 + 200.0 + 260.0 + 46.0;
+    let cols = (((width - chrome) / 7.2) as u16).clamp(40, 240);
+    (24, cols)
+}
+
 fn terminal_key_bytes(ev: &KeyEvent) -> Option<Vec<u8>> {
     let bytes: Vec<u8> = match &ev.key {
         Key::Text(text) => {
