@@ -29975,7 +29975,64 @@ fn tools_space(s: &State) -> El {
                                         .center_y()
                                         .child(text("OUTPUT").font(type_::SECTION).color(MC.faint)),
                                 )
-                                .child(
+                                .child(if s.tool_selected == 9 {
+                                    let mut hash_rows = col()
+                                        .key("tool-output-hash-rows")
+                                        .w_full()
+                                        .grow(1.0)
+                                        .min_h(0.0)
+                                        .px(10.0)
+                                        .py(8.0)
+                                        .gap(8.0);
+                                    for block in s.tool_output.text.split("\n\n") {
+                                        let Some((label, value)) = block.split_once(":\n") else {
+                                            continue;
+                                        };
+                                        let label = label.trim().to_string();
+                                        let value = value.trim().to_string();
+                                        if label.is_empty() || value.is_empty() {
+                                            continue;
+                                        }
+                                        let copy_value = value.clone();
+                                        let copy_key = format!("hash-copy-{}", label.replace(' ', "-").to_lowercase());
+                                        hash_rows = hash_rows.child(
+                                            row()
+                                                .key(format!("hash-row-{}", label.replace(' ', "-").to_lowercase()))
+                                                .w_full()
+                                                .center_y()
+                                                .gap(8.0)
+                                                .child(text(label).font(type_::LABEL).color(MC.faint))
+                                                .child(
+                                                    text(value)
+                                                        .font(type_::BODY.mono())
+                                                        .color(MC.text_strong)
+                                                        .grow(1.0)
+                                                        .min_w(0.0)
+                                                        .shrink()
+                                                        .wrap_anywhere(),
+                                                )
+                                                .child(
+                                                    row()
+                                                        .key(copy_key)
+                                                        .role("button")
+                                                        .label("Copy digest")
+                                                        .focusable(true)
+                                                        .h(22.0)
+                                                        .px(7.0)
+                                                        .center()
+                                                        .radius(4.0)
+                                                        .fill(MC.hover)
+                                                        .hover(MC.selected)
+                                                        .on_press(move |s: &mut State, tx: &mut Tx| {
+                                                            tx.copy(copy_value.clone());
+                                                            s.status = "Digest copied".into();
+                                                        })
+                                                        .child(text("Copy").font(type_::LABEL).color(MC.text)),
+                                                ),
+                                        );
+                                    }
+                                    hash_rows.into()
+                                } else {
                                     text_input(&s.tool_output, type_::BODY.mono())
                                         .key("tool-output")
                                         .label("Developer tool output")
@@ -29988,8 +30045,9 @@ fn tools_space(s: &State) -> El {
                                         .fill(MC.sidebar)
                                         .read_only(true)
                                         .return_inserts_newline(true)
-                                        .on_edit(|s: &mut State| &mut s.tool_output),
-                                ),
+                                        .on_edit(|s: &mut State| &mut s.tool_output)
+                                        .into()
+                                }),
                         ),
                 ),
         )
