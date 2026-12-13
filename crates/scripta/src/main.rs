@@ -2016,6 +2016,9 @@ struct State {
     drawing_eraser: bool,
     drawing_text_input: TextEdit,
     drawing_text_position: Option<[f32; 2]>,
+    drawing_selecting: bool,
+    drawing_selected_stroke: Option<usize>,
+    drawing_move_last: Option<[f32; 2]>,
     drawing_undo: Vec<Vec<scripta_core::DrawingStroke>>,
     drawing_redo: Vec<Vec<scripta_core::DrawingStroke>>,
     drawing_dirty: bool,
@@ -2697,6 +2700,9 @@ impl State {
             drawing_eraser: false,
             drawing_text_input: TextEdit::new(""),
             drawing_text_position: None,
+            drawing_selecting: false,
+            drawing_selected_stroke: None,
+            drawing_move_last: None,
             drawing_undo: Vec::new(),
             drawing_redo: Vec::new(),
             drawing_dirty: false,
@@ -7042,8 +7048,86 @@ Current vault context:
         self.mark_drawing_dirty(tx);
     }
 
+    fn drawing_hit_stroke(&self, x: f32, y: f32) -> Option<usize> {
+        const RADIUS: f32 = 12.0;
+        self.drawing_strokes.iter().enumerate().rev().find_map(|(index, stroke)| {
+            // closed shapes and text select from anywhere inside their bounding box,
+            // open strokes (line/arrow/freedraw) from proximity to their path points
+            if stroke.points.len() >= 2 {
+                let min_x = stroke.points.iter().map(|point| point[0]).fold(f32::INFINITY, f32::min);
+                let max_x = stroke.points.iter().map(|point| point[0]).fold(f32::NEG_INFINITY, f32::max);
+                let min_y = stroke.points.iter().map(|point| point[1]).fold(f32::INFINITY, f32::min);
+                let max_y = stroke.points.iter().map(|point| point[1]).fold(f32::NEG_INFINITY, f32::max);
+                let interior = matches!(
+                    stroke.kind,
+                    scripta_core::DrawingElementKind::Rectangle
+                        | scripta_core::DrawingElementKind::Diamond
+                        | scripta_core::DrawingElementKind::Ellipse
+                        | scripta_core::DrawingElementKind::Text
+                );
+                if interior && x >= min_x && x <= max_x && y >= min_y && y <= max_y {
+                    return Some(index);
+                }
+            }
+            stroke
+                .points
+                .iter()
+                .any(|point| (point[0] - x).powi(2) + (point[1] - y).powi(2) <= RADIUS * RADIUS)
+                .then_some(index)
+        })
+    }
+
     fn drawing_drag(&mut self, drag: &mut Drag, tx: &mut Tx) {
         if self.drawing_selected.is_none() {
+            return;
+        }
+        if self.drawing_selecting {
+            match drag.phase {
+                Phase::Down => {
+                    self.drawing_selected_stroke = self.drawing_hit_stroke(drag.x, drag.y);
+                    self.drawing_move_last = Some([drag.x, drag.y]);
+                    if self.drawing_selected_stroke.is_some() {
+                        self.drawing_snapshot();
+                    }
+                    tx.instant();
+                }
+                Phase::Move => {
+                    if let (Some(index), Some(last)) =
+                        (self.drawing_selected_stroke, self.drawing_move_last)
+                    {
+                        let delta = [drag.x - last[0], drag.y - last[1]];
+                        if delta[0].abs() > 0.01 || delta[1].abs() > 0.01 {
+                            if let Some(stroke) = self.drawing_strokes.get_mut(index) {
+                                for point in &mut stroke.points {
+                                    point[0] += delta[0];
+                                    point[1] += delta[1];
+                                }
+                            }
+                            self.drawing_move_last = Some([drag.x, drag.y]);
+                            tx.instant();
+                        }
+                    }
+                }
+                Phase::Up => {
+                    if self.drawing_selected_stroke.is_some()
+                        && self.drawing_move_last.is_some()
+                        && self
+                            .drawing_undo
+                            .last()
+                            .is_some_and(|snapshot| *snapshot != self.drawing_strokes)
+                    {
+                        self.mark_drawing_dirty(tx);
+                    } else if self
+                        .drawing_undo
+                        .last()
+                        .is_some_and(|snapshot| *snapshot == self.drawing_strokes)
+                        && self.drawing_selected_stroke.is_some()
+                    {
+                        self.drawing_undo.pop();
+                    }
+                    self.drawing_move_last = None;
+                }
+            }
             return;
         }
         if self.drawing_tool == scripta_core::DrawingElementKind::Text {
@@ -25670,6 +25754,7 @@ fn drawing_shape(
     strokes: &[scripta_core::DrawingStroke],
     current: &[[f32; 2]],
     current_kind: scripta_core::DrawingElementKind,
+    selected_stroke: Option<usize>,
 ) -> Shape {
     fn stroke_shape(shape: Shape, points: &[[f32; 2]], color: Color, arrow: bool) -> Shape {
         let mut shape = shape.stroke(points.to_vec(), 2.0, color);
@@ -25701,6 +25786,24 @@ fn drawing_shape(
             color,
             stroke.kind == scripta_core::DrawingElementKind::Arrow,
         );
+    }
+    if let Some(index) = selected_stroke
+        && let Some(stroke) = strokes.get(index)
+        && !stroke.points.is_empty()
+    {
+        let min_x = stroke.points.iter().map(|point| point[0]).fold(f32::INFINITY, f32::min) - 5.0;
+        let min_y = stroke.points.iter().map(|point| point[1]).fold(f32::INFINITY, f32::min) - 5.0;
+        let max_x = stroke.points.iter().map(|point| point[0]).fold(f32::NEG_INFINITY, f32::max) + 5.0;
+        let max_y = stroke.points.iter().map(|point| point[1]).fold(f32::NEG_INFINITY, f32::max) + 5.0;
+        let accent = rgb(105, 145, 214);
+        for (start, end) in [
+            ([min_x, min_y], [max_x, min_y]),
+            ([max_x, min_y], [max_x, max_y]),
+            ([max_x, max_y], [min_x, max_y]),
+            ([min_x, max_y], [min_x, min_y]),
+        ] {
+            shape = shape.line(start, end, 1.2, rune::LineCap::Butt, accent);
+        }
     }
     if current.len() >= 2 {
         shape = stroke_shape(
@@ -25852,6 +25955,7 @@ fn drawings_space(s: &State) -> El {
             &s.drawing_strokes,
             &s.drawing_current,
             s.drawing_tool,
+            s.drawing_selected_stroke.filter(|_| s.drawing_selecting),
         ))
         .key("drawing-canvas")
         .label("Drawing canvas")
@@ -25874,6 +25978,13 @@ fn drawings_space(s: &State) -> El {
             }
             if value.as_str() == "0" {
                 s.drawing_eraser = !s.drawing_eraser;
+                s.drawing_selecting = false;
+                return true;
+            }
+            if value.as_str() == "1" {
+                s.drawing_commit_text(tx);
+                s.drawing_selecting = true;
+                s.drawing_eraser = false;
                 return true;
             }
             let tool = match value.as_str() {
@@ -25891,6 +26002,7 @@ fn drawings_space(s: &State) -> El {
             }
             s.drawing_tool = tool;
             s.drawing_eraser = false;
+            s.drawing_selecting = false;
             true
         })
         .on_drag(|s: &mut State, drag: &mut Drag, tx: &mut Tx| s.drawing_drag(drag, tx))
@@ -25974,9 +26086,37 @@ fn drawings_space(s: &State) -> El {
                         .center_y()
                         .gap(8.0)
                         .child(drawing_title)
+                        .child(
+                            row()
+                                .key("drawing-tool-selection")
+                                .role("button")
+                                .label("Selection tool")
+                                .focusable(true)
+                                .w(26.0)
+                                .h(22.0)
+                                .center()
+                                .radius(4.0)
+                                .fill(if s.drawing_selecting {
+                                    MC.selected
+                                } else {
+                                    Color::TRANSPARENT
+                                })
+                                .hover(MC.hover)
+                                .on_press(|s: &mut State, tx: &mut Tx| {
+                                    s.drawing_commit_text(tx);
+                                    s.drawing_selecting = true;
+                                    s.drawing_eraser = false;
+                                })
+                                .child(icon(&icons::ARROW_RIGHT, 12.0).color(if s.drawing_selecting {
+                                    MC.accent
+                                } else {
+                                    MC.muted
+                                })),
+                        )
                         .child(drawing_tool_button(
                             scripta_core::DrawingElementKind::Freedraw,
-                            s.drawing_tool == scripta_core::DrawingElementKind::Freedraw,
+                            s.drawing_tool == scripta_core::DrawingElementKind::Freedraw
+                                && !s.drawing_selecting,
                             "freedraw",
                             "Draw",
                             &icons::PEN_TOOL,

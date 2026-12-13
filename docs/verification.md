@@ -390,3 +390,7 @@ The update pipeline is real end-to-end: v0.1.0 is published on GitHub releases w
 ## Editor active-line highlight proof
 
 `fixtures/scripts/editor-active-line-flow.json` focuses the snippet editor with `editorHighlightLine` seeded on; pixel-diffing the capture against an identical run with the preference off isolates exactly one shaded line band (rows 193–211 in the editor) — the caret line. The toggle lives in Settings → Editor → Highlight active line and defaults off, matching massCode's `editor.code.highlightLine` default `false`. Documented limitation: the highlight covers the line's text extent rather than the full editor width like CodeMirror's `cm-activeLine` line decoration.
+
+## Drawing selection/move proof
+
+`fixtures/scripts/drawing-move-flow.json` draws a rectangle, activates the selection tool (`1` or the toolbar button), and drags the shape by +150/+100; the vault file then holds coordinates exactly +150/+100 from a baseline run ((140,156) → (290,256)), verifying hit-test, translation, and persistence end-to-end. `docs/assets/drawing-move.png` shows the moved element with its accent selection bbox. Closed shapes and text hit-test by bbox interior, open strokes by 12px path proximity; moving snapshots undo first, and a no-movement click just selects without dirtying the file.
