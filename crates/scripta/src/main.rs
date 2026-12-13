@@ -2006,6 +2006,19 @@ struct TaskCleanupReceiptEntry {
     undone: bool,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ToastKind {
+    Success,
+    Error,
+    Warning,
+    Info,
+}
+struct Toast {
+    id: u64,
+    kind: ToastKind,
+    message: String,
+    expires_at_ms: u64,
+}
 fn app_now_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -2205,6 +2218,8 @@ struct State {
     http_terminal: Option<HttpTerminalSession>,
     http_terminal_input: TextEdit,
     http_cookie_dialog_open: bool,
+    toasts: Vec<Toast>,
+    next_toast_id: u64,
     http_cookie_query: TextEdit,
     http_cookie_edit_index: Option<usize>,
     http_cookie_raw_edit: TextEdit,
@@ -2919,6 +2934,8 @@ impl State {
             http_terminal: None,
             http_terminal_input: TextEdit::new(""),
             http_cookie_dialog_open: false,
+            toasts: Vec::new(),
+            next_toast_id: 1,
             http_cookie_query: TextEdit::new(""),
             http_cookie_edit_index: None,
             http_cookie_raw_edit: TextEdit::new(""),
@@ -8285,6 +8302,28 @@ Current vault context:
         self.tool_output.replace_text(output);
     }
 
+    /// massCode's sonner surface: success toasts live 3s, errors 8s, the rest
+    /// 5s; duplicates replace themselves and at most three are visible.
+    fn toast(&mut self, kind: ToastKind, message: impl Into<String>) {
+        let message = message.into();
+        let duration = match kind {
+            ToastKind::Success => 3000,
+            ToastKind::Error => 8000,
+            _ => 5000,
+        };
+        self.toasts.retain(|toast| toast.message != message);
+        let id = self.next_toast_id;
+        self.next_toast_id += 1;
+        self.toasts.push(Toast {
+            id,
+            kind,
+            message,
+            expires_at_ms: app_now_ms() + duration,
+        });
+        while self.toasts.len() > 3 {
+            self.toasts.remove(0);
+        }
+    }
     fn open_http_import_dialog(&mut self) {
         self.http_import_dialog = Some(HttpImportDialogState::default());
         self.status = "Choose HTTP import files".into();
@@ -14100,12 +14139,14 @@ fn snippet_row(s: &State, index: usize) -> El {
                             && let Some(fragment) = snippet.fragments.first()
                         {
                             tx.copy(fragment.value.clone());
+                            s.toast(ToastKind::Success, "Copied to clipboard");
                             s.status = "Snippet copied".into();
                         }
                     }
                     Some("copy-link") => {
                         if let Some(snippet) = s.selected() {
                             tx.copy(format!("masscode://goto?snippetId={}", snippet.id));
+                            s.toast(ToastKind::Success, "Copied to clipboard");
                             s.status = "Snippet link copied".into();
                         }
                     }
@@ -17168,10 +17209,12 @@ fn note_row(s: &State, note: &Note) -> El {
                     }
                     Some("reveal") => s.reveal_note_in_file_manager(id),
                     Some("copy") => {
+                        s.toast(ToastKind::Success, "Copied to clipboard");
                         tx.copy(note_content.clone());
                         s.status = "Note copied".into();
                     }
                     Some("copy-link") => {
+                        s.toast(ToastKind::Success, "Copied to clipboard");
                         tx.copy(format!("masscode://goto?noteId={id}"));
                         s.status = "Note link copied".into();
                     }
@@ -22594,6 +22637,7 @@ fn http_request_sidebar_row(s: &State, request: &HttpRequest, depth: f32) -> El 
                                 request, &variables, automatic,
                             ) {
                                 Ok(command) => {
+                                    s.toast(ToastKind::Success, "Copied to clipboard");
                                     tx.copy(command);
                                     s.status = "cURL command copied".into();
                                 }
@@ -22603,6 +22647,7 @@ fn http_request_sidebar_row(s: &State, request: &HttpRequest, depth: f32) -> El 
                     }
                     Some("copy-link") => {
                         let link = format!("masscode://goto?httpRequestId={id}");
+                        s.toast(ToastKind::Success, "Copied to clipboard");
                         tx.copy(link);
                         s.status = "Request link copied".into();
                     }
@@ -25486,6 +25531,7 @@ fn http_detail(s: &State) -> El {
                         if copy_content.is_empty() {
                             s.status = "No request preview to copy".into();
                         } else {
+                            s.toast(ToastKind::Success, "Copied to clipboard");
                             tx.copy(copy_content.clone());
                             s.status = "Request preview copied".into();
                         }
@@ -25616,6 +25662,7 @@ fn http_detail(s: &State) -> El {
                             .fill(MC.hover)
                             .hover(MC.selected)
                             .on_press(move |s: &mut State, tx: &mut Tx| {
+                                s.toast(ToastKind::Success, "Copied to clipboard");
                                 tx.copy(copied.clone());
                                 s.status = "Response copied".into();
                             })
@@ -26801,6 +26848,7 @@ fn http_devtools_panel(s: &State) -> El {
                             .fill(MC.hover)
                             .hover(MC.selected)
                             .on_press(move |s: &mut State, tx: &mut Tx| {
+                                s.toast(ToastKind::Success, "Copied to clipboard");
                                 tx.copy(copied.clone());
                                 s.status = "HTTP console copied".into();
                             })
@@ -29731,6 +29779,7 @@ fn settings_space(s: &State) -> El {
                         .fill(MC.hover)
                         .hover(MC.selected)
                         .on_press(|s: &mut State, tx: &mut Tx| {
+                            s.toast(ToastKind::Success, "Copied to clipboard");
                             tx.copy(s.generated_api_token.clone());
                             s.status = "API integration token copied".into();
                         })
@@ -31091,6 +31140,7 @@ fn tools_space(s: &State) -> El {
                                 .fill(MC.hover)
                                 .hover(MC.selected)
                                 .on_press(|s: &mut State, tx: &mut Tx| {
+                                    s.toast(ToastKind::Success, "Copied to clipboard");
                                     tx.copy(s.tool_output.text.clone());
                                     s.status = "Tool output copied".into();
                                 })
@@ -31320,6 +31370,7 @@ fn tools_space(s: &State) -> El {
                                                         .fill(MC.hover)
                                                         .hover(MC.selected)
                                                         .on_press(move |s: &mut State, tx: &mut Tx| {
+                                                            s.toast(ToastKind::Success, "Copied to clipboard");
                                                             tx.copy(copy_value.clone());
                                                             s.status = "Digest copied".into();
                                                         })
@@ -31612,6 +31663,7 @@ fn math_space(s: &State) -> El {
                 .help(if output.is_empty() { "" } else { "Copy result" })
                 .on_press(move |s: &mut State, tx: &mut Tx| {
                     if !copy_output.is_empty() {
+                        s.toast(ToastKind::Success, "Copied to clipboard");
                         tx.copy(copy_output.clone());
                         s.status = "Math result copied".into();
                     }
@@ -31676,6 +31728,7 @@ fn math_space(s: &State) -> El {
                     .cursor(Cursor::Pointer)
                     .help("Copy total")
                     .on_press(move |s: &mut State, tx: &mut Tx| {
+                        s.toast(ToastKind::Success, "Copied to clipboard");
                         tx.copy(total_copy.clone());
                         s.status = "Math total copied".into();
                     })
@@ -33029,6 +33082,7 @@ fn json_node_dialog_overlay(s: &State, window_width: f32, window_height: f32) ->
                         .fill(MC.hover)
                         .hover(MC.border)
                         .on_press(|s: &mut State, tx: &mut Tx| {
+                            s.toast(ToastKind::Success, "Copied to clipboard");
                             tx.copy(s.json_node_dialog_edit.text.clone());
                             s.status = "JSON node content copied".into();
                         })
@@ -36101,6 +36155,9 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     if let Some(confirmation) = confirmation_overlay(s, window_width, window_height) {
         overlays.push(confirmation);
     }
+    if let Some(toasts) = toast_overlay(s, window_width, window_height) {
+        overlays.push(toasts);
+    }
     if let Some(request) = &s.popup_menu {
         let _ = Menu::from_popup_menu(
             "masscode-popup-menu",
@@ -36117,6 +36174,85 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     })
 }
 
+fn toast_overlay(s: &State, window_width: f32, window_height: f32) -> Option<El> {
+    if s.toasts.is_empty() {
+        return None;
+    }
+    let success = MC.success;
+    let danger = MC.danger;
+    let warning = rgb(226, 192, 90);
+    let mut stack = col().key("toast-stack").w(356.0).gap(8.0);
+    for toast in &s.toasts {
+        let accent_color = match toast.kind {
+            ToastKind::Success => success,
+            ToastKind::Error => danger,
+            ToastKind::Warning => warning,
+            ToastKind::Info => MC.muted,
+        };
+        let glyph = match toast.kind {
+            ToastKind::Success => "\u{2713}",
+            ToastKind::Error => "\u{2715}",
+            ToastKind::Warning => "\u{26a0}",
+            ToastKind::Info => "\u{2139}",
+        };
+        let id = toast.id;
+        stack = stack.child(
+            row()
+                .key(format!("toast-{id}"))
+                .role("alert")
+                .label(toast.message.clone())
+                .w_full()
+                .px(12.0)
+                .py(10.0)
+                .gap(8.0)
+                .center_y()
+                .radius(6.0)
+                .fill(MC.list)
+                .border(1.0, accent_color.alpha(0.25))
+                .child(text(glyph).font(type_::BODY).color(accent_color))
+                .child(
+                    col()
+                        .w(0.0)
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .child(text(toast.message.clone()).font(type_::LABEL).color(MC.text)),
+                )
+                .child(
+                    row()
+                        .key(format!("toast-close-{id}"))
+                        .role("button")
+                        .label("Dismiss notification")
+                        .focusable(true)
+                        .w(18.0)
+                        .h(18.0)
+                        .center()
+                        .radius(4.0)
+                        .hover(MC.hover)
+                        .on_press(move |s: &mut State, _: &mut Tx| {
+                            s.toasts.retain(|toast| toast.id != id);
+                        })
+                        .child(text("\u{00d7}").font(type_::LABEL).color(MC.faint)),
+                ),
+        );
+    }
+    Some(
+        row()
+            .key("toast-layer")
+            .absolute(0.0, 0.0)
+            .w(window_width)
+            .h(window_height)
+            .child(spacer())
+            .child(
+                col()
+                    .w(356.0)
+                    .pr(16.0)
+                    .pb(16.0)
+                    .child(spacer())
+                    .child(stack),
+            )
+            .into(),
+    )
+}
 fn ai_panel_overlay(s: &State, window_width: f32, window_height: f32) -> Option<El> {
     if !s.ai_panel_open {
         return None;
@@ -37056,6 +37192,7 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         }
     }
     tx.wake_at(clock + 1.0);
+    s.toasts.retain(|toast| toast.expires_at_ms > app_now_ms());
     if clock >= s.watch_next_check {
         s.watch_next_check = clock + 1.0;
         if !s.dirty && !s.note_dirty {
@@ -37994,9 +38131,11 @@ fn menu_toggle_hide_completed(s: &mut State, _: &mut Tx) {
 
 fn menu_copy_snippet(s: &mut State, tx: &mut Tx) {
     if s.active_space == Space::Code && s.selected_snippet.is_some() {
+        s.toast(ToastKind::Success, "Copied to clipboard");
         tx.copy(s.editor.text.clone());
         s.status = "Fragment content copied".into();
     } else if s.active_space == Space::Notes && s.selected_note.is_some() {
+        s.toast(ToastKind::Success, "Copied to clipboard");
         tx.copy(s.note_editor.text.clone());
         s.status = "Note content copied".into();
     }
