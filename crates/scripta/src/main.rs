@@ -26936,12 +26936,34 @@ fn http_devtools_panel(s: &State) -> El {
             .child(
                 col()
                     .key("http-terminal-output")
+                    .role("textbox")
+                    .label("Terminal output — type to send input")
+                    .focusable(true)
+                    .focus_on_press()
                     .w_full()
                     .grow(1.0)
                     .px(7.0)
                     .py(5.0)
                     .radius(4.0)
                     .fill(rgb(15, 18, 22))
+                    .on_key(|s: &mut State, ev: &KeyEvent, _: &mut Tx| {
+                        // Direct terminal input, upstream's xterm model: keystrokes
+                        // land in the PTY as bytes while the terminal has focus.
+                        let Some(bytes) = terminal_key_bytes(ev) else {
+                            return false;
+                        };
+                        s.start_http_terminal();
+                        if let Some(session) = &mut s.http_terminal {
+                            let write_result = session
+                                .writer
+                                .write_all(&bytes)
+                                .and_then(|()| session.writer.flush());
+                            if write_result.is_err() {
+                                s.status = "Terminal write failed".into();
+                            }
+                        }
+                        true
+                    })
                     .child(
                         text(terminal_output)
                             .font(type_::LABEL)
@@ -38393,7 +38415,53 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     false
 }
 
+/// xterm.js-style key-to-byte translation for direct terminal input
+/// (upstream drives its PTY through xterm's own key handler).
+fn terminal_key_bytes(ev: &KeyEvent) -> Option<Vec<u8>> {
+    let bytes: Vec<u8> = match &ev.key {
+        Key::Text(text) => {
+            if ev.mods.cmd {
+                // ctrl+printable: control byte (Linux/Windows cmd == ctrl)
+                let ch = text.chars().next()?.to_ascii_lowercase();
+                if ch.is_ascii_lowercase() {
+                    vec![(ch as u8) - b'a' + 1]
+                } else {
+                    return None;
+                }
+            } else {
+                text.as_bytes().to_vec()
+            }
+        }
+        Key::Command(ch) => {
+            let ch = ch.to_ascii_lowercase();
+            if ch.is_ascii_lowercase() {
+                vec![(ch as u8) - b'a' + 1]
+            } else {
+                return None;
+            }
+        }
+        Key::Enter => b"\r".to_vec(),
+        Key::Backspace => vec![0x7f],
+        Key::Tab => b"\t".to_vec(),
+        Key::Escape => vec![0x1b],
+        Key::Delete => b"\x1b[3~".to_vec(),
+        Key::Up => b"\x1b[A".to_vec(),
+        Key::Down => b"\x1b[B".to_vec(),
+        Key::Right => b"\x1b[C".to_vec(),
+        Key::Left => b"\x1b[D".to_vec(),
+        Key::Home => b"\x1b[H".to_vec(),
+        Key::End => b"\x1b[F".to_vec(),
+        Key::PageUp => b"\x1b[5~".to_vec(),
+        Key::PageDown => b"\x1b[6~".to_vec(),
+        _ => return None,
+    };
+    Some(bytes)
+}
+
 fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if std::env::var_os("SCRIPTA_KEY_DEBUG").is_some() {
+        eprintln!("winkey: {:?}", ev.key);
+    }
     if s.command_palette_open {
         let len = s.command_palette_results().len();
         match ev.key {
