@@ -2445,6 +2445,8 @@ struct State {
     note_inspector_width: f32,
     notes_workspace_width: f32,
     selected_folder: Option<Id>,
+    selected_folders: Vec<Id>,
+    last_selected_folder: Option<Id>,
     selected_tag: Option<Id>,
     selected_snippet: Option<Id>,
     selected_snippets: Vec<Id>,
@@ -3194,6 +3196,8 @@ impl State {
             note_inspector_width: 300.0,
             notes_workspace_width: 1180.0,
             selected_folder: None,
+            selected_folders: Vec::new(),
+            last_selected_folder: None,
             selected_tag: None,
             selected_snippet: None,
             selected_snippets: Vec::new(),
@@ -3275,6 +3279,8 @@ impl State {
         state.selected_folder = persisted
             .selected_folder
             .filter(|id| state.vault.folders().iter().any(|folder| folder.id == *id));
+        state.selected_folders = state.selected_folder.into_iter().collect();
+        state.last_selected_folder = state.selected_folder;
         state.selected_tag = persisted
             .selected_tag
             .filter(|id| state.vault.tags().iter().any(|tag| tag.id == *id));
@@ -3501,20 +3507,88 @@ impl State {
     fn select_library(&mut self, mode: LibraryMode) {
         self.library_mode = mode;
         self.selected_folder = None;
+        self.selected_folders.clear();
+        self.last_selected_folder = None;
         self.selected_tag = None;
         self.refresh_visible();
     }
 
     fn select_folder(&mut self, id: Id) {
         self.selected_folder = Some(id);
+        self.selected_folders = vec![id];
+        self.last_selected_folder = Some(id);
         self.selected_tag = None;
         self.library_mode = LibraryMode::All;
         self.refresh_visible();
     }
 
+    /// Upstream useFolders semantics: shift-click ranges over the flattened
+    /// visible tree from the last-selected anchor, ctrl/cmd-click toggles,
+    /// plain click selects single. `selected_folder` stays the first id in
+    /// tree order (upstream `state.folderId = orderedSelection[0]`).
+    fn select_folder_click(&mut self, id: Id, tx: &mut Tx) {
+        let mods = tx.mods();
+        let flat = self.visible_folder_ids();
+        if mods.shift {
+            let anchor = self
+                .last_selected_folder
+                .or(self.selected_folder)
+                .unwrap_or(id);
+            let start = flat.iter().position(|folder| *folder == anchor).unwrap_or_default();
+            let end = flat.iter().position(|folder| *folder == id).unwrap_or(start);
+            let (start, end) = if start <= end { (start, end) } else { (end, start) };
+            self.selected_folders = flat[start..=end].to_vec();
+        } else if mods.cmd {
+            if self.selected_folders.contains(&id) {
+                self.selected_folders.retain(|selected| *selected != id);
+            } else {
+                self.selected_folders.push(id);
+            }
+            self.last_selected_folder = Some(id);
+        } else {
+            self.selected_folders = vec![id];
+            self.last_selected_folder = Some(id);
+        }
+        if self.selected_folders.is_empty() {
+            self.selected_folder = None;
+        } else {
+            // tree-order the selection and take the first as primary
+            self.selected_folders
+                .sort_by_key(|folder| flat.iter().position(|id| id == folder).unwrap_or(usize::MAX));
+            // upstream: state.folderId = orderedSelection[0]
+            self.selected_folder = self.selected_folders.first().copied();
+        }
+        self.selected_tag = None;
+        self.library_mode = LibraryMode::All;
+        self.refresh_visible();
+    }
+
+    /// The flattened visible folder tree in render order (respecting expansion).
+    fn visible_folder_ids(&self) -> Vec<Id> {
+        fn walk(vault: &scripta_core::Vault, parent: Option<Id>, out: &mut Vec<Id>) {
+            let mut folders = vault
+                .folders()
+                .iter()
+                .filter(|folder| folder.parent_id == parent)
+                .collect::<Vec<_>>();
+            folders.sort_by_key(|folder| folder.order_index);
+            for folder in folders {
+                out.push(folder.id);
+                if folder.is_open == 1 {
+                    walk(vault, Some(folder.id), out);
+                }
+            }
+        }
+        let mut out = Vec::new();
+        walk(&self.vault, None, &mut out);
+        out
+    }
+
     fn select_tag(&mut self, id: Id) {
         self.selected_tag = Some(id);
         self.selected_folder = None;
+        self.selected_folders.clear();
+        self.last_selected_folder = None;
         self.library_mode = LibraryMode::All;
         self.refresh_visible();
     }
@@ -4071,6 +4145,58 @@ impl State {
             .filter(|id| *id != target_id)
             .collect::<Vec<_>>();
         if moving.is_empty() {
+            return;
+        }
+        // Never move a folder into its own subtree: the parent chain would
+        // cycle and tree walks would never terminate. Upstream disables such
+        // drop targets during hover; treating the drop as a no-op is the
+        // net-effect equivalent.
+        let descendants_of = |root: Id| {
+            let mut out = Vec::new();
+            let mut stack = vec![root];
+            while let Some(current) = stack.pop() {
+                for child in self.vault
+                    .folders()
+                    .iter()
+                    .filter(|folder| folder.parent_id == Some(current))
+                {
+                    out.push(child.id);
+                    stack.push(child.id);
+                }
+            }
+            out
+        };
+        if moving
+            .iter()
+            .any(|id| descendants_of(*id).contains(&target_id))
+        {
+            self.status = "Cannot move a folder into its own subfolder".into();
+            return;
+        }
+        // Never move a folder into its own subtree: the parent chain would
+        // cycle and tree walks would never terminate. Upstream disables such
+        // drop targets during hover; treating the drop as a no-op is the
+        // net-effect equivalent.
+        let descendants_of = |root: Id| {
+            let mut out = Vec::new();
+            let mut stack = vec![root];
+            while let Some(current) = stack.pop() {
+                for child in self.notes
+                    .folders()
+                    .iter()
+                    .filter(|folder| folder.parent_id == Some(current))
+                {
+                    out.push(child.id);
+                    stack.push(child.id);
+                }
+            }
+            out
+        };
+        if moving
+            .iter()
+            .any(|id| descendants_of(*id).contains(&target_id))
+        {
+            self.status = "Cannot move a folder into its own subfolder".into();
             return;
         }
         let destination_parent = match position {
@@ -13770,7 +13896,8 @@ fn folder_context_menu(name: &str, default_language: &str, has_custom_icon: bool
 fn folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32) -> El {
     let id = folder.id;
     let name = folder.name.clone();
-    let selected = s.selected_folder == Some(id);
+    let selected = s.selected_folder == Some(id)
+        || (s.selected_folders.len() > 1 && s.selected_folders.contains(&id));
     let color = folder_color(&name);
     let editing = s.editing_folder == Some(id);
     let has_children = s
@@ -13927,14 +14054,22 @@ fn folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32) -> E
             };
             s.move_folders_relative(&drag.0, id, position);
         })
-        .on_drag_payload(move |_: &State| {
-            Some(DragPayload::tagged(
-                "masscode/folders",
-                FolderDrag(vec![id]),
-            ))
+        .on_drag_payload(move |s: &State| {
+            // upstream: dragging a row inside a multi-selection drags all of
+            // them in tree order; dragging outside it drags just that row
+            let ids = if s.selected_folders.len() > 1 && s.selected_folders.contains(&id) {
+                s.selected_folders.clone()
+            } else {
+                vec![id]
+            };
+            Some(DragPayload::tagged("masscode/folders", FolderDrag(ids)))
         })
-        .drag_preview_label(name.clone())
-        .on_press(move |s: &mut State, _: &mut Tx| s.select_folder(id))
+        .drag_preview_label(if s.selected_folders.len() > 1 && s.selected_folders.contains(&id) {
+            format!("{name}  {}", s.selected_folders.len())
+        } else {
+            name.clone()
+        })
+        .on_press(move |s: &mut State, tx: &mut Tx| s.select_folder_click(id, tx))
         .on_double_press(move |s: &mut State, tx: &mut Tx| {
             if let Some(folder) = s
                 .vault
