@@ -1480,6 +1480,7 @@ struct HttpExecutionInput {
     collection_variables: BTreeMap<String, String>,
     subjects: Vec<(String, (String, String))>,
     trusted: bool,
+    cancel: Option<Arc<AtomicBool>>,
     post_response_order: String,
 }
 
@@ -1491,6 +1492,7 @@ fn execute_http_job(
     Vec<(String, http_scripts::HttpScriptExecution)>,
     BTreeMap<String, String>,
 ) {
+    let cancel_flag = input.cancel.clone();
     let request = input.request;
     let mut script_runs = Vec::new();
     let mut variables = input.variables;
@@ -1571,6 +1573,11 @@ fn execute_http_job(
         ));
         script_failed = true;
     }
+    let cancelled = || {
+        cancel_flag
+            .as_ref()
+            .is_some_and(|flag| flag.load(std::sync::atomic::Ordering::Relaxed))
+    };
     let result = if script_failed {
         (
             HttpResponseSnapshot {
@@ -1584,6 +1591,21 @@ fn execute_http_job(
             String::new(),
             0,
         )
+    } else if cancelled() {
+        // massCode's AbortController semantics: the user-facing outcome is
+        // a cancelled request, not a partial response
+        (
+            HttpResponseSnapshot {
+                status: None,
+                headers: Vec::new(),
+                body: String::new(),
+                body_kind: "text".into(),
+                truncated: false,
+                error: Some("CANCELLED".into()),
+            },
+            String::new(),
+            0,
+        )
     } else {
         execute_http_request_with_cookie_control(
             &request,
@@ -1592,8 +1614,9 @@ fn execute_http_job(
             input.cookies_enabled,
         )
     };
+    let skip_post = cancelled();
     let evaluation = evaluate_http_runtime(request.runtime.as_ref(), &result.0, result.2);
-    if !script_failed {
+    if !script_failed && !skip_post {
         for (name, value) in &evaluation.values {
             variables.insert(name.clone(), value.clone());
         }
@@ -1853,6 +1876,7 @@ struct State {
     http_response_size_bytes: Option<u64>,
     http_runtime_evaluation: Option<HttpRuntimeEvaluation>,
     http_response_receiver: Option<std::sync::mpsc::Receiver<HttpJobResult>>,
+    http_cancel: Option<Arc<AtomicBool>>,
     update_receiver: Option<std::sync::mpsc::Receiver<UpdateCheckResult>>,
     semantic_sender: Option<std::sync::mpsc::Sender<SemanticJob>>,
     semantic_event_receiver: Option<std::sync::mpsc::Receiver<SemanticEvent>>,
@@ -2502,6 +2526,7 @@ impl State {
             http_response_size_bytes: None,
             http_runtime_evaluation: None,
             http_response_receiver: None,
+            http_cancel: None,
             update_receiver: None,
             semantic_sender: None,
             semantic_event_receiver: None,
@@ -7424,6 +7449,7 @@ Current vault context:
         {
             environment.insert(key, value);
         }
+        let cancel = Arc::new(AtomicBool::new(false));
         let mut jobs = Vec::new();
         for request in prepared_requests {
             let collection = self
@@ -7466,6 +7492,7 @@ Current vault context:
                 collection_variables,
                 subjects,
                 trusted,
+                cancel: Some(cancel.clone()),
                 post_response_order,
             };
             jobs.push(input);
@@ -9936,6 +9963,16 @@ log: {log}"
         self.http_ws_dropped = 0;
     }
 
+    fn cancel_http_request(&mut self) {
+        if let Some(flag) = self.http_cancel.take() {
+            flag.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        // abandon the worker: its late result is discarded through the dropped
+        // receiver, so the UI can fire new requests immediately
+        self.http_response_receiver = None;
+        self.status = "Request cancelled".into();
+    }
+
     fn send_http_request(&mut self) {
         if self.http_dirty {
             self.save_http_current();
@@ -10006,6 +10043,8 @@ log: {log}"
         let cookie_scope = self.root.to_string_lossy().into_owned();
         let cookies_enabled =
             scripta_core::http_cookies_enabled(&cookie_scope, &request.id.to_string());
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.http_cancel = Some(cancel.clone());
         let (sender, receiver) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let request = effective_request.clone();
@@ -10018,6 +10057,7 @@ log: {log}"
                 collection_variables,
                 subjects,
                 trusted,
+                cancel: Some(cancel),
                 post_response_order,
             };
             let (result, evaluation, script_runs, _) = execute_http_job(input);
@@ -22116,6 +22156,8 @@ fn http_detail(s: &State) -> El {
                 .on_press(move |s: &mut State, _: &mut Tx| {
                     if is_websocket {
                         s.toggle_http_websocket();
+                    } else if s.http_response_receiver.is_some() {
+                        s.cancel_http_request();
                     } else {
                         s.send_http_request();
                     }
@@ -22128,6 +22170,8 @@ fn http_detail(s: &State) -> El {
                         } else {
                             "Connect"
                         }
+                    } else if s.http_response_receiver.is_some() {
+                        "Cancel"
                     } else {
                         "Send"
                     })
@@ -32874,6 +32918,7 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         received
     {
         s.http_response_receiver = None;
+        s.http_cancel = None;
         let secret_values = s.active_http_secret_values();
         let mut history_request = request.clone();
         let mut history_url = final_url.clone();
