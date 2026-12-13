@@ -1583,6 +1583,48 @@ enum LayoutMode {
 
 static WINDOW_SIZE_BITS: AtomicU64 = AtomicU64::new(0);
 
+type SavedPlacementTuple = (
+    (i32, i32),
+    (u32, u32),
+    f64,
+    bool,
+    bool,
+    Option<((i32, i32), (u32, u32))>,
+);
+
+static LATEST_PLACEMENT: std::sync::Mutex<Option<SavedPlacementTuple>> = std::sync::Mutex::new(None);
+
+fn default_vault_root() -> PathBuf {
+    std::env::var_os("MASSCODE_VAULT")
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME").map(|home| {
+                PathBuf::from(home)
+                    .join(".local")
+                    .join("share")
+                    .join("scripta")
+                    .join("markdown-vault")
+            })
+        })
+        .unwrap_or_else(|| PathBuf::from("masscode-vault"))
+}
+
+fn encode_placement(p: rune::WindowPlacement) -> SavedPlacementTuple {
+    (p.position, p.content_size, p.scale, p.maximized, p.full_screen, p.restore)
+}
+
+fn decode_placement(s: SavedPlacementTuple) -> rune::WindowPlacement {
+    rune::WindowPlacement {
+        position: s.0,
+        content_size: s.1,
+        scale: s.2,
+        maximized: s.3,
+        full_screen: s.4,
+        restore: s.5,
+        ..rune::WindowPlacement::default()
+    }
+}
+
 fn store_window_size(size: (f32, f32)) {
     let bits = ((size.0.to_bits() as u64) << 32) | size.1.to_bits() as u64;
     WINDOW_SIZE_BITS.store(bits, Ordering::Relaxed);
@@ -1608,6 +1650,17 @@ struct PersistedUi {
     sidebar_width: Option<f32>,
     list_width: Option<f32>,
     window_size: Option<(f32, f32)>,
+    /// upstream's windowBounds+isMaximized persistence: the full placement
+    /// tuple in rune's SavedPlacement shape (position, content size, scale,
+    /// maximized, full screen, restore frame)
+    window_placement: Option<(
+        (i32, i32),
+        (u32, u32),
+        f64,
+        bool,
+        bool,
+        Option<((i32, i32), (u32, u32))>,
+    )>,
     note_inspector_width: Option<f32>,
     http_devtools_height: Option<f32>,
     selected_folder: Option<Id>,
@@ -2452,6 +2505,7 @@ struct State {
     http_layout_mode: LayoutMode,
     sidebar_width: f32,
     restore_window_size: Option<(f32, f32)>,
+    last_flushed_placement: Option<SavedPlacementTuple>,
     window_size_restored: bool,
     watch_fingerprint: u64,
     watch_next_check: f64,
@@ -2731,18 +2785,7 @@ fn move_note_outline_section(
 impl State {
     fn open() -> Self {
         let (write_sender, write_receiver) = std::sync::mpsc::channel::<AiWriteRequest>();
-        let root = std::env::var_os("MASSCODE_VAULT")
-            .map(PathBuf::from)
-            .or_else(|| {
-                std::env::var_os("HOME").map(|home| {
-                    PathBuf::from(home)
-                        .join(".local")
-                        .join("share")
-                        .join("scripta")
-                        .join("markdown-vault")
-                })
-            })
-            .unwrap_or_else(|| PathBuf::from("masscode-vault"));
+        let root = default_vault_root();
         let vault = Vault::open(&root).unwrap_or_else(|error| {
             panic!(
                 "could not open Markdown Vault at {}: {error}",
@@ -3210,6 +3253,7 @@ impl State {
             http_layout_mode: persisted.http_layout_mode.unwrap_or_default(),
             sidebar_width: 200.0,
             restore_window_size: None,
+            last_flushed_placement: None,
             window_size_restored: false,
             watch_fingerprint: 0,
             watch_next_check: 0.0,
@@ -3274,7 +3318,9 @@ impl State {
             state.library_mode = mode;
         }
         state.sidebar_hidden = persisted.sidebar_hidden;
-        if let Some(size) = persisted.window_size {
+        if persisted.window_placement.is_none()
+            && let Some(size) = persisted.window_size
+        {
             state.restore_window_size = Some(size);
         }
         state.watch_fingerprint = vault_fingerprint(&state.root);
@@ -3416,6 +3462,10 @@ impl State {
             sidebar_width: Some(self.sidebar_width),
             list_width: Some(self.list_width),
             window_size: Some(load_window_size()),
+            window_placement: LATEST_PLACEMENT
+                .lock()
+                .ok()
+                .and_then(|placement| *placement),
             note_inspector_width: Some(self.note_inspector_width),
             http_devtools_height: Some(self.http_devtools_height),
             selected_folder: self.selected_folder,
@@ -38493,6 +38543,13 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         }
     }
     tx.wake_at(clock + 1.0);
+    let current_placement = LATEST_PLACEMENT.lock().ok().and_then(|slot| *slot);
+    if current_placement != s.last_flushed_placement {
+        s.last_flushed_placement = current_placement;
+        // placement-only changes persist within a second rather than waiting
+        // for the next user action, upstream's close-time save made continuous
+        s.persist_ui();
+    }
     s.toasts.retain(|toast| toast.expires_at_ms > app_now_ms());
     if clock >= s.watch_next_check {
         s.watch_next_check = clock + 1.0;
@@ -40305,7 +40362,7 @@ fn main() {
     if !scripted && !rune::single_instance(APP_ID) {
         return;
     }
-    rune::run_windows(|_displays| {
+    rune::run_windows(move |_displays| {
         let main_app = rune::App::new(AppSpec::<State> {
             scenes: &[("demo", seed_demo)],
             setup: Some(setup),
@@ -40321,7 +40378,27 @@ fn main() {
             s.navigate_deep_link(url, tx);
         })
         .on_close_request(close_request)
-        .on_quit_request(quit_request);
+        .on_quit_request(quit_request)
+        // upstream's windowBounds+isMaximized persistence: moves/resizes and
+        // maximized state record continuously and flush through persist_ui.
+        .on_placement(|_: &mut State, placement: rune::WindowPlacement, _: &mut Tx| {
+            if let Ok(mut slot) = LATEST_PLACEMENT.lock() {
+                *slot = Some(encode_placement(placement));
+            }
+            false
+        });
+    let main_app = if scripted {
+        main_app
+    } else {
+        let persisted = load_persisted_ui(&default_vault_root());
+        if let Some(saved) = persisted.window_placement {
+            // rune validates the frame against live displays, upstream's
+            // off-screen correction
+            main_app.window_placement(decode_placement(saved))
+        } else {
+            main_app
+        }
+    };
 
         let picker_spec = AppSpec::<picker::PickerState> {
             // Multi-window launches apply `--scene` to every window: the picker
