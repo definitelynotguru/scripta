@@ -7051,6 +7051,22 @@ Current vault context:
         }
     }
 
+    fn refresh_currency_rates(&mut self, crypto_only: bool) {
+        let root = self.root.clone();
+        std::thread::spawn(move || {
+            if let Some(cache) = scripta_core::currency::refresh_currency_rates(&root, crypto_only) {
+                scripta_core::currency::set_active_currency_rates(cache.rates);
+                if let Some(waker) = REMOTE_IMAGE_WAKER
+                    .lock()
+                    .expect("remote image waker")
+                    .as_ref()
+                {
+                    waker();
+                }
+            }
+        });
+    }
+
     fn load_math_editor(&mut self) {
         let content = self
             .math
@@ -28491,10 +28507,44 @@ fn settings_space(s: &State) -> El {
                         .font(type_::LABEL)
                         .color(MC.faint),
                 )
+                .child({
+                    let count = scripta_core::currency::active_currency_count();
+                    let status = if count > 0 {
+                        format!("{count} rates active; conversions evaluate live")
+                    } else {
+                        "Rates not loaded yet; conversions need the network once".to_string()
+                    };
+                    text(status).font(type_::LABEL).color(MC.faint)
+                })
                 .child(
-                    text("Live fiat and cryptocurrency rate refreshing is not ported yet.")
-                        .font(type_::LABEL)
-                        .color(MC.faint),
+                    row()
+                        .key("settings-math-rates-refresh")
+                        .role("button")
+                        .label("Refresh currency rates")
+                        .focusable(true)
+                        .h(30.0)
+                        .px(10.0)
+                        .center_y()
+                        .radius(5.0)
+                        .fill(MC.list)
+                        .hover(MC.hover)
+                        .on_press(|s: &mut State, _: &mut Tx| s.refresh_currency_rates(false))
+                        .child(text("Refresh Fiat Rates").font(type_::LABEL).color(MC.text)),
+                )
+                .child(
+                    row()
+                        .key("settings-math-crypto-refresh")
+                        .role("button")
+                        .label("Refresh cryptocurrency rates")
+                        .focusable(true)
+                        .h(30.0)
+                        .px(10.0)
+                        .center_y()
+                        .radius(5.0)
+                        .fill(MC.list)
+                        .hover(MC.hover)
+                        .on_press(|s: &mut State, _: &mut Tx| s.refresh_currency_rates(true))
+                        .child(text("Refresh Crypto Rates").font(type_::LABEL).color(MC.text)),
                 )
                 .into()
         }

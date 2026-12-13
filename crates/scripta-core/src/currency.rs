@@ -153,6 +153,34 @@ pub fn resolve_currency_rates(root: &Path) -> Option<CurrencyCache> {
     Some(cache)
 }
 
+/// Force a network refresh bypassing the cache TTL, for the settings-pane
+/// refresh buttons; `crypto_only` mirrors upstream's separate refresh
+/// actions, merging fresh values over the cached snapshot either way.
+pub fn refresh_currency_rates(root: &Path, crypto_only: bool) -> Option<CurrencyCache> {
+    let cached = load_currency_cache(root);
+    let fiat = if crypto_only { None } else { fetch_fiat_rates() };
+    let crypto = fetch_crypto_rates();
+    if fiat.is_none() && crypto.is_none() {
+        return cached;
+    }
+    let mut merged = cached
+        .as_ref()
+        .map(|cache| cache.rates.clone())
+        .unwrap_or_default();
+    if let Some(fiat) = fiat {
+        merged.extend(fiat);
+    }
+    if let Some(crypto) = crypto {
+        merged.extend(crypto);
+    }
+    let cache = CurrencyCache {
+        rates: normalize_rates(&merged),
+        fetched_at: now_ms(),
+    };
+    store_currency_cache(root, &cache);
+    Some(cache)
+}
+
 static ACTIVE_RATES: RwLock<Option<BTreeMap<String, f64>>> = RwLock::new(None);
 
 /// Publish rates to the math evaluator, mirroring upstream's recreated math
@@ -161,6 +189,15 @@ pub fn set_active_currency_rates(rates: BTreeMap<String, f64>) {
     if let Ok(mut active) = ACTIVE_RATES.write() {
         *active = Some(rates);
     }
+}
+
+/// How many currency codes the active table carries, for status display.
+pub fn active_currency_count() -> usize {
+    ACTIVE_RATES
+        .read()
+        .ok()
+        .and_then(|active| active.as_ref().map(|rates| rates.len()))
+        .unwrap_or(0)
 }
 
 /// The per-USD rate for a currency code (USD itself is 1.0), exact-uppercase
