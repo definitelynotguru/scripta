@@ -9,6 +9,7 @@ mod mcp;
 mod http_scripts;
 mod icons;
 mod languages;
+mod lorem_words;
 
 use std::cell::RefCell;
 use std::collections::hash_map::DefaultHasher;
@@ -2296,6 +2297,8 @@ struct State {
     tool_password_symbols: bool,
     tool_password_uppercase: bool,
     tool_password_lowercase: bool,
+    tool_lorem_count: TextEdit,
+    tool_lorem_type: usize,
     note_visible: Vec<Note>,
     note_query: TextEdit,
     note_editor: TextEdit,
@@ -3001,6 +3004,8 @@ impl State {
             tool_password_symbols: true,
             tool_password_uppercase: true,
             tool_password_lowercase: true,
+            tool_lorem_count: TextEdit::new("10"),
+            tool_lorem_type: 1,
             note_visible: Vec::new(),
             note_query: TextEdit::new(""),
             note_editor: TextEdit::new(""),
@@ -8072,7 +8077,15 @@ Current vault context:
     }
 
     fn run_tool(&mut self) {
-        let output = if self.tool_selected == 11 {
+        let output = if self.tool_selected == 17 {
+            let count = self.tool_lorem_count.text.trim().parse::<usize>().unwrap_or(10).min(1000);
+            let lorem_type = match self.tool_lorem_type {
+                0 => LoremType::Words,
+                2 => LoremType::Paragraphs,
+                _ => LoremType::Sentences,
+            };
+            lorem_tool_output(count, lorem_type)
+        } else if self.tool_selected == 11 {
             let length = self.tool_password_length.text.trim().parse::<usize>().unwrap_or(12).min(2048);
             password_tool_output(
                 length,
@@ -30048,6 +30061,52 @@ fn tools_space(s: &State) -> El {
                 } else {
                     col().key("password-options-empty").w(0.0).into()
                 })
+                .child(if s.tool_selected == 17 {
+                    let mut options_row = row()
+                        .key("lorem-options")
+                        .w_full()
+                        .px(12.0)
+                        .py(6.0)
+                        .gap(8.0)
+                        .center_y()
+                        .child(text("Count").font(type_::LABEL).color(MC.faint))
+                        .child(
+                            text_input(&s.tool_lorem_count, type_::BODY.mono())
+                                .key("lorem-count-input")
+                                .label("Lorem ipsum count")
+                                .color(MC.text_strong)
+                                .w(52.0)
+                                .px(6.0)
+                                .py(2.0)
+                                .fill(MC.editor)
+                                .on_edit(|s: &mut State| &mut s.tool_lorem_count)
+                                .on_input_change(|s: &mut State, _: &mut Tx| s.run_tool()),
+                        );
+                    for (index, label) in [(0usize, "Words"), (1usize, "Sentences"), (2usize, "Paragraphs")] {
+                        let on = s.tool_lorem_type == index;
+                        options_row = options_row.child(
+                            row()
+                                .key(format!("lorem-type-{}", label.to_lowercase()))
+                                .role("button")
+                                .label(format!("Lorem type {label}"))
+                                .focusable(true)
+                                .h(24.0)
+                                .px(8.0)
+                                .center()
+                                .radius(12.0)
+                                .fill(if on { MC.accent.alpha(0.25) } else { MC.hover })
+                                .hover(MC.selected)
+                                .on_press(move |s: &mut State, _: &mut Tx| {
+                                    s.tool_lorem_type = index;
+                                    s.run_tool();
+                                })
+                                .child(text(label).font(type_::LABEL).color(if on { MC.accent } else { MC.faint })),
+                        );
+                    }
+                    options_row.into()
+                } else {
+                    col().key("lorem-options-empty").w(0.0).into()
+                })
                 .child(
                     row()
                         .w_full()
@@ -31258,6 +31317,51 @@ fn password_tool_output(length: usize, numbers: bool, symbols: bool, uppercase: 
     chars.into_iter().collect()
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LoremType {
+    Words,
+    Sentences,
+    Paragraphs,
+}
+fn lorem_random_pick<'a>(entropy: &mut usize, bytes: &[u8], range: usize) -> usize {
+    let byte = bytes[*entropy % bytes.len()];
+    *entropy += 1;
+    (byte as usize) % range
+}
+fn lorem_tool_output(count: usize, lorem_type: LoremType) -> String {
+    use lorem_words::LOREM_WORDS;
+    let count = count.min(1000);
+    if count == 0 {
+        return String::new();
+    }
+    let mut bytes = Vec::with_capacity(count * 128);
+    while bytes.len() < count * 128 {
+        bytes.extend_from_slice(uuid::Uuid::new_v4().as_bytes());
+    }
+    let mut position = 0usize;
+    let mut word = |entropy: &mut usize, bytes: &[u8]| -> &'static str {
+        LOREM_WORDS[lorem_random_pick(entropy, bytes, LOREM_WORDS.len())]
+    };
+    let mut sentence = |entropy: &mut usize, bytes: &[u8]| -> String {
+        let length = 4 + lorem_random_pick(entropy, bytes, 7);
+        let mut text = (0..length).map(|_| word(entropy, bytes)).collect::<Vec<_>>().join(" ");
+        if let Some(first) = text.get(..1) {
+            text = first.to_uppercase() + text.get(1..).unwrap_or("");
+        }
+        text.push('.');
+        text
+    };
+    let mut paragraph = |entropy: &mut usize, bytes: &[u8]| -> String {
+        let length = 3 + lorem_random_pick(entropy, bytes, 3);
+        (0..length).map(|_| sentence(entropy, bytes)).collect::<Vec<_>>().join(" ")
+    };
+    match lorem_type {
+        LoremType::Words => (0..count).map(|_| word(&mut position, &bytes)).collect::<Vec<_>>().join(" "),
+        LoremType::Sentences => (0..count).map(|_| sentence(&mut position, &bytes)).collect::<Vec<_>>().join(" "),
+        LoremType::Paragraphs => (0..count).map(|_| paragraph(&mut position, &bytes)).collect::<Vec<_>>().join("\n\n"),
+    }
+}
+
 fn transform_tool(tool: usize, input: &str, secret: &str) -> String {
     use base64::Engine as _;
     match tool {
@@ -31380,7 +31484,7 @@ fn transform_tool(tool: usize, input: &str, secret: &str) -> String {
         }
         15 => slugify_text(input),
         16 => json_generator_tool_output(input),
-        17 => "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Integer nec odio. Praesent libero. Sed cursus ante dapibus diam.\n\nSed nisi. Nulla quis sem at nibh elementum imperdiet. Duis sagittis ipsum. Praesent mauris. Fusce nec tellus sed augue semper porta.".into(),
+        17 => lorem_tool_output(10, LoremType::Sentences),
         18 => json_diff_tool_output(input, secret),
         _ => String::new(),
     }
