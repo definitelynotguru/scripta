@@ -1607,6 +1607,7 @@ struct PersistedUi {
     list_width: Option<f32>,
     window_size: Option<(f32, f32)>,
     note_inspector_width: Option<f32>,
+    http_devtools_height: Option<f32>,
     selected_folder: Option<Id>,
     selected_tag: Option<Id>,
     selected_snippet: Option<Id>,
@@ -2223,6 +2224,7 @@ struct State {
     http_console_next_id: u64,
     http_console_selected: Option<u64>,
     http_console_filter: TextEdit,
+    http_devtools_height: f32,
     http_terminal: Option<HttpTerminalSession>,
     http_terminal_input: TextEdit,
     http_cookie_dialog_open: bool,
@@ -2947,6 +2949,7 @@ impl State {
             http_console_next_id: 1,
             http_console_selected: None,
             http_console_filter: TextEdit::new(""),
+            http_devtools_height: 190.0,
             http_terminal: None,
             http_terminal_input: TextEdit::new(""),
             http_cookie_dialog_open: false,
@@ -3266,6 +3269,9 @@ impl State {
         if let Some(width) = persisted.note_inspector_width {
             state.note_inspector_width = width.max(240.0);
         }
+        if let Some(height) = persisted.http_devtools_height {
+            state.http_devtools_height = height.clamp(120.0, 480.0);
+        }
         state.selected_folder = persisted
             .selected_folder
             .filter(|id| state.vault.folders().iter().any(|folder| folder.id == *id));
@@ -3378,6 +3384,7 @@ impl State {
             list_width: Some(self.list_width),
             window_size: Some(load_window_size()),
             note_inspector_width: Some(self.note_inspector_width),
+            http_devtools_height: Some(self.http_devtools_height),
             selected_folder: self.selected_folder,
             selected_tag: self.selected_tag,
             selected_snippet: self.selected_snippet,
@@ -26966,10 +26973,14 @@ fn http_devtools_panel(s: &State) -> El {
                 if lines.is_empty() {
                     vec!["Terminal ready".to_owned()]
                 } else {
+                    // The visible tail scales with the dock height: the output
+                    // area is the dock minus the resize handle, tabs, controls,
+                    // and panel padding, at the mono line height.
+                    let visible = (((s.http_devtools_height - 85.0) / 15.0) as usize).clamp(2, 30);
                     lines
                         .into_iter()
                         .rev()
-                        .take(8)
+                        .take(visible)
                         .collect::<Vec<_>>()
                         .into_iter()
                         .rev()
@@ -27258,8 +27269,34 @@ fn http_devtools_panel(s: &State) -> El {
     col()
         .key("http-devtools-dock")
         .w_full()
-        .h(190.0)
+        .h(s.http_devtools_height)
         .fill(MC.list)
+        .child(
+            row()
+                .key("http-devtools-resize")
+                .role("separator")
+                .label("Resize console dock")
+                .w_full()
+                .h(5.0)
+                .cursor(Cursor::ResizeRow)
+                .help("Drag to resize; double-click for the default height")
+                .on_drag(|s: &mut State, d: &mut rune::Drag, tx: &mut Tx| {
+                    tx.instant();
+                    match d.phase {
+                        Phase::Down => d.data = s.http_devtools_height,
+                        Phase::Move => {
+                            // The dock is bottom-anchored: dragging the top edge
+                            // up (negative dy) grows it.
+                            s.http_devtools_height = (d.data - d.dy).clamp(120.0, 480.0).round();
+                        }
+                        Phase::Up if d.cancelled() => s.http_devtools_height = d.data,
+                        _ => {}
+                    }
+                })
+                .on_double_press(|s: &mut State, _: &mut Tx| {
+                    s.http_devtools_height = 190.0;
+                }),
+        )
         .child(
             row()
                 .key("http-devtools-tabs")
