@@ -1623,6 +1623,10 @@ struct PersistedUi {
     note_order: Option<ContentSortOrder>,
     math_sort: Option<ContentSortField>,
     math_order: Option<ContentSortOrder>,
+    http_sort: Option<ContentSortField>,
+    http_order: Option<ContentSortOrder>,
+    drawing_sort: Option<ContentSortField>,
+    drawing_order: Option<ContentSortOrder>,
     selected_http_request: Option<Id>,
     selected_http_folder: Option<Id>,
     selected_drawing: Option<String>,
@@ -2294,6 +2298,10 @@ struct State {
     math_total_visible: bool,
     math_sort: ContentSortField,
     math_order: ContentSortOrder,
+    http_sort: ContentSortField,
+    http_order: ContentSortOrder,
+    drawing_sort: ContentSortField,
+    drawing_order: ContentSortOrder,
     drawings: scripta_core::DrawingsVault,
     drawing_items: Vec<scripta_core::DrawingRecord>,
     drawing_selected: Option<String>,
@@ -3029,6 +3037,10 @@ impl State {
             math_total_visible: true,
             math_sort: persisted.math_sort.unwrap_or(ContentSortField::CreatedAt),
             math_order: persisted.math_order.unwrap_or(ContentSortOrder::Desc),
+            http_sort: persisted.http_sort.unwrap_or(ContentSortField::CreatedAt),
+            http_order: persisted.http_order.unwrap_or(ContentSortOrder::Desc),
+            drawing_sort: persisted.drawing_sort.unwrap_or(ContentSortField::CreatedAt),
+            drawing_order: persisted.drawing_order.unwrap_or(ContentSortOrder::Desc),
             drawings,
             drawing_items,
             drawing_selected: None,
@@ -3376,6 +3388,10 @@ impl State {
             note_order: Some(self.note_order),
             math_sort: Some(self.math_sort),
             math_order: Some(self.math_order),
+            http_sort: Some(self.http_sort),
+            http_order: Some(self.http_order),
+            drawing_sort: Some(self.drawing_sort),
+            drawing_order: Some(self.drawing_order),
             selected_http_request: self.http_selected,
             selected_http_folder: self.http_selected_folder,
             selected_drawing: self.drawing_selected.clone(),
@@ -23074,7 +23090,17 @@ fn http_folder_rows(s: &State, parent: Option<Id>, depth: f32) -> Vec<El> {
                 })
                 .cloned()
                 .collect::<Vec<_>>();
-            requests.sort_by_key(|request| request.name.to_lowercase());
+            requests.sort_by(|left, right| {
+                sort_pair_cmp(
+                    s.http_sort,
+                    s.http_order,
+                    left,
+                    right,
+                    |request| request.name.as_str(),
+                    |request| request.created_at,
+                    |request| request.updated_at,
+                )
+            });
             for request in requests {
                 rows.push(http_request_sidebar_row(s, &request, depth + 1.0));
             }
@@ -23165,7 +23191,17 @@ fn http_sidebar(s: &State) -> El {
         })
         .cloned()
         .collect::<Vec<_>>();
-    unfiled.sort_by_key(|request| request.name.to_lowercase());
+    unfiled.sort_by(|left, right| {
+        sort_pair_cmp(
+            s.http_sort,
+            s.http_order,
+            left,
+            right,
+            |request| request.name.as_str(),
+            |request| request.created_at,
+            |request| request.updated_at,
+        )
+    });
     for request in unfiled {
         collection_rows = collection_rows.child(http_request_sidebar_row(s, &request, 0.0));
     }
@@ -27634,9 +27670,43 @@ fn hex_color(value: &str) -> Option<Color> {
     Some(rgb(channel_value(0)?, channel_value(2)?, channel_value(4)?))
 }
 
+/// massCode's client-side content ordering: the per-space `{sort, order}`
+/// pair applied over createdAt/updatedAt/name.
+fn sort_pair_cmp<T>(
+    sort: ContentSortField,
+    order: ContentSortOrder,
+    left: &T,
+    right: &T,
+    name: impl Fn(&T) -> &str,
+    created: impl Fn(&T) -> u64,
+    updated: impl Fn(&T) -> u64,
+) -> std::cmp::Ordering {
+    let ordering = match sort {
+        ContentSortField::Name => name(left).to_lowercase().cmp(&name(right).to_lowercase()),
+        ContentSortField::CreatedAt => created(left).cmp(&created(right)),
+        ContentSortField::UpdatedAt => updated(left).cmp(&updated(right)),
+    };
+    match order {
+        ContentSortOrder::Asc => ordering,
+        ContentSortOrder::Desc => ordering.reverse(),
+    }
+}
+
 fn drawings_space(s: &State) -> El {
     let mut drawing_rows = col().key("drawing-rows").w_full().gap(1.0);
-    for drawing in &s.drawing_items {
+    let mut sorted_drawings = s.drawing_items.clone();
+    sorted_drawings.sort_by(|left, right| {
+        sort_pair_cmp(
+            s.drawing_sort,
+            s.drawing_order,
+            left,
+            right,
+            |drawing| drawing.name.as_str(),
+            |drawing| drawing.created_at,
+            |drawing| drawing.updated_at,
+        )
+    });
+    for drawing in &sorted_drawings {
         let id = drawing.id.clone();
         let menu_id = drawing.id.clone();
         let active = s.drawing_selected.as_deref() == Some(drawing.id.as_str());
@@ -38643,12 +38713,28 @@ fn menu_font_reset(s: &mut State, _: &mut Tx) {
     });
 }
 
+/// Upstream keeps an independent `{sort, order}` pair per content space
+/// (`<space>.contentSort` in store.app); the View-menu radios always act on
+/// the active space's pair.
+fn space_sort(s: &State, space: Space) -> (ContentSortField, ContentSortOrder) {
+    match space {
+        Space::Notes => (s.note_sort, s.note_order),
+        Space::Math => (s.math_sort, s.math_order),
+        Space::Http => (s.http_sort, s.http_order),
+        Space::Drawings => (s.drawing_sort, s.drawing_order),
+        _ => (s.sort, s.order),
+    }
+}
+
 fn menu_set_sort(s: &mut State, field: ContentSortField) {
     match s.active_space {
         Space::Notes => {
             s.note_sort = field;
             s.refresh_note_visible();
         }
+        Space::Math => s.math_sort = field,
+        Space::Http => s.http_sort = field,
+        Space::Drawings => s.drawing_sort = field,
         _ => {
             s.sort = field;
             s.refresh_visible();
@@ -38663,6 +38749,9 @@ fn menu_set_order(s: &mut State, order: ContentSortOrder) {
             s.note_order = order;
             s.refresh_note_visible();
         }
+        Space::Math => s.math_order = order,
+        Space::Http => s.http_order = order,
+        Space::Drawings => s.drawing_order = order,
         _ => {
             s.order = order;
             s.refresh_visible();
@@ -39140,12 +39229,12 @@ fn app_menu_items(s: &State) -> Vec<MenuItem<State>> {
         menu_entry(&tr(s, "menu.view.layout.listEditor"), menu_layout_list_editor, &m_view, None, Some(layout == LayoutMode::ListEditor)),
         menu_entry(&tr(s, "menu.view.layout.editorOnly"), menu_layout_editor_only, &m_view, None, Some(layout == LayoutMode::EditorOnly)),
         MenuItem::submenu(tr(s, "menu.view.sortBy.label"), vec![
-            menu_entry(&tr(s, "menu.view.sortBy.dateModified"), menu_sort_modified, &m_view, None, Some((if s.active_space == Space::Notes { s.note_sort } else { s.sort }) == ContentSortField::UpdatedAt)),
-            menu_entry(&tr(s, "menu.view.sortBy.dateCreated"), menu_sort_created, &m_view, None, Some((if s.active_space == Space::Notes { s.note_sort } else { s.sort }) == ContentSortField::CreatedAt)),
-            menu_entry(&tr(s, "menu.view.sortBy.name"), menu_sort_name, &m_view, None, Some((if s.active_space == Space::Notes { s.note_sort } else { s.sort }) == ContentSortField::Name)),
+            menu_entry(&tr(s, "menu.view.sortBy.dateModified"), menu_sort_modified, &m_view, None, Some(space_sort(s, s.active_space).0 == ContentSortField::UpdatedAt)),
+            menu_entry(&tr(s, "menu.view.sortBy.dateCreated"), menu_sort_created, &m_view, None, Some(space_sort(s, s.active_space).0 == ContentSortField::CreatedAt)),
+            menu_entry(&tr(s, "menu.view.sortBy.name"), menu_sort_name, &m_view, None, Some(space_sort(s, s.active_space).0 == ContentSortField::Name)),
             MenuItem::separator().menu(&m_view),
-            menu_entry(&tr(s, "menu.view.sortOrder.ascending"), menu_order_asc, &m_view, None, Some((if s.active_space == Space::Notes { s.note_order } else { s.order }) == ContentSortOrder::Asc)),
-            menu_entry(&tr(s, "menu.view.sortOrder.descending"), menu_order_desc, &m_view, None, Some((if s.active_space == Space::Notes { s.note_order } else { s.order }) == ContentSortOrder::Desc)),
+            menu_entry(&tr(s, "menu.view.sortOrder.ascending"), menu_order_asc, &m_view, None, Some(space_sort(s, s.active_space).1 == ContentSortOrder::Asc)),
+            menu_entry(&tr(s, "menu.view.sortOrder.descending"), menu_order_desc, &m_view, None, Some(space_sort(s, s.active_space).1 == ContentSortOrder::Desc)),
         ]).menu(&m_view),
         MenuItem::separator().menu(&m_view),
         menu_entry(&tr(s, "menu.view.compactMode"), menu_toggle_compact, &m_view, None, Some(s.preferences.preferences().compact_list_mode)),
