@@ -247,6 +247,15 @@ impl PickerState {
     pub fn show_panel(&mut self, tx: &mut Tx) {
         self.ever_focused = false;
         self.blurred_since = None;
+        // Behavioral settings live-apply: action mode and clipboard restore
+        // are re-read on every invocation. The accelerator and enable toggle
+        // stay restart-bound because hotkey registration happens once at
+        // process start.
+        if let Ok(store) = scripta_core::PreferencesStore::open_default() {
+            let preferences = store.preferences();
+            self.action_mode = preferences.global_picker_action_mode.clone();
+            self.restore_clipboard = preferences.global_picker_restore_clipboard;
+        }
         self.query.focused = true;
         // The panel window is not drawing yet when the shortcut fires: the
         // focus request must wait for the first build that shows the input.
