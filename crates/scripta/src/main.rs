@@ -2228,6 +2228,7 @@ struct State {
     http_console_selected: Option<u64>,
     http_console_filter: TextEdit,
     http_devtools_height: f32,
+    http_dock_maximized: bool,
     http_terminal: Option<HttpTerminalSession>,
     http_terminal_input: TextEdit,
     http_cookie_dialog_open: bool,
@@ -2960,6 +2961,7 @@ impl State {
             http_console_selected: None,
             http_console_filter: TextEdit::new(""),
             http_devtools_height: 190.0,
+            http_dock_maximized: false,
             http_terminal: None,
             http_terminal_input: TextEdit::new(""),
             http_cookie_dialog_open: false,
@@ -27629,11 +27631,14 @@ fn http_devtools_panel(s: &State) -> El {
             )
             .into()
     };
-    col()
-        .key("http-devtools-dock")
-        .w_full()
-        .h(s.http_devtools_height)
-        .fill(MC.list)
+    let mut dock_shell = col().key("http-devtools-dock").w_full().fill(MC.list);
+    dock_shell = if s.http_dock_maximized {
+        // upstream: the maximized dock is flex-1 and the main content hides
+        dock_shell.grow(1.0).min_h(0.0)
+    } else {
+        dock_shell.h(s.http_devtools_height)
+    };
+    dock_shell
         .child(
             row()
                 .key("http-devtools-resize")
@@ -27704,6 +27709,31 @@ fn http_devtools_panel(s: &State) -> El {
                         .child(text("Terminal").font(type_::LABEL).color(MC.text)),
                 )
                 .child(spacer())
+                .child(
+                    row()
+                        .key("http-devtools-maximize")
+                        .role("button")
+                        .label("Maximize HTTP devtools")
+                        .focusable(true)
+                        .h(23.0)
+                        .px(8.0)
+                        .center()
+                        .radius(4.0)
+                        .fill(if s.http_dock_maximized {
+                            MC.selected
+                        } else {
+                            MC.hover
+                        })
+                        .hover(MC.border)
+                        .on_press(|s: &mut State, _: &mut Tx| {
+                            s.http_dock_maximized = !s.http_dock_maximized;
+                        })
+                        .child(
+                            text(if s.http_dock_maximized { "\u{1f5d9}" } else { "\u{1f5d6}" })
+                                .font(type_::LABEL)
+                                .color(MC.text),
+                        ),
+                )
                 .child(
                     row()
                         .key("http-devtools-close")
@@ -27801,7 +27831,12 @@ fn http_space(s: &State) -> El {
         .grow(1.0)
         .min_h(0.0)
         .child({
-            let mut space = row().key("http-space").w_full().grow(1.0).min_h(0.0);
+            let mut space = row().key("http-space").w_full().min_h(0.0);
+            space = if s.http_dock_maximized && s.http_devtools_open {
+                space.h(0.0)
+            } else {
+                space.grow(1.0)
+            };
             if s.http_layout_mode == LayoutMode::AllPanels {
                 space = space
                     .child(http_sidebar(s))
