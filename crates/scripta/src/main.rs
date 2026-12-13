@@ -12490,18 +12490,6 @@ fn trash_sidebar_row(s: &State) -> El {
                 .shrink()
                 .truncate(),
         )
-        .child(
-            text(
-                s.vault
-                    .snippets()
-                    .iter()
-                    .filter(|snippet| snippet.is_deleted == 1)
-                    .count()
-                    .to_string(),
-            )
-            .font(type_::LABEL)
-            .color(MC.faint),
-        )
 }
 
 fn sidebar_heading(label: &str, action_key: &'static str) -> El {
@@ -12584,18 +12572,6 @@ fn tag_sidebar_row(s: &State, tag: &scripta_core::Tag) -> El {
                 .grow(1.0)
                 .shrink()
                 .truncate(),
-        )
-        .child(
-            text(
-                s.vault
-                    .snippets()
-                    .iter()
-                    .filter(|snippet| snippet.is_deleted == 0 && snippet.tags.contains(&id))
-                    .count()
-                    .to_string(),
-            )
-            .font(type_::LABEL)
-            .color(MC.faint),
         )
 }
 
@@ -12851,20 +12827,6 @@ fn sidebar(s: &State) -> El {
             .fill(Color::TRANSPARENT);
     }
 
-    let snippets = s.vault.snippets();
-    let inbox_count = snippets
-        .iter()
-        .filter(|snippet| snippet.is_deleted == 0 && snippet.folder_id.is_none())
-        .count();
-    let favorites_count = snippets
-        .iter()
-        .filter(|snippet| snippet.is_deleted == 0 && snippet.is_favorites == 1)
-        .count();
-    let all_count = snippets
-        .iter()
-        .filter(|snippet| snippet.is_deleted == 0)
-        .count();
-
     let library_rows = col()
         .key("library-rows")
         .w_full()
@@ -12885,11 +12847,6 @@ fn sidebar(s: &State) -> El {
             .on_payload_drop_as(|s: &mut State, drag: &SnippetDrag, _, _: &mut Tx| {
                 s.move_snippets_to_folder(&drag.0, None);
             })
-            .child(
-                text(inbox_count.to_string())
-                    .font(type_::LABEL)
-                    .color(MC.faint),
-            ),
         )
         .child(
             sidebar_row(
@@ -12903,11 +12860,6 @@ fn sidebar(s: &State) -> El {
                 MC.muted,
                 |s: &mut State, _: &mut Tx| s.select_library(LibraryMode::Favorites),
             )
-            .child(
-                text(favorites_count.to_string())
-                    .font(type_::LABEL)
-                    .color(MC.faint),
-            ),
         )
         .child(
             sidebar_row(
@@ -12921,11 +12873,6 @@ fn sidebar(s: &State) -> El {
                 MC.muted,
                 |s: &mut State, _: &mut Tx| s.select_library(LibraryMode::All),
             )
-            .child(
-                text(all_count.to_string())
-                    .font(type_::LABEL)
-                    .color(MC.faint),
-            ),
         )
         .child(trash_sidebar_row(s));
 
@@ -15531,16 +15478,7 @@ fn note_library_rows(s: &State) -> El {
         .child(sidebar_row(
             "note-library-inbox".into(),
             &icons::INBOX,
-            format!(
-                "Inbox  {}",
-                s.notes
-                    .search(&NoteQuery {
-                        is_deleted: Some(0),
-                        is_inbox: Some(true),
-                        ..NoteQuery::default()
-                    })
-                    .len()
-            ),
+            "Inbox".into(),
             s.note_library_mode == NoteLibraryMode::Inbox && s.selected_note_folder.is_none(),
             0.0,
             MC.muted,
@@ -15549,16 +15487,7 @@ fn note_library_rows(s: &State) -> El {
         .child(sidebar_row(
             "note-library-favorites".into(),
             &icons::STAR,
-            format!(
-                "Favorites  {}",
-                s.notes
-                    .search(&NoteQuery {
-                        is_deleted: Some(0),
-                        is_favorites: Some(1),
-                        ..NoteQuery::default()
-                    })
-                    .len()
-            ),
+            "Favorites".into(),
             s.note_library_mode == NoteLibraryMode::Favorites && s.selected_note_folder.is_none(),
             0.0,
             MC.muted,
@@ -15567,15 +15496,7 @@ fn note_library_rows(s: &State) -> El {
         .child(sidebar_row(
             "note-library-all".into(),
             &icons::LIBRARY,
-            format!(
-                "All Notes  {}",
-                s.notes
-                    .search(&NoteQuery {
-                        is_deleted: Some(0),
-                        ..NoteQuery::default()
-                    })
-                    .len()
-            ),
+            "All Notes".into(),
             s.note_library_mode == NoteLibraryMode::All && s.selected_note_folder.is_none(),
             0.0,
             MC.muted,
@@ -15585,16 +15506,7 @@ fn note_library_rows(s: &State) -> El {
             sidebar_row(
                 "note-library-tasks".into(),
                 &icons::CHECK,
-                format!(
-                    "Tasks  {}",
-                    s.notes
-                        .search(&NoteQuery {
-                            is_deleted: Some(0),
-                            property_type: Some("task".into()),
-                            ..NoteQuery::default()
-                        })
-                        .len()
-                ),
+                "Tasks".into(),
                 s.note_library_mode == NoteLibraryMode::Tasks && s.selected_note_folder.is_none(),
                 0.0,
                 MC.muted,
@@ -15611,18 +15523,7 @@ fn note_library_rows(s: &State) -> El {
         .child(sidebar_row(
             "note-library-today".into(),
             &icons::CALENDAR,
-            format!(
-                "Today  {}",
-                s.notes
-                    .search(&NoteQuery {
-                        is_deleted: Some(0),
-                        property_type: Some("task".into()),
-                        property_due: Some("today".into()),
-                        property_status_not: Some("done".into()),
-                        ..NoteQuery::default()
-                    })
-                    .len()
-            ),
+            "Today".into(),
             s.note_library_mode == NoteLibraryMode::Today && s.selected_note_folder.is_none(),
             0.0,
             MC.muted,
@@ -15631,18 +15532,7 @@ fn note_library_rows(s: &State) -> El {
         .child(sidebar_row(
             "note-library-upcoming".into(),
             &icons::CLOCK,
-            format!(
-                "Upcoming  {}",
-                s.notes
-                    .search(&NoteQuery {
-                        is_deleted: Some(0),
-                        property_type: Some("task".into()),
-                        property_due: Some("upcoming".into()),
-                        property_status_not: Some("done".into()),
-                        ..NoteQuery::default()
-                    })
-                    .len()
-            ),
+            "Upcoming".into(),
             s.note_library_mode == NoteLibraryMode::Upcoming && s.selected_note_folder.is_none(),
             0.0,
             MC.muted,
@@ -15651,17 +15541,7 @@ fn note_library_rows(s: &State) -> El {
         .child(sidebar_row(
             "note-library-completed".into(),
             &icons::CHECK,
-            format!(
-                "Completed  {}",
-                s.notes
-                    .search(&NoteQuery {
-                        is_deleted: Some(0),
-                        property_type: Some("task".into()),
-                        property_status: Some("done".into()),
-                        ..NoteQuery::default()
-                    })
-                    .len()
-            ),
+            "Completed".into(),
             s.note_library_mode == NoteLibraryMode::Completed && s.selected_note_folder.is_none(),
             0.0,
             MC.muted,
@@ -15671,15 +15551,7 @@ fn note_library_rows(s: &State) -> El {
             sidebar_row(
                 "note-library-trash".into(),
                 &icons::TRASH,
-                format!(
-                    "Trash  {}",
-                    s.notes
-                        .search(&NoteQuery {
-                            is_deleted: Some(1),
-                            ..NoteQuery::default()
-                        })
-                        .len()
-                ),
+                "Trash".into(),
                 s.note_library_mode == NoteLibraryMode::Trash,
                 0.0,
                 MC.muted,
