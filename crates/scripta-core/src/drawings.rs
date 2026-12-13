@@ -65,6 +65,20 @@ pub struct DrawingStroke {
     pub text: String,
 }
 
+/// An embedded raster image element, serialized Excalidraw-style: the element carries the
+/// placement rectangle and `fileId`, while the payload lives in the document's `files` map as a
+/// data URL.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DrawingImage {
+    pub file_id: String,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub mime: String,
+    pub data_url: String,
+}
+
 /// Build the absolute point outline for a draggable Excalidraw shape.
 #[must_use]
 pub fn drawing_shape_points(
@@ -402,9 +416,68 @@ pub fn parse_drawing_strokes(content: &str) -> Vec<DrawingStroke> {
         .unwrap_or_default()
 }
 
-/// Serialize strokes as a valid Excalidraw document using freedraw elements.
+/// Extract embedded raster images from Excalidraw JSON, joining each `image` element with its
+/// payload in the document's `files` map. Images without a resolvable payload are dropped.
 #[must_use]
-pub fn serialize_drawing_strokes(strokes: &[DrawingStroke]) -> String {
+pub fn parse_drawing_images(content: &str) -> Vec<DrawingImage> {
+    let Ok(document) = serde_json::from_str::<serde_json::Value>(content) else {
+        return Vec::new();
+    };
+    let files = document.get("files").cloned().unwrap_or(serde_json::json!({}));
+    document
+        .get("elements")
+        .and_then(serde_json::Value::as_array)
+        .map(|elements| {
+            elements
+                .iter()
+                .filter(|element| {
+                    element.get("type").and_then(serde_json::Value::as_str) == Some("image")
+                        && element
+                            .get("isDeleted")
+                            .and_then(serde_json::Value::as_bool)
+                            != Some(true)
+                })
+                .filter_map(|element| {
+                    let file_id = element
+                        .get("fileId")
+                        .and_then(serde_json::Value::as_str)?
+                        .to_string();
+                    let payload = files.get(&file_id)?;
+                    let data_url = payload
+                        .get("dataURL")
+                        .and_then(serde_json::Value::as_str)?
+                        .to_string();
+                    if data_url.is_empty() {
+                        return None;
+                    }
+                    Some(DrawingImage {
+                        file_id,
+                        x: element.get("x").and_then(serde_json::Value::as_f64).unwrap_or(0.0) as f32,
+                        y: element.get("y").and_then(serde_json::Value::as_f64).unwrap_or(0.0) as f32,
+                        width: element
+                            .get("width")
+                            .and_then(serde_json::Value::as_f64)
+                            .unwrap_or(0.0) as f32,
+                        height: element
+                            .get("height")
+                            .and_then(serde_json::Value::as_f64)
+                            .unwrap_or(0.0) as f32,
+                        mime: payload
+                            .get("mimeType")
+                            .and_then(serde_json::Value::as_str)
+                            .unwrap_or("image/png")
+                            .to_string(),
+                        data_url,
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Serialize strokes and embedded images as a valid Excalidraw document.
+#[must_use]
+pub fn serialize_drawing_strokes(strokes: &[DrawingStroke], images: &[DrawingImage]) -> String {
     let elements = strokes
         .iter()
         .enumerate()
@@ -515,6 +588,52 @@ pub fn serialize_drawing_strokes(strokes: &[DrawingStroke]) -> String {
             element
         })
         .collect::<Vec<_>>();
+    let mut elements = elements;
+    let mut files = serde_json::Map::new();
+    for (index, image) in images.iter().enumerate() {
+        if image.width <= 0.0 || image.height <= 0.0 || image.data_url.is_empty() {
+            continue;
+        }
+        elements.push(serde_json::json!({
+            "id": format!("image-{index}"),
+            "type": "image",
+            "x": image.x,
+            "y": image.y,
+            "width": image.width,
+            "height": image.height,
+            "angle": 0,
+            "strokeColor": "transparent",
+            "backgroundColor": "transparent",
+            "fillStyle": "solid",
+            "strokeWidth": 2,
+            "strokeStyle": "solid",
+            "roughness": 0,
+            "opacity": 100,
+            "groupIds": [],
+            "frameId": null,
+            "roundness": null,
+            "seed": index + 1,
+            "version": 1,
+            "versionNonce": index + 1,
+            "isDeleted": false,
+            "boundElements": null,
+            "updated": 1,
+            "link": null,
+            "locked": false,
+            "fileId": image.file_id,
+            "status": "saved",
+            "scale": [1, 1]
+        }));
+        files.insert(
+            image.file_id.clone(),
+            serde_json::json!({
+                "mimeType": image.mime,
+                "id": image.file_id,
+                "dataURL": image.data_url,
+                "created": 1
+            }),
+        );
+    }
     serde_json::to_string_pretty(&serde_json::json!({
         "type": "excalidraw",
         "version": 2,
@@ -524,15 +643,16 @@ pub fn serialize_drawing_strokes(strokes: &[DrawingStroke]) -> String {
             "gridSize": null,
             "viewBackgroundColor": "#ffffff"
         },
-        "files": {}
+        "files": files
     }))
     .unwrap_or_else(|_| empty_drawing_content())
         + "\n"
 }
 
-/// Render the locally editable freedraw subset as a standalone SVG document.
+/// Render the locally editable subset as a standalone SVG document, embedding raster images
+/// inline through their data URLs.
 #[must_use]
-pub fn drawing_strokes_svg(strokes: &[DrawingStroke]) -> String {
+pub fn drawing_strokes_svg(strokes: &[DrawingStroke], images: &[DrawingImage]) -> String {
     let mut min_x = f32::INFINITY;
     let mut min_y = f32::INFINITY;
     let mut max_x = f32::NEG_INFINITY;
@@ -542,6 +662,12 @@ pub fn drawing_strokes_svg(strokes: &[DrawingStroke]) -> String {
         min_y = min_y.min(point[1]);
         max_x = max_x.max(point[0]);
         max_y = max_y.max(point[1]);
+    }
+    for image in images {
+        min_x = min_x.min(image.x);
+        min_y = min_y.min(image.y);
+        max_x = max_x.max(image.x + image.width);
+        max_y = max_y.max(image.y + image.height);
     }
     if !min_x.is_finite() {
         min_x = 0.0;
@@ -555,6 +681,20 @@ pub fn drawing_strokes_svg(strokes: &[DrawingStroke]) -> String {
     let width = (max_x - min_x + padding * 2.0).max(1.0);
     let height = (max_y - min_y + padding * 2.0).max(1.0);
     let mut body = String::new();
+    for image in images {
+        if image.width <= 0.0 || image.height <= 0.0 || image.data_url.is_empty() {
+            continue;
+        }
+        let href = image
+            .data_url
+            .replace('&', "&amp;")
+            .replace('"', "&quot;")
+            .replace('<', "&lt;");
+        body.push_str(&format!(
+            "<image x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" href=\"{}\"/>\n",
+            image.x, image.y, image.width, image.height, href
+        ));
+    }
     for stroke in strokes {
         if stroke.points.len() < 2 {
             continue;

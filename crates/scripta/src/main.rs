@@ -515,7 +515,8 @@ fn drawing_embed_image(
         }
         let content = std::fs::read_to_string(&path).ok()?;
         let strokes = scripta_core::parse_drawing_strokes(&content);
-        let svg = scripta_core::drawing_strokes_svg(&strokes).replace(
+        let images = scripta_core::parse_drawing_images(&content);
+        let svg = scripta_core::drawing_strokes_svg(&strokes, &images).replace(
             "<rect width=\"100%\" height=\"100%\" fill=\"white\"/>\n",
             "",
         );
@@ -525,6 +526,44 @@ fn drawing_embed_image(
         }
         entries.insert(key, (modified, image.clone()));
         Some(image)
+    })
+}
+
+/// Decode a drawing image's data URL into pixels, memoized by file id and display width so
+/// the canvas does not re-decode every frame.
+fn drawing_image_pixels(
+    cache: &Option<Arc<rune::ImageCache>>,
+    image: &scripta_core::DrawingImage,
+    display_width: f32,
+) -> Option<rune::Pixels> {
+    use base64::Engine as _;
+
+    let cache = cache.as_ref()?;
+    let bytes = image
+        .data_url
+        .split_once(",")
+        .map(|(_, payload)| payload)
+        .and_then(|payload| base64::engine::general_purpose::STANDARD.decode(payload).ok())?;
+    thread_local! {
+        static CACHE: RefCell<BTreeMap<String, rune::Pixels>> = RefCell::new(BTreeMap::new());
+    }
+    let key = format!("{}
+{display_width:.1}", image.file_id);
+    CACHE.with(|entries| {
+        let mut entries = entries.borrow_mut();
+        if let Some(pixels) = entries.get(&key) {
+            return Some(pixels.clone());
+        }
+        let decoded = cache.load_mime(bytes, &image.mime, display_width.max(24.0), 1.0);
+        if decoded.error().is_some() || decoded.is_not_found() {
+            return None;
+        }
+        let pixels = decoded.pixels().clone();
+        if entries.len() >= 64 {
+            entries.clear();
+        }
+        entries.insert(key, pixels.clone());
+        Some(pixels)
     })
 }
 
@@ -2010,6 +2049,7 @@ struct State {
     drawing_name_edit: TextEdit,
     editing_drawing: Option<String>,
     drawing_strokes: Vec<scripta_core::DrawingStroke>,
+    drawing_images: Vec<scripta_core::DrawingImage>,
     drawing_current: Vec<[f32; 2]>,
     drawing_tool: scripta_core::DrawingElementKind,
     drawing_shape_start: Option<[f32; 2]>,
@@ -2018,14 +2058,15 @@ struct State {
     drawing_text_position: Option<[f32; 2]>,
     drawing_selecting: bool,
     drawing_selected_stroke: Option<usize>,
+    drawing_selected_image: Option<usize>,
     drawing_editing_text_stroke: Option<usize>,
     drawing_text_edit_candidate: Option<usize>,
     drawing_move_last: Option<[f32; 2]>,
     drawing_zoom: f32,
     drawing_pan: [f32; 2],
     drawing_pan_last: Option<[f32; 2]>,
-    drawing_undo: Vec<Vec<scripta_core::DrawingStroke>>,
-    drawing_redo: Vec<Vec<scripta_core::DrawingStroke>>,
+    drawing_undo: Vec<(Vec<scripta_core::DrawingStroke>, Vec<scripta_core::DrawingImage>)>,
+    drawing_redo: Vec<(Vec<scripta_core::DrawingStroke>, Vec<scripta_core::DrawingImage>)>,
     drawing_dirty: bool,
     drawing_dirty_deadline: Option<f64>,
     tool_selected: usize,
@@ -2699,6 +2740,7 @@ impl State {
             drawing_name_edit: TextEdit::new(""),
             editing_drawing: None,
             drawing_strokes: Vec::new(),
+            drawing_images: Vec::new(),
             drawing_current: Vec::new(),
             drawing_tool: scripta_core::DrawingElementKind::Freedraw,
             drawing_shape_start: None,
@@ -2707,6 +2749,7 @@ impl State {
             drawing_text_position: None,
             drawing_selecting: false,
             drawing_selected_stroke: None,
+            drawing_selected_image: None,
             drawing_editing_text_stroke: None,
             drawing_text_edit_candidate: None,
             drawing_move_last: None,
@@ -3959,6 +4002,55 @@ impl State {
         if let Err(error) = result {
             self.status = format!("Dashboard preference failed: {error}");
         }
+    }
+
+    fn paste_drawing_image(&mut self, content: &rune::ClipboardContent, tx: &mut Tx) -> bool {
+        if self.active_space != Space::Drawings || self.drawing_selected.is_none() {
+            return false;
+        }
+        if content.has_plain() {
+            return false;
+        }
+        let Some(image) = content.image() else {
+            return false;
+        };
+        use base64::Engine as _;
+        let data_url = format!(
+            "data:image/png;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(image.png())
+        );
+        let (natural_width, natural_height) = image.size();
+        let mut width = natural_width.max(1) as f32;
+        let mut height = natural_height.max(1) as f32;
+        // excalidraw pastes at natural size; cap oversized bitmaps to keep the canvas navigable
+        if width > 600.0 {
+            height *= 600.0 / width;
+            width = 600.0;
+        }
+        // paste at the center of the visible viewport, in canvas coordinates
+        let zoom = self.drawing_zoom.max(0.01);
+        let view_width = 800.0_f32;
+        let view_height = 500.0_f32;
+        let center_x = (view_width / 2.0 - self.drawing_pan[0]) / zoom - width / 2.0;
+        let center_y = (view_height / 2.0 - self.drawing_pan[1]) / zoom - height / 2.0;
+        self.drawing_snapshot();
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_millis())
+            .unwrap_or(0);
+        self.drawing_images.push(scripta_core::DrawingImage {
+            file_id: format!("file-{stamp}"),
+            x: center_x,
+            y: center_y,
+            width,
+            height,
+            mime: "image/png".into(),
+            data_url,
+        });
+        self.mark_drawing_dirty(tx);
+        self.status = "Pasted image into drawing".into();
+        tx.instant();
+        true
     }
 
     fn paste_note_image(&mut self, content: &rune::ClipboardContent, tx: &mut Tx) -> bool {
@@ -6858,11 +6950,17 @@ Current vault context:
     }
 
     fn load_drawing(&mut self) {
-        self.drawing_strokes = self
+        let content = self
             .drawing_selected
             .as_deref()
-            .and_then(|id| self.drawings.read(id).ok())
-            .map(|content| scripta_core::parse_drawing_strokes(&content))
+            .and_then(|id| self.drawings.read(id).ok());
+        self.drawing_strokes = content
+            .as_deref()
+            .map(scripta_core::parse_drawing_strokes)
+            .unwrap_or_default();
+        self.drawing_images = content
+            .as_deref()
+            .map(scripta_core::parse_drawing_images)
             .unwrap_or_default();
         self.drawing_current.clear();
         self.drawing_dirty = false;
@@ -6960,7 +7058,7 @@ Current vault context:
             self.drawing_dirty_deadline = None;
             return;
         };
-        let content = scripta_core::serialize_drawing_strokes(&self.drawing_strokes);
+        let content = scripta_core::serialize_drawing_strokes(&self.drawing_strokes, &self.drawing_images);
         match self.drawings.write(&id, &content) {
             Ok(()) => {
                 self.drawing_dirty = false;
@@ -6979,7 +7077,8 @@ Current vault context:
     }
 
     fn drawing_snapshot(&mut self) {
-        self.drawing_undo.push(self.drawing_strokes.clone());
+        self.drawing_undo
+            .push((self.drawing_strokes.clone(), self.drawing_images.clone()));
         if self.drawing_undo.len() > 50 {
             self.drawing_undo.remove(0);
         }
@@ -6987,17 +7086,25 @@ Current vault context:
     }
 
     fn drawing_undo(&mut self, tx: &mut Tx) {
-        if let Some(previous) = self.drawing_undo.pop() {
-            self.drawing_redo.push(self.drawing_strokes.clone());
-            self.drawing_strokes = previous;
+        if let Some((strokes, images)) = self.drawing_undo.pop() {
+            self.drawing_redo
+                .push((self.drawing_strokes.clone(), self.drawing_images.clone()));
+            self.drawing_strokes = strokes;
+            self.drawing_images = images;
+            self.drawing_selected_stroke = None;
+            self.drawing_editing_text_stroke = None;
             self.mark_drawing_dirty(tx);
         }
     }
 
     fn drawing_redo(&mut self, tx: &mut Tx) {
-        if let Some(next) = self.drawing_redo.pop() {
-            self.drawing_undo.push(self.drawing_strokes.clone());
-            self.drawing_strokes = next;
+        if let Some((strokes, images)) = self.drawing_redo.pop() {
+            self.drawing_undo
+                .push((self.drawing_strokes.clone(), self.drawing_images.clone()));
+            self.drawing_strokes = strokes;
+            self.drawing_images = images;
+            self.drawing_selected_stroke = None;
+            self.drawing_editing_text_stroke = None;
             self.mark_drawing_dirty(tx);
         }
     }
@@ -7017,15 +7124,22 @@ Current vault context:
                 .iter()
                 .any(|point| (point[0] - x).powi(2) + (point[1] - y).powi(2) <= RADIUS * RADIUS)
         };
-        if self.drawing_strokes.iter().any(hit) {
+        let image_hit = |image: &scripta_core::DrawingImage| {
+            x >= image.x - RADIUS
+                && x <= image.x + image.width + RADIUS
+                && y >= image.y - RADIUS
+                && y <= image.y + image.height + RADIUS
+        };
+        if self.drawing_strokes.iter().any(hit) || self.drawing_images.iter().any(image_hit) {
             if self
                 .drawing_undo
                 .last()
-                .is_none_or(|snapshot| *snapshot != self.drawing_strokes)
+                .is_none_or(|snapshot| *snapshot != (self.drawing_strokes.clone(), self.drawing_images.clone()))
             {
-                self.drawing_undo.push(self.drawing_strokes.clone());
+                self.drawing_undo.push((self.drawing_strokes.clone(), self.drawing_images.clone()));
             }
             self.drawing_strokes.retain(|stroke| !hit(stroke));
+            self.drawing_images.retain(|image| !image_hit(image));
             self.drawing_redo.clear();
             self.mark_drawing_dirty(tx);
         }
@@ -7083,6 +7197,13 @@ Current vault context:
             text: content,
         });
         self.mark_drawing_dirty(tx);
+    }
+
+    fn drawing_hit_image(&self, x: f32, y: f32) -> Option<usize> {
+        self.drawing_images.iter().enumerate().rev().find_map(|(index, image)| {
+            (x >= image.x && x <= image.x + image.width && y >= image.y && y <= image.y + image.height)
+                .then_some(index)
+        })
     }
 
     fn drawing_hit_stroke(&self, x: f32, y: f32) -> Option<usize> {
@@ -7143,7 +7264,9 @@ Current vault context:
             }
             match drag.phase {
                 Phase::Down => {
-                    let hit = self.drawing_hit_stroke(canvas_x, canvas_y);
+                    let image_hit = self.drawing_hit_image(canvas_x, canvas_y);
+                    let hit = if image_hit.is_some() { None } else { self.drawing_hit_stroke(canvas_x, canvas_y) };
+                    self.drawing_selected_image = image_hit;
                     self.drawing_commit_text(tx);
                     // a clean click on the already-selected text element edits it in place,
                     // but a drag still moves — the decision lands on release
@@ -7161,7 +7284,7 @@ Current vault context:
                         None
                     };
                     self.drawing_selected_stroke = hit;
-                    if self.drawing_selected_stroke.is_some() {
+                    if self.drawing_selected_stroke.is_some() || self.drawing_selected_image.is_some() {
                         self.drawing_snapshot();
                         self.drawing_move_last = Some([canvas_x, canvas_y]);
                     } else {
@@ -7170,6 +7293,20 @@ Current vault context:
                     tx.instant();
                 }
                 Phase::Move => {
+                    if let (Some(index), Some(last)) =
+                        (self.drawing_selected_image, self.drawing_move_last)
+                    {
+                        let delta = [canvas_x - last[0], canvas_y - last[1]];
+                        if delta[0].abs() > 0.01 || delta[1].abs() > 0.01 {
+                            if let Some(image) = self.drawing_images.get_mut(index) {
+                                image.x += delta[0];
+                                image.y += delta[1];
+                            }
+                            self.drawing_move_last = Some([canvas_x, canvas_y]);
+                            tx.instant();
+                        }
+                        return;
+                    }
                     if let (Some(index), Some(last)) =
                         (self.drawing_selected_stroke, self.drawing_move_last)
                     {
@@ -7193,8 +7330,8 @@ Current vault context:
                     let moved = self
                         .drawing_undo
                         .last()
-                        .is_some_and(|snapshot| *snapshot != self.drawing_strokes);
-                    if self.drawing_selected_stroke.is_some()
+                        .is_some_and(|snapshot| snapshot.0 != self.drawing_strokes || snapshot.1 != self.drawing_images);
+                    if (self.drawing_selected_stroke.is_some() || self.drawing_selected_image.is_some())
                         && self.drawing_move_last.is_some()
                         && moved
                     {
@@ -7202,8 +7339,8 @@ Current vault context:
                     } else if self
                         .drawing_undo
                         .last()
-                        .is_some_and(|snapshot| *snapshot == self.drawing_strokes)
-                        && self.drawing_selected_stroke.is_some()
+                        .is_some_and(|snapshot| snapshot.0 == self.drawing_strokes && snapshot.1 == self.drawing_images)
+                        && (self.drawing_selected_stroke.is_some() || self.drawing_selected_image.is_some())
                     {
                         self.drawing_undo.pop();
                     }
@@ -26055,7 +26192,7 @@ fn drawings_space(s: &State) -> El {
                 .truncate()
         };
     let export_name = active_name.clone().unwrap_or_else(|| "drawing".into());
-    let export_svg = scripta_core::drawing_strokes_svg(&s.drawing_strokes);
+    let export_svg = scripta_core::drawing_strokes_svg(&s.drawing_strokes, &s.drawing_images);
     let canvas_or_empty: El = if active_name.is_some() {
         canvas(drawing_shape(
             &s.drawing_strokes,
@@ -26410,6 +26547,32 @@ fn drawings_space(s: &State) -> El {
                         .min_h(0.0)
                         .child(canvas_or_empty);
                     if active_name.is_some() {
+                        for (image_index, drawing_image) in s.drawing_images.iter().enumerate() {
+                            if drawing_image.width <= 0.0 || drawing_image.height <= 0.0 {
+                                continue;
+                            }
+                            let display_width = (drawing_image.width * s.drawing_zoom).max(1.0);
+                            let display_height = (drawing_image.height * s.drawing_zoom).max(1.0);
+                            let Some(pixels) = drawing_image_pixels(
+                                &s.image_cache,
+                                drawing_image,
+                                display_width,
+                            ) else {
+                                continue;
+                            };
+                            let mut image_el = col()
+                                .key(format!("drawing-image-{image_index}"))
+                                .size(display_width, display_height)
+                                .pixels_fit(&pixels, rune::SurfaceFit::Fit)
+                                .absolute(
+                                    drawing_image.x * s.drawing_zoom + s.drawing_pan[0],
+                                    drawing_image.y * s.drawing_zoom + s.drawing_pan[1],
+                                );
+                            if s.drawing_selected_image == Some(image_index) && s.drawing_selecting {
+                                image_el = image_el.border(1.0, MC.accent);
+                            }
+                            canvas_area = canvas_area.child(image_el);
+                        }
                         for (stroke_index, stroke) in s.drawing_strokes.iter().enumerate() {
                             if stroke.kind != scripta_core::DrawingElementKind::Text
                                 || stroke.points.is_empty()
@@ -32701,7 +32864,9 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         )
         .build(&KIT, &mut overlays);
     }
-    rune_kit::root(frame, overlays)
+    rune_kit::root(frame, overlays).on_paste_content(|s: &mut State, content, tx: &mut Tx| {
+        s.paste_drawing_image(content, tx);
+    })
 }
 
 fn ai_panel_overlay(s: &State, window_width: f32, window_height: f32) -> Option<El> {

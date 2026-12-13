@@ -46,8 +46,9 @@ pub use doctor::{
     apply_vault_doctor_duplicate_decision, scan_vault_doctor,
 };
 pub use drawings::{
-    DrawingElementKind, DrawingRecord, DrawingStroke, DrawingsVault, drawing_shape_points,
-    drawing_strokes_svg, empty_drawing_content, parse_drawing_strokes, serialize_drawing_strokes,
+    DrawingElementKind, DrawingImage, DrawingRecord, DrawingStroke, DrawingsVault,
+    drawing_shape_points, drawing_strokes_svg, empty_drawing_content, parse_drawing_images,
+    parse_drawing_strokes, serialize_drawing_strokes,
 };
 pub use error::{CoreError, Result};
 pub use http::{

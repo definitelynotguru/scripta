@@ -1,0 +1,6 @@
+[
+  {"t":0.1,"type":"tap","key":"space-drawings"},
+  {"t":0.35,"type":"tap","key":"new-drawing"},
+  {"t":0.7,"paste":{"png":"/tmp/test-paste.png"}},
+  {"t":1.8,"type":"mark","name":"done"}
+]

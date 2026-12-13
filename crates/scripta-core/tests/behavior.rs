@@ -1660,7 +1660,7 @@ fn drawings_vault_persists_excalidraw_freedraw_files() {
     vault
         .write(
             &drawing.id,
-            &scripta_core::serialize_drawing_strokes(&strokes),
+            &scripta_core::serialize_drawing_strokes(&strokes, &[]),
         )
         .unwrap();
 
@@ -3112,7 +3112,7 @@ fn drawing_shapes_round_trip_excalidraw_element_types() {
             text: String::new(),
         },
     ];
-    let serialized = scripta_core::serialize_drawing_strokes(&strokes);
+    let serialized = scripta_core::serialize_drawing_strokes(&strokes, &[]);
     let json: serde_json::Value = serde_json::from_str(&serialized).unwrap();
     let elements = json["elements"].as_array().unwrap();
     assert_eq!(elements[0]["type"], "rectangle");
@@ -3137,7 +3137,7 @@ fn drawing_text_elements_round_trip_excalidraw_format() {
         color: "#1f2328".into(),
         text: "hello\ncanvas".into(),
     }];
-    let serialized = scripta_core::serialize_drawing_strokes(&strokes);
+    let serialized = scripta_core::serialize_drawing_strokes(&strokes, &[]);
     let json: serde_json::Value = serde_json::from_str(&serialized).unwrap();
     let element = &json["elements"][0];
     assert_eq!(element["type"], "text");
@@ -3150,7 +3150,7 @@ fn drawing_text_elements_round_trip_excalidraw_format() {
     assert_eq!(parsed[0].kind, scripta_core::DrawingElementKind::Text);
     assert_eq!(parsed[0].text, "hello\ncanvas");
     assert!((parsed[0].points[0][0] - 50.0).abs() < 0.01);
-    let svg = scripta_core::drawing_strokes_svg(&parsed);
+    let svg = scripta_core::drawing_strokes_svg(&parsed, &[]);
     assert!(svg.contains("<text"), "svg must render text elements: {svg}");
     assert!(svg.contains("hello"));
 }
@@ -3162,7 +3162,7 @@ fn drawing_strokes_export_svg_bounds_and_geometry() {
         points: vec![[10.0, 20.0], [110.0, 80.0], [140.0, 30.0]],
         color: "#1f2328".into(),
         text: String::new(),
-    }]);
+    }], &[]);
     assert!(svg.starts_with("<svg"));
     assert!(svg.contains("viewBox=\"-6.00 4.00 162.00 92.00\""));
     assert!(svg.contains("points=\"10.00,20.00 110.00,80.00 140.00,30.00\""));
@@ -5627,4 +5627,56 @@ mod http2_support {
         );
         assert_eq!(result.unwrap_err(), "HTTP2_HTTPS_REQUIRED");
     }
+}
+
+#[test]
+fn drawing_images_round_trip_excalidraw_files_section() {
+    let image = scripta_core::DrawingImage {
+        file_id: "file-1".into(),
+        x: 40.0,
+        y: 60.0,
+        width: 200.0,
+        height: 100.0,
+        mime: "image/png".into(),
+        data_url: "data:image/png;base64,aGVsbG8=".into(),
+    };
+    let serialized = scripta_core::serialize_drawing_strokes(&[], std::slice::from_ref(&image));
+    let document: serde_json::Value = serde_json::from_str(&serialized).expect("valid json");
+    let elements = document["elements"].as_array().expect("elements array");
+    assert_eq!(elements.len(), 1);
+    assert_eq!(elements[0]["type"], "image");
+    assert_eq!(elements[0]["fileId"], "file-1");
+    assert_eq!(elements[0]["x"], 40.0);
+    assert_eq!(elements[0]["width"], 200.0);
+    let files = document["files"].as_object().expect("files object");
+    assert_eq!(files["file-1"]["dataURL"], "data:image/png;base64,aGVsbG8=");
+    assert_eq!(files["file-1"]["mimeType"], "image/png");
+
+    let parsed = scripta_core::parse_drawing_images(&serialized);
+    assert_eq!(parsed.len(), 1);
+    assert_eq!(parsed[0], image);
+
+    // strokes survive alongside images
+    let strokes = [scripta_core::DrawingStroke {
+        kind: scripta_core::DrawingElementKind::Freedraw,
+        points: vec![[1.0, 2.0], [3.0, 4.0]],
+        color: "#fff".into(),
+        text: String::new(),
+    }];
+    let combined = scripta_core::serialize_drawing_strokes(&strokes, std::slice::from_ref(&image));
+    assert_eq!(scripta_core::parse_drawing_strokes(&combined).len(), 1);
+    assert_eq!(scripta_core::parse_drawing_images(&combined).len(), 1);
+
+    // svg embeds the image with its data url and accounts for it in the viewbox
+    let svg = scripta_core::drawing_strokes_svg(&[], std::slice::from_ref(&image));
+    assert!(svg.contains("<image x=\"40.00\" y=\"60.00\" width=\"200.00\" height=\"100.00\""), "{svg}");
+    assert!(svg.contains("href=\"data:image/png;base64,aGVsbG8=\""), "{svg}");
+
+    // foreign files without payloads parse to nothing rather than hallucinating images
+    let payloadless = serde_json::json!({
+        "type": "excalidraw",
+        "elements": [{"type": "image", "x": 0, "y": 0, "width": 10, "height": 10, "fileId": "missing"}],
+        "files": {}
+    });
+    assert!(scripta_core::parse_drawing_images(&payloadless.to_string()).is_empty());
 }

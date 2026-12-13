@@ -1,0 +1,8 @@
+[
+  {"t":0.1,"type":"tap","key":"space-drawings"},
+  {"t":0.35,"type":"tap","key":"new-drawing"},
+  {"t":0.7,"paste":{"png":"/tmp/test-paste.png"}},
+  {"t":1.2,"type":"tap","key":"drawing-tool-selection"},
+  {"t":1.5,"type":"drag","x":680,"y":320,"dx":150,"dy":100,"dur":0.3},
+  {"t":2.4,"type":"mark","name":"done"}
+]

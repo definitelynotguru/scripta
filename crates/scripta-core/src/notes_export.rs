@@ -7,7 +7,7 @@ use base64::Engine as _;
 use pulldown_cmark::{html, Options, Parser};
 use regex::Regex;
 
-use crate::drawings::{drawing_strokes_svg, parse_drawing_strokes, DrawingsVault};
+use crate::drawings::{drawing_strokes_svg, parse_drawing_images, parse_drawing_strokes, DrawingsVault};
 use crate::error::{CoreError, Result};
 use crate::notes::NotesVault;
 
@@ -301,8 +301,8 @@ fn embed_export_images(
                             .drawing_path(&id)
                             .ok()
                             .and_then(|path| std::fs::read_to_string(path).ok())
-                            .map(|content| parse_drawing_strokes(&content))
-                            .map(|strokes| drawing_svg_image(drawing_strokes_svg(&strokes)))
+                            .map(|content| (parse_drawing_strokes(&content), parse_drawing_images(&content)))
+                            .map(|(strokes, images)| drawing_svg_image(drawing_strokes_svg(&strokes, &images)))
                     })
                 });
             image.map_or_else(
@@ -743,8 +743,8 @@ fn site_drawing_sources(
             .drawing_path(&id)
             .ok()
             .and_then(|path| std::fs::read_to_string(path).ok())
-            .map(|content| parse_drawing_strokes(&content))
-            .map(|strokes| drawing_strokes_svg(&strokes));
+            .map(|content| (parse_drawing_strokes(&content), parse_drawing_images(&content)))
+            .map(|(strokes, images)| drawing_strokes_svg(&strokes, &images));
         let Some(svg) = image else {
             continue;
         };
