@@ -28187,10 +28187,11 @@ fn community_themes_section(s: &State) -> El {
             row()
                 .key(format!("community-entry-{id}"))
                 .w_full()
-                .h(40.0)
+                .h(68.0)
                 .px(8.0)
                 .center_y()
                 .gap(8.0)
+                .child(theme_preview_mock(entry))
                 .child(
                     col()
                         .grow(1.0)
@@ -28274,6 +28275,165 @@ fn community_themes_section(s: &State) -> El {
                 .hover(MC.hover)
                 .on_press(|s: &mut State, _: &mut Tx| s.set_community_theme(""))
                 .child(text("Reset to Built-in Palette").font(type_::LABEL).color(MC.text)),
+        )
+        .into()
+}
+
+fn parse_hex_rgb(value: &str) -> Option<Color> {
+    let value = value.trim();
+    if let Some((prefix, inner)) = value.to_lowercase().split_once('(') {
+        let inner = inner.trim_end_matches(')');
+        let parts: Vec<f32> = inner
+            .split(',')
+            .filter_map(|part| part.trim().trim_end_matches('%').parse::<f32>().ok())
+            .collect();
+        return match prefix.trim() {
+            "hsl" | "hsla" if parts.len() >= 3 => {
+                let (r, g, b) = hsl_to_rgb(parts[0], parts[1] / 100.0, parts[2] / 100.0);
+                Some(rgb(r, g, b))
+            }
+            "rgb" | "rgba" if parts.len() >= 3 => {
+                Some(rgb(parts[0] as u8, parts[1] as u8, parts[2] as u8))
+            }
+            _ => None,
+        };
+    }
+    let hex = value.trim_start_matches('#');
+    if hex.len() < 6 {
+        return None;
+    }
+    let r = u8::from_str_radix(&hex[0..2], 16).ok()?;
+    let g = u8::from_str_radix(&hex[2..4], 16).ok()?;
+    let b = u8::from_str_radix(&hex[4..6], 16).ok()?;
+    Some(rgb(r, g, b))
+}
+fn theme_mock_pill(width: f32, height: f32, color: Color, opacity: f32) -> El {
+    row()
+        .w(width)
+        .h(height)
+        .radius(height / 2.0)
+        .fill(if opacity < 1.0 { color.alpha(opacity) } else { color })
+        .into()
+}
+fn theme_preview_mock(entry: &scripta_core::community_themes::CommunityThemeEntry) -> El {
+    let light = entry.theme_type == "light";
+    let fallback = |key: &str| -> &'static str {
+        match (light, key) {
+            (true, "background") => "#ffffff",
+            (true, "card") => "#f5f5f5",
+            (true, "foreground") => "#1f2328",
+            (true, "primary") => "#2563eb",
+            (true, "accent") => "#e5e7eb",
+            (true, "border") => "#d4d4d8",
+            (true, "keyword") => "#7c3aed",
+            (true, "string") => "#16a34a",
+            (true, "comment") => "#9ca3af",
+            (false, "background") => "#18181b",
+            (false, "card") => "#1f1f23",
+            (false, "foreground") => "#e4e4e7",
+            (false, "primary") => "#60a5fa",
+            (false, "accent") => "#27272a",
+            (false, "border") => "#3f3f46",
+            (false, "keyword") => "#c084fc",
+            (false, "string") => "#4ade80",
+            (false, "comment") => "#71717a",
+            _ => "#000000",
+        }
+    };
+    let color_of = |key: &str| -> Color {
+        let value = entry
+            .preview
+            .get(key)
+            .map(String::as_str)
+            .unwrap_or_else(|| fallback(key));
+        parse_hex_rgb(value).unwrap_or_else(|| rgb(0, 0, 0))
+    };
+    let background = color_of("background");
+    let card = color_of("card");
+    let foreground = color_of("foreground");
+    let primary = color_of("primary");
+    let accent = entry
+        .preview
+        .get("accent")
+        .or_else(|| entry.preview.get("card"))
+        .and_then(|value| parse_hex_rgb(value))
+        .unwrap_or_else(|| parse_hex_rgb(fallback("accent")).unwrap_or_else(|| rgb(0, 0, 0)));
+    let keyword = entry
+        .preview
+        .get("keyword")
+        .or_else(|| entry.preview.get("primary"))
+        .and_then(|value| parse_hex_rgb(value))
+        .unwrap_or_else(|| parse_hex_rgb(fallback("keyword")).unwrap_or_else(|| rgb(0, 0, 0)));
+    let string = entry
+        .preview
+        .get("string")
+        .or_else(|| entry.preview.get("foreground"))
+        .and_then(|value| parse_hex_rgb(value))
+        .unwrap_or_else(|| parse_hex_rgb(fallback("string")).unwrap_or_else(|| rgb(0, 0, 0)));
+    let comment = entry
+        .preview
+        .get("comment")
+        .or_else(|| entry.preview.get("border"))
+        .and_then(|value| parse_hex_rgb(value))
+        .unwrap_or_else(|| parse_hex_rgb(fallback("comment")).unwrap_or_else(|| rgb(0, 0, 0)));
+    row()
+        .w(128.0)
+        .h(56.0)
+        .radius(4.0)
+        .fill(background)
+        .child(
+            col()
+                .w(42.0)
+                .h_full()
+                .fill(card)
+                .px(4.0)
+                .py(4.0)
+                .gap(3.0)
+                .child(theme_mock_pill(20.0, 4.0, primary, 0.9))
+                .child(
+                    row()
+                        .w_full()
+                        .h(5.0)
+                        .radius(2.0)
+                        .fill(accent)
+                        .px(3.0)
+                        .center_y()
+                        .child(theme_mock_pill(22.0, 2.5, foreground, 1.0)),
+                )
+                .child(theme_mock_pill(30.0, 2.5, foreground, 0.55))
+                .child(theme_mock_pill(24.0, 2.5, foreground, 0.4)),
+        )
+        .child(
+            col()
+                .grow(1.0)
+                .h_full()
+                .px(5.0)
+                .py(6.0)
+                .gap(3.5)
+                .child(
+                    row()
+                        .gap(3.0)
+                        .center_y()
+                        .child(theme_mock_pill(12.0, 2.5, keyword, 1.0))
+                        .child(theme_mock_pill(20.0, 2.5, foreground, 1.0))
+                        .child(theme_mock_pill(16.0, 2.5, string, 1.0)),
+                )
+                .child(
+                    row()
+                        .gap(3.0)
+                        .center_y()
+                        .px(5.0)
+                        .child(theme_mock_pill(14.0, 2.5, primary, 1.0))
+                        .child(theme_mock_pill(24.0, 2.5, string, 1.0)),
+                )
+                .child(
+                    row()
+                        .gap(3.0)
+                        .center_y()
+                        .px(5.0)
+                        .child(theme_mock_pill(12.0, 2.5, comment, 1.0))
+                        .child(theme_mock_pill(18.0, 2.5, foreground, 0.7)),
+                ),
         )
         .into()
 }
