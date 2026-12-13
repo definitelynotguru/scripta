@@ -33719,9 +33719,47 @@ fn seed_http_demo(s: &mut State) {
         .expect("demo websocket request patch");
 }
 
+fn seed_math_demo(s: &mut State) {
+    if !s.math.sheets().is_empty() {
+        return;
+    }
+    let sheets: &[(&str, &str)] = &[
+        (
+            "Cloud Cost Planner",
+            "# Cloud cost estimate\n\ninstances = 3\ninstance_price = 140 USD\ncompute = instances * instance_price\n\nstorage_gb = 500\nstorage_rate = 0.023 USD\nstorage = storage_gb * storage_rate\n\nbandwidth_gb = 1200\nbandwidth_rate = 0.09 USD\nbandwidth = bandwidth_gb * bandwidth_rate\n\nmonthly_total = compute + storage + bandwidth\nyearly_total = monthly_total * 12",
+        ),
+        (
+            "Loan Calculator",
+            "# Loan calculator\n\nprincipal = 24000 USD\nannual_rate = 6.5%\nmonths = 48\n\nmonthly_rate = annual_rate / 12\npayment = principal * monthly_rate / (1 - (1 + monthly_rate) ^ -months)\n\ntotal_paid = payment * months\ntotal_interest = total_paid - principal",
+        ),
+        (
+            "Unit Converter",
+            "# Unit conversions\n\nmarathon = 42.195 km\nmarathon_miles = marathon * 0.621371\n\nweekly_distance = 55 km\nlong_run_share = 30%\nlong_run = weekly_distance * long_run_share\n\nscreen_hours = 6.5\nper_week = screen_hours * 7",
+        ),
+        (
+            "Monthly Budget",
+            "# Monthly budget\n\nsalary = 4200 USD\n\nrent = 1350 USD\ngroceries = 480 USD\ntransport = 120 USD\nsubscriptions = 45 USD\nsavings_rate = 20%\nsavings = salary * savings_rate\n\nspent = rent + groceries + transport + subscriptions\nfree = salary - spent - savings",
+        ),
+    ];
+    let mut first_id = None;
+    for (name, content) in sheets {
+        if let Ok(id) = s.math.create_sheet() {
+            let _ = s.math.rename_sheet(&id, (*name).to_string());
+            let _ = s.math.update_sheet(&id, (*content).to_string());
+            if first_id.is_none() {
+                first_id = Some(id);
+            }
+        }
+    }
+    if let Some(id) = first_id {
+        s.select_math_sheet(id);
+    }
+}
+
 fn seed_demo(s: &mut State) {
     seed_notes_demo(s);
     seed_http_demo(s);
+    seed_math_demo(s);
     if !s.vault.snippets().is_empty() {
         s.refresh_visible();
         return;
