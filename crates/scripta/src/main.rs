@@ -11660,11 +11660,6 @@ fn scripta_config_dir() -> Option<PathBuf> {
         .map(|home| home.join(".config/scripta"))
 }
 
-fn community_theme_colors(id: &str) -> Option<std::collections::BTreeMap<String, String>> {
-    let dir = scripta_config_dir()?.join("themes");
-    scripta_core::community_themes::CommunityThemes::open(dir).ok()?.colors(id)
-}
-
 fn build_override_palette(theme_type: &str, colors: &std::collections::BTreeMap<String, String>) -> Mc {
     let base = if theme_type == "light" { &*MC_LIGHT } else { &*MC_DARK };
     let mut palette = Mc {
