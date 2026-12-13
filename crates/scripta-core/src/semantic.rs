@@ -286,32 +286,34 @@ impl SemanticIndex {
         self.rank_hybrid(query, "", limit)
     }
 
-    /// Cosine meaning blended with keyword evidence, massCode-style hybrid:
-    /// `0.65 * meaning + 0.35 * keywords`.
+    /// massCode's z-score hybrid ranking: cosine similarities normalized
+    /// against the index noise distribution, meaning gated at
+    /// `sqrt(2 ln n) + margin`, keyword coverage through its power curve and
+    /// pinned/weak tiering — replacing the earlier crude linear blend.
     pub fn rank_hybrid(
         &self,
         query: &[f32],
         query_text: &str,
         limit: usize,
     ) -> Vec<(String, String, u64, String, f32)> {
-        let mut scored: Vec<_> = self
+        let records: Vec<_> = self
             .records
             .iter()
             .map(|record| {
-                let meaning = cosine(query, &record.vector);
-                let keywords = keyword_score(query_text, &record.title, &record.text);
                 (
                     record.key.clone(),
                     record.kind.clone(),
                     record.id,
                     record.title.clone(),
-                    0.65 * meaning + 0.35 * keywords,
+                    record.text.clone(),
+                    record.vector.clone(),
                 )
             })
             .collect();
-        scored.sort_by(|a, b| b.4.total_cmp(&a.4));
-        scored.truncate(limit);
-        scored
+        rank_scored(&records, query, query_text, false, limit, &ScoringOptions::default())
+            .into_iter()
+            .map(|hit| (hit.key, hit.kind, hit.id, hit.title, hit.score))
+            .collect()
     }
 }
 
@@ -333,4 +335,244 @@ pub fn keyword_score(query: &str, title: &str, text: &str) -> f32 {
         }
     }
     score.min(1.0f32)
+}
+
+/// massCode's semantic scoring options (`SCORING` in `score.ts`), eval-tuned
+/// upstream against real vaults; the comments record what each knob means.
+#[derive(Clone, Debug)]
+pub struct ScoringOptions {
+    pub meaning_weight: f32,
+    pub word_weight: f32,
+    pub name_weight: f32,
+    pub power: f32,
+    pub z_gate: f32,
+    pub noise_margin: f32,
+    pub strong_margin: f32,
+    pub promote_margin: f32,
+    pub coverage_gate: f32,
+    pub lookup_meaning: f32,
+    pub lookup_words: f32,
+    pub small_index: usize,
+    pub small_base: f32,
+    pub small_scale: f32,
+    pub small_margin: f32,
+    pub min_sd: f32,
+    pub pinned_name: f32,
+    pub fold_ratio: f32,
+}
+
+impl Default for ScoringOptions {
+    fn default() -> Self {
+        Self {
+            meaning_weight: 1.0,
+            word_weight: 1.0,
+            name_weight: 2.0,
+            power: 1.5,
+            z_gate: 2.0,
+            noise_margin: 0.25,
+            strong_margin: 2.0,
+            promote_margin: 0.25,
+            coverage_gate: 0.5,
+            lookup_meaning: 0.5,
+            lookup_words: 2.0,
+            small_index: 30,
+            small_base: 0.5,
+            small_scale: 20.0,
+            small_margin: 1.0,
+            min_sd: 0.02,
+            pinned_name: 0.6,
+            fold_ratio: 0.5,
+        }
+    }
+}
+
+/// One scored record, mirroring upstream's `ScoredResult`: tier ordering
+/// (pinned first, weak always collapsed last), then score.
+#[derive(Clone, Debug)]
+pub struct ScoredHit {
+    pub key: String,
+    pub kind: String,
+    pub id: u64,
+    pub title: String,
+    pub score: f32,
+    pub z: f32,
+    pub coverage: f32,
+    pub name_score: f32,
+    pub pinned: bool,
+    pub weak: bool,
+}
+
+fn terms_of(query: &str) -> Vec<String> {
+    query
+        .split_whitespace()
+        .map(|term| term.to_lowercase())
+        .filter(|term| !term.is_empty())
+        .collect()
+}
+
+/// coverage: fraction of query terms present in title or text; text_coverage
+/// is full only when every term appears in the text. name_score follows
+/// massCode: 1.0 for a word-start match in the title, 0.4 for a substring
+/// match, 0 otherwise (best across terms).
+pub fn keyword_evidence(query: &str, title: &str, text: &str) -> (f32, f32, f32) {
+    let terms = terms_of(query);
+    if terms.is_empty() {
+        return (0.0, 0.0, 0.0);
+    }
+    let title_lower = title.to_lowercase();
+    let text_lower = text.to_lowercase();
+    let mut found = 0usize;
+    let mut text_found = 0usize;
+    let mut name_score = 0.0f32;
+    for term in &terms {
+        let in_title = title_lower.contains(term.as_str());
+        let in_text = text_lower.contains(term.as_str());
+        if in_title || in_text {
+            found += 1;
+        }
+        if in_text {
+            text_found += 1;
+        }
+        if in_title {
+            let word_start = title_lower
+                .split(|ch: char| !ch.is_alphanumeric())
+                .any(|word| word.starts_with(term.as_str()));
+            name_score = name_score.max(if word_start { 1.0 } else { 0.4 });
+        }
+    }
+    (
+        found as f32 / terms.len() as f32,
+        text_found as f32 / terms.len() as f32,
+        name_score,
+    )
+}
+
+/// massCode's noise gate: `max(zGate, sqrt(2 ln n) + noiseMargin)` on a full
+/// index; below `smallIndex` records the z distribution is meaningless and the
+/// stretched-cosine fallback applies instead.
+pub fn meaning_gate(scale_size: usize, options: &ScoringOptions) -> f32 {
+    if scale_size < options.small_index {
+        return options.z_gate;
+    }
+    options
+        .z_gate
+        .max((2.0 * (scale_size as f32).ln()).sqrt() + options.noise_margin)
+}
+
+/// z-score hybrid ranking faithful to massCode's `combine`: cosine
+/// similarities are normalized against the index's own noise distribution
+/// (mean/sd with a min-sd floor), meaning only counts above the noise gate,
+/// keyword coverage enters through its power curve, word-start name matches
+/// pin records, and weak meaning-only hits collapse to the tail unless the
+/// best one clearly separates from the runner-up.
+pub fn rank_scored(
+    records: &[(String, String, u64, String, String, Vec<f32>)],
+    query_vector: &[f32],
+    query_text: &str,
+    lookup: bool,
+    limit: usize,
+    options: &ScoringOptions,
+) -> Vec<ScoredHit> {
+    if records.is_empty() {
+        return Vec::new();
+    }
+    let query = normalize_vec(query_vector);
+    let similarities: Vec<f32> = records
+        .iter()
+        .map(|(_, _, _, _, _, vector)| cosine(&query, vector))
+        .collect();
+    let small = records.len() < options.small_index;
+    let mean = similarities.iter().sum::<f32>() / similarities.len() as f32;
+    let variance = similarities
+        .iter()
+        .map(|similarity| (similarity - mean).powi(2))
+        .sum::<f32>()
+        / similarities.len() as f32;
+    let sd = variance.sqrt().max(options.min_sd);
+    let z_of = |index: usize| -> f32 {
+        if small {
+            ((similarities[index] - options.small_base) * options.small_scale).max(0.0)
+        } else {
+            (similarities[index] - mean) / sd
+        }
+    };
+    let zs: Vec<f32> = (0..records.len()).map(z_of).collect();
+    let gate = if small {
+        options
+            .z_gate
+            .max(zs.iter().cloned().fold(0.0f32, f32::max) - options.small_margin)
+    } else {
+        meaning_gate(records.len(), options)
+    };
+    let meaning_weight = options.meaning_weight * if lookup { options.lookup_meaning } else { 1.0 };
+    let word_weight = options.word_weight * if lookup { options.lookup_words } else { 1.0 };
+    let mut hits = Vec::new();
+    for (index, (key, kind, id, title, text, _)) in records.iter().enumerate() {
+        let z = zs[index];
+        let (coverage, text_coverage, name_score) = keyword_evidence(query_text, title, text);
+        let meaning_hit = z >= gate;
+        let words_hit = coverage >= options.coverage_gate;
+        if !meaning_hit && !words_hit && name_score <= 0.0 {
+            if z >= options.z_gate {
+                hits.push(ScoredHit {
+                    key: key.clone(),
+                    kind: kind.clone(),
+                    id: *id,
+                    title: title.clone(),
+                    score: meaning_weight * z,
+                    z,
+                    coverage,
+                    name_score,
+                    pinned: false,
+                    weak: true,
+                });
+            }
+            continue;
+        }
+        hits.push(ScoredHit {
+            key: key.clone(),
+            kind: kind.clone(),
+            id: *id,
+            title: title.clone(),
+            score: if meaning_hit { meaning_weight * z } else { 0.0 }
+                + word_weight * coverage.powf(options.power)
+                + options.name_weight * name_score,
+            z,
+            coverage,
+            name_score,
+            pinned: text_coverage >= 1.0
+                || name_score >= options.pinned_name
+                || z >= gate + options.strong_margin,
+            weak: false,
+        });
+    }
+    let tier = |hit: &ScoredHit| if hit.pinned { 2 } else if hit.weak { 0 } else { 1 };
+    hits.sort_by(|a, b| {
+        tier(b)
+            .cmp(&tier(a))
+            .then_with(|| b.score.total_cmp(&a.score))
+            .then_with(|| a.key.cmp(&b.key))
+    });
+    hits.truncate(limit);
+    // a weak winner that clearly separates from the runner-up is promoted
+    if !small && hits.first().is_some_and(|hit| hit.weak) && hits.len() > 1 {
+        let top_z = hits[0].z;
+        let second = zs
+            .iter()
+            .cloned()
+            .filter(|z| *z < top_z)
+            .fold(f32::NEG_INFINITY, f32::max);
+        if second.is_finite() && top_z + (top_z - second) >= gate + options.promote_margin {
+            hits[0].weak = false;
+        }
+    }
+    hits
+}
+
+fn normalize_vec(vector: &[f32]) -> Vec<f32> {
+    let norm = vector.iter().map(|x| x * x).sum::<f32>().sqrt();
+    if norm <= f32::EPSILON {
+        return vector.to_vec();
+    }
+    vector.iter().map(|x| x / norm).collect()
 }

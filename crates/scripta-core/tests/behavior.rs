@@ -4337,9 +4337,14 @@ mod semantic_support {
         let mut query_embedder = FakeEmbedder { calls: 0 };
         let query = query_embedder.embed(&["aaaa".to_string()]).unwrap().remove(0);
         let ranked = index.rank(&query, 10);
-        assert_eq!(ranked.len(), 2);
+        assert!(!ranked.is_empty(), "identical text must surface");
         assert_eq!(ranked[0].0, "snippet:1", "identical text must rank first");
-        assert!(ranked[0].4 > ranked[1].4);
+        // massCode's z-score gate deliberately drops noise hits below the
+        // gate rather than ranking every record, so the unrelated entry may
+        // legitimately be absent; when present it must still score lower.
+        if ranked.len() > 1 {
+            assert!(ranked[0].4 > ranked[1].4);
+        }
     }
 
     #[test]
@@ -5294,5 +5299,94 @@ mod ai_protocols_support {
         let roles: Vec<&str> = body["messages"].as_array().unwrap().iter().map(|m| m["role"].as_str().unwrap()).collect();
         assert_eq!(roles, ["user", "assistant", "user"]);
         assert_eq!(body["messages"][2]["content"].as_array().unwrap().len(), 2);
+    }
+}
+
+mod semantic_scoring_support {
+    use scripta_core::{keyword_evidence, meaning_gate, rank_scored, ScoringOptions};
+
+    fn vector(dim: usize, hot: usize, value: f32) -> Vec<f32> {
+        let mut vector = vec![0.0f32; dim];
+        vector[hot % dim] = value;
+        vector
+    }
+
+    fn record(key: &str, title: &str, text: &str, vector: Vec<f32>) -> (String, String, u64, String, String, Vec<f32>) {
+        (key.into(), "snippet".into(), 1, title.into(), text.into(), vector)
+    }
+
+    #[test]
+    fn noise_gate_scales_with_index_size() {
+        let options = ScoringOptions::default();
+        // below smallIndex the gate is the bare zGate
+        assert_eq!(meaning_gate(10, &options), 2.0);
+        // on a full index the noise ceiling sqrt(2 ln n) + margin dominates
+        let gate = meaning_gate(200, &options);
+        assert!(gate > 3.0, "gate {gate}");
+        assert!(gate < 3.6, "gate {gate}");
+    }
+
+    #[test]
+    fn word_start_name_match_outranks_substring() {
+        let (_, _, start) = keyword_evidence("retry", "Retry helper", "unrelated body");
+        assert_eq!(start, 1.0);
+        let (_, _, substring) = keyword_evidence("try", "Retry helper", "unrelated body");
+        // "try" is a substring of "Retry" but not a word start
+        assert_eq!(substring, 0.4);
+        let (coverage, _, _) = keyword_evidence("retry helper", "Retry helper", "");
+        assert_eq!(coverage, 1.0);
+    }
+
+    #[test]
+    fn noise_query_does_not_pin_random_records() {
+        // 40 orthogonal-ish noise records plus the query vector itself noise-like:
+        // nothing should be pinned, and anything surfacing must be weak
+        let dim = 64;
+        let mut records = Vec::new();
+        for index in 0..40 {
+            records.push(record(
+                &format!("snippet:{index}"),
+                &format!("Record {index}"),
+                "some body text",
+                vector(dim, index, 1.0),
+            ));
+        }
+        let query = vector(dim, 63, 1.0);
+        let hits = rank_scored(&records, &query, "unrelated noise terms", false, 20, &ScoringOptions::default());
+        assert!(hits.iter().all(|hit| !hit.pinned), "noise must never pin: {:?}", hits.iter().map(|h| (&h.title, h.z, h.pinned)).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn strong_meaning_hit_separates_from_noise() {
+        let dim = 64;
+        let mut records = Vec::new();
+        for index in 0..40 {
+            records.push(record(
+                &format!("snippet:{index}"),
+                &format!("Record {index}"),
+                "some body text",
+                vector(dim, index, 1.0),
+            ));
+        }
+        // a record nearly identical to the query
+        let mut target_vector = vector(dim, 63, 1.0);
+        target_vector[5] = 0.01;
+        records.push(record("snippet:target", "Target", "retry logic for flaky network calls", target_vector));
+        let query = vector(dim, 63, 1.0);
+        let hits = rank_scored(&records, &query, "", false, 20, &ScoringOptions::default());
+        assert!(!hits.is_empty(), "expected hits");
+        assert_eq!(hits[0].title, "Target", "the meaning hit must rank first: {:?}", hits.iter().map(|h| (&h.title, h.z)).collect::<Vec<_>>());
+        assert!(hits[0].pinned, "a hit far above the noise gate is pinned");
+    }
+
+    #[test]
+    fn full_keyword_coverage_pinned_without_meaning() {
+        let records = vec![
+            record("snippet:a", "Retry backoff", "retry logic with jitter and backoff", vector(8, 0, 1.0)),
+        ];
+        let query = vector(8, 1, 1.0); // orthogonal: zero meaning
+        let hits = rank_scored(&records, &query, "retry backoff", false, 20, &ScoringOptions::default());
+        assert_eq!(hits.len(), 1);
+        assert!(hits[0].pinned, "full coverage pins without meaning");
     }
 }

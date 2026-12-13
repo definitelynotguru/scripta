@@ -9614,10 +9614,16 @@ log: {log}"
             && self.semantic_last_query == display_query
             && !self.semantic_palette_hits.is_empty()
         {
+            let top = self
+                .semantic_palette_hits
+                .first()
+                .map(|(_, _, _, _, score)| *score)
+                .unwrap_or(1.0)
+                .max(f32::EPSILON);
             for (rank, (key, kind, id, title, meaning)) in self.semantic_palette_hits.iter().enumerate() {
-                if *meaning < 0.35 {
-                    continue;
-                }
+                // z-score gating already dropped noise hits upstream-style; the
+                // percentage is confidence relative to the strongest hit.
+                let meaning = *meaning / top;
                 let target = match kind.as_str() {
                     "snippet" => CommandPaletteTarget::Snippet(*id),
                     "note" => CommandPaletteTarget::Note(*id),
@@ -9629,7 +9635,7 @@ log: {log}"
                     6 + rank,
                     CommandPaletteResult {
                         title: title.clone(),
-                        subtitle: format!("✦ meaning match ({:.0}%)", meaning * 100.0),
+                        subtitle: format!("✦ meaning match ({:.0}%)", meaning.min(1.0) * 100.0),
                         target,
                     },
                 ));
