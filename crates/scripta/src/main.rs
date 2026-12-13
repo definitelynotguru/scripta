@@ -744,6 +744,20 @@ fn folder_icon_el(
                 .into();
         }
     }
+    if let Some(name) = value.strip_prefix("lucide:")
+        && let Some(cache) = cache
+        && let Some(svg) = folder_icon_catalog::lucide_icon_svg(name)
+    {
+        // lucide icons stroke currentColor; tint to the row's icon color like upstream
+        let tinted = String::from_utf8_lossy(svg).replace("currentColor", &color_hex(fallback_color));
+        let image = cache.svg(tinted.into_bytes(), size * 2.0, 1.0);
+        if image.error().is_none() && !image.is_not_found() {
+            return el()
+                .size(size, size)
+                .pixels_fit(image.pixels(), rune::SurfaceFit::Fit)
+                .into();
+        }
+    }
     icon(&icons::FOLDER, size).color(fallback_color).into()
 }
 
@@ -4113,23 +4127,30 @@ impl State {
         self.icon_picker = None;
     }
 
-    fn icon_picker_matches(&self) -> Vec<&'static str> {
+    fn icon_picker_matches(&self) -> Vec<(&'static str, &'static str)> {
         if self.icon_picker.is_none() {
             return Vec::new();
         }
         let query = self.icon_picker_query.text.trim().to_lowercase();
+        let filter = |name: &&&str| query.is_empty() || name.contains(&query);
         folder_icon_catalog::MATERIAL_ICON_NAMES
             .iter()
-            .copied()
-            .filter(|name| query.is_empty() || name.contains(&query))
+            .filter(filter)
+            .map(|name| ("material", *name))
+            .chain(
+                folder_icon_catalog::LUCIDE_ICON_NAMES
+                    .iter()
+                    .filter(filter)
+                    .map(|name| ("lucide", *name)),
+            )
             .collect()
     }
 
-    fn apply_icon_picker_icon(&mut self, name: &str) {
+    fn apply_icon_picker_icon(&mut self, source: &str, name: &str) {
         let Some(picker) = self.icon_picker.take() else {
             return;
         };
-        let value = Some(format!("material:{name}"));
+        let value = Some(format!("{source}:{name}"));
         match picker.space {
             IconPickerSpace::Code => self.set_folder_icon(picker.folder_id, value),
             IconPickerSpace::Notes => self.set_note_folder_icon(picker.folder_id, value),
@@ -33500,7 +33521,7 @@ fn icon_picker_overlay(s: &State, window_width: f32, window_height: f32) -> Opti
     let picker = s.icon_picker.as_ref()?;
     let all_matches = s.icon_picker_matches();
     let total = all_matches.len();
-    let matches: Vec<&'static str> = all_matches.into_iter().take(96).collect();
+    let matches: Vec<(&'static str, &'static str)> = all_matches.into_iter().take(96).collect();
     let columns = 8usize;
     let cell = 40.0f32;
     let selected = if matches.is_empty() {
@@ -33520,14 +33541,19 @@ fn icon_picker_overlay(s: &State, window_width: f32, window_height: f32) -> Opti
     }
     for (row_index, chunk) in matches.chunks(columns).enumerate() {
         let mut line = row().key(format!("icon-picker-row-{row_index}")).w_full().gap(2.0);
-        for (column, name) in chunk.iter().enumerate() {
+        for (column, (source, name)) in chunk.iter().enumerate() {
             let index = row_index * columns + column;
             let picked = selected == Some(index);
+            let icon_source = *source;
             let icon_name = *name;
             let cell_el = {
-                let svg = folder_icon_catalog::material_icon_svg(icon_name);
+                let svg = match icon_source {
+                    "lucide" => folder_icon_catalog::lucide_icon_svg(icon_name)
+                        .map(|svg| String::from_utf8_lossy(svg).replace("currentColor", &color_hex(MC.text)).into_bytes()),
+                    _ => folder_icon_catalog::material_icon_svg(icon_name).map(|svg| svg.to_vec()),
+                };
                 let inner: El = if let (Some(cache), Some(svg)) = (s.image_cache.as_ref(), svg) {
-                    let image = cache.svg(svg.to_vec(), 44.0, 1.0);
+                    let image = cache.svg(svg, 44.0, 1.0);
                     if image.error().is_none() && !image.is_not_found() {
                         el()
                             .size(22.0, 22.0)
@@ -33550,7 +33576,7 @@ fn icon_picker_overlay(s: &State, window_width: f32, window_height: f32) -> Opti
                     .fill(if picked { MC.selected } else { Color::TRANSPARENT })
                     .hover(MC.hover)
                     .on_press(move |s: &mut State, _: &mut Tx| {
-                        s.apply_icon_picker_icon(icon_name);
+                        s.apply_icon_picker_icon(icon_source, icon_name);
                     })
                     .child(inner)
             };
@@ -33634,8 +33660,8 @@ fn icon_picker_overlay(s: &State, window_width: f32, window_height: f32) -> Opti
                                         .map(|picker| picker.index.min(len - 1))
                                         .unwrap_or(0);
                                     let matches = s.icon_picker_matches();
-                                    if let Some(name) = matches.get(index).copied() {
-                                        s.apply_icon_picker_icon(name);
+                                    if let Some((source, name)) = matches.get(index).copied() {
+                                        s.apply_icon_picker_icon(source, name);
                                     }
                                     let _ = tx;
                                     true
