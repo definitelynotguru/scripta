@@ -2362,6 +2362,8 @@ struct State {
     selected_note_ids: Vec<Id>,
     last_selected_note_id: Option<Id>,
     selected_note_folder: Option<Id>,
+    selected_note_folders: Vec<Id>,
+    last_selected_note_folder: Option<Id>,
     editing_note_folder: Option<Id>,
     selected_note_tag: Option<Id>,
     note_library_mode: NoteLibraryMode,
@@ -3107,6 +3109,8 @@ impl State {
             selected_note_ids: Vec::new(),
             last_selected_note_id: None,
             selected_note_folder: None,
+            selected_note_folders: Vec::new(),
+            last_selected_note_folder: None,
             editing_note_folder: None,
             selected_note_tag: None,
             note_library_mode: NoteLibraryMode::Inbox,
@@ -3967,6 +3971,8 @@ impl State {
         self.notes_view = NotesView::Workspace;
         self.note_library_mode = mode;
         self.selected_note_folder = None;
+        self.selected_note_folders.clear();
+        self.last_selected_note_folder = None;
         self.selected_note_tag = None;
         self.refresh_note_visible();
     }
@@ -3974,9 +3980,71 @@ impl State {
     fn select_note_folder(&mut self, id: Id) {
         self.notes_view = NotesView::Workspace;
         self.selected_note_folder = Some(id);
+        self.selected_note_folders = vec![id];
+        self.last_selected_note_folder = Some(id);
         self.selected_note_tag = None;
         self.note_library_mode = NoteLibraryMode::All;
         self.refresh_note_visible();
+    }
+
+    /// Notes-space mirror of select_folder_click — upstream useNoteFolders
+    /// has the same multi-selection model as useFolders.
+    fn select_note_folder_click(&mut self, id: Id, tx: &mut Tx) {
+        let mods = tx.mods();
+        let flat = self.visible_note_folder_ids();
+        if mods.shift {
+            let anchor = self
+                .last_selected_note_folder
+                .or(self.selected_note_folder)
+                .unwrap_or(id);
+            let start = flat.iter().position(|folder| *folder == anchor).unwrap_or_default();
+            let end = flat.iter().position(|folder| *folder == id).unwrap_or(start);
+            let (start, end) = if start <= end { (start, end) } else { (end, start) };
+            self.selected_note_folders = flat[start..=end].to_vec();
+        } else if mods.cmd {
+            if self.selected_note_folders.contains(&id) {
+                self.selected_note_folders.retain(|selected| *selected != id);
+            } else {
+                self.selected_note_folders.push(id);
+            }
+            self.last_selected_note_folder = Some(id);
+        } else {
+            self.selected_note_folders = vec![id];
+            self.last_selected_note_folder = Some(id);
+        }
+        if self.selected_note_folders.is_empty() {
+            self.selected_note_folder = None;
+            self.selected_note_folders.clear();
+            self.last_selected_note_folder = None;
+        } else {
+            self.selected_note_folders
+                .sort_by_key(|folder| flat.iter().position(|id| id == folder).unwrap_or(usize::MAX));
+            self.selected_note_folder = self.selected_note_folders.first().copied();
+        }
+        self.notes_view = NotesView::Workspace;
+        self.selected_note_tag = None;
+        self.note_library_mode = NoteLibraryMode::All;
+        self.refresh_note_visible();
+    }
+
+    fn visible_note_folder_ids(&self) -> Vec<Id> {
+        fn walk(notes: &scripta_core::NotesVault, parent: Option<Id>, out: &mut Vec<Id>) {
+            let mut folders = notes
+                .folders()
+                .iter()
+                .filter(|folder| folder.parent_id == parent)
+                .collect::<Vec<_>>();
+            folders.sort_by_key(|folder| folder.order_index);
+            for folder in folders {
+                out.push(folder.id);
+                if folder.is_open == 1 {
+                    walk(notes, Some(folder.id), out);
+                }
+            }
+        }
+        let mut out = Vec::new();
+        walk(&self.notes, None, &mut out);
+        out
     }
 
     fn backlink_lookup_items(&self) -> Vec<InternalLinkLookupItem> {
@@ -4296,6 +4364,8 @@ impl State {
             Ok(()) => {
                 if self.selected_note_folder == Some(id) {
                     self.selected_note_folder = None;
+                    self.selected_note_folders.clear();
+                    self.last_selected_note_folder = None;
                     self.note_library_mode = NoteLibraryMode::All;
                 }
                 self.editing_note_folder = None;
@@ -4561,6 +4631,8 @@ impl State {
         self.notes_view = NotesView::Workspace;
         self.selected_note_tag = Some(id);
         self.selected_note_folder = None;
+        self.selected_note_folders.clear();
+        self.last_selected_note_folder = None;
         self.note_library_mode = NoteLibraryMode::All;
         self.refresh_note_visible();
     }
@@ -16993,7 +17065,8 @@ fn note_library_rows(s: &State) -> El {
 fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32) -> El {
     let id = folder.id;
     let name = folder.name.clone();
-    let selected = s.selected_note_folder == Some(id);
+    let selected = s.selected_note_folder == Some(id)
+        || (s.selected_note_folders.len() > 1 && s.selected_note_folders.contains(&id));
     let editing = s.editing_note_folder == Some(id);
     let icon_value = folder.icon.clone();
     let has_custom_icon = icon_value.is_some();
@@ -17077,9 +17150,9 @@ fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32)
         })
         .on_payload_drop_as(
             move |s: &mut State, drag: &NoteFolderDrag, point, _: &mut Tx| {
-                let position = if point.y < point.h * 0.25 {
+                let position = if point.y < point.h * 0.3 {
                     FolderDropPosition::Before
-                } else if point.y > point.h * 0.75 {
+                } else if point.y > point.h * 0.7 {
                     FolderDropPosition::After
                 } else {
                     FolderDropPosition::Center
@@ -17088,14 +17161,20 @@ fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32)
                 s.payload_hover_note_folder = None;
             },
         )
-        .on_drag_payload(move |_: &State| {
-            Some(DragPayload::tagged(
-                "masscode/note-folders",
-                NoteFolderDrag(vec![id]),
-            ))
+        .on_drag_payload(move |s: &State| {
+            let ids = if s.selected_note_folders.len() > 1 && s.selected_note_folders.contains(&id) {
+                s.selected_note_folders.clone()
+            } else {
+                vec![id]
+            };
+            Some(DragPayload::tagged("masscode/note-folders", NoteFolderDrag(ids)))
         })
-        .drag_preview_label(name.clone())
-        .on_press(move |s: &mut State, _: &mut Tx| s.select_note_folder(id))
+        .drag_preview_label(if s.selected_note_folders.len() > 1 && s.selected_note_folders.contains(&id) {
+            format!("{name}  {}", s.selected_note_folders.len())
+        } else {
+            name.clone()
+        })
+        .on_press(move |s: &mut State, tx: &mut Tx| s.select_note_folder_click(id, tx))
         .on_double_press(move |s: &mut State, tx: &mut Tx| {
             if let Some(folder) = s
                 .notes
