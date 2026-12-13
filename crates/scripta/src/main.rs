@@ -1477,8 +1477,10 @@ enum NoteLibraryMode {
     Completed,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 enum NotesView {
+    #[default]
     Workspace,
     Dashboard,
     Graph,
@@ -1620,6 +1622,7 @@ struct PersistedUi {
     note_inspector_open: Option<bool>,
     note_inspector_tab: Option<String>,
     note_editor_mode: Option<NotesEditorMode>,
+    notes_view: Option<NotesView>,
     note_sort: Option<ContentSortField>,
     note_order: Option<ContentSortOrder>,
     math_sort: Option<ContentSortField>,
@@ -3300,6 +3303,11 @@ impl State {
         if let Some(mode) = persisted.note_library_mode {
             state.note_library_mode = mode;
         }
+        // upstream store.app `notes.route`: the notes rail icon restores the
+        // last active notes subroute (workspace/dashboard/graph)
+        if let Some(view) = persisted.notes_view {
+            state.notes_view = view;
+        }
         state.note_create_task = persisted.note_create_task;
         state.notes_hide_completed_tasks_in_folder = persisted.notes_hide_completed_tasks_in_folder;
         state.note_inspector_open = persisted.note_inspector_open.unwrap_or(true);
@@ -3407,6 +3415,7 @@ impl State {
             note_inspector_open: Some(self.note_inspector_open),
             note_inspector_tab: Some(self.note_inspector_tab.clone()),
             note_editor_mode: Some(self.note_editor_mode),
+            notes_view: Some(self.notes_view),
             note_sort: Some(self.note_sort),
             note_order: Some(self.note_order),
             math_sort: Some(self.math_sort),
@@ -17439,7 +17448,10 @@ fn notes_sidebar(s: &State) -> El {
                     "notes-dashboard-open".into(),
                     &icons::BLOCKS,
                     "Open notes dashboard",
-                    |s: &mut State, _: &mut Tx| s.notes_view = NotesView::Dashboard,
+                    |s: &mut State, _: &mut Tx| {
+                        s.notes_view = NotesView::Dashboard;
+                        s.persist_ui();
+                    },
                 )),
         )
         .child(
@@ -20899,6 +20911,7 @@ fn notes_dashboard(s: &State) -> El {
                             s.notes_graph_node_positions.clear();
                             s.notes_graph_node_drag = None;
                             s.notes_view = NotesView::Graph;
+                            s.persist_ui();
                         })
                         .child(text("Open").font(type_::LABEL).color(MC.accent)),
                 ),
@@ -21197,6 +21210,7 @@ fn notes_graph_view(s: &State) -> El {
                             s.notes_graph_node_positions.clear();
                             s.notes_graph_node_drag = None;
                             s.notes_view = NotesView::Dashboard;
+                            s.persist_ui();
                         })
                         .child(text("Dashboard").font(type_::LABEL).color(MC.text)),
                 ),
