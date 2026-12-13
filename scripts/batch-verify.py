@@ -23,6 +23,7 @@ FLOW_VAULTS = {
     "http-history-flow.json": "fixtures/http-history-vault",
     "http-history-request-flow.json": "fixtures/http-history-vault",
     "http-history-retention-flow.json": "fixtures/http-history-vault",
+    "vault-doctor-decision-flow.json": "fixtures/doctor-vault",
 }
 
 # flows whose expectations predate the current demo vault or harness behavior,
