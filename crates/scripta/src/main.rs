@@ -26046,27 +26046,36 @@ fn drawing_tool_button(
     key: &'static str,
     label: &'static str,
     tool_icon: &'static Icon,
+    shortcut: &'static str,
 ) -> El {
+    // excalidraw's toolbar buttons carry their number shortcut in the corner
     row()
         .key(format!("drawing-tool-{key}"))
         .role("button")
         .label(format!("Use {label} drawing tool"))
-        .help(label)
+        .help(format!("{label} ({shortcut})"))
         .focusable(true)
-        .h(24.0)
-        .w(26.0)
+        .h(28.0)
+        .w(30.0)
         .center()
         .radius(4.0)
-        .fill(if active { MC.selected } else { MC.hover })
-        .hover(MC.selected)
+        .fill(if active { MC.selected } else { Color::TRANSPARENT })
+        .hover(MC.hover)
         .on_press(move |s: &mut State, tx: &mut Tx| {
             if tool != scripta_core::DrawingElementKind::Text {
                 s.drawing_commit_text(tx);
             }
             s.drawing_tool = tool;
             s.drawing_eraser = false;
+            s.drawing_selecting = false;
         })
-        .child(icon(tool_icon, 13.0).color(MC.text))
+        .child(icon(tool_icon, 14.0).color(MC.text))
+        .child(
+            text(shortcut)
+                .font(rune::tok::TextStyle::new(9.0, 500.0))
+                .color(MC.muted)
+                .absolute(21.0, 15.0),
+        )
         .into()
 }
 
@@ -26327,76 +26336,6 @@ fn drawings_space(s: &State) -> El {
                         .center_y()
                         .gap(8.0)
                         .child(drawing_title)
-                        .child(
-                            row()
-                                .key("drawing-tool-selection")
-                                .role("button")
-                                .label("Selection tool")
-                                .focusable(true)
-                                .w(26.0)
-                                .h(22.0)
-                                .center()
-                                .radius(4.0)
-                                .fill(if s.drawing_selecting {
-                                    MC.selected
-                                } else {
-                                    Color::TRANSPARENT
-                                })
-                                .hover(MC.hover)
-                                .on_press(|s: &mut State, tx: &mut Tx| {
-                                    s.drawing_commit_text(tx);
-                                    s.drawing_selecting = true;
-                                    s.drawing_eraser = false;
-                                })
-                                .child(icon(&icons::ARROW_RIGHT, 12.0).color(if s.drawing_selecting {
-                                    MC.accent
-                                } else {
-                                    MC.muted
-                                })),
-                        )
-                        .child(drawing_tool_button(
-                            scripta_core::DrawingElementKind::Freedraw,
-                            s.drawing_tool == scripta_core::DrawingElementKind::Freedraw
-                                && !s.drawing_selecting,
-                            "freedraw",
-                            "Draw",
-                            &icons::PEN_TOOL,
-                        ))
-                        .child(drawing_tool_button(
-                            scripta_core::DrawingElementKind::Rectangle,
-                            s.drawing_tool == scripta_core::DrawingElementKind::Rectangle,
-                            "rectangle",
-                            "Rectangle",
-                            &icons::RECTANGLE,
-                        ))
-                        .child(drawing_tool_button(
-                            scripta_core::DrawingElementKind::Ellipse,
-                            s.drawing_tool == scripta_core::DrawingElementKind::Ellipse,
-                            "ellipse",
-                            "Ellipse",
-                            &icons::CIRCLE,
-                        ))
-                        .child(drawing_tool_button(
-                            scripta_core::DrawingElementKind::Line,
-                            s.drawing_tool == scripta_core::DrawingElementKind::Line,
-                            "line",
-                            "Line",
-                            &icons::MINUS,
-                        ))
-                        .child(drawing_tool_button(
-                            scripta_core::DrawingElementKind::Arrow,
-                            s.drawing_tool == scripta_core::DrawingElementKind::Arrow,
-                            "arrow",
-                            "Arrow",
-                            &icons::ARROW_RIGHT,
-                        ))
-                        .child(drawing_tool_button(
-                            scripta_core::DrawingElementKind::Text,
-                            s.drawing_tool == scripta_core::DrawingElementKind::Text,
-                            "text",
-                            "Text",
-                            &icons::TEXT,
-                        ))
                         .child({
                             let svg = export_svg.clone();
                             let name = export_name.clone();
@@ -26518,6 +26457,151 @@ fn drawings_space(s: &State) -> El {
                             } else {
                                 MC.success
                             }),
+                        ),
+                )
+                .child(
+                    row()
+                        .key("drawing-toolbar-strip")
+                        .w_full()
+                        .h(36.0)
+                        .center()
+                        .child(
+                            row()
+                                .key("drawing-toolbar-pill")
+                                .px(6.0)
+                                .h(32.0)
+                                .center_y()
+                                .gap(2.0)
+                                .radius(8.0)
+                                .fill(MC.list)
+                                .border(1.0, MC.border)
+                                .child(
+                                    row()
+                                        .key("drawing-tool-selection")
+                                        .role("button")
+                                        .label("Selection tool")
+                                        .help("Selection (1)")
+                                        .focusable(true)
+                                        .w(30.0)
+                                        .h(28.0)
+                                        .center()
+                                        .radius(4.0)
+                                        .fill(if s.drawing_selecting {
+                                            MC.selected
+                                        } else {
+                                            Color::TRANSPARENT
+                                        })
+                                        .hover(MC.hover)
+                                        .on_press(|s: &mut State, tx: &mut Tx| {
+                                            s.drawing_commit_text(tx);
+                                            s.drawing_selecting = true;
+                                            s.drawing_eraser = false;
+                                        })
+                                        .child(icon(&icons::MOUSE_POINTER, 14.0).color(if s.drawing_selecting {
+                                            MC.accent
+                                        } else {
+                                            MC.text
+                                        }))
+                                        .child(
+                                            text("1")
+                                                .font(rune::tok::TextStyle::new(9.0, 500.0))
+                                                .color(MC.muted)
+                                                .absolute(21.0, 15.0),
+                                        ),
+                                )
+                                .child(drawing_tool_button(
+                                    scripta_core::DrawingElementKind::Rectangle,
+                                    s.drawing_tool == scripta_core::DrawingElementKind::Rectangle
+                                        && !s.drawing_selecting,
+                                    "rectangle",
+                                    "Rectangle",
+                                    &icons::RECTANGLE,
+                                    "2",
+                                ))
+                                .child(drawing_tool_button(
+                                    scripta_core::DrawingElementKind::Diamond,
+                                    s.drawing_tool == scripta_core::DrawingElementKind::Diamond
+                                        && !s.drawing_selecting,
+                                    "diamond",
+                                    "Diamond",
+                                    &icons::DIAMOND,
+                                    "3",
+                                ))
+                                .child(drawing_tool_button(
+                                    scripta_core::DrawingElementKind::Ellipse,
+                                    s.drawing_tool == scripta_core::DrawingElementKind::Ellipse
+                                        && !s.drawing_selecting,
+                                    "ellipse",
+                                    "Ellipse",
+                                    &icons::CIRCLE,
+                                    "4",
+                                ))
+                                .child(drawing_tool_button(
+                                    scripta_core::DrawingElementKind::Arrow,
+                                    s.drawing_tool == scripta_core::DrawingElementKind::Arrow
+                                        && !s.drawing_selecting,
+                                    "arrow",
+                                    "Arrow",
+                                    &icons::ARROW_RIGHT,
+                                    "5",
+                                ))
+                                .child(drawing_tool_button(
+                                    scripta_core::DrawingElementKind::Line,
+                                    s.drawing_tool == scripta_core::DrawingElementKind::Line
+                                        && !s.drawing_selecting,
+                                    "line",
+                                    "Line",
+                                    &icons::MINUS,
+                                    "6",
+                                ))
+                                .child(drawing_tool_button(
+                                    scripta_core::DrawingElementKind::Freedraw,
+                                    s.drawing_tool == scripta_core::DrawingElementKind::Freedraw
+                                        && !s.drawing_selecting,
+                                    "freedraw",
+                                    "Draw",
+                                    &icons::PEN_TOOL,
+                                    "7",
+                                ))
+                                .child(drawing_tool_button(
+                                    scripta_core::DrawingElementKind::Text,
+                                    s.drawing_tool == scripta_core::DrawingElementKind::Text
+                                        && !s.drawing_selecting,
+                                    "text",
+                                    "Text",
+                                    &icons::TEXT,
+                                    "8",
+                                ))
+                                .child(
+                                    row()
+                                        .key("drawing-tool-eraser")
+                                        .role("button")
+                                        .label("Eraser tool")
+                                        .help("Eraser (0)")
+                                        .focusable(true)
+                                        .h(28.0)
+                                        .w(30.0)
+                                        .center()
+                                        .radius(4.0)
+                                        .fill(if s.drawing_eraser {
+                                            MC.selected
+                                        } else {
+                                            Color::TRANSPARENT
+                                        })
+                                        .hover(MC.hover)
+                                        .on_press(|s: &mut State, tx: &mut Tx| {
+                                            s.drawing_commit_text(tx);
+                                            s.drawing_eraser = !s.drawing_eraser;
+                                            s.drawing_selecting = false;
+                                        })
+                                        .child(icon(&icons::ERASER, 14.0).color(MC.text))
+                                        .child(
+                                            text("0")
+                                                .font(rune::tok::TextStyle::new(9.0, 500.0))
+                                                .color(MC.muted)
+                                                .absolute(21.0, 15.0),
+                                        ),
+                                ),
                         ),
                 )
                 .child({

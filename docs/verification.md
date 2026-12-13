@@ -408,6 +408,13 @@ live caret, and typing replaces all selections simultaneously — CodeMirror's
 `allowMultipleSelections` behavior that massCode enables. Ctrl+Alt+Up/Down add line-wise carets and
 Escape collapses extra carets through the same bindings.
 
+## Drawing floating toolbar proof
+
+`docs/assets/drawing-toolbar.png` shows the Excalidraw-style floating centered pill toolbar:
+selection (1), rectangle (2), diamond (3), ellipse (4), arrow (5), line (6), draw (7), text (8),
+eraser (0) — matching upstream's order and number shortcuts exactly, with the digit badge in each
+button's corner. SVG/PNG export and the save status stay in the titlebar.
+
 ## Drawing Virgil font proof
 
 `docs/assets/drawing-virgil.png` shows drawing text rendered in the embedded Virgil handwritten
