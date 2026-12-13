@@ -26692,7 +26692,83 @@ fn drawings_space(s: &State) -> El {
                         }
                     }
                     canvas_area
-                }),
+                })
+                .child(
+                    row()
+                        .key("drawing-zoombar")
+                        .w_full()
+                        .h(30.0)
+                        .px(10.0)
+                        .center_y()
+                        .child(
+                            row()
+                                .key("drawing-zoom-pill")
+                                .h(24.0)
+                                .px(2.0)
+                                .center_y()
+                                .radius(6.0)
+                                .fill(MC.list)
+                                .border(1.0, MC.border)
+                                .child(
+                                    row()
+                                        .key("drawing-zoom-out")
+                                        .role("button")
+                                        .label("Zoom out")
+                                        .help("Zoom out")
+                                        .focusable(true)
+                                        .w(22.0)
+                                        .h(20.0)
+                                        .center()
+                                        .radius(4.0)
+                                        .hover(MC.hover)
+                                        .on_press(|s: &mut State, tx: &mut Tx| {
+                                            s.drawing_zoom = (s.drawing_zoom / 1.12).clamp(0.25, 4.0);
+                                            tx.instant();
+                                        })
+                                        .child(icon(&icons::MINUS, 11.0).color(MC.text)),
+                                )
+                                .child(
+                                    row()
+                                        .key("drawing-zoom-reset")
+                                        .role("button")
+                                        .label("Reset zoom")
+                                        .help("Reset zoom to 100%")
+                                        .focusable(true)
+                                        .w(44.0)
+                                        .h(20.0)
+                                        .center()
+                                        .radius(4.0)
+                                        .hover(MC.hover)
+                                        .on_press(|s: &mut State, tx: &mut Tx| {
+                                            s.drawing_zoom = 1.0;
+                                            tx.instant();
+                                        })
+                                        .child(
+                                            text(format!("{:.0}%", s.drawing_zoom * 100.0))
+                                                .font(type_::LABEL)
+                                                .color(MC.text),
+                                        ),
+                                )
+                                .child(
+                                    row()
+                                        .key("drawing-zoom-in")
+                                        .role("button")
+                                        .label("Zoom in")
+                                        .help("Zoom in")
+                                        .focusable(true)
+                                        .w(22.0)
+                                        .h(20.0)
+                                        .center()
+                                        .radius(4.0)
+                                        .hover(MC.hover)
+                                        .on_press(|s: &mut State, tx: &mut Tx| {
+                                            s.drawing_zoom = (s.drawing_zoom * 1.12).clamp(0.25, 4.0);
+                                            tx.instant();
+                                        })
+                                        .child(icon(&icons::PLUS, 11.0).color(MC.text)),
+                                ),
+                        ),
+                ),
         )
 }
 
