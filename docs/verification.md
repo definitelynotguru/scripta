@@ -346,3 +346,7 @@ api verification passed
 ## Semantic z-score normalization proof
 
 `semantic_scoring_support` in the behavior suite pins massCode's `score.ts` semantics end-to-end: the noise gate follows `max(zGate, sqrt(2 ln n) + noiseMargin)` once the index passes `smallIndex` (30), below which the stretched-cosine fallback applies; word-start title matches score 1.0 versus 0.4 for substring matches; a noise query across 40 orthogonal vectors never pins a record; a near-identical meaning hit pins and ranks first; full keyword coverage pins without any meaning. The palette command surface consumes the z-scored hits directly — gating replaces the old fixed cosine threshold, and the displayed percentage is confidence relative to the strongest hit. The older linear-blend ranking test was updated because upstream's gate deliberately drops noise hits entirely rather than ranking them low.
+
+## mathjs breadth proof
+
+`math_breadth_support` pins the number-theory, combinatorics, statistics, interpolation and angle-conversion functions registered into the evaluator beyond evalexpr's built-ins: factorial/gcd/lcm, combinations/permutations, sample variance/std, mode, clamp/lerp and rad/deg round-trips all evaluate to mathjs-identical values. Full mathjs parity (matrices, complex numbers, arbitrary-precision, units inside expressions beyond massCode's own conversion syntax) remains an open depth gap, as it is upstream-shaped but unbounded.

@@ -5390,3 +5390,37 @@ mod semantic_scoring_support {
         assert!(hits[0].pinned, "full coverage pins without meaning");
     }
 }
+
+mod math_breadth_support {
+    use scripta_core::evaluate_math_lines;
+
+    fn output(line: &str) -> String {
+        let results = evaluate_math_lines(line);
+        assert_eq!(results.len(), 1, "one line in, one result out");
+        results[0].output.clone()
+    }
+
+    #[test]
+    fn number_theory_and_combinatorics_match_mathjs() {
+        assert_eq!(output("factorial(5)"), "120");
+        assert_eq!(output("gcd(48, 36)"), "12");
+        assert_eq!(output("lcm(4, 6)"), "12");
+        assert_eq!(output("combinations(10, 3)"), "120");
+        assert_eq!(output("permutations(10, 3)"), "720");
+    }
+
+    #[test]
+    fn statistics_and_interpolation_match_mathjs() {
+        assert_eq!(output("variance(2, 4, 6)"), "4");
+        assert_eq!(output("std(2, 4, 6)"), "2");
+        assert_eq!(output("mode(1, 2, 2, 3)"), "2");
+        assert_eq!(output("clamp(15, 0, 10)"), "10");
+        assert_eq!(output("lerp(0, 100, 0.25)"), "25");
+    }
+
+    #[test]
+    fn angle_conversions_round_trip() {
+        assert_eq!(output("deg(rad(180))"), "180");
+        assert_eq!(output("rad(90)"), "1.5707963268");
+    }
+}

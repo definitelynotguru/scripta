@@ -8,7 +8,8 @@ use std::path::PathBuf;
 
 use chrono::Datelike;
 use evalexpr::{
-    Context, ContextWithMutableVariables, HashMapContext, Value, eval_with_context_mut,
+    Context, ContextWithMutableVariables, ContextWithMutableFunctions, HashMapContext, Value,
+    eval_with_context_mut,
 };
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -261,6 +262,18 @@ fn math_builtin_token(token: &str) -> bool {
             | "bitxor"
             | "bitnot"
             | "unitvalue"
+            | "factorial"
+            | "gcd"
+            | "lcm"
+            | "combinations"
+            | "permutations"
+            | "clamp"
+            | "lerp"
+            | "std"
+            | "variance"
+            | "mode"
+            | "rad"
+            | "deg"
     )
 }
 
@@ -1185,8 +1198,209 @@ fn evaluate_block_aggregate(
 /// This is a compact Rust evaluator for parity bootstrapping, not yet massCode's full math.js
 /// unit/date/currency pipeline.
 #[must_use]
+/// numeric coercion shared by the extra statistics/number-theory functions
+fn value_as_float(value: &Value) -> std::result::Result<f64, evalexpr::EvalexprError> {
+    match value {
+        Value::Float(value) => Ok(*value),
+        Value::Int(value) => Ok(*value as f64),
+        _ => Err(evalexpr::EvalexprError::expected_number(value.clone())),
+    }
+}
+
+fn tuple_values(value: &Value) -> Vec<Value> {
+    match value {
+        Value::Tuple(values) => values.clone(),
+        single => vec![single.clone()],
+    }
+}
+
+fn value_as_int(value: &Value) -> std::result::Result<i64, evalexpr::EvalexprError> {
+    match value {
+        Value::Int(value) => Ok(*value),
+        Value::Float(value) if value.fract() == 0.0 => Ok(*value as i64),
+        _ => Err(evalexpr::EvalexprError::expected_int(value.clone())),
+    }
+}
+
+fn register_mathjs_functions(context: &mut HashMapContext) {
+    use evalexpr::{EvalexprError, Function};
+    let unary = |f: fn(f64) -> f64| {
+        Function::new(move |value| {
+            Ok(Value::Float(f(value_as_float(value)?)))
+        })
+    };
+    context
+        .set_function("factorial".into(), Function::new(|value| {
+            let n = value_as_int(value)?;
+            if !(0..=170).contains(&n) {
+                return Err(EvalexprError::CustomMessage("factorial needs an integer in 0..=170".into()));
+            }
+            Ok(Value::Float((1..=n).map(|x| x as f64).product()))
+        }))
+        .ok();
+    context
+        .set_function("gcd".into(), Function::new(|value| {
+            let mut numbers = tuple_values(value)
+                .iter()
+                .map(value_as_int)
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            if numbers.is_empty() {
+                return Err(EvalexprError::CustomMessage("gcd needs arguments".into()));
+            }
+            let mut result = numbers.remove(0).abs();
+            for number in numbers {
+                let mut a = result;
+                let mut b = number.abs();
+                while b != 0 {
+                    let r = a % b;
+                    a = b;
+                    b = r;
+                }
+                result = a;
+            }
+            Ok(Value::Int(result))
+        }))
+        .ok();
+    context
+        .set_function("lcm".into(), Function::new(|value| {
+            let numbers = tuple_values(value)
+                .iter()
+                .map(value_as_int)
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            if numbers.is_empty() {
+                return Err(EvalexprError::CustomMessage("lcm needs arguments".into()));
+            }
+            let mut result = numbers[0].abs();
+            for number in &numbers[1..] {
+                let mut a = result;
+                let mut b = number.abs();
+                while b != 0 {
+                    let r = a % b;
+                    a = b;
+                    b = r;
+                }
+                let gcd = a.max(1);
+                result = result / gcd * number.abs();
+            }
+            Ok(Value::Int(result))
+        }))
+        .ok();
+    context
+        .set_function("combinations".into(), Function::new(|value| {
+            let args = tuple_values(value);
+            if args.len() != 2 {
+                return Err(EvalexprError::CustomMessage("combinations needs (n, k)".into()));
+            }
+            let n = value_as_int(&args[0])?;
+            let k = value_as_int(&args[1])?;
+            if n < 0 || k < 0 || k > n {
+                return Err(EvalexprError::CustomMessage("combinations needs 0 <= k <= n".into()));
+            }
+            let k = k.min(n - k) as u64;
+            let mut result = 1.0f64;
+            for index in 0..k {
+                result *= (n as u64 - index) as f64 / (index + 1) as f64;
+            }
+            Ok(Value::Float(result.round()))
+        }))
+        .ok();
+    context
+        .set_function("permutations".into(), Function::new(|value| {
+            let args = tuple_values(value);
+            if args.len() != 2 {
+                return Err(EvalexprError::CustomMessage("permutations needs (n, k)".into()));
+            }
+            let n = value_as_int(&args[0])?;
+            let k = value_as_int(&args[1])?;
+            if n < 0 || k < 0 || k > n {
+                return Err(EvalexprError::CustomMessage("permutations needs 0 <= k <= n".into()));
+            }
+            let mut result = 1.0f64;
+            for index in 0..k as u64 {
+                result *= (n as u64 - index) as f64;
+            }
+            Ok(Value::Float(result))
+        }))
+        .ok();
+    context
+        .set_function("clamp".into(), Function::new(|value| {
+            let args = tuple_values(value);
+            if args.len() != 3 {
+                return Err(EvalexprError::CustomMessage("clamp needs (value, min, max)".into()));
+            }
+            let x = value_as_float(&args[0])?;
+            let lo = value_as_float(&args[1])?;
+            let hi = value_as_float(&args[2])?;
+            Ok(Value::Float(x.clamp(lo, hi)))
+        }))
+        .ok();
+    context
+        .set_function("lerp".into(), Function::new(|value| {
+            let args = tuple_values(value);
+            if args.len() != 3 {
+                return Err(EvalexprError::CustomMessage("lerp needs (a, b, t)".into()));
+            }
+            let a = value_as_float(&args[0])?;
+            let b = value_as_float(&args[1])?;
+            let t = value_as_float(&args[2])?;
+            Ok(Value::Float(a + (b - a) * t))
+        }))
+        .ok();
+    context
+        .set_function("std".into(), Function::new(|value| {
+            let numbers = tuple_values(value)
+                .iter()
+                .map(value_as_float)
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            if numbers.len() < 2 {
+                return Err(EvalexprError::CustomMessage("std needs at least two values".into()));
+            }
+            let mean = numbers.iter().sum::<f64>() / numbers.len() as f64;
+            let variance = numbers.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / (numbers.len() - 1) as f64;
+            Ok(Value::Float(variance.sqrt()))
+        }))
+        .ok();
+    context
+        .set_function("variance".into(), Function::new(|value| {
+            let numbers = tuple_values(value)
+                .iter()
+                .map(value_as_float)
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            if numbers.len() < 2 {
+                return Err(EvalexprError::CustomMessage("variance needs at least two values".into()));
+            }
+            let mean = numbers.iter().sum::<f64>() / numbers.len() as f64;
+            Ok(Value::Float(numbers.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / (numbers.len() - 1) as f64))
+        }))
+        .ok();
+    context
+        .set_function("mode".into(), Function::new(|value| {
+            let numbers = tuple_values(value)
+                .iter()
+                .map(value_as_int)
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            if numbers.is_empty() {
+                return Err(EvalexprError::CustomMessage("mode needs arguments".into()));
+            }
+            let mut counts = std::collections::HashMap::new();
+            for number in &numbers {
+                *counts.entry(*number).or_insert(0usize) += 1;
+            }
+            let best = numbers
+                .iter()
+                .max_by_key(|number| counts.get(*number).copied().unwrap_or(0))
+                .copied()
+                .unwrap_or(0);
+            Ok(Value::Int(best))
+        }))
+        .ok();
+    context.set_function("rad".into(), unary(f64::to_radians)).ok();
+    context.set_function("deg".into(), unary(f64::to_degrees)).ok();
+}
+
 pub fn evaluate_math_lines(source: &str) -> Vec<MathLineResult> {
     let mut context = HashMapContext::new();
+    register_mathjs_functions(&mut context);
     let _ = context.set_value("pi".into(), std::f64::consts::PI.into());
     let _ = context.set_value("e".into(), std::f64::consts::E.into());
     let mut evaluated = MathEvaluationResults::default();
