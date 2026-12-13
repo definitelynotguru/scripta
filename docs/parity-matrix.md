@@ -11,6 +11,19 @@ Status legend:
 
 This document is intentionally exhaustive at feature-area granularity. It will become more detailed as implementation reaches each seam.
 
+## Post-v6.4.0 upstream drift
+
+massCode main moved after the v6.4.0 release the matrix was built against. New upstream surface, tracked here until folded into rows:
+
+| Feature | Upstream change | scripta status |
+| --- | --- | --- |
+| Global hotkey snippet picker | `feat(global-picker)` (#1026): system-wide hotkey, separate always-on-top picker window, paste-into-frontmost-app, usage ranking | **framework-blocked**: rune has no global-hotkey registration or cross-app paste machinery — filed upstream as [anomalyco/rune#6933](https://github.com/anomalyco/rune/issues/6933) |
+| Fragment copy button | `feat(editor)` (#1028): copy button for the active fragment with "Copied" feedback | implemented — Copy action in the editor footer copies the fragment and fires the copied toast, verified in the harness |
+| Flush on leave | `fix(lifecycle)` (#1029): pending snippet/note edits flush when leaving the app | implemented — quit flushes both snippet and note editors and defers until the save paths report clean |
+| Transient-FS edit-loss guard | `fix(snippets)` (#1030): don't lose edits on transient filesystem errors and refresh races | partial — scripta's reload path preserves dirty editors; exact upstream race semantics unverified |
+| Dark-startup white flash | `fix(main)` (#1027) | N/A — native rendering applies the theme palette from frame one |
+| Arabic locale | `feat(i18n)` (#1013): ar_SA catalog, the 19th locale | implemented — catalog embedded and selectable in the language picker |
+
 ## Reference visual targets
 
 | Area | Reference |

@@ -15732,6 +15732,28 @@ fn editor_footer(s: &State, snippet: &Snippet) -> El {
                         .child(text(language.clone()).font(type_::LABEL).color(MC.faint).grow(1.0)),
                 )
                 .child(spacer())
+                .child(
+                    // upstream #1028: copy button for the active fragment
+                    row()
+                        .key("editor-copy-fragment")
+                        .role("button")
+                        .label("Copy fragment content")
+                        .focusable(true)
+                        .h(20.0)
+                        .px(5.0)
+                        .center_y()
+                        .radius(3.0)
+                        .hover(MC.hover)
+                        .on_press(|s: &mut State, tx: &mut Tx| {
+                            tx.copy(s.editor.text.clone());
+                            s.toast(ToastKind::Success, "Copied to clipboard");
+                        })
+                        .child(
+                            text("Copy")
+                                .font(type_::LABEL)
+                                .color(MC.faint),
+                        ),
+                )
                 .child({
                     let formattable = scripta_core::is_formattable_language(&language_value);
                     row()
@@ -38159,10 +38181,16 @@ fn setup(s: &mut State, waker: rune::Waker) {
 }
 
 fn quit_request(s: &mut State, _: &mut Tx) -> rune::QuitResponse {
+    // Upstream flushes pending snippet and note updates on leave (massCode
+    // #1029); deferring until both save paths report clean covers the same
+    // transient-failure race.
     if s.dirty {
         s.save_current();
     }
-    if s.dirty {
+    if s.note_dirty {
+        s.save_note_current();
+    }
+    if s.dirty || s.note_dirty {
         rune::QuitResponse::Defer
     } else {
         rune::QuitResponse::Quit

@@ -2,7 +2,12 @@
 // (c) massCode contributors, AGPL-3.0; same license as Scripta.
 
 pub const LOCALES: &[(&str, &str, &str)] = &[
-    ("cs_CZ", "devtools", include_str!("../assets/locales/cs_CZ/devtools.json")),
+        ("ar_SA", "devtools", include_str!("../assets/locales/ar_SA/devtools.json")),
+    ("ar_SA", "menu", include_str!("../assets/locales/ar_SA/menu.json")),
+    ("ar_SA", "messages", include_str!("../assets/locales/ar_SA/messages.json")),
+    ("ar_SA", "preferences", include_str!("../assets/locales/ar_SA/preferences.json")),
+    ("ar_SA", "ui", include_str!("../assets/locales/ar_SA/ui.json")),
+("cs_CZ", "devtools", include_str!("../assets/locales/cs_CZ/devtools.json")),
     ("cs_CZ", "menu", include_str!("../assets/locales/cs_CZ/menu.json")),
     ("cs_CZ", "messages", include_str!("../assets/locales/cs_CZ/messages.json")),
     ("cs_CZ", "preferences", include_str!("../assets/locales/cs_CZ/preferences.json")),
@@ -96,6 +101,7 @@ pub const LOCALES: &[(&str, &str, &str)] = &[
 
 pub const LOCALE_OPTIONS: &[(&str, &str)] = &[
     ("", "System"),
+    ("ar_SA", "العربية"),
     ("cs_CZ", "Čeština"),
     ("de_DE", "Deutsch"),
     ("el_GR", "Ελληνικά"),
@@ -117,6 +123,7 @@ pub const LOCALE_OPTIONS: &[(&str, &str)] = &[
 ];
 
 pub const LOCALE_NAMES: &[(&str, &str)] = &[
+    ("ar_SA", "العربية"),
     ("cs_CZ", "Čeština"),
     ("de_DE", "Deutsch"),
     ("el_GR", "Ελληνικά"),
