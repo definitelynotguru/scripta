@@ -6,6 +6,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod diff;
 mod doctor;
 mod drawings;
 mod error;
@@ -146,3 +147,4 @@ pub use snippet_import::{
     parse_vscode_snippet_files, preview_snippet_import, preview_snippet_import_result,
 };
 pub use vault::Vault;
+pub use diff::{collapse_context, diff_lines, DiffLine};

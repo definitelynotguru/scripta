@@ -31655,6 +31655,7 @@ fn ai_panel_overlay(s: &State, window_width: f32, window_height: f32) -> Option<
                         .font(type_::LABEL)
                         .color(MC.text),
                 )
+                .child(ai_edit_diff_view(pending))
                 .child(
                     row()
                         .key("ai-edit-review-actions")
@@ -32587,14 +32588,14 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             let content = args.get("content").and_then(serde_json::Value::as_str).unwrap_or("").to_string();
             let summary = args.get("summary").and_then(serde_json::Value::as_str).unwrap_or("Proposed edit").to_string();
             let target = match s.active_space {
-                Space::Code => s.selected_snippet.and_then(|id| s.vault.snippet(id)).map(|snippet| snippet.name.clone()),
-                Space::Notes => s.selected_note_obj().map(|note| note.name.clone()),
+                Space::Code => s.selected_snippet.and_then(|id| s.vault.snippet(id)).map(|snippet| (snippet.name.clone(), s.editor.text.clone())),
+                Space::Notes => s.selected_note_obj().map(|note| (note.name.clone(), s.note_editor.text.clone())),
                 _ => None,
             };
             let result = if content.is_empty() {
                 serde_json::json!({ "error": "INVALID_ARGUMENTS", "hint": "content is required." })
-            } else if let Some(target_name) = target {
-                s.ai_pending_edit = Some(AiPendingEdit { target: target_name, content, summary });
+            } else if let Some((target_name, before)) = target {
+                s.ai_pending_edit = Some(AiPendingEdit { target: target_name, before, content, summary });
                 serde_json::json!({ "status": "pending_review", "hint": "The user is reviewing the proposal. Do not claim it was applied." })
             } else {
                 serde_json::json!({ "error": "TARGET_UNAVAILABLE", "hint": "No live editor draft is open. Read a saved target and use propose_workspace_changes instead." })
@@ -33482,8 +33483,78 @@ const SPONSOR_PROMPTS: [&str; 12] = [
 const SPONSOR_URL: &str = "https://opencollective.com/masscode?ref=masscode-app";
 const UPDATE_CHECK_INTERVAL: f64 = 3.0 * 60.0 * 60.0;
 
+/// massCode's MergeView-style unified diff for the AI edit review: added
+/// rows tinted green with a `+` gutter, removed rows tinted red with `−`,
+/// long unchanged runs collapsed into a count row with two lines of context.
+fn ai_edit_diff_view(pending: &AiPendingEdit) -> El {
+    let rows = scripta_core::diff_lines(&pending.before, &pending.content);
+    let (visible, collapses) = scripta_core::collapse_context(&rows, 2);
+    let collapse_at: std::collections::HashMap<usize, usize> = collapses.into_iter().collect();
+    let mut list = col()
+        .key("ai-edit-diff")
+        .w_full()
+        .max_h(140.0)
+        .scroll(ScrollSpec::default())
+        .fill(MC.editor)
+        .radius(4.0);
+    let mut index = 0;
+    while index < visible.len() {
+        if let Some(hidden) = collapse_at.get(&index) {
+            list = list.child(
+                row()
+                    .key(format!("ai-diff-collapse-{index}"))
+                    .w_full()
+                    .h(18.0)
+                    .px(8.0)
+                    .center_y()
+                    .fill(MC.hover)
+                    .child(
+                        text(format!("{hidden} unchanged lines"))
+                            .font(type_::LABEL)
+                            .color(MC.faint),
+                    ),
+            );
+        }
+        if index >= visible.len() {
+            break;
+        }
+        let (marker, tint, row_text) = match &visible[index] {
+            scripta_core::DiffLine::Added(line) => ("+", Some(MC.success.alpha(0.16)), line.clone()),
+            scripta_core::DiffLine::Removed(line) => ("\u{2212}", Some(MC.danger.alpha(0.16)), line.clone()),
+            scripta_core::DiffLine::Context(line) => (" ", None, line.clone()),
+        };
+        let mut line_row = row()
+            .key(format!("ai-diff-row-{index}"))
+            .w_full()
+            .h(15.0)
+            .px(8.0)
+            .center_y()
+            .gap(6.0);
+        if let Some(tint) = tint {
+            line_row = line_row.fill(tint);
+        }
+        list = list.child(
+            line_row
+                .child(text(marker).font(type_::LABEL).color(MC.faint).w(12.0))
+                .child(text(row_text).font(type_::LABEL).color(MC.text)),
+        );
+        index += 1;
+    }
+    col()
+        .key("ai-edit-diff-scroll")
+        .w_full()
+        .max_h(220.0)
+        .scroll(ScrollSpec::default())
+        .fill(MC.editor)
+        .border(1.0, MC.border)
+        .radius(4.0)
+        .py(2.0)
+        .child(list)
+}
+
 struct AiPendingEdit {
     target: String,
+    before: String,
     content: String,
     summary: String,
 }

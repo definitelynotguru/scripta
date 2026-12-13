@@ -24,6 +24,7 @@ printpdf = { version = "0.13", features = ["png", "jpeg", "gif", "webp", "bmp"] 
 url = "2"
 graphql-parser = "0.4"
 walkdir = "2"
+similar = "2"
 base64 = "0.22"
 ed25519-dalek = "2"
 resvg = "0.50"
