@@ -6,7 +6,7 @@ license.workspace = true
 
 [dependencies]
 scripta-core = { path = "../scripta-core" }
-rune = { git = "https://github.com/anomalyco/rune", rev = "56ea30042d14bbae74c1b26ec46d9841d2e0e045" }
+rune = { git = "https://github.com/anomalyco/rune", rev = "56ea30042d14bbae74c1b26ec46d9841d2e0e045", features = ["tooling"] }
 rune-highlights = { git = "https://github.com/anomalyco/rune", rev = "56ea30042d14bbae74c1b26ec46d9841d2e0e045" }
 rune-psychoscript = { features = ["serde"], git = "https://github.com/anomalyco/rune", rev = "56ea30042d14bbae74c1b26ec46d9841d2e0e045" }
 rune-mermaid = { git = "https://github.com/anomalyco/rune", rev = "56ea30042d14bbae74c1b26ec46d9841d2e0e045" }
