@@ -2213,6 +2213,8 @@ struct State {
     license_store: Option<scripta_core::LicenseStore>,
     license_input: TextEdit,
     picker_shortcut_edit: TextEdit,
+    picker_shortcut_recording: bool,
+    picker_shortcut_invalid: bool,
     license_feedback: Option<String>,
     http_runner_receiver: Option<std::sync::mpsc::Receiver<HttpRunnerResult>>,
     http_devtools_open: bool,
@@ -2934,6 +2936,8 @@ impl State {
             license_store: scripta_core::LicenseStore::open_default().ok(),
             license_input: TextEdit::default(),
             picker_shortcut_edit: TextEdit::new(&scripta_core::PreferencesStore::open_default().map(|store| store.preferences().global_picker_shortcut.clone()).unwrap_or_else(|_| scripta_core::DEFAULT_GLOBAL_PICKER_SHORTCUT.to_string())),
+            picker_shortcut_recording: false,
+            picker_shortcut_invalid: false,
             license_feedback: None,
             http_runner_receiver: None,
             http_devtools_open: false,
@@ -30544,21 +30548,73 @@ fn settings_space(s: &State) -> El {
                         });
                     },
                 ))
-                .child(settings_input_row(
-                    "setting-picker-shortcut",
-                    "Shortcut",
-                    "Accelerator like Alt+Shift+Space; invalid input keeps the saved value",
-                    &s.picker_shortcut_edit,
-                    |s: &mut State| &mut s.picker_shortcut_edit,
-                    |s: &mut State| {
-                        let candidate = s.picker_shortcut_edit.text.trim().to_string();
-                        if let Some(normalized) = scripta_core::normalize_shortcut(&candidate) {
-                            s.update_preferences(move |preferences| {
-                                preferences.global_picker_shortcut = normalized.clone();
-                            });
-                        }
-                    },
-                ))
+                .child(
+                    col()
+                        .key("setting-picker-shortcut-row")
+                        .w_full()
+                        .gap(4.0)
+                        .child(text("Shortcut").font(type_::LABEL).color(MC.text))
+                        .child(text("Click the button and press the key combination; Escape cancels. Takes effect after restart.").font(type_::LABEL).color(MC.faint))
+                        .child(
+                            row()
+                                .key("setting-picker-shortcut-buttons")
+                                .gap(8.0)
+                                .center_y()
+                                .child(
+                                    row()
+                                        .key("setting-picker-shortcut-record")
+                                        .role("button")
+                                        .label("Record picker shortcut")
+                                        .focusable(true)
+                                        .min_w(176.0)
+                                        .h(30.0)
+                                        .px(10.0)
+                                        .center_y()
+                                        .radius(4.0)
+                                        .fill(MC.editor)
+                                        .border(1.0, if s.picker_shortcut_recording { MC.accent } else { MC.border })
+                                        .hover(MC.hover)
+                                        .on_press(|s: &mut State, _: &mut Tx| {
+                                            s.picker_shortcut_recording = !s.picker_shortcut_recording;
+                                            s.picker_shortcut_invalid = false;
+                                        })
+                                        .child(
+                                            text(if s.picker_shortcut_recording {
+                                                "Type shortcut…".to_string()
+                                            } else {
+                                                s.preferences.preferences().global_picker_shortcut.clone()
+                                            })
+                                                .font(type_::BODY.mono())
+                                                .color(if s.picker_shortcut_recording { MC.accent } else { MC.text }),
+                                        ),
+                                )
+                                .child(
+                                    row()
+                                        .key("setting-picker-shortcut-reset")
+                                        .role("button")
+                                        .label("Reset picker shortcut to default")
+                                        .focusable(true)
+                                        .h(30.0)
+                                        .px(10.0)
+                                        .center_y()
+                                        .radius(4.0)
+                                        .hover(MC.hover)
+                                        .on_press(|s: &mut State, _: &mut Tx| {
+                                            s.picker_shortcut_recording = false;
+                                            s.picker_shortcut_invalid = false;
+                                            s.update_preferences(|preferences| {
+                                                preferences.global_picker_shortcut = scripta_core::DEFAULT_GLOBAL_PICKER_SHORTCUT.to_string();
+                                            });
+                                        })
+                                        .child(text("Reset").font(type_::LABEL).color(MC.faint)),
+                                ),
+                        )
+                        .child(if s.picker_shortcut_invalid {
+                            text("Invalid shortcut: use a modifier plus a key").font(type_::LABEL).color(MC.danger)
+                        } else {
+                            text("").font(type_::LABEL)
+                        }),
+                )
                 .child(settings_menu_row(
                     "setting-picker-action-mode",
                     "Action mode",
@@ -38415,6 +38471,60 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     false
 }
 
+/// Upstream's shortcut recorder semantics (preferences/GlobalPicker.vue):
+/// modifiers in Command/Control/Alt/Shift order plus a non-modifier main key
+/// in Electron accelerator spelling; bare modifiers and modifierless combos
+/// are rejected.
+fn format_recorded_shortcut(ev: &KeyEvent) -> Option<String> {
+    let main = match &ev.key {
+        Key::Text(text) => {
+            let ch = text.chars().next()?;
+            if ch == ' ' {
+                "Space".to_string()
+            } else if ch.is_ascii_alphanumeric() {
+                ch.to_ascii_uppercase().to_string()
+            } else {
+                ch.to_string()
+            }
+        }
+        Key::Enter => "Return".to_string(),
+        Key::Tab => "Tab".to_string(),
+        Key::Up => "Up".to_string(),
+        Key::Down => "Down".to_string(),
+        Key::Left => "Left".to_string(),
+        Key::Right => "Right".to_string(),
+        Key::Home => "Home".to_string(),
+        Key::End => "End".to_string(),
+        Key::PageUp => "PageUp".to_string(),
+        Key::PageDown => "PageDown".to_string(),
+        Key::Function(n) => format!("F{n}"),
+        _ => return None,
+    };
+    let mut modifiers = Vec::new();
+    if ev.mods.cmd && cfg!(target_os = "macos") {
+        modifiers.push("Command");
+    } else if ev.mods.cmd {
+        modifiers.push("Control");
+    }
+    if ev.mods.alt {
+        modifiers.push("Alt");
+    }
+    if ev.mods.shift {
+        modifiers.push("Shift");
+    }
+    if modifiers.is_empty() {
+        return None;
+    }
+    modifiers.push(&main);
+    Some(
+        modifiers
+            .iter()
+            .map(|part| part.to_string())
+            .collect::<Vec<_>>()
+            .join("+"),
+    )
+}
+
 /// xterm.js-style key-to-byte translation for direct terminal input
 /// (upstream drives its PTY through xterm's own key handler).
 fn terminal_key_bytes(ev: &KeyEvent) -> Option<Vec<u8>> {
@@ -38461,6 +38571,34 @@ fn terminal_key_bytes(ev: &KeyEvent) -> Option<Vec<u8>> {
 fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if std::env::var_os("SCRIPTA_KEY_DEBUG").is_some() {
         eprintln!("winkey: {:?}", ev.key);
+    }
+    // Shortcut recording captures every key before any other handling, exactly
+    // like upstream's recorder button keydown: Escape cancels, bare modifiers
+    // keep recording, valid combos apply.
+    if s.picker_shortcut_recording {
+        if ev.key == Key::Escape {
+            s.picker_shortcut_recording = false;
+            s.picker_shortcut_invalid = false;
+            return true;
+        }
+        if matches!(ev.key, Key::Modifier { .. }) {
+            return true;
+        }
+        if let Some(recorded) = format_recorded_shortcut(ev) {
+            if let Some(normalized) = scripta_core::normalize_shortcut(&recorded) {
+                s.update_preferences(move |preferences| {
+                    preferences.global_picker_shortcut = normalized.clone();
+                });
+                s.picker_shortcut_edit.replace_text(recorded);
+                s.picker_shortcut_invalid = false;
+                s.picker_shortcut_recording = false;
+            } else {
+                s.picker_shortcut_invalid = true;
+            }
+        } else {
+            s.picker_shortcut_invalid = true;
+        }
+        return true;
     }
     if s.command_palette_open {
         let len = s.command_palette_results().len();

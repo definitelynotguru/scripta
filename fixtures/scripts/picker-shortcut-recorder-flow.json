@@ -1,0 +1,7 @@
+[
+  {"t":0.1,"type":"tap","key":"open-preferences"},
+  {"t":1.0,"type":"tap","key":"settings-section-12"},
+  {"t":1.6,"type":"tap","key":"setting-picker-shortcut-record"},
+  {"t":2.2,"type":"key","name":"x","alt":true,"shift":true},
+  {"t":3.0,"type":"mark","name":"done"}
+]
