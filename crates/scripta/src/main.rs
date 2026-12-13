@@ -13238,6 +13238,40 @@ fn space_rail(s: &State) -> El {
         } else {
             col().key("rail-semantic-empty").size(1.0, 1.0)
         })
+        .child({
+            let status = s.vault.cloud_status();
+            let pending = status.downloading + status.queued;
+            if pending > 0 || status.failed > 0 {
+                col()
+                    .key("rail-cloud")
+                    .role("button")
+                    .label("Cloud downloads")
+                    .help(if status.failed > 0 {
+                        format!("{pending} downloading, {} failed", status.failed)
+                    } else {
+                        format!("Downloading {pending} files")
+                    })
+                    .focusable(true)
+                    .w(42.0)
+                    .center()
+                    .gap(1.0)
+                    .py(3.0)
+                    .radius(10.0)
+                    .hover(MC.hover)
+                    .on_press(|s: &mut State, _: &mut Tx| {
+                        s.select_space(Space::Settings);
+                        s.settings_section = 2;
+                    })
+                    .child(icon(&icons::CLOUD, 15.0).color(if status.failed > 0 { MC.danger } else { MC.muted }))
+                    .child(
+                        text(if status.failed > 0 { format!("{}!", status.failed) } else { format!("{pending}") })
+                            .font(type_::LABEL)
+                            .color(if status.failed > 0 { MC.danger } else { MC.faint }),
+                    )
+            } else {
+                col().key("rail-cloud-empty").size(1.0, 1.0)
+            }
+        })
         .child(
             col()
                 .key("rail-ai")
