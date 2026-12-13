@@ -2010,6 +2010,9 @@ struct State {
     drawing_current: Vec<[f32; 2]>,
     drawing_tool: scripta_core::DrawingElementKind,
     drawing_shape_start: Option<[f32; 2]>,
+    drawing_eraser: bool,
+    drawing_undo: Vec<Vec<scripta_core::DrawingStroke>>,
+    drawing_redo: Vec<Vec<scripta_core::DrawingStroke>>,
     drawing_dirty: bool,
     drawing_dirty_deadline: Option<f64>,
     tool_selected: usize,
@@ -2683,6 +2686,9 @@ impl State {
             drawing_current: Vec::new(),
             drawing_tool: scripta_core::DrawingElementKind::Freedraw,
             drawing_shape_start: None,
+            drawing_eraser: false,
+            drawing_undo: Vec::new(),
+            drawing_redo: Vec::new(),
             drawing_dirty: false,
             drawing_dirty_deadline: None,
             tool_selected: 0,
@@ -6928,8 +6934,60 @@ Current vault context:
         tx.wake_at(deadline);
     }
 
+    fn drawing_snapshot(&mut self) {
+        self.drawing_undo.push(self.drawing_strokes.clone());
+        if self.drawing_undo.len() > 50 {
+            self.drawing_undo.remove(0);
+        }
+        self.drawing_redo.clear();
+    }
+
+    fn drawing_undo(&mut self, tx: &mut Tx) {
+        if let Some(previous) = self.drawing_undo.pop() {
+            self.drawing_redo.push(self.drawing_strokes.clone());
+            self.drawing_strokes = previous;
+            self.mark_drawing_dirty(tx);
+        }
+    }
+
+    fn drawing_redo(&mut self, tx: &mut Tx) {
+        if let Some(next) = self.drawing_redo.pop() {
+            self.drawing_undo.push(self.drawing_strokes.clone());
+            self.drawing_strokes = next;
+            self.mark_drawing_dirty(tx);
+        }
+    }
+
+    fn drawing_erase_at(&mut self, x: f32, y: f32, tx: &mut Tx) {
+        const RADIUS: f32 = 12.0;
+        let hit = |stroke: &scripta_core::DrawingStroke| {
+            stroke
+                .points
+                .iter()
+                .any(|point| (point[0] - x).powi(2) + (point[1] - y).powi(2) <= RADIUS * RADIUS)
+        };
+        if self.drawing_strokes.iter().any(hit) {
+            if self
+                .drawing_undo
+                .last()
+                .is_none_or(|snapshot| *snapshot != self.drawing_strokes)
+            {
+                self.drawing_undo.push(self.drawing_strokes.clone());
+            }
+            self.drawing_strokes.retain(|stroke| !hit(stroke));
+            self.drawing_redo.clear();
+            self.mark_drawing_dirty(tx);
+        }
+    }
+
     fn drawing_drag(&mut self, drag: &mut Drag, tx: &mut Tx) {
         if self.drawing_selected.is_none() {
+            return;
+        }
+        if self.drawing_eraser {
+            if matches!(drag.phase, Phase::Down | Phase::Move) {
+                self.drawing_erase_at(drag.x, drag.y, tx);
+            }
             return;
         }
         let shape_tool = !matches!(
@@ -6973,6 +7031,7 @@ Current vault context:
                             [drag.x, drag.y],
                         );
                     }
+                    self.drawing_snapshot();
                     self.drawing_strokes.push(scripta_core::DrawingStroke {
                         kind: self.drawing_tool,
                         points: self.drawing_current.clone(),
@@ -25558,12 +25617,25 @@ fn drawings_space(s: &State) -> El {
         .min_h(0.0)
         .fill(Color::WHITE)
         .focusable(true)
-        .on_key(|s: &mut State, ev: &KeyEvent, _: &mut Tx| {
+        .on_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
             let Key::Text(value) = &ev.key else {
                 return false;
             };
+            if ev.mods.cmd && value.as_str() == "z" {
+                if ev.mods.shift {
+                    s.drawing_redo(tx);
+                } else {
+                    s.drawing_undo(tx);
+                }
+                return true;
+            }
+            if value.as_str() == "0" {
+                s.drawing_eraser = !s.drawing_eraser;
+                return true;
+            }
             let tool = match value.as_str() {
                 "2" => scripta_core::DrawingElementKind::Rectangle,
+                "3" => scripta_core::DrawingElementKind::Diamond,
                 "4" => scripta_core::DrawingElementKind::Ellipse,
                 "5" => scripta_core::DrawingElementKind::Arrow,
                 "6" => scripta_core::DrawingElementKind::Line,
@@ -25571,6 +25643,7 @@ fn drawings_space(s: &State) -> El {
                 _ => return false,
             };
             s.drawing_tool = tool;
+            s.drawing_eraser = false;
             true
         })
         .on_drag(|s: &mut State, drag: &mut Drag, tx: &mut Tx| s.drawing_drag(drag, tx))

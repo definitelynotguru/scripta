@@ -23,6 +23,7 @@ pub enum DrawingElementKind {
     #[default]
     Freedraw,
     Rectangle,
+    Diamond,
     Ellipse,
     Line,
     Arrow,
@@ -33,6 +34,7 @@ impl DrawingElementKind {
         match value {
             "freedraw" => Some(Self::Freedraw),
             "rectangle" => Some(Self::Rectangle),
+            "diamond" => Some(Self::Diamond),
             "ellipse" => Some(Self::Ellipse),
             "line" => Some(Self::Line),
             "arrow" => Some(Self::Arrow),
@@ -44,6 +46,7 @@ impl DrawingElementKind {
         match self {
             Self::Freedraw => "freedraw",
             Self::Rectangle => "rectangle",
+            Self::Diamond => "diamond",
             Self::Ellipse => "ellipse",
             Self::Line => "line",
             Self::Arrow => "arrow",
@@ -77,6 +80,17 @@ pub fn drawing_shape_points(
             [min_x, max_y],
             [min_x, min_y],
         ],
+        DrawingElementKind::Diamond => {
+            let cx = (min_x + max_x) / 2.0;
+            let cy = (min_y + max_y) / 2.0;
+            vec![
+                [cx, min_y],
+                [max_x, cy],
+                [cx, max_y],
+                [min_x, cy],
+                [cx, min_y],
+            ]
+        }
         DrawingElementKind::Ellipse => {
             let cx = (min_x + max_x) / 2.0;
             let cy = (min_y + max_y) / 2.0;

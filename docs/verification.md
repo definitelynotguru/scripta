@@ -354,3 +354,7 @@ api verification passed
 ## Community themes proof
 
 Scripted flow taps Preferences → Appearance → Browse Registry (live fetch of the masscode-themes catalog), installs Dracula and lets the pipeline auto-apply it: the capture shows the entire shell — rail, sidebar, settings surface — rendered in Dracula's purple-dark palette with the row marked Active and other themes offering Install. Core behavior tests pin upstream's validation surface: CSS color acceptance (hex lengths, hsl/rgba functions, injection rejection), required-token validation, sha256 pinning with mismatch rejection, reserved/invalid id rejection, path-traversal protection, install/uninstall round-trips and hsl→rgba conversion fidelity. Honest gaps versus upstream: no theme preview swatches, no submit-your-own flow, and token mapping onto Scripta's palette is approximate (background/card/foreground/primary/border/muted-foreground) since the shell does not consume massCode's full CSS variable set.
+
+## Drawing tool depth proof
+
+The drawing canvas now covers Excalidraw's shape keyboard map — 2 rectangle, 3 diamond (new), 4 ellipse, 5 arrow, 6 line, 7 freedraw — plus the 0 eraser toggle with radius hit-testing that removes whole intersecting strokes, and Ctrl/Cmd+Z / Ctrl/Cmd+Shift+Z undo-redo over 50-deep stroke snapshots. Diamond elements serialize with Excalidraw's own "diamond" element type so files stay compatible both directions. Honest gaps versus Excalidraw: no selection/move/resize of existing elements, no text or image tools, no stroke color/width pickers.
