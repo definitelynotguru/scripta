@@ -5023,7 +5023,88 @@ mod workspace_ai_support {
         assert!(outcome.undo.is_empty(), "environment deletion must not be undoable");
     }
 
+
+    fn http_vault_with_request() -> (tempfile::TempDir, Vault, NotesVault, scripta_core::HttpVault, u64) {
+        let (root, vault, notes, mut http) = vaults();
+        let id = http.create_request("Patched request", None).expect("request");
+        (root, vault, notes, http, id)
+    }
+
+    #[test]
+    fn http_runtime_patch_merges_and_preserves_omitted_fields() {
+        let (_root, mut vault, mut notes, mut http, id) = http_vault_with_request();
+        // seed an initial runtime through the first patch
+        let outcome = execute_workspace_write(
+            &mut vault, &mut notes, &mut http, "propose_workspace_changes",
+            format!(r##"{{"summary":"x","operations":[{{"space":"http","kind":"item","action":"update","id":{id},"fields":{{"runtime":{{"assertions":[{{"kind":"status","expected":200}}],"transport":{{"timeout":"5s","verifyTls":false}}}}}}}}]}}"##).as_str(),
+        );
+        assert!(outcome.result.get("applied").is_some(), "unexpected: {:?}", outcome.result);
+        // second patch adds extractions and unsets one transport key
+        let outcome = execute_workspace_write(
+            &mut vault, &mut notes, &mut http, "propose_workspace_changes",
+            format!(r##"{{"summary":"x","operations":[{{"space":"http","kind":"item","action":"update","id":{id},"fields":{{"runtime":{{"extractions":[{{"source":"body","target":"token"}}],"transport":{{"proxy":"none"}},"unsetTransport":["verifyTls"]}}}}}}]}}"##).as_str(),
+        );
+        assert!(outcome.result.get("applied").is_some(), "unexpected: {:?}", outcome.result);
+        let runtime = http.request(id).and_then(|r| r.runtime.clone()).expect("runtime");
+        let text = serde_yaml::to_string(&runtime).unwrap();
+        // assertions preserved from the first patch
+        assert!(text.contains("status"), "assertions preserved: {text}");
+        // extractions added
+        assert!(text.contains("token"), "extractions added: {text}");
+        // transport merged: timeout preserved, proxy added, verifyTls removed
+        assert!(text.contains("timeout"), "timeout preserved: {text}");
+        assert!(text.contains("proxy"), "proxy added: {text}");
+        assert!(!text.contains("verifyTls"), "verifyTls unset: {text}");
+    }
+
+    #[test]
+    fn http_runtime_conflicts_and_redacted_rejected() {
+        let (_root, mut vault, mut notes, mut http, id) = http_vault_with_request();
+        // scripts + runtime in one operation conflict
+        let outcome = execute_workspace_write(
+            &mut vault, &mut notes, &mut http, "propose_workspace_changes",
+            format!(r##"{{"summary":"x","operations":[{{"space":"http","kind":"item","action":"update","id":{id},"fields":{{"runtime":{{"assertions":[]}},"scripts":{{"pre":"x"}}}}}}]}}"##).as_str(),
+        );
+        assert!(outcome.result["hint"].as_str().unwrap_or("").contains("CONFLICTING_RUNTIME"), "{:?}", outcome.result);
+        // set + unset the same transport key conflicts
+        let outcome = execute_workspace_write(
+            &mut vault, &mut notes, &mut http, "propose_workspace_changes",
+            format!(r##"{{"summary":"x","operations":[{{"space":"http","kind":"item","action":"update","id":{id},"fields":{{"runtime":{{"transport":{{"timeout":"1s"}},"unsetTransport":["timeout"]}}}}}}]}}"##).as_str(),
+        );
+        assert!(outcome.result["hint"].as_str().unwrap_or("").contains("CONFLICTING_RUNTIME"), "{:?}", outcome.result);
+        // redacted placeholders are rejected before any write
+        let outcome = execute_workspace_write(
+            &mut vault, &mut notes, &mut http, "propose_workspace_changes",
+            format!(r##"{{"summary":"x","operations":[{{"space":"http","kind":"item","action":"update","id":{id},"fields":{{"headers":[{{"key":"Authorization","value":"[REDACTED]"}}]}}}}]}}"##).as_str(),
+        );
+        assert!(outcome.result["hint"].as_str().unwrap_or("").contains("REDACTED_VALUE"), "{:?}", outcome.result);
+    }
+
+    #[test]
+    fn http_extended_fields_write_through_and_undo() {
+        let (_root, mut vault, mut notes, mut http, id) = http_vault_with_request();
+        let outcome = execute_workspace_write(
+            &mut vault, &mut notes, &mut http, "propose_workspace_changes",
+            format!(r##"{{"summary":"x","operations":[{{"space":"http","kind":"item","action":"update","id":{id},"fields":{{"protocol":"websocket","bodyType":"json","body":"{{\"a\":1}}","headers":[{{"key":"X-Test","value":"1"}}],"query":[{{"key":"q","value":"2"}}],"auth":{{"type":"bearer","value":"tok"}}}}}}]}}"##).as_str(),
+        );
+        assert!(outcome.result.get("applied").is_some(), "unexpected: {:?}", outcome.result);
+        let request = http.request(id).expect("request");
+        assert_eq!(request.protocol.as_deref(), Some("websocket"));
+        assert_eq!(request.body_type, "json");
+        assert_eq!(request.body.as_deref(), Some("{\"a\":1}"));
+        assert_eq!(request.headers.len(), 1);
+        assert_eq!(request.query.len(), 1);
+        assert_eq!(request.auth.kind, "bearer");
+        // undo restores the pre-write definition wholesale
+        let restored = ai_apply_undo(&mut vault, &mut notes, &mut http, &outcome.undo);
+        assert_eq!(restored, 1);
+        let request = http.request(id).expect("request");
+        assert_eq!(request.protocol, None);
+        assert!(request.headers.is_empty());
+    }
+
 }
+
 
 
 

@@ -64,7 +64,7 @@ pub fn workspace_write_tools_schema() -> Value {
             "type": "function",
             "function": {
                 "name": "propose_workspace_changes",
-                "description": "Apply requested reversible changes to EXISTING saved snippets and notes. Read items first with search_vault/read_vault_item. Supported item actions: update (fields name, description, content, isFavorites, folderId; HTTP also url and method), trash and restore. Folder actions: create (fields name, parentId), update (fields name, parentId) and delete; folder delete removes descendant folders and trashes contained records and CANNOT be undone. HTTP environment actions (kind environments): create/update/delete/activate — variables are a patch, unset removes named non-secret keys, protected keys cannot be written or unset, sensitive-looking key names are rejected, activate uses environmentId (null deactivates), create accepts activate:true; environment deletion is irreversible. For code, content updates the snippet's first fragment. Reversible effects are collected by task Undo. Permanent deletion, folder operations and HTTP definition edits are not supported here; tell the user instead of guessing.",
+                "description": "Apply requested reversible changes to EXISTING saved snippets and notes. Read items first with search_vault/read_vault_item. Supported item actions: update (fields name, description, content, isFavorites, folderId; HTTP also url and method), trash and restore. Folder actions: create (fields name, parentId), update (fields name, parentId) and delete; folder delete removes descendant folders and trashes contained records and CANNOT be undone. HTTP environment actions (kind environments): create/update/delete/activate — variables are a patch, unset removes named non-secret keys, protected keys cannot be written or unset, sensitive-looking key names are rejected, activate uses environmentId (null deactivates), create accepts activate:true; environment deletion is irreversible. For code, content updates the snippet's first fragment. HTTP item updates also accept protocol, headers, query, bodyType, body, formData, auth and runtime patches — runtime shallow-merges preserving omitted fields, transport merges key-by-key, runtime.unsetTransport removes only named transport overrides, scripts conflicts with runtime in one operation, and redacted placeholders are rejected. Reversible effects are collected by task Undo. Permanent deletion, folder operations and HTTP definition edits are not supported here; tell the user instead of guessing.",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -708,6 +708,10 @@ fn apply_http(
 }
 
 fn update_http_fields(http: &mut HttpVault, id: crate::model::Id, fields: &Value) -> Result<(), String> {
+    // upstream: the AI must never echo redacted secrets back into writes
+    if fields.to_string().contains("[REDACTED]") {
+        return Err("REDACTED_VALUE: the input contains a redacted secret placeholder. Never write redacted values back; omit the field or ask the user.".into());
+    }
     let mut patch = HttpRequestPatch::default();
     if let Some(name) = fields.get("name").and_then(Value::as_str) {
         patch.name = Some(name.to_string());
@@ -717,6 +721,9 @@ fn update_http_fields(http: &mut HttpVault, id: crate::model::Id, fields: &Value
     }
     if let Some(method) = fields.get("method").and_then(Value::as_str) {
         patch.method = Some(method.to_uppercase());
+    }
+    if let Some(protocol) = fields.get("protocol").and_then(Value::as_str) {
+        patch.protocol = Some(Some(protocol.to_string()));
     }
     if let Some(favorite) = fields.get("isFavorites").and_then(Value::as_bool) {
         patch.is_favorites = Some(u8::from(favorite));
@@ -732,7 +739,146 @@ fn update_http_fields(http: &mut HttpVault, id: crate::model::Id, fields: &Value
                 .map(|value| value as crate::model::Id),
         );
     }
-    http.update_request(id, patch).map_err(|error| error.to_string())
+    if let Some(body_type) = fields.get("bodyType").and_then(Value::as_str) {
+        patch.body_type = Some(body_type.to_string());
+    }
+    if fields.get("body").is_some() {
+        patch.body = Some(
+            fields
+                .get("body")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+        );
+    }
+    if let Some(headers) = fields.get("headers") {
+        patch.headers = Some(
+            serde_json::from_value(headers.clone())
+                .map_err(|error| format!("INVALID_OPERATION: headers must be key/value entries: {error}"))?,
+        );
+    }
+    if let Some(query) = fields.get("query") {
+        patch.query = Some(
+            serde_json::from_value(query.clone())
+                .map_err(|error| format!("INVALID_OPERATION: query must be key/value entries: {error}"))?,
+        );
+    }
+    if let Some(form_data) = fields.get("formData") {
+        patch.form_data = Some(
+            serde_json::from_value(form_data.clone())
+                .map_err(|error| format!("INVALID_OPERATION: formData must be structured entries: {error}"))?,
+        );
+    }
+    if let Some(auth) = fields.get("auth") {
+        patch.auth = Some(
+            serde_json::from_value(auth.clone())
+                .map_err(|error| format!("INVALID_OPERATION: auth must match the massCode auth shape: {error}"))?,
+        );
+    }
+    // upstream: scripts and runtime conflict because both write the runtime
+    let runtime_patch = fields.get("runtime");
+    let scripts = fields.get("scripts");
+    if runtime_patch.is_some() && scripts.is_some() {
+        return Err("CONFLICTING_RUNTIME: do not combine scripts with runtime in one operation; runtime.scripts already carries them.".into());
+    }
+    // runtime-only operations legitimately carry no scalar patch fields
+    if patch != HttpRequestPatch::default() {
+        http.update_request(id, patch).map_err(|error| error.to_string())?;
+    }
+    if runtime_patch.is_some() || scripts.is_some() {
+        apply_runtime_patch(http, id, runtime_patch, scripts)?;
+    }
+    Ok(())
+}
+
+/// massCode's mergeRuntime semantics: the patch shallow-merges into the
+/// current runtime top-level, `transport` merges key-by-key, `unsetTransport`
+/// removes only named transport overrides, and setting a transport key that
+/// is simultaneously unset is a conflict.
+fn apply_runtime_patch(
+    http: &mut HttpVault,
+    id: crate::model::Id,
+    runtime_patch: Option<&Value>,
+    scripts: Option<&Value>,
+) -> Result<(), String> {
+    let current = http
+        .request(id)
+        .and_then(|request| request.runtime.clone())
+        .unwrap_or(serde_yaml::Value::Null);
+    let mut merged = serde_yaml::Mapping::new();
+    if let serde_yaml::Value::Mapping(map) = &current {
+        merged = map.clone();
+    }
+    let patch_json = match (runtime_patch, scripts) {
+        (Some(patch), _) => patch.clone(),
+        (None, Some(scripts)) => json!({ "scripts": scripts, "version": 2 }),
+        _ => json!({}),
+    };
+    let patch_yaml = serde_yaml::to_value(&patch_json).map_err(|error| error.to_string())?;
+    let serde_yaml::Value::Mapping(patch_map) = patch_yaml else {
+        return Err("INVALID_OPERATION: runtime must be an object patch.".into());
+    };
+    let yaml_key = |key: &str| serde_yaml::Value::String(key.to_string());
+    // transport merge: key-by-key with unsetTransport removals
+    let unset_transport: Vec<String> = patch_map
+        .get(&yaml_key("unsetTransport"))
+        .and_then(|value| value.as_sequence())
+        .map(|sequence| sequence.iter().filter_map(|item| item.as_str().map(str::to_string)).collect())
+        .unwrap_or_default();
+    let patch_transport = patch_map.get(&yaml_key("transport")).and_then(|value| value.as_mapping());
+    if let Some(patch_transport) = patch_transport {
+        for key in &unset_transport {
+            if patch_transport.contains_key(&yaml_key(key)) {
+                return Err("CONFLICTING_RUNTIME: do not set and unset the same transport override in one patch.".into());
+            }
+        }
+    }
+    for (key, value) in patch_map.iter() {
+        let key_str = key.as_str().unwrap_or("");
+        if key_str == "unsetTransport" {
+            continue;
+        }
+        if key_str == "transport" {
+            let mut transport = serde_yaml::Mapping::new();
+            if let Some(existing) = merged.get(&yaml_key("transport")).and_then(|value| value.as_mapping()) {
+                transport = existing.clone();
+            }
+            if let Some(patch_transport) = value.as_mapping() {
+                for (transport_key, transport_value) in patch_transport {
+                    transport.insert(transport_key.clone(), transport_value.clone());
+                }
+            }
+            for key in &unset_transport {
+                transport.remove(&yaml_key(key));
+            }
+            merged.insert(yaml_key("transport"), serde_yaml::Value::Mapping(transport));
+            continue;
+        }
+        merged.insert(key.clone(), value.clone());
+    }
+    if !unset_transport.is_empty() && !merged.contains_key(&yaml_key("transport")) {
+        // unsetTransport without any patch transport still removes inherited keys
+        let mut transport = serde_yaml::Mapping::new();
+        if let Some(existing) = merged.get(&yaml_key("transport")).and_then(|value| value.as_mapping()) {
+            transport = existing.clone();
+        }
+        for key in &unset_transport {
+            transport.remove(&yaml_key(key));
+        }
+        merged.insert(yaml_key("transport"), serde_yaml::Value::Mapping(transport));
+    }
+    if scripts.is_some() && !merged.contains_key(&yaml_key("version")) {
+        merged.insert(yaml_key("version"), serde_yaml::Value::Number(2.into()));
+    }
+    let runtime = serde_yaml::Value::Mapping(merged);
+    http.update_request(
+        id,
+        HttpRequestPatch {
+            runtime: Some(Some(runtime)),
+            ..Default::default()
+        },
+    )
+    .map_err(|error| format!("WRITE_NOT_VERIFIED: {error}"))?;
+    Ok(())
 }
 
 fn update_snippet_fields(vault: &mut Vault, id: crate::model::Id, fields: &Value) -> Result<(), String> {
@@ -891,7 +1037,14 @@ fn restore_http(http: &mut HttpVault, before: &crate::http::HttpRequest) -> Resu
             description: Some(before.description.clone()),
             is_favorites: Some(before.is_favorites),
             is_deleted: Some(before.is_deleted),
-            ..Default::default()
+            protocol: Some(before.protocol.clone()),
+            headers: Some(before.headers.clone()),
+            query: Some(before.query.clone()),
+            body_type: Some(before.body_type.clone()),
+            body: Some(before.body.clone()),
+            form_data: Some(before.form_data.clone()),
+            auth: Some(before.auth.clone()),
+            runtime: Some(before.runtime.clone()),
         },
     )
     .map_err(|error| error.to_string())
