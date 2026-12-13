@@ -3428,9 +3428,14 @@ impl State {
             .selected_snippet
             .is_none_or(|id| !self.visible.iter().any(|snippet| snippet.id == id))
         {
-            let first = self.visible.first().map(|snippet| snippet.id);
-            self.selected_snippet = first;
-            self.load_editor_from_selection();
+            let guard_dirty = self.dirty && self.selected_snippet.is_some();
+            if !guard_dirty {
+                let first = self.visible.first().map(|snippet| snippet.id);
+                self.selected_snippet = first;
+                self.load_editor_from_selection();
+            }
+            // Upstream's refresh guard: a filtered-out selection is kept while
+            // unsaved edits exist rather than dropping the editor buffer.
         }
         self.persist_ui();
     }
@@ -3557,11 +3562,13 @@ impl State {
     }
 
     fn select_space(&mut self, space: Space) {
-        if self.dirty {
-            self.save_current();
+        if !self.flush_dirty_guarded() {
+            self.status = "Unsaved changes: save is failing, staying in this space".into();
+            return;
         }
-        if self.note_dirty {
-            self.save_note_current();
+        if !self.flush_note_dirty_guarded() {
+            self.status = "Unsaved note changes: save is failing, staying in this space".into();
+            return;
         }
         if self.http_dirty {
             self.save_http_current();
@@ -3655,10 +3662,15 @@ impl State {
             .selected_note
             .is_none_or(|id| !self.note_visible.iter().any(|note| note.id == id))
         {
-            self.selected_note = self.note_visible.first().map(|note| note.id);
-            self.selected_note_ids = self.selected_note.into_iter().collect();
-            self.last_selected_note_id = self.selected_note;
-            self.load_note_editor();
+            let guard_dirty = self.note_dirty && self.selected_note.is_some();
+            if !guard_dirty {
+                self.selected_note = self.note_visible.first().map(|note| note.id);
+                self.selected_note_ids = self.selected_note.into_iter().collect();
+                self.last_selected_note_id = self.selected_note;
+                self.load_note_editor();
+            }
+            // Same refresh guard as snippets: a filtered-out note selection is
+            // kept while unsaved edits exist rather than dropping the buffer.
         }
         self.persist_ui();
     }
@@ -3743,9 +3755,17 @@ impl State {
         }
     }
 
-    fn select_note(&mut self, id: Id) {
+    fn flush_note_dirty_guarded(&mut self) -> bool {
         if self.note_dirty {
             self.save_note_current();
+        }
+        !self.note_dirty
+    }
+
+    fn select_note(&mut self, id: Id) {
+        if !self.flush_note_dirty_guarded() {
+            self.status = "Unsaved changes: save is failing, staying on this note".into();
+            return;
         }
         self.selected_note = Some(id);
         self.note_link_occurrence_indexes.clear();
@@ -3760,8 +3780,9 @@ impl State {
     }
 
     fn select_note_click(&mut self, id: Id, tx: &mut Tx) {
-        if self.note_dirty {
-            self.save_note_current();
+        if !self.flush_note_dirty_guarded() {
+            self.status = "Unsaved changes: save is failing, staying on this note".into();
+            return;
         }
         let mods = tx.mods();
         if mods.shift {
@@ -11640,9 +11661,20 @@ log: {log}"
         self.selected_snippet.and_then(|id| self.vault.snippet(id))
     }
 
-    fn select_snippet(&mut self, id: Id) {
+    /// Upstream's edit-loss guard (massCode #1030): a selection change while
+    /// a save is failing would drop the unsaved buffer, so the switch is
+    /// blocked until the edit persists.
+    fn flush_dirty_guarded(&mut self) -> bool {
         if self.dirty {
             self.save_current();
+        }
+        !self.dirty
+    }
+
+    fn select_snippet(&mut self, id: Id) {
+        if !self.flush_dirty_guarded() {
+            self.status = "Unsaved changes: save is failing, staying on this snippet".into();
+            return;
         }
         self.selected_snippet = Some(id);
         self.selected_snippets = vec![id];
@@ -11977,8 +12009,9 @@ log: {log}"
     }
 
     fn select_snippet_click(&mut self, id: Id, tx: &mut Tx) {
-        if self.dirty {
-            self.save_current();
+        if !self.flush_dirty_guarded() {
+            self.status = "Unsaved changes: save is failing, staying on this snippet".into();
+            return;
         }
         let mods = tx.mods();
         if mods.shift {
@@ -12299,8 +12332,8 @@ log: {log}"
         let Some(snippet_id) = self.selected_snippet else {
             return;
         };
-        if self.dirty {
-            self.save_current();
+        if !self.flush_dirty_guarded() {
+            return;
         }
         let number = self
             .selected()
@@ -12339,8 +12372,9 @@ log: {log}"
         if self.selected_fragment == Some(fragment_id) {
             return;
         }
-        if self.dirty {
-            self.save_current();
+        if !self.flush_dirty_guarded() {
+            self.status = "Unsaved changes: save is failing, staying on this fragment".into();
+            return;
         }
         self.selected_fragment = Some(fragment_id);
         self.fragment_index = self
@@ -12973,8 +13007,9 @@ log: {log}"
     }
 
     fn reload(&mut self) {
-        if self.dirty {
-            self.save_current();
+        if !self.flush_dirty_guarded() {
+            self.status = "Reload postponed: unsaved changes are failing to save".into();
+            return;
         }
         match self.vault.reload() {
             Ok(()) => {
