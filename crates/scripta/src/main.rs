@@ -33832,6 +33832,10 @@ References: [massCode documentation](https://example.com/masscode-docs) and the 
 - [x] Task checkboxes toggle the source
 - [ ] Backlinks inspector
 - [ ] Graph view
+
+## Release Sketch
+
+![release sketch](masscode://drawing/Sketch)
 "#;
     s.notes
         .update_note(
@@ -34076,7 +34080,47 @@ fn seed_math_demo(s: &mut State) {
     }
 }
 
+fn seed_drawings_demo(s: &mut State) {
+    if !s.drawings.list().map(|records| records.is_empty()).unwrap_or(false) {
+        return;
+    }
+    if let Ok(record) = s.drawings.create(Some("Sketch")) {
+        let rectangle = scripta_core::DrawingStroke {
+            kind: scripta_core::DrawingElementKind::Rectangle,
+            points: scripta_core::drawing_shape_points(
+                scripta_core::DrawingElementKind::Rectangle,
+                [60.0, 40.0],
+                [320.0, 170.0],
+            ),
+            color: "#ececf1".into(),
+            text: String::new(),
+            fill: "#a5d8ff".into(),
+        };
+        let ellipse = scripta_core::DrawingStroke {
+            kind: scripta_core::DrawingElementKind::Ellipse,
+            points: scripta_core::drawing_shape_points(
+                scripta_core::DrawingElementKind::Ellipse,
+                [370.0, 60.0],
+                [520.0, 180.0],
+            ),
+            color: "#ececf1".into(),
+            text: String::new(),
+            fill: "transparent".into(),
+        };
+        let caption = scripta_core::DrawingStroke {
+            kind: scripta_core::DrawingElementKind::Text,
+            points: vec![[70.0, 200.0]],
+            color: "#ececf1".into(),
+            text: "release sketch".into(),
+            fill: "transparent".into(),
+        };
+        let content = scripta_core::serialize_drawing_strokes(&[rectangle, ellipse, caption], &[]);
+        let _ = s.drawings.write(&record.id, &content);
+    }
+}
+
 fn seed_demo(s: &mut State) {
+    seed_drawings_demo(s);
     seed_notes_demo(s);
     seed_http_demo(s);
     seed_math_demo(s);
