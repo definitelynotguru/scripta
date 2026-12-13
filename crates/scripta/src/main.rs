@@ -2459,6 +2459,7 @@ struct State {
     tag_backspace_armed: bool,
     editing_folder: Option<Id>,
     payload_hover_folder: Option<Id>,
+    payload_hover_folder_position: FolderDropPosition,
     payload_hover_note_folder: Option<Id>,
     folder_expand_deadline: Option<(Id, f64)>,
     show_description: bool,
@@ -3206,6 +3207,7 @@ impl State {
             tag_backspace_armed: false,
             editing_folder: None,
             payload_hover_folder: None,
+            payload_hover_folder_position: FolderDropPosition::Center,
             payload_hover_note_folder: None,
             folder_expand_deadline: None,
             show_description: preference_snapshot.show_snippet_descriptions,
@@ -13829,12 +13831,12 @@ fn folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32) -> E
         .label(format!("Folder {name}"))
         .focusable(true)
         .w_full()
-        .h(24.0)
+        .h(if s.payload_hover_folder == Some(id) && s.payload_hover_folder_position != FolderDropPosition::Center { 22.0 } else { 24.0 })
         .px(8.0)
         .pl(8.0 + depth * 13.0)
         .center_y()
         .radius(5.0)
-        .fill(if selected || s.payload_hover_folder == Some(id) {
+        .fill(if selected || (s.payload_hover_folder == Some(id) && s.payload_hover_folder_position == FolderDropPosition::Center) {
             MC.selected
         } else {
             Color::TRANSPARENT
@@ -13847,6 +13849,21 @@ fn folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32) -> E
             move |s: &mut State, hover, tx: &mut Tx| match hover.phase() {
                 PayloadHoverPhase::Enter | PayloadHoverPhase::Over => {
                     s.payload_hover_folder = Some(id);
+                    // Upstream `getDropPosition`: folder-tree rows are
+                    // containers, so the center band is the middle 40%.
+                    s.payload_hover_folder_position = if hover.downcast_ref::<FolderDrag>().is_some()
+                        && let Some(point) = hover.point()
+                    {
+                        if point.y < point.h * 0.3 {
+                            FolderDropPosition::Before
+                        } else if point.y > point.h * 0.7 {
+                            FolderDropPosition::After
+                        } else {
+                            FolderDropPosition::Center
+                        }
+                    } else {
+                        FolderDropPosition::Center
+                    };
                     let collapsed = s
                         .vault
                         .folders()
@@ -13877,9 +13894,9 @@ fn folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32) -> E
             s.move_snippets_to_folder(&drag.0, Some(id));
         })
         .on_payload_drop_as(move |s: &mut State, drag: &FolderDrag, point, _: &mut Tx| {
-            let position = if point.y < point.h * 0.25 {
+            let position = if point.y < point.h * 0.3 {
                 FolderDropPosition::Before
-            } else if point.y > point.h * 0.75 {
+            } else if point.y > point.h * 0.7 {
                 FolderDropPosition::After
             } else {
                 FolderDropPosition::Center
@@ -13961,12 +13978,31 @@ fn folder_rows(s: &State, parent: Option<Id>, depth: f32) -> Vec<El> {
     let mut rows = Vec::new();
     for folder in folders {
         let id = folder.id;
+        let indicator = s.payload_hover_folder == Some(id)
+            && s.payload_hover_folder_position != FolderDropPosition::Center;
+        if indicator && s.payload_hover_folder_position == FolderDropPosition::Before {
+            rows.push(drop_position_line(depth));
+        }
         rows.push(folder_sidebar_row(s, &folder, depth));
+        if indicator && s.payload_hover_folder_position == FolderDropPosition::After {
+            rows.push(drop_position_line(depth));
+        }
         if folder.is_open == 1 {
             rows.extend(folder_rows(s, Some(id), depth + 1.0));
         }
     }
     rows
+}
+
+/// Upstream's between-line drop indicator: a 2px accent line at the insertion
+/// boundary, inset by the row's depth indentation.
+fn drop_position_line(depth: f32) -> El {
+    row()
+        .w_full()
+        .h(2.0)
+        .ml(8.0 + depth * 13.0)
+        .fill(MC.accent)
+        .into()
 }
 
 fn sidebar(s: &State) -> El {
