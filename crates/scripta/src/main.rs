@@ -2155,7 +2155,7 @@ struct State {
     gen_fields: Vec<GenFieldRow>,
     gen_next_id: usize,
     gen_count: TextEdit,
-    community_installed: Vec<(String, String)>,
+    community_installed: Vec<(String, String, String)>,
     community_error: String,
     semantic_status: String,
     semantic_indexed: usize,
@@ -3214,7 +3214,7 @@ impl State {
         state.refresh_installed_themes();
         let persisted_theme = state.preferences.preferences().community_theme.clone();
         if !persisted_theme.is_empty() {
-            apply_community_theme(Some(&persisted_theme));
+            apply_community_theme_tracked(Some(&persisted_theme));
         }
         if state.preferences.preferences().semantic_search_enabled {
             state.semantic_start();
@@ -7235,7 +7235,7 @@ Current vault context:
                 themes
                     .installed()
                     .into_iter()
-                    .map(|meta| (meta.id, meta.name))
+                    .map(|meta| (meta.id, meta.name, meta.theme_type))
                     .collect()
             })
             .unwrap_or_default();
@@ -7243,10 +7243,35 @@ Current vault context:
 
     fn set_community_theme(&mut self, id: &str) {
         let owned = id.to_string();
-        self.update_preferences(move |preferences| {
-            preferences.community_theme = owned;
-        });
-        apply_community_theme((!id.is_empty()).then_some(id));
+        // Upstream: while the theme follows the system, applying a community
+        // theme assigns the slot matching the theme's own type rather than a
+        // global override.
+        if self.preferences.preferences().theme == "auto" {
+            let theme_type = self
+                .community_installed
+                .iter()
+                .find(|(installed_id, _, _)| *installed_id == owned)
+                .map(|(_, _, theme_type)| theme_type.clone())
+                .or_else(|| {
+                    self.community_registry
+                        .iter()
+                        .find(|entry| entry.id == owned)
+                        .map(|entry| entry.theme_type.clone())
+                })
+                .unwrap_or_else(|| "dark".to_string());
+            self.update_preferences(move |preferences| {
+                if theme_type == "light" {
+                    preferences.light_theme = owned;
+                } else {
+                    preferences.dark_theme = owned;
+                }
+            });
+        } else {
+            self.update_preferences(move |preferences| {
+                preferences.community_theme = owned;
+            });
+            apply_community_theme_tracked((!id.is_empty()).then_some(id));
+        }
         self.refresh_installed_themes();
     }
 
@@ -12912,6 +12937,11 @@ fn build_override_palette(theme_type: &str, colors: &std::collections::BTreeMap<
     palette
 }
 
+static APPLIED_COMMUNITY_THEME: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+fn apply_community_theme_tracked(id: Option<&str>) {
+    apply_community_theme(id);
+    *APPLIED_COMMUNITY_THEME.lock().unwrap() = id.map(str::to_string);
+}
 fn apply_community_theme(id: Option<&str>) {
     let palette = id.and_then(|id| {
         let dir = scripta_config_dir()?.join("themes");
@@ -28198,7 +28228,7 @@ fn community_themes_section(s: &State) -> El {
             let type_match = match s.community_filter {
                 1 => entry.theme_type == "dark",
                 2 => entry.theme_type == "light",
-                3 => s.community_installed.iter().any(|(installed_id, _)| *installed_id == entry.id),
+                3 => s.community_installed.iter().any(|(installed_id, _, _)| *installed_id == entry.id),
                 _ => true,
             };
             type_match
@@ -28209,7 +28239,7 @@ fn community_themes_section(s: &State) -> El {
         .take(30)
         .map(|entry| {
             let id = entry.id.clone();
-            let installed = s.community_installed.iter().any(|(installed_id, _)| *installed_id == id);
+            let installed = s.community_installed.iter().any(|(installed_id, _, _)| *installed_id == id);
             let active = active_theme == id;
             let install_id = id.clone();
             let apply_id = id.clone();
@@ -28575,6 +28605,88 @@ fn theme_preview_mock(entry: &scripta_core::community_themes::CommunityThemeEntr
                         .child(theme_mock_pill(18.0, 2.5, foreground, 0.7)),
                 ),
         )
+        .into()
+}
+
+
+fn theme_slot_row(s: &State, light: bool) -> El {
+    let (slot_key, title, wanted_type) = if light {
+        ("settings-light-slot", "Light theme", "light")
+    } else {
+        ("settings-dark-slot", "Dark theme", "dark")
+    };
+    let current = if light {
+        s.preferences.preferences().light_theme.clone()
+    } else {
+        s.preferences.preferences().dark_theme.clone()
+    };
+    let current_label = if current.is_empty() {
+        "Built-in".to_string()
+    } else {
+        s.community_installed
+            .iter()
+            .find(|(id, _, _)| *id == current)
+            .map(|(_, name, _)| name.clone())
+            .unwrap_or_else(|| "Built-in".to_string())
+    };
+    let options: Vec<(String, String)> = std::iter::once(("".to_string(), "Built-in".to_string()))
+        .chain(
+            s.community_installed
+                .iter()
+                .filter(|(_, _, theme_type)| theme_type == wanted_type)
+                .map(|(id, name, _)| (id.clone(), name.clone())),
+        )
+        .collect();
+    row()
+        .key(slot_key)
+        .role("button")
+        .label(format!("Choose {title}"))
+        .focusable(true)
+        .min_h(42.0)
+        .px(10.0)
+        .center_y()
+        .radius(5.0)
+        .fill(MC.list)
+        .hover(MC.hover)
+        .on_press(move |_: &mut State, tx: &mut Tx| {
+            let mut menu = PopupMenu::new();
+            for (value, label) in &options {
+                let id = if value.is_empty() { "\u{1}empty" } else { value.as_str() };
+                menu = menu.item(PopupItem::new(id, label.clone()).checked(*value == current));
+            }
+            tx.popup_menu(
+                menu,
+                rune::PointerPress { x: 720.0, y: 300.0 },
+                move |s: &mut State, picked, _: &mut Tx| {
+                    if let Some(value) = picked.as_deref() {
+                        let value = if value == "\u{1}empty" { "" } else { value };
+                        let owned = value.to_string();
+                        s.update_preferences(move |preferences| {
+                            if light {
+                                preferences.light_theme = owned;
+                            } else {
+                                preferences.dark_theme = owned;
+                            }
+                        });
+                    }
+                },
+            );
+        })
+        .child(
+            col()
+                .grow(1.0)
+                .child(text(title).font(type_::BODY).color(MC.text))
+                .child(
+                    text(if light {
+                        "Theme used while the system is light"
+                    } else {
+                        "Theme used while the system is dark"
+                    })
+                    .font(type_::LABEL)
+                    .color(MC.faint),
+                ),
+        )
+        .child(text(current_label).font(type_::BODY).color(MC.accent))
         .into()
 }
 
@@ -29589,9 +29701,20 @@ fn settings_space(s: &State) -> El {
                     THEME_OPTIONS,
                     |s: &mut State, value, tx: &mut Tx| s.set_theme(value, tx),
                 ))
+                .child(if s.preferences.preferences().theme == "auto" {
+                    col()
+                        .key("system-theme-slots")
+                        .w_full()
+                        .gap(6.0)
+                        .child(theme_slot_row(s, true))
+                        .child(theme_slot_row(s, false))
+                        .into()
+                } else {
+                    col().key("system-theme-slots-empty").into()
+                })
                 .child(text("Community Themes").font(type_::SECTION).color(MC.text_strong))
                 .child(community_themes_section(s))
-                .child(text("Per-mode system theme choices and dock badge sources are not ported yet.").font(type_::LABEL).color(MC.faint))
+                .child(text("Dock badge sources are not ported yet.").font(type_::LABEL).color(MC.faint))
                 .into()
         }
         9 => {
@@ -35737,14 +35860,47 @@ fn confirmation_overlay(s: &State, window_width: f32, window_height: f32) -> Opt
 
 fn view(s: &State, cx: &mut Cx<State>) -> El {
     store_window_size(cx.window_size());
+    let system_dark = cx.system_dark();
+    let theme_pref = s.preferences.preferences().theme.clone();
     MC_IS_DARK.store(
-        match s.preferences.preferences().theme.as_str() {
+        match theme_pref.as_str() {
             "light" => false,
             "dark" => true,
-            _ => cx.system_dark(),
+            _ => system_dark,
         },
         Ordering::Relaxed,
     );
+    // massCode system-theme slots: while following the system, the light /
+    // dark slot picks which community theme applies for the current mode,
+    // reconciled to the built-in palette when the slot no longer names an
+    // installed theme of the matching type. Outside system mode the forced
+    // community theme applies as before.
+    let desired_override: Option<String> = if theme_pref == "auto" {
+        let slot = if system_dark {
+            s.preferences.preferences().dark_theme.clone()
+        } else {
+            s.preferences.preferences().light_theme.clone()
+        };
+        let wanted_type = if system_dark { "dark" } else { "light" };
+        if !slot.is_empty()
+            && s.community_installed
+                .iter()
+                .any(|(id, _, theme_type)| *id == slot && theme_type == wanted_type)
+        {
+            Some(slot)
+        } else {
+            None
+        }
+    } else {
+        let forced = s.preferences.preferences().community_theme.clone();
+        if forced.is_empty() { None } else { Some(forced) }
+    };
+    {
+        let applied = APPLIED_COMMUNITY_THEME.lock().unwrap().clone();
+        if applied != desired_override {
+            apply_community_theme_tracked(desired_override.as_deref());
+        }
+    }
     let content = if s.active_space == Space::Notes {
         notes_space(s)
     } else if s.active_space == Space::Http {

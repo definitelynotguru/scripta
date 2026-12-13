@@ -51,6 +51,11 @@ pub struct AppPreferences {
     pub semantic_search_enabled: bool,
     /// massCode `appearance.communityTheme`; empty means the built-in palette.
     pub community_theme: String,
+    /// massCode `appearance.lightTheme`: community theme id applied in the
+    /// light slot while the theme follows the system; empty means built-in.
+    pub light_theme: String,
+    /// massCode `appearance.darkTheme`; empty means built-in.
+    pub dark_theme: String,
     /// massCode `localization.locale`; empty means follow the system language.
     pub localization_locale: String,
     pub api_integrations_token_hash: Option<String>,
@@ -104,6 +109,8 @@ impl Default for AppPreferences {
             updates_auto_check: true,
             semantic_search_enabled: false,
             community_theme: String::new(),
+            light_theme: String::new(),
+            dark_theme: String::new(),
             localization_locale: String::new(),
             api_integrations_token_hash: None,
             api_integrations_token_preview: None,
