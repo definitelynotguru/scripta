@@ -29711,6 +29711,25 @@ fn settings_space(s: &State) -> El {
 fn tools_space(s: &State) -> El {
     let mut tool_rows = col().key("tool-rows").w_full().gap(1.0);
     for (index, name) in DEV_TOOLS.iter().enumerate() {
+        let section = match index {
+            0 => Some("CONVERTERS"),
+            9 => Some("CRYPTO"),
+            13 => Some("WEB"),
+            16 => Some("GENERATORS"),
+            18 => Some("COMPARE"),
+            _ => None,
+        };
+        if let Some(section) = section {
+            tool_rows = tool_rows.child(
+                row()
+                    .key(format!("tool-section-{}", section.to_lowercase()))
+                    .w_full()
+                    .h(24.0)
+                    .px(8.0)
+                    .center_y()
+                    .child(text(section).font(type_::SECTION).color(MC.faint)),
+            );
+        }
         let active = s.tool_selected == index;
         tool_rows = tool_rows.child(
             row()
@@ -29731,7 +29750,6 @@ fn tools_space(s: &State) -> El {
                 })
                 .hover(MC.hover)
                 .on_press(move |s: &mut State, _: &mut Tx| s.select_tool(index))
-                .child(icon(&icons::BLOCKS, 13.0).color(if active { MC.accent } else { MC.faint }))
                 .child(
                     text(*name)
                         .font(type_::BODY)
@@ -29975,7 +29993,7 @@ fn tools_space(s: &State) -> El {
                                         .center_y()
                                         .child(text("OUTPUT").font(type_::SECTION).color(MC.faint)),
                                 )
-                                .child(if matches!(s.tool_selected, 0 | 8 | 9 | 13) {
+                                .child(if matches!(s.tool_selected, 0 | 8 | 9 | 10 | 13) {
                                     let mut hash_rows = col()
                                         .key("tool-output-rows")
                                         .w_full()
