@@ -8228,6 +8228,16 @@ Current vault context:
                     self.diff_error = format!("right JSON error: {right_error}");
                 }
                 (Ok(left), Ok(right)) => {
+                    // Upstream useJsonDiff auto-formats each input the moment it
+                    // holds valid JSON — paste or type anything parseable and it
+                    // reflows to indented form in place.
+                    for (value, edit) in [(&left, &mut self.tool_input), (&right, &mut self.tool_secret_input)] {
+                        if let Ok(pretty) = serde_json::to_string_pretty(value)
+                            && pretty.trim() != edit.text.trim()
+                        {
+                            edit.text = pretty.clone();
+                        }
+                    }
                     self.diff_nodes = scripta_core::json_diff::diff_json_trees(&left, &right);
                 }
             }
@@ -30516,13 +30526,14 @@ fn diff_pane(s: &State, side_left: bool) -> El {
         );
         rows_col = rows_col.child(row_el);
     }
+    // Upstream syncs the two pane scroll positions; rune has no scroll-offset
+    // setter, so both panes live inside one shared vertical viewport instead —
+    // synchronization is structural and can never drift.
     rows_col
-        .scroll(ScrollSpec::default())
         .key(format!("diff-{pane}-scroll"))
         .w(0.0)
         .grow(1.0)
         .min_w(0.0)
-        .h_full()
         .into()
 }
 
@@ -30580,10 +30591,13 @@ fn diff_output_panel(s: &State) -> El {
             row()
                 .key("diff-panes")
                 .w_full()
-                .grow(1.0)
-                .min_h(0.0)
                 .child(diff_pane(s, true))
-                .child(diff_pane(s, false)),
+                .child(diff_pane(s, false))
+                .scroll(ScrollSpec::default())
+                .key("diff-panes-scroll")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0),
         );
     } else if s.diff_error.is_empty() {
         panel = panel.child(
