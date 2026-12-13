@@ -31438,6 +31438,61 @@ fn settings_space(s: &State) -> El {
             })
             .child(
                 row()
+                    .key("settings-about-copy-version")
+                    .role("button")
+                    .label("Copy version")
+                    .focusable(true)
+                    .h(26.0)
+                    .px(10.0)
+                    .center_y()
+                    .radius(5.0)
+                    .hover(MC.hover)
+                    .on_press(|s: &mut State, tx: &mut Tx| {
+                        tx.copy(format!("massCode v{}", env!("CARGO_PKG_VERSION")));
+                        s.toast(ToastKind::Success, "Copied to clipboard");
+                    })
+                    .child(text(format!("v{} — click to copy", env!("CARGO_PKG_VERSION"))).font(type_::LABEL).color(MC.faint)),
+            )
+            .child(
+                row()
+                    .key("settings-about-credits")
+                    .h(24.0)
+                    .center_y()
+                    .child(text("©2019–2026 ").font(type_::LABEL).color(MC.faint))
+                    .child(
+                        row()
+                            .key("settings-about-author-link")
+                            .role("link")
+                            .label("Anton Reshetov")
+                            .focusable(true)
+                            .px(2.0)
+                            .center_y()
+                            .radius(3.0)
+                            .hover(MC.hover)
+                            .on_press(|_: &mut State, tx: &mut Tx| {
+                                let _ = tx.open_url("https://antonreshetov.com/?ref=masscode-app");
+                            })
+                            .child(text("Anton Reshetov").font(type_::LABEL).color(MC.muted)),
+                    ),
+            )
+            .child(
+                row()
+                    .key("settings-about-email-link")
+                    .role("link")
+                    .label("reshetov.art@gmail.com")
+                    .focusable(true)
+                    .h(24.0)
+                    .px(10.0)
+                    .center_y()
+                    .radius(5.0)
+                    .hover(MC.hover)
+                    .on_press(|_: &mut State, tx: &mut Tx| {
+                        let _ = tx.open_url("mailto:reshetov.art@gmail.com");
+                    })
+                    .child(text("reshetov.art@gmail.com").font(type_::LABEL).color(MC.muted)),
+            )
+            .child(
+                row()
                     .key("settings-about-view-release")
                     .role("button")
                     .label("View latest release")
