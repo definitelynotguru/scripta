@@ -2043,6 +2043,12 @@ struct IconPickerState {
     tab: IconPickerTab,
 }
 
+struct GenFieldRow {
+    id: usize,
+    name: TextEdit,
+    type_index: usize,
+}
+
 struct State {
     root: PathBuf,
     vault: Vault,
@@ -2146,6 +2152,9 @@ struct State {
     diff_filter_removed: bool,
     diff_filter_modified: bool,
     diff_error: String,
+    gen_fields: Vec<GenFieldRow>,
+    gen_next_id: usize,
+    gen_count: TextEdit,
     community_installed: Vec<(String, String)>,
     community_error: String,
     semantic_status: String,
@@ -2852,6 +2861,14 @@ impl State {
             diff_filter_removed: false,
             diff_filter_modified: false,
             diff_error: String::new(),
+            gen_fields: vec![
+                GenFieldRow { id: 1, name: TextEdit::new("id"), type_index: 1 },
+                GenFieldRow { id: 2, name: TextEdit::new("firstName"), type_index: 2 },
+                GenFieldRow { id: 3, name: TextEdit::new("lastName"), type_index: 3 },
+                GenFieldRow { id: 4, name: TextEdit::new("email"), type_index: 7 },
+            ],
+            gen_next_id: 5,
+            gen_count: TextEdit::new("10"),
             community_installed: Vec::new(),
             community_error: String::new(),
             ai_store: None,
@@ -8104,9 +8121,6 @@ Current vault context:
 
     fn select_tool(&mut self, index: usize) {
         self.tool_selected = index;
-        if index == 16 && self.tool_input.text.trim().is_empty() {
-            self.tool_input.replace_text(JSON_GENERATOR_DEFAULT_SCHEMA);
-        }
         self.run_tool();
     }
 
@@ -8142,6 +8156,31 @@ Current vault context:
     }
 
     fn run_tool(&mut self) {
+        if self.tool_selected == 16 {
+            use scripta_core::json_generator::{generate_json_rows, FIELD_TYPES};
+            let count = self
+                .gen_count
+                .text
+                .trim()
+                .parse::<usize>()
+                .unwrap_or(10)
+                .clamp(1, 1000);
+            let fields: Vec<(String, String)> = self
+                .gen_fields
+                .iter()
+                .map(|field| {
+                    (
+                        field.name.text.trim().to_string(),
+                        FIELD_TYPES
+                            .get(field.type_index)
+                            .map(|(value, _)| (*value).to_string())
+                            .unwrap_or_else(|| "person.firstName".to_string()),
+                    )
+                })
+                .collect();
+            self.tool_output.text = generate_json_rows(&fields, count);
+            return;
+        }
         if self.tool_selected == 18 {
             let left_text = self.tool_input.text.trim().to_string();
             let right_text = self.tool_secret_input.text.trim().to_string();
@@ -30363,6 +30402,182 @@ fn diff_output_panel(s: &State) -> El {
     panel.into()
 }
 
+
+fn json_generator_input_panel(s: &State) -> El {
+    use scripta_core::json_generator::FIELD_TYPES;
+    let mut panel = col()
+        .key("gen-input-panel")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .gap(4.0)
+        .child(
+            row()
+                .key("gen-fields-title")
+                .h(24.0)
+                .px(10.0)
+                .center_y()
+                .child(text("FIELDS").font(type_::SECTION).color(MC.faint)),
+        );
+    let mut rows_col = col()
+        .key("gen-field-rows")
+        .w_full()
+        .gap(3.0)
+        .px(6.0);
+    for (row_index, field) in s.gen_fields.iter().enumerate() {
+        let id = field.id;
+        let type_label = FIELD_TYPES
+            .get(field.type_index)
+            .map(|(_, label)| *label)
+            .unwrap_or("Unknown");
+        let type_menu_key = format!("gen-type-{id}");
+        rows_col = rows_col.child(
+            row()
+                .key(format!("gen-field-{id}"))
+                .w_full()
+                .center_y()
+                .gap(5.0)
+                .child(
+                    text_input(&field.name, type_::BODY)
+                        .key(format!("gen-name-{id}"))
+                        .label("Field name")
+                        .placeholder("Field name", MC.faint)
+                        .color(MC.text_strong)
+                        .single_line()
+                        .h(28.0)
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .px(6.0)
+                        .fill(MC.editor)
+                        .on_edit(move |s: &mut State| {
+                            if let Some(field) = s.gen_fields.iter_mut().find(|f| f.id == id) {
+                                &mut field.name
+                            } else {
+                                &mut s.tool_input
+                            }
+                        }),
+                )
+                .child(
+                    row()
+                        .key(type_menu_key)
+                        .role("button")
+                        .label(format!("Choose type for field {id}"))
+                        .focusable(true)
+                        .h(28.0)
+                        .w(110.0)
+                        .px(6.0)
+                        .center_y()
+                        .radius(4.0)
+                        .fill(MC.hover)
+                        .hover(MC.selected)
+                        .on_press(move |s: &mut State, tx: &mut Tx| {
+                            let current = s
+                                .gen_fields
+                                .iter()
+                                .find(|f| f.id == id)
+                                .map(|f| f.type_index)
+                                .unwrap_or(0);
+                            let mut menu = PopupMenu::new();
+                            for (type_index, (_, label)) in FIELD_TYPES.iter().enumerate() {
+                                menu = menu.item(
+                                    PopupItem::new(format!("t{type_index}"), *label)
+                                        .checked(type_index == current),
+                                );
+                            }
+                            tx.popup_menu(
+                                menu,
+                                rune::PointerPress { x: 320.0, y: 200.0 },
+                                move |s: &mut State, picked, _: &mut Tx| {
+                                    if let Some(picked) = picked.as_deref()
+                                        && let Some(index) = picked
+                                            .strip_prefix('t')
+                                            .and_then(|v| v.parse::<usize>().ok())
+                                        && let Some(field) =
+                                            s.gen_fields.iter_mut().find(|f| f.id == id)
+                                    {
+                                        field.type_index = index;
+                                    }
+                                },
+                            );
+                        })
+                        .child(
+                            text(type_label)
+                                .font(type_::LABEL)
+                                .color(MC.text)
+                                .grow(1.0)
+                                .min_w(0.0)
+                                .shrink(),
+                        )
+                        .child(text("▾").font(type_::LABEL).color(MC.faint)),
+                )
+                .child(
+                    row()
+                        .key(format!("gen-delete-{id}"))
+                        .role("button")
+                        .label(format!("Delete field {id}"))
+                        .focusable(true)
+                        .w(24.0)
+                        .h(24.0)
+                        .center()
+                        .radius(4.0)
+                        .fill(MC.hover)
+                        .hover(MC.selected)
+                        .on_press(move |s: &mut State, _: &mut Tx| {
+                            s.gen_fields.retain(|f| f.id != id);
+                        })
+                        .child(text("×").font(type_::BODY).color(MC.danger)),
+                ),
+        );
+        let _ = row_index;
+    }
+    panel = panel.child(rows_col);
+    panel = panel.child(
+        row()
+            .key("gen-add-field")
+            .role("button")
+            .label("Add field")
+            .focusable(true)
+            .h(28.0)
+            .mx(6.0)
+            .center()
+            .radius(4.0)
+            .fill(MC.hover)
+            .hover(MC.selected)
+            .on_press(|s: &mut State, _: &mut Tx| {
+                let id = s.gen_next_id;
+                s.gen_next_id += 1;
+                s.gen_fields.push(GenFieldRow {
+                    id,
+                    name: TextEdit::new(""),
+                    type_index: 2,
+                });
+            })
+            .child(text("+ Add Field").font(type_::LABEL).color(MC.text)),
+    );
+    panel = panel.child(
+        row()
+            .key("gen-count-row")
+            .w_full()
+            .px(10.0)
+            .center_y()
+            .gap(6.0)
+            .child(text("ROWS").font(type_::SECTION).color(MC.faint))
+            .child(
+                text_input(&s.gen_count, type_::BODY)
+                    .key("gen-count-input")
+                    .label("Row count")
+                    .color(MC.text_strong)
+                    .single_line()
+                    .h(26.0)
+                    .w(70.0)
+                    .px(6.0)
+                    .fill(MC.editor)
+                    .on_edit(|s: &mut State| &mut s.gen_count),
+            ),
+    );
+    panel.into()
+}
+
 fn tools_space(s: &State) -> El {
     let mut tool_rows = col().key("tool-rows").w_full().gap(1.0);
     for (index, name) in DEV_TOOLS.iter().enumerate() {
@@ -30497,7 +30712,7 @@ fn tools_space(s: &State) -> El {
                     .px(10.0)
                     .center_y()
                     .child(
-                        text(if s.tool_selected == 16 { "SCHEMA" } else { "INPUT" })
+                        text(if s.tool_selected == 16 { "" } else { "INPUT" })
                             .font(type_::SECTION)
                             .color(MC.faint),
                     ),
@@ -30547,6 +30762,8 @@ fn tools_space(s: &State) -> El {
                     );
                 }
                 fields.into()
+            } else if s.tool_selected == 16 {
+                json_generator_input_panel(s)
             } else {
                 let editor = text_input(&s.tool_input, type_::BODY.mono())
                     .key("tool-input")

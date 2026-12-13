@@ -204,3 +204,5 @@ This document is intentionally exhaustive at feature-area granularity. It will b
 6. Track every Rune framework blocker in `docs/rune-issues.md` with a concrete reproduction and proposed upstream issue.
 
 Community theme browsing now includes upstream's search field and All/Dark/Light/Installed filter tabs; per-mode system theme slot choices remain unported.
+
+The JSON generator is now upstream's field-row editor verbatim: draggable-free rows of name input + grouped type select + delete, Add Field, row count clamped 1-1000, and the manual Generate action, driven by faker-js's verbatim en locale datasets (1000 first names, 473 last names, city/company/commerce composition arrays) with faker's own composition patterns; credit cards carry valid Luhn digits. Drag-reorder of rows is the one documented omission. With this the DevTools space has no remaining documented feature gaps.
