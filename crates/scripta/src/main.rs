@@ -245,16 +245,14 @@ fn markdown_editor_spans(content: &str, font_size: f32) -> Vec<Span> {
                 spans.push(Span::new(start, end).color(MC.muted).italic());
                 spans.push(
                     Span::new(start + indent, start + indent + 1)
-                        .color(MC.accent)
-                        .bold(),
+                        .color(MC.muted),
                 );
             }
             for marker in ["- [ ]", "- [x]", "- [X]", "- ", "* ", "+ "] {
                 if trimmed.starts_with(marker) {
                     spans.push(
                         Span::new(start + indent, start + indent + marker.len())
-                            .color(MC.accent)
-                            .bold(),
+                            .color(MC.muted),
                     );
                     break;
                 }
@@ -1534,6 +1532,9 @@ enum LibraryMode {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 enum NoteLibraryMode {
+    /// upstream notesState.libraryFilter === undefined — fresh-install default:
+    /// no library row active, the list is the unfiltered non-deleted set
+    None,
     Inbox,
     Favorites,
     All,
@@ -3570,7 +3571,7 @@ impl State {
             last_selected_note_folder: None,
             editing_note_folder: None,
             selected_note_tag: None,
-            note_library_mode: NoteLibraryMode::Inbox,
+            note_library_mode: NoteLibraryMode::None,
             note_create_task: false,
             notes_hide_completed_tasks_in_folder: false,
             note_sort: ContentSortField::CreatedAt,
@@ -3603,7 +3604,7 @@ impl State {
             note_link_hover_close_deadline: None,
             note_link_hover_popup: false,
             note_link_primary_modifier: false,
-            note_inspector_open: true,
+            note_inspector_open: false,
             note_inspector_tab: "links".into(),
             note_annotation_filter: "all".into(),
             note_properties_edit: TextEdit::new(""),
@@ -3768,7 +3769,7 @@ impl State {
         }
         state.note_create_task = persisted.note_create_task;
         state.notes_hide_completed_tasks_in_folder = persisted.notes_hide_completed_tasks_in_folder;
-        state.note_inspector_open = persisted.note_inspector_open.unwrap_or(true);
+        state.note_inspector_open = persisted.note_inspector_open.unwrap_or(false);
         state.note_inspector_tab = persisted
             .note_inspector_tab
             .filter(|tab| matches!(tab.as_str(), "outline" | "links" | "annotations"))
@@ -4492,6 +4493,7 @@ impl State {
             }
         } else {
             match self.note_library_mode {
+                NoteLibraryMode::None => {}
                 NoteLibraryMode::Inbox => query.is_inbox = Some(true),
                 NoteLibraryMode::Favorites => query.is_favorites = Some(1),
                 NoteLibraryMode::All => {}
@@ -6269,13 +6271,6 @@ impl State {
         }
     }
 
-    fn toggle_note_favorite(&mut self, id: Id) {
-        let Some(note) = self.notes.note(id).cloned() else {
-            return;
-        };
-        self.set_note_favorite_for(&[id], note.is_favorites == 0);
-    }
-
     fn set_note_favorite_for(&mut self, ids: &[Id], favorite: bool) {
         let mut failed = None;
         for id in ids {
@@ -6297,10 +6292,6 @@ impl State {
         } else {
             self.refresh_note_visible();
         }
-    }
-
-    fn trash_or_restore_note(&mut self, id: Id, trash: bool) {
-        self.trash_or_restore_notes(&[id], trash);
     }
 
     fn trash_or_restore_notes(&mut self, ids: &[Id], trash: bool) {
@@ -20344,6 +20335,7 @@ fn notes_search_placeholder(s: &State) -> String {
         }
     }
     match s.note_library_mode {
+        NoteLibraryMode::None => "Search notes...".into(),
         NoteLibraryMode::Inbox => "Search in Inbox".into(),
         NoteLibraryMode::Favorites => "Search in Favorites".into(),
         NoteLibraryMode::All => "Search in All Notes".into(),
@@ -24363,7 +24355,7 @@ fn note_detail(s: &State) -> El {
             );
     };
     let id = note.id;
-    let in_trash = note.is_deleted == 1;
+    let _in_trash = note.is_deleted == 1;
     let header = row()
         .key("note-header")
         .h(52.0)
@@ -24383,16 +24375,6 @@ fn note_detail(s: &State) -> El {
                 .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_note_dirty(tx)),
         )
         .child(small_icon_button(
-            "note-favorite".into(),
-            &icons::STAR,
-            if note.is_favorites == 1 {
-                "Remove from favorites"
-            } else {
-                "Add to favorites"
-            },
-            move |s: &mut State, _: &mut Tx| s.toggle_note_favorite(id),
-        ))
-        .child(small_icon_button(
             "note-mindmap-toggle".into(),
             &icons::NETWORK,
             if s.note_mindmap_open {
@@ -24409,20 +24391,16 @@ fn note_detail(s: &State) -> El {
             |s: &mut State, _: &mut Tx| s.note_presentation_open = true,
         ))
         .child(small_icon_button(
+            "note-panel-left-toggle".into(),
+            &icons::PANEL_LEFT,
+            "Toggle sidebar",
+            |s: &mut State, _: &mut Tx| s.sidebar_hidden = !s.sidebar_hidden,
+        ))
+        .child(small_icon_button(
             "note-inspector-toggle".into(),
             &icons::PANEL_RIGHT,
             "Toggle note inspector",
             |s: &mut State, _: &mut Tx| s.note_inspector_open = !s.note_inspector_open,
-        ))
-        .child(small_icon_button(
-            "note-trash".into(),
-            &icons::TRASH,
-            if in_trash {
-                "Restore note"
-            } else {
-                "Move note to trash"
-            },
-            move |s: &mut State, _: &mut Tx| s.trash_or_restore_note(id, !in_trash),
         ));
 
     static KIT: LazyLock<Kit> = LazyLock::new(|| Kit::neutral(true));
