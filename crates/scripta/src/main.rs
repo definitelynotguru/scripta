@@ -43512,6 +43512,10 @@ fn menu_send_request(s: &mut State, _: &mut Tx) {
     }
 }
 
+fn menu_open_ai(s: &mut State, _: &mut Tx) {
+    s.toggle_ai_panel();
+}
+
 fn menu_preview_mindmap(s: &mut State, _: &mut Tx) {
     s.note_mindmap_open = !s.note_mindmap_open;
 }
@@ -44261,11 +44265,20 @@ fn app_menu_items(s: &State) -> Vec<MenuItem<State>> {
             None,
             Some(s.notes_hide_completed_tasks_in_folder),
         ),
+        // upstream menu: open AI chat — ui:ai.title, CommandOrControl+L
+        menu_entry(
+            &tr(s, "ui.ai.title"),
+            menu_open_ai,
+            &m_editor,
+            Some("mod+l"),
+            None,
+        )
+        .enabled(s.active_space == Space::Code || s.active_space == Space::Notes),
         menu_entry(
             &tr(s, "menu.editor.copySnippet"),
             menu_copy_snippet,
             &m_editor,
-            None,
+            Some("mod+shift+c"),
             None,
         )
         .enabled(
@@ -44281,7 +44294,7 @@ fn app_menu_items(s: &State) -> Vec<MenuItem<State>> {
         )
         .enabled(s.active_space == Space::Code && s.selected_fragment.is_some()),
         menu_entry(
-            "Normalize Line Breaks",
+            &tr(s, "menu.editor.normalizeTerminalOutput"),
             menu_normalize_line_breaks,
             &m_editor,
             None,
@@ -44292,7 +44305,7 @@ fn app_menu_items(s: &State) -> Vec<MenuItem<State>> {
             &tr(s, "menu.editor.sendRequest"),
             menu_send_request,
             &m_editor,
-            None,
+            Some("mod+enter"),
             None,
         )
         .enabled(s.active_space == Space::Http),
@@ -44353,7 +44366,7 @@ fn app_menu_items(s: &State) -> Vec<MenuItem<State>> {
             &tr(s, "menu.editor.previewJson"),
             menu_toggle_json_visualizer,
             &m_editor,
-            None,
+            Some("alt+mod+j"),
             Some(s.json_visualizer_open),
         )
         .enabled(s.active_space == Space::Code),
@@ -44362,21 +44375,21 @@ fn app_menu_items(s: &State) -> Vec<MenuItem<State>> {
             &tr(s, "menu.editor.fontSizeIncrease"),
             menu_font_increase,
             &m_editor,
-            None,
+            Some("mod+equal"),
             None,
         ),
         menu_entry(
             &tr(s, "menu.editor.fontSizeDecrease"),
             menu_font_decrease,
             &m_editor,
-            None,
+            Some("mod+minus"),
             None,
         ),
         menu_entry(
             &tr(s, "menu.editor.fontSizeReset"),
             menu_font_reset,
             &m_editor,
-            None,
+            Some("mod+0"),
             None,
         ),
         menu_entry(
