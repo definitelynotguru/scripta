@@ -17,11 +17,11 @@ all = "warn"
 pedantic = "warn"
 
 [patch.crates-io]
-winit = { git = "https://github.com/anomalyco/rune", rev = "d78f4b339710a501772bf03411f5c89346af9d87" }
-sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "d78f4b339710a501772bf03411f5c89346af9d87" }
-parley_engine = { git = "https://github.com/anomalyco/rune", rev = "d78f4b339710a501772bf03411f5c89346af9d87" }
-wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "d78f4b339710a501772bf03411f5c89346af9d87" }
-naga = { git = "https://github.com/anomalyco/rune", rev = "d78f4b339710a501772bf03411f5c89346af9d87" }
+winit = { git = "https://github.com/anomalyco/rune", rev = "146d838c4723f4142387259acd62e7b4685de797" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "146d838c4723f4142387259acd62e7b4685de797" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "146d838c4723f4142387259acd62e7b4685de797" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "146d838c4723f4142387259acd62e7b4685de797" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "146d838c4723f4142387259acd62e7b4685de797" }
 
 # Neural-inference crates are unusable in unoptimized dev builds (a batch of
 # embeddings takes minutes instead of seconds). Optimize just these packages
