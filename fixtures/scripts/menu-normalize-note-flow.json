@@ -1,0 +1,10 @@
+[
+ {"t":0.1,"type":"tap","key":"space-notes"},
+ {"t":0.5,"type":"tap","key":"note-editor"},
+ {"t":0.7,"type":"key","name":"a","cmd":true},
+ {"t":0.9,"type":"key","name":"Backspace"},
+ {"t":1.0,"type":"paste","text":"line one\nline two"},
+ {"t":1.5,"type":"tap","key":"scripta-menubar-menu-Editor-trigger"},
+ {"t":2.0,"type":"tap","key":"scripta-menubar-item-editor-normalize-line-breaks"},
+ {"t":3.0,"type":"mark","name":"done"}
+]

@@ -43486,20 +43486,54 @@ fn menu_copy_snippet(s: &mut State, tx: &mut Tx) {
     }
 }
 
-fn menu_normalize_line_breaks(s: &mut State, _: &mut Tx) {
-    // Upstream `main-menu:normalize-code-line-breaks`: whole-document terminal
-    // normalization in the code editor, no-op when already normalized.
-    if s.active_space != Space::Code || s.selected_fragment.is_none() {
+fn menu_normalize_line_breaks(s: &mut State, tx: &mut Tx) {
+    // Upstream `main-menu:normalize-code-line-breaks` /
+    // `main-menu:normalize-note-line-breaks`: terminal normalization in the active
+    // editor — whole document when the selection is empty, the selection range
+    // otherwise (upstream editorCommands.normalizeLineBreaks).
+    if s.active_space == Space::Code && s.selected_fragment.is_some() {
+        let before = s.editor.text.clone();
+        let normalized = scripta_core::terminal_text::normalize_terminal_text(&before);
+        if normalized == before {
+            return;
+        }
+        s.editor.replace_text_recorded(normalized);
+        s.dirty = true;
+        s.save_current();
         return;
     }
-    let before = s.editor.text.clone();
-    let normalized = scripta_core::terminal_text::normalize_terminal_text(&before);
-    if normalized == before {
-        return;
+    if s.active_space == Space::Notes
+        && s.selected_note.is_some()
+        && s.note_editor_mode.editable()
+    {
+        let (from, to) = s.note_editor.range();
+        let before = s.note_editor.text.clone();
+        if from != to {
+            // selection-aware: normalize only the selected range
+            let start = from.min(to);
+            let end = from.max(to).min(before.len());
+            if !before.is_char_boundary(start) || !before.is_char_boundary(end) {
+                return;
+            }
+            let source = &before[start..end];
+            let normalized = scripta_core::terminal_text::normalize_terminal_text(source);
+            if normalized == source {
+                return;
+            }
+            let mut next = String::with_capacity(before.len() - source.len() + normalized.len());
+            next.push_str(&before[..start]);
+            next.push_str(&normalized);
+            next.push_str(&before[end..]);
+            s.note_editor.replace_text_recorded(next);
+        } else {
+            let normalized = scripta_core::terminal_text::normalize_terminal_text(&before);
+            if normalized == before {
+                return;
+            }
+            s.note_editor.replace_text_recorded(normalized);
+        }
+        s.mark_note_dirty(tx);
     }
-    s.editor.replace_text_recorded(normalized);
-    s.dirty = true;
-    s.save_current();
 }
 
 fn menu_format(s: &mut State, _: &mut Tx) {
@@ -44300,7 +44334,12 @@ fn app_menu_items(s: &State) -> Vec<MenuItem<State>> {
             None,
             None,
         )
-        .enabled(s.active_space == Space::Code && s.selected_fragment.is_some()),
+        .enabled(
+            (s.active_space == Space::Code && s.selected_fragment.is_some())
+                || (s.active_space == Space::Notes
+                    && s.selected_note.is_some()
+                    && s.note_editor_mode.editable()),
+        ),
         menu_entry(
             &tr(s, "menu.editor.sendRequest"),
             menu_send_request,
