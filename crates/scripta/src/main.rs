@@ -25787,6 +25787,12 @@ fn http_rename_input(s: &State) -> El {
         .into()
 }
 
+/// upstream http tree paints the active row in --primary oklch(0.5 0.19 260),
+/// unlike the neutral selection grays of the code/notes spaces
+fn http_tree_active() -> Color {
+    rgb(17, 91, 205)
+}
+
 fn http_request_sidebar_row(s: &State, request: &HttpRequest, depth: f32) -> El {
     let id = request.id;
     let selected = s.http_selected == Some(id);
@@ -25805,11 +25811,11 @@ fn http_request_sidebar_row(s: &State, request: &HttpRequest, depth: f32) -> El 
         .center_y()
         .gap(5.0)
         .fill(if selected {
-            MC.selected
+            http_tree_active()
         } else {
             Color::TRANSPARENT
         })
-        .hover(if selected { MC.selected } else { MC.hover })
+        .hover(if selected { http_tree_active() } else { MC.hover })
         .on_drag_payload(move |_: &State| {
             Some(DragPayload::tagged(
                 "masscode/http-requests",
@@ -25904,7 +25910,13 @@ fn http_request_sidebar_row(s: &State, request: &HttpRequest, depth: f32) -> El 
         } else {
             text(request.name.clone())
                 .font(type_::BODY)
-                .color(if in_trash { MC.muted } else { MC.text })
+                .color(if selected {
+                    rgb(255, 255, 255)
+                } else if in_trash {
+                    MC.muted
+                } else {
+                    MC.text
+                })
                 .grow(1.0)
                 .truncate()
                 .into()
@@ -25966,11 +25978,11 @@ fn http_folder_rows(s: &State, parent: Option<Id>, depth: f32) -> Vec<El> {
                 .center_y()
                 .gap(6.0)
                 .fill(if selected {
-                    MC.selected
+                    http_tree_active()
                 } else {
                     Color::TRANSPARENT
                 })
-                .hover(if selected { MC.selected } else { MC.hover })
+                .hover(if selected { http_tree_active() } else { MC.hover })
                 .accepts_payload(|_: &State, payload: &DragPayload| payload.is::<HttpRequestDrag>())
                 .on_payload_drop_as(
                     move |s: &mut State, drag: &HttpRequestDrag, _, _: &mut Tx| {
@@ -27476,14 +27488,14 @@ fn http_detail(s: &State) -> El {
                     "Send request"
                 })
                 .focusable(true)
-                .h(30.0)
-                .px(11.0)
+                .h(26.0)
+                .w(26.0)
                 .center()
-                .gap(5.0)
                 .radius(5.0)
-                .fill(MC.accent)
-                .hover(MC.accent)
+                .hover(MC.hover)
                 .on_press(move |s: &mut State, _: &mut Tx| {
+                    // upstream: send is a ghost icon action in the editor header —
+                    // no accent button, no label
                     if is_websocket {
                         s.toggle_http_websocket();
                     } else if s.http_response_receiver.is_some() {
@@ -27492,22 +27504,7 @@ fn http_detail(s: &State) -> El {
                         s.send_http_request();
                     }
                 })
-                .child(icon(&icons::SEND, 13.0).color(MC.text_strong))
-                .child(
-                    text(if is_websocket {
-                        if matches!(s.http_ws_state.as_str(), "connecting" | "open") {
-                            "Disconnect"
-                        } else {
-                            "Connect"
-                        }
-                    } else if s.http_response_receiver.is_some() {
-                        "Cancel"
-                    } else {
-                        "Send"
-                    })
-                    .font(type_::LABEL)
-                    .color(MC.text_strong),
-                ),
+                .child(icon(&icons::SEND, 14.0).color(MC.text)),
         )
         .child(small_icon_button(
             "http-favorite".into(),
