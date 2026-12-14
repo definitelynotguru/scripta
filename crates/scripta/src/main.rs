@@ -4429,6 +4429,12 @@ impl State {
             // normalizes the active selection before anything renders
             self.refresh_drawings();
         }
+        if space == Space::Notes {
+            // upstream notes restore: entering the space with no valid selection
+            // opens the first visible note rather than the empty placeholder
+            self.refresh_note_visible();
+            self.select_first_note_if_selection_missing();
+        }
         self.persist_ui();
     }
 
@@ -4715,6 +4721,27 @@ impl State {
         tx.scroll_into_view_in("note-rows", format!("note-{id}"));
     }
 
+    /// upstream selectFirstNote — entering a folder or library filter loads the
+    /// list and selects its first note; a selection that is already valid inside
+    /// the list is kept (upstream selectFirstNoteIfCurrentSelectionIsMissing).
+    fn select_first_note_if_selection_missing(&mut self) {
+        let selection_valid = self
+            .selected_note
+            .is_some_and(|id| self.note_visible.iter().any(|note| note.id == id));
+        if selection_valid {
+            return;
+        }
+        let Some(first) = self.note_visible.first().map(|note| note.id) else {
+            return;
+        };
+        if self.flush_note_dirty_guarded() {
+            self.selected_note = Some(first);
+            self.selected_note_ids = vec![first];
+            self.last_selected_note_id = Some(first);
+            self.load_note_editor();
+        }
+    }
+
     fn select_note_library(&mut self, mode: NoteLibraryMode) {
         self.notes_view = NotesView::Workspace;
         self.note_library_mode = mode;
@@ -4723,6 +4750,7 @@ impl State {
         self.last_selected_note_folder = None;
         self.selected_note_tag = None;
         self.refresh_note_visible();
+        self.select_first_note_if_selection_missing();
     }
 
     fn select_note_folder(&mut self, id: Id) {
@@ -4733,6 +4761,7 @@ impl State {
         self.selected_note_tag = None;
         self.note_library_mode = NoteLibraryMode::All;
         self.refresh_note_visible();
+        self.select_first_note_if_selection_missing();
     }
 
     /// Notes-space mirror of select_folder_click — upstream useNoteFolders
@@ -20306,6 +20335,23 @@ fn note_row(s: &State, note: &Note) -> El {
         })
 }
 
+/// upstream `searchPlaceholder`: `Search in {folder}` inside a folder, the
+/// library filter label inside library filters, generic "Search notes" otherwise.
+fn notes_search_placeholder(s: &State) -> String {
+    if let Some(folder_id) = s.selected_note_folder {
+        if let Some(folder) = s.notes.folders().iter().find(|folder| folder.id == folder_id) {
+            return format!("Search in {}", folder.name);
+        }
+    }
+    match s.note_library_mode {
+        NoteLibraryMode::Inbox => "Search in Inbox".into(),
+        NoteLibraryMode::Favorites => "Search in Favorites".into(),
+        NoteLibraryMode::All => "Search in All Notes".into(),
+        NoteLibraryMode::Trash => "Search in Trash".into(),
+        _ => "Search notes".into(),
+    }
+}
+
 fn notes_list(s: &State) -> El {
     let mut rows = col().key("note-rows").w_full().gap(0.0);
     for note in &s.note_visible {
@@ -20328,7 +20374,7 @@ fn notes_list(s: &State) -> El {
                     text_input(&s.note_query, type_::BODY)
                         .key("note-search")
                         .label("Search notes")
-                        .placeholder("Search notes", MC.faint)
+                        .placeholder(notes_search_placeholder(s), MC.faint)
                         .single_line()
                         .color(MC.text_strong)
                         .grow(1.0)
