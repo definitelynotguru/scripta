@@ -57,6 +57,8 @@ pub struct AppPreferences {
     #[serde(default)]
     pub last_notified_update_version: String,
     pub semantic_search_enabled: bool,
+    /// massCode `appearance.dateFormat`: one of locale/dd.MM.yyyy/MM/dd/yyyy/dd/MM/yyyy/yyyy-MM-dd.
+    pub date_format: String,
     /// massCode `appearance.communityTheme`; empty means the built-in palette.
     pub community_theme: String,
     /// massCode `appearance.lightTheme`: community theme id applied in the
@@ -124,6 +126,7 @@ impl Default for AppPreferences {
             api_mcp_enabled: false,
             api_mcp_allow_edits: false,
             theme: "auto".into(),
+            date_format: "locale".into(),
             updates_auto_check: true,
             last_notified_update_version: String::new(),
             semantic_search_enabled: false,

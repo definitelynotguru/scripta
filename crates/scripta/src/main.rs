@@ -16797,11 +16797,54 @@ fn sidebar(s: &State) -> El {
         )
 }
 
+thread_local! {
+    static DATE_FORMAT_PREFS: RefCell<(String, String)> = RefCell::new(("locale".into(), "en_US".into()));
+}
+
+/// preferences-feeding hook so row renderers can format dates without threading
+/// state through every helper — refreshed whenever preferences load or change.
+fn sync_date_format_prefs(s: &State) {
+    let prefs = s.preferences.preferences();
+    let stored = prefs.localization_locale.clone();
+    let locale = scripta_core::resolve_locale(if stored.is_empty() {
+        None
+    } else {
+        Some(stored.as_str())
+    })
+    .to_string();
+    DATE_FORMAT_PREFS.with(|cache| {
+        *cache.borrow_mut() = (prefs.date_format.clone(), locale);
+    });
+}
+
 fn format_date(ms: u64) -> String {
-    Local
-        .timestamp_millis_opt(ms as i64)
-        .single()
-        .map_or_else(|| "-".into(), |date| date.format("%d.%m.%Y").to_string())
+    DATE_FORMAT_PREFS.with(|cache| {
+        let (format, locale) = cache.borrow().clone();
+        format_date_with(ms, &format, &locale)
+    })
+}
+
+/// massCode `useDateFormat`: appearance.dateFormat is one of the five upstream
+/// formats; 'locale' formats through the localization locale — en-US-style
+/// locales render M/D/YYYY unpadded, everything else DD.MM.YYYY-style padded,
+/// matching Intl.DateTimeFormat numeric output for the locales massCode ships.
+fn format_date_with(ms: u64, format: &str, locale: &str) -> String {
+    let Some(date) = Local.timestamp_millis_opt(ms as i64).single() else {
+        return "-".into();
+    };
+    match format {
+        "MM/dd/yyyy" => date.format("%m/%d/%Y").to_string(),
+        "dd/MM/yyyy" => date.format("%d/%m/%Y").to_string(),
+        "yyyy-MM-dd" => date.format("%Y-%m-%d").to_string(),
+        "dd.MM.yyyy" => date.format("%d.%m.%Y").to_string(),
+        _ => {
+            if locale.starts_with("en_US") || locale.starts_with("en-US") {
+                date.format("%-m/%-d/%Y").to_string()
+            } else {
+                date.format("%d.%m.%Y").to_string()
+            }
+        }
+    }
 }
 
 fn snippet_context_menu(favorited: bool, in_trash: bool) -> PopupMenu {
@@ -18583,6 +18626,24 @@ fn editor_header(s: &State, snippet: &Snippet) -> El {
                     text(if s.dirty { "Unsaved" } else { "" })
                         .font(type_::LABEL)
                         .color(if s.dirty { MC.accent } else { MC.faint }),
+                )
+                .child(
+                    // upstream EditorHeader: copy the active fragment from the tab row's right end
+                    row()
+                        .key("editor-copy-fragment")
+                        .role("button")
+                        .label("Copy fragment content")
+                        .focusable(true)
+                        .h(20.0)
+                        .px(5.0)
+                        .center_y()
+                        .radius(3.0)
+                        .hover(MC.hover)
+                        .on_press(|s: &mut State, tx: &mut Tx| {
+                            tx.copy(s.editor.text.clone());
+                            s.toast(ToastKind::Success, "Copied to clipboard");
+                        })
+                        .child(text("Copy").font(type_::LABEL).color(MC.faint)),
                 ),
         )
         .child(divider_horizontal("editor-tabs-divider"))
@@ -18647,43 +18708,6 @@ fn editor_footer(s: &State, snippet: &Snippet) -> El {
                         ),
                 )
                 .child(spacer())
-                .child(
-                    // upstream #1028: copy button for the active fragment
-                    row()
-                        .key("editor-copy-fragment")
-                        .role("button")
-                        .label("Copy fragment content")
-                        .focusable(true)
-                        .h(20.0)
-                        .px(5.0)
-                        .center_y()
-                        .radius(3.0)
-                        .hover(MC.hover)
-                        .on_press(|s: &mut State, tx: &mut Tx| {
-                            tx.copy(s.editor.text.clone());
-                            s.toast(ToastKind::Success, "Copied to clipboard");
-                        })
-                        .child(text("Copy").font(type_::LABEL).color(MC.faint)),
-                )
-                .child({
-                    let formattable = scripta_core::is_formattable_language(&language_value);
-                    row()
-                        .key("editor-format")
-                        .role("button")
-                        .label("Format document")
-                        .focusable(true)
-                        .h(20.0)
-                        .px(5.0)
-                        .center_y()
-                        .radius(3.0)
-                        .hover(MC.hover)
-                        .on_press(|s: &mut State, _: &mut Tx| s.format_current_fragment())
-                        .child(text("Format").font(type_::LABEL).color(if formattable {
-                            MC.faint
-                        } else {
-                            MC.faint.alpha(0.45)
-                        }))
-                })
                 .child(
                     text(format!("Ln {line}, Col {column}"))
                         .font(type_::LABEL)
@@ -33204,6 +33228,28 @@ fn settings_space(s: &State) -> El {
                     });
                 },
             ))
+            .child(settings_menu_row(
+                "settings-date-format",
+                "Date format",
+                "List and history dates; Locale follows the interface language",
+                match preferences.date_format.as_str() {
+                    "" | "locale" => "Locale",
+                    other => other,
+                },
+                &[
+                    ("locale", "Locale"),
+                    ("dd.MM.yyyy", "dd.MM.yyyy"),
+                    ("MM/dd/yyyy", "MM/dd/yyyy"),
+                    ("dd/MM/yyyy", "dd/MM/yyyy"),
+                    ("yyyy-MM-dd", "yyyy-MM-dd"),
+                ],
+                |s: &mut State, value, _: &mut Tx| {
+                    let value = value.to_string();
+                    s.update_preferences(|preferences| {
+                        preferences.date_format = value;
+                    });
+                },
+            ))
             .child(text("Menus and massCode-cataloged strings translate live in 18 languages; workspace-specific labels are still being localized.").font(type_::LABEL).color(MC.faint))
             .into(),
         1 => col()
@@ -40910,6 +40956,7 @@ fn confirmation_overlay(s: &State, window_width: f32, window_height: f32) -> Opt
 }
 
 fn view(s: &State, cx: &mut Cx<State>) -> El {
+    sync_date_format_prefs(s);
     store_window_size(cx.window_size());
     let system_dark = cx.system_dark();
     let theme_pref = s.preferences.preferences().theme.clone();
