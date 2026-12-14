@@ -1070,11 +1070,20 @@ impl Vault {
         let mut counters = self.counters;
         let now = now_ms();
 
+        // upstream isTechnicalRootFolder: at the code root the meta/inbox/trash
+        // directories are system paths, never user folders — nested directories
+        // with those names are regular user folders
         let walker = WalkDir::new(&self.code_root)
             .min_depth(1)
             .sort_by_file_name()
             .into_iter()
-            .filter_entry(|entry| entry.file_name() != META_DIR);
+            .filter_entry(|entry| {
+                let name = entry.file_name();
+                if name == META_DIR {
+                    return false;
+                }
+                !(entry.depth() == 1 && (name == INBOX_DIR || name == TRASH_DIR))
+            });
         for entry in walker {
             let entry = entry
                 .map_err(|error| CoreError::Parse(format!("could not scan folders: {error}")))?;
@@ -1151,10 +1160,19 @@ impl Vault {
         let mut max_snippet_id = self.counters.snippet_id;
         let mut max_content_id = self.counters.content_id;
 
+        // upstream listMarkdownFiles: hidden entries are skipped wholesale —
+        // only inbox/trash inside the meta dir are entered
         let walker = WalkDir::new(&self.code_root)
             .min_depth(1)
             .sort_by_file_name()
-            .into_iter();
+            .into_iter()
+            .filter_entry(|entry| {
+                entry.depth() == 0
+                    || !entry.file_name().to_string_lossy().starts_with('.')
+                    || (entry.file_type().is_dir()
+                        && entry.depth() == 1
+                        && entry.file_name() == META_DIR)
+            });
         for entry in walker {
             let entry = entry
                 .map_err(|error| CoreError::Parse(format!("could not scan snippets: {error}")))?;

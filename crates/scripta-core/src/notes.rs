@@ -834,7 +834,8 @@ impl NotesVault {
             .min_depth(1)
             .sort_by_file_name()
             .into_iter()
-            .filter_entry(|entry| entry.file_name() != META_DIR);
+            // upstream notes sync: every dot-prefixed directory is technical
+            .filter_entry(|entry| !entry.file_name().to_string_lossy().starts_with('.'));
         for entry in walker {
             let entry = entry.map_err(|error| {
                 CoreError::Parse(format!("could not scan notes folders: {error}"))
@@ -910,9 +911,20 @@ impl NotesVault {
             .map(|folder| (folder.path.clone(), folder.id))
             .collect::<HashMap<_, _>>();
         let mut notes = Vec::new();
+        // upstream listMarkdownFiles: hidden directories are skipped entirely —
+        // only .masscode/inbox and .masscode/trash inside the meta dir are
+        // entered, which is_note_markdown_path enforces downstream
         for entry in WalkDir::new(&self.notes_root)
             .min_depth(1)
             .sort_by_file_name()
+            .into_iter()
+            .filter_entry(|entry| {
+                entry.depth() == 0
+                    || !entry.file_name().to_string_lossy().starts_with('.')
+                    || (entry.file_type().is_dir()
+                        && entry.depth() == 1
+                        && entry.file_name() == META_DIR)
+            })
         {
             let entry = entry
                 .map_err(|error| CoreError::Parse(format!("could not scan notes: {error}")))?;
