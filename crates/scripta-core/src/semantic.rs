@@ -37,12 +37,42 @@ impl CorpusEntry {
     }
 
     /// Text actually embedded: massCode's exact EmbeddingGemma document
-    /// prompt, truncated to upstream's 1800-letter chunk size.
+    /// prompt. Length is handled by `chunk_text` windows rather than
+    /// truncation so long documents embed fully across chunk records.
     pub fn embeddable_text(&self) -> String {
-        let mut text = format!("title: {} | text: {}", self.title, self.text);
-        text.truncate(1800);
-        text
+        format!("title: {} | text: {}", self.title, self.text)
     }
+}
+
+
+/// massCode's chunking: 1800-letter windows advancing 1600 (200 overlap),
+/// tail chunks shorter than 12 letters dropped. Single-chunk entries keep the
+/// plain record key so existing indexes stay valid.
+pub fn chunk_text(text: &str) -> Vec<String> {
+    const SIZE: usize = 1800;
+    const ADVANCE: usize = 1600;
+    const MIN_LETTERS: usize = 12;
+    let chars: Vec<char> = text.chars().collect();
+    if chars.len() <= SIZE {
+        return vec![text.to_string()];
+    }
+    let mut chunks = Vec::new();
+    let mut start = 0;
+    while start < chars.len() {
+        let end = (start + SIZE).min(chars.len());
+        let slice: String = chars[start..end].iter().collect();
+        if slice.len() >= MIN_LETTERS {
+            chunks.push(slice);
+        }
+        if end >= chars.len() {
+            break;
+        }
+        start += ADVANCE;
+    }
+    if chunks.is_empty() {
+        chunks.push(chars.iter().take(SIZE).collect());
+    }
+    chunks
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -284,47 +314,62 @@ impl SemanticIndex {
         embedder: &mut dyn Embedder,
         mut progress: impl FnMut(usize, usize),
     ) -> std::result::Result<(), String> {
-        let existing: HashMap<String, VectorRecord> =
-            self.records.drain(..).map(|r| (r.key.clone(), r)).collect();
-        let mut next: Vec<VectorRecord> = Vec::with_capacity(entries.len());
-        let mut fresh: Vec<(usize, &CorpusEntry)> = Vec::new();
-        for (position, entry) in entries.iter().enumerate() {
-            match existing.get(&entry.key) {
-                Some(record) if record.hash == entry.hash => {
-                    next.push(record.clone());
-                }
-                _ => fresh.push((position, entry)),
+        // Expand entries into massCode-style chunk jobs: one record per
+        // 1800-letter window, `key#n` suffixes only when multi-chunk.
+        struct ChunkJob<'a> {
+            record_key: String,
+            entry: &'a CorpusEntry,
+            text: String,
+        }
+        let mut jobs: Vec<ChunkJob> = Vec::new();
+        for entry in entries {
+            let chunks = chunk_text(&entry.embeddable_text());
+            let multi = chunks.len() > 1;
+            for (index, chunk) in chunks.into_iter().enumerate() {
+                let record_key = if multi {
+                    format!("{}#{index}", entry.key)
+                } else {
+                    entry.key.clone()
+                };
+                jobs.push(ChunkJob { record_key, entry, text: chunk });
             }
         }
-        // Keep positional placeholders so ordering stays stable.
-        let mut by_position: HashMap<usize, VectorRecord> = HashMap::new();
+        let existing: HashMap<String, VectorRecord> =
+            self.records.drain(..).map(|r| (r.key.clone(), r)).collect();
+        let mut reused: HashMap<String, VectorRecord> = HashMap::new();
+        let mut fresh: Vec<&ChunkJob> = Vec::new();
+        for job in &jobs {
+            match existing.get(&job.record_key) {
+                Some(record) if record.hash == job.entry.hash => {
+                    reused.insert(job.record_key.clone(), record.clone());
+                }
+                _ => fresh.push(job),
+            }
+        }
         let total = fresh.len();
         const BATCH: usize = 16;
-        for (batch_index, chunk) in fresh.chunks(BATCH).enumerate() {
-            let texts: Vec<String> = chunk.iter().map(|(_, e)| e.embeddable_text()).collect();
+        for (batch_index, batch) in fresh.chunks(BATCH).enumerate() {
+            let texts: Vec<String> = batch.iter().map(|job| job.text.clone()).collect();
             let vectors = embedder.embed(&texts)?;
-            for ((position, entry), vector) in chunk.iter().zip(vectors) {
-                by_position.insert(
-                    *position,
+            for (job, vector) in batch.iter().zip(vectors) {
+                reused.insert(
+                    job.record_key.clone(),
                     VectorRecord {
-                        key: entry.key.clone(),
-                        kind: entry.kind.to_string(),
-                        id: entry.id,
-                        title: entry.title.clone(),
-                        text: entry.text.clone(),
-                        hash: entry.hash,
+                        key: job.record_key.clone(),
+                        kind: job.entry.kind.to_string(),
+                        id: job.entry.id,
+                        title: job.entry.title.clone(),
+                        text: job.text.clone(),
+                        hash: job.entry.hash,
                         vector,
                     },
                 );
             }
             progress(((batch_index + 1) * BATCH).min(total), total);
         }
-        let mut final_records = Vec::with_capacity(entries.len());
-        let mut reused = next.into_iter().map(|r| (r.key.clone(), r)).collect::<HashMap<_, _>>();
-        for (position, entry) in entries.iter().enumerate() {
-            if let Some(record) = by_position.remove(&position) {
-                final_records.push(record);
-            } else if let Some(record) = reused.remove(&entry.key) {
+        let mut final_records = Vec::with_capacity(jobs.len());
+        for job in &jobs {
+            if let Some(record) = reused.remove(&job.record_key) {
                 final_records.push(record);
             }
         }
@@ -374,8 +419,13 @@ impl SemanticIndex {
                 )
             })
             .collect();
-        rank_scored(&records, query, query_text, false, limit, &ScoringOptions::default())
+        let scored = rank_scored(&records, query, query_text, false, limit * 4 + 8, &ScoringOptions::default());
+        // Collapse multi-chunk records: one hit per document, best chunk wins.
+        let mut seen = std::collections::HashSet::new();
+        scored
             .into_iter()
+            .filter(|hit| seen.insert((hit.kind.clone(), hit.id)))
+            .take(limit)
             .map(|hit| (hit.key, hit.kind, hit.id, hit.title, hit.score))
             .collect()
     }

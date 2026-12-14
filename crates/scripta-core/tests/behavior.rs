@@ -4480,6 +4480,41 @@ mod semantic_support {
     }
 
     #[test]
+    fn chunking_splits_long_documents_with_overlap() {
+        use scripta_core::chunk_text;
+        // short text: one chunk
+        assert_eq!(chunk_text("hello").len(), 1);
+        // 5000 chars -> chunks at 0, 1600, 3200 (+ tail) with 200 overlap
+        let long = "a".repeat(5000);
+        let chunks = chunk_text(&long);
+        assert!(chunks.len() >= 3, "expected multiple chunks, got {}", chunks.len());
+        assert_eq!(chunks[0].len(), 1800);
+        assert_eq!(chunks[1].len(), 1800);
+        // tail dropped when shorter than 12 letters
+        let borderline = "a".repeat(1600 + 5);
+        let tail_chunks = chunk_text(&borderline);
+        assert!(tail_chunks.iter().all(|c| c.len() >= 12));
+    }
+
+    #[test]
+    fn sync_expands_long_entries_into_chunk_records() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("index.json");
+        let mut index = SemanticIndex::open(&path).unwrap();
+        let mut embedder = FakeEmbedder { calls: 0 };
+        let long_body = "rust ".repeat(1500); // ~7500 chars -> multiple chunks
+        let entries = vec![CorpusEntry::new("snippet", 1, "long doc", &long_body)];
+        index.sync(&entries, &mut embedder, |_, _| {}).unwrap();
+        assert!(index.len() > 1, "long entry must produce multiple chunk records, got {}", index.len());
+        // ranking collapses chunks back to one hit per document
+        let mut query_embedder = FakeEmbedder { calls: 0 };
+        let query = query_embedder.embed(&[long_body.clone()]).unwrap().remove(0);
+        let ranked = index.rank(&query, 10);
+        let doc_hits = ranked.iter().filter(|(_, kind, id, _, _)| kind == "snippet" && *id == 1).count();
+        assert!(doc_hits <= 1, "chunks must collapse to one hit, got {doc_hits}");
+    }
+
+    #[test]
     fn rank_orders_by_cosine_similarity() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("index.json");

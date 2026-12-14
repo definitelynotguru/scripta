@@ -146,7 +146,7 @@ pub use notes_inspect::{
     remap_collapsed_note_headings,
 };
 pub use preferences::{AppPreferences, PreferencesStore};
-pub use semantic::{CorpusEntry, Embedder, FastEmbedder, SemanticIndex, keyword_evidence, keyword_score, meaning_gate, rank_scored, ScoredHit, ScoringOptions};
+pub use semantic::{CorpusEntry, Embedder, FastEmbedder, SemanticIndex, chunk_text, keyword_evidence, keyword_score, meaning_gate, rank_scored, ScoredHit, ScoringOptions};
 pub use i18n::{locale_names, resolve_locale, system_locale, translate, translate_with};
 pub use cloud::{CloudDownloadQueue, CloudDownloadStatus, CloudProbe, FileAvailability, set_simulation_for_tests};
 pub use prompt_history::{AI_PROMPT_HISTORY_DEFAULT_LIMIT, PromptHistory};
