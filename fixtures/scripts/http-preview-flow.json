@@ -1,7 +1,37 @@
 [
-  {"t":0.1,"type":"tap","key":"space-http"},
-  {"t":0.5,"type":"tap","key":"http-preview-format-curl"},
-  {"t":0.9,"type":"tap","key":"http-preview-format-axios"},
-  {"t":1.15,"type":"tap","key":"http-preview-copy"},
-  {"t":1.7,"type":"mark","name":"done"}
+ {
+  "t": 0.1,
+  "type": "tap",
+  "key": "space-http"
+ },
+ {
+  "t": 0.55,
+  "type": "tap",
+  "key": "http-preview-format-select"
+ },
+ {
+  "t": 1.0,
+  "type": "tap",
+  "key": "masscode-popup-menu-item-preview-format-curl"
+ },
+ {
+  "t": 1.45,
+  "type": "tap",
+  "key": "http-preview-format-select"
+ },
+ {
+  "t": 1.9,
+  "type": "tap",
+  "key": "masscode-popup-menu-item-preview-format-axios"
+ },
+ {
+  "t": 2.35,
+  "type": "tap",
+  "key": "http-preview-copy"
+ },
+ {
+  "t": 2.75,
+  "type": "mark",
+  "name": "done"
+ }
 ]

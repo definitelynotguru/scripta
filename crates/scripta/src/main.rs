@@ -28865,36 +28865,51 @@ fn http_detail(s: &State) -> El {
                 .center_y()
                 .gap(4.0)
                 .fill(MC.list);
-            for candidate in ["http", "curl", "fetch", "axios"] {
-                let active = format == candidate;
-                format_row = format_row.child(
-                    row()
-                        .key(format!("http-preview-format-{candidate}"))
-                        .role("button")
-                        .label(format!("Use {candidate} preview format"))
-                        .focusable(true)
-                        .h(24.0)
-                        .px(8.0)
-                        .center()
-                        .radius(4.0)
-                        .fill(if active {
-                            MC.editor
-                        } else {
-                            Color::TRANSPARENT
-                        })
-                        .hover(MC.hover)
-                        .on_press(move |s: &mut State, _: &mut Tx| {
-                            s.update_preferences(move |preferences| {
-                                preferences.http_preview_format = candidate.into();
-                            });
-                        })
-                        .child(text(candidate).font(type_::LABEL).color(if active {
-                            MC.text_strong
-                        } else {
-                            MC.muted
-                        })),
-                );
-            }
+            // upstream's PreviewFormatSelect: a dropdown showing the active
+            // format with a chevron, opening the language menu
+            let current_format = format.to_string();
+            let menu_format = current_format.clone();
+            format_row = format_row.child(
+                row()
+                    .key("http-preview-format-select")
+                    .role("button")
+                    .label("Preview format")
+                    .focusable(true)
+                    .h(24.0)
+                    .px(8.0)
+                    .center()
+                    .gap(4.0)
+                    .radius(4.0)
+                    .fill(MC.editor)
+                    .hover(MC.hover)
+                    .on_press(move |s: &mut State, tx: &mut Tx| {
+                        let active = menu_format.clone();
+                        let mut menu = PopupMenu::new();
+                        for candidate in ["http", "curl", "fetch", "axios"] {
+                            menu = menu.item(
+                                PopupItem::new(format!("preview-format-{candidate}"), candidate)
+                                    .checked(active == candidate),
+                            );
+                        }
+                        tx.popup_menu(
+                            menu,
+                            rune::PointerPress { x: s.sidebar_width + 140.0, y: 460.0 },
+                            |s: &mut State, picked, _: &mut Tx| {
+                                if let Some(format) = picked
+                                    .as_deref()
+                                    .and_then(|picked| picked.strip_prefix("preview-format-"))
+                                    .map(str::to_string)
+                                {
+                                    s.update_preferences(move |preferences| {
+                                        preferences.http_preview_format = format.clone().into();
+                                    });
+                                }
+                            },
+                        );
+                    })
+                    .child(text(current_format).font(type_::LABEL).color(MC.text_strong))
+                    .child(icon(&icons::CHEVRON_DOWN, 10.0).color(MC.muted)),
+            );
             format_row = format_row.child(
                 row()
                     .key("http-preview-interpolate")

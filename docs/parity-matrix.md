@@ -69,12 +69,8 @@ same vault. Structural corrections shipped from that sweep:
 
 Documented residual divergences, all cosmetic-depth:
 
-- devtools copy affordances are text buttons rather than upstream's copy icons,
-  and the per-tool subtitle descriptions under the title are absent
-- the HTTP response panel upstream uses a format dropdown (HTTP/curl/fetch/axios)
-  with an "Interpolate variables" checkbox; scripta renders the formats as a row
-  of text toggles. Scripta also keeps a Cookies response tab upstream does not
-  have (documented superset)
+- scripta keeps a Cookies response tab upstream does not have (documented
+  superset)
 - `undefined` in TypeScript renders teal upstream (lezer typeName) vs orange in
   scripta: tree-sitter/zed classifies it `constant.builtin` — a grammar-engine
   artifact, not a mapping bug
