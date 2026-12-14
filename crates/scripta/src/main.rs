@@ -43576,7 +43576,7 @@ fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         }
     }
     match ev.key {
-        Key::Command('k') => {
+        Key::Command('k') | Key::Command('p') => {
             s.open_command_palette(tx);
             true
         }

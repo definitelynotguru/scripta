@@ -80,8 +80,8 @@ Documented residual divergences, all cosmetic-depth:
   artifact, not a mapping bug
 - upstream HTTP editor header carries breadcrumb back/forward arrows; scripta
   shows the request name only
-- light-theme side-by-side capture comparison not yet performed (the light
-  palette itself is already upstream-exact by construction)
+- upstream binds the command palette to ctrl+p; scripta now answers both
+  ctrl+p and ctrl+k
 
 ## Application shell
 
