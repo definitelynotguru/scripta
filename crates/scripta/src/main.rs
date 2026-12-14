@@ -1524,6 +1524,9 @@ const NAV_HISTORY_SIZE: usize = 50;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 enum LibraryMode {
+    /// upstream state.libraryFilter === undefined — fresh-install default:
+    /// no library row active, unfiltered non-deleted set, generic placeholder
+    None,
     Inbox,
     Favorites,
     All,
@@ -3638,7 +3641,7 @@ impl State {
             folder_name_edit: TextEdit::new(""),
             language_query: TextEdit::new(""),
             active_space: Space::Code,
-            library_mode: LibraryMode::Inbox,
+            library_mode: LibraryMode::None,
             sidebar_hidden: false,
             code_layout_mode: persisted
                 .code_layout_mode
@@ -3922,6 +3925,7 @@ impl State {
             query.folder_id = self.selected_folder;
         } else {
             match self.library_mode {
+                LibraryMode::None => {}
                 LibraryMode::Inbox => query.is_inbox = Some(true),
                 LibraryMode::Favorites => query.is_favorites = Some(1),
                 LibraryMode::All => {}
@@ -6940,6 +6944,7 @@ impl State {
             || request.name.to_lowercase().contains(&needle)
             || request.url.to_lowercase().contains(&needle);
         let mode_matches = match self.http_library_mode {
+            LibraryMode::None => request.is_deleted == 0,
             LibraryMode::Trash => request.is_deleted == 1,
             LibraryMode::Favorites => request.is_deleted == 0 && request.is_favorites == 1,
             LibraryMode::Inbox => request.is_deleted == 0 && request.folder_id.is_none(),
@@ -6957,6 +6962,7 @@ impl State {
             || request.name.to_lowercase().contains(&needle)
             || request.url.to_lowercase().contains(&needle);
         let mode_matches = match self.http_library_mode {
+            LibraryMode::None => request.is_deleted == 0,
             LibraryMode::Trash => request.is_deleted == 1,
             LibraryMode::Favorites => request.is_deleted == 0 && request.is_favorites == 1,
             LibraryMode::Inbox => request.is_deleted == 0,
@@ -17133,12 +17139,19 @@ fn snippet_row(s: &State, index: usize) -> El {
 }
 
 fn search_placeholder(s: &State) -> String {
+    // upstream searchContextLabel precedence: tag, then folder, then library
+    if let Some(tag_id) = s.selected_tag {
+        if let Some(tag) = s.vault.tags().iter().find(|tag| tag.id == tag_id) {
+            return format!("Search in #{}", tag.name);
+        }
+    }
     if let Some(id) = s.selected_folder {
         if let Some(folder) = s.vault.folders().iter().find(|folder| folder.id == id) {
             return format!("Search in {}", folder.name);
         }
     }
     match s.library_mode {
+        LibraryMode::None => "Search".into(),
         LibraryMode::Inbox => "Search in Inbox".into(),
         LibraryMode::Favorites => "Search in Favorites".into(),
         LibraryMode::All => "Search in All Snippets".into(),
@@ -18627,10 +18640,8 @@ fn editor_header(s: &State, snippet: &Snippet) -> El {
                 .child(small_icon_button(
                     "toggle-secondary".into(),
                     &icons::PANEL_RIGHT,
-                    "Secondary sidebar",
-                    |s: &mut State, _: &mut Tx| {
-                        s.status = "AI secondary sidebar is not ported yet".into()
-                    },
+                    "Toggle AI assistant panel",
+                    |s: &mut State, _: &mut Tx| s.toggle_ai_panel(),
                 )),
         )
         .child(divider_horizontal("editor-title-divider"))
