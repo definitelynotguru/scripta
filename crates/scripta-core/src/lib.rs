@@ -9,6 +9,7 @@
 pub mod community_themes;
 pub mod currency;
 pub mod curl_import;
+pub mod sse;
 pub mod folder_icons;
 mod global_picker;
 #[allow(unused_imports)]
@@ -76,10 +77,11 @@ pub use http::{
     HttpFormDataEntry, HttpHistoryRecord, HttpHistoryRequestSnapshot, HttpHistorySnapshot,
     HttpKeyValue, HttpRequest, HttpRequestPatch, HttpRequestQuery, HttpResponseSnapshot,
     HttpRuntimeAssertion, HttpRuntimeEvaluation, HttpRuntimeExtraction, HttpRuntimeResult,
-    HttpVault, apply_http_collection, build_http_axios_preview, build_http_curl_preview,
+    HttpVault, SseStreamState, apply_http_collection, build_http_axios_preview, build_http_curl_preview,
     build_http_fetch_preview, build_http_raw_preview, build_http_websocket_connect_input,
     clear_http_cookies, delete_http_cookie_record, evaluate_http_runtime, execute_http_request,
     execute_http_request_with_cookie_control, execute_http_request_with_cookies,
+    execute_http_request_streaming,
     graphql_operation_names, graphql_response_state, http_collection_variables,
     http_cookie_header_for_url, http_cookies_enabled, interpolate_http_variables,
     list_http_cookie_records, merge_http_collection_runtime, parse_http_cookie_fields,

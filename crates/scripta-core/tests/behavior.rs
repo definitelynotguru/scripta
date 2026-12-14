@@ -568,6 +568,7 @@ fn http_history_retention_prunes_snapshots_and_honors_off() {
         body_kind: "text".into(),
         truncated: false,
         error: None,
+        ..Default::default()
     };
 
     let mut ids = Vec::new();
@@ -830,6 +831,7 @@ assertions:
         body_kind: "json".into(),
         truncated: false,
         error: None,
+        ..Default::default()
     };
     let evaluated = scripta_core::evaluate_http_runtime(Some(&runtime), &response, 42);
     assert_eq!(evaluated.values["token"], "secret-token");

@@ -1531,6 +1531,7 @@ enum HttpResponseTab {
     Response,
     Cookies,
     History,
+    Events,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1765,6 +1766,7 @@ struct HttpExecutionInput {
     trusted: bool,
     cancel: Option<Arc<AtomicBool>>,
     post_response_order: String,
+    sse: Option<Arc<scripta_core::SseStreamState>>,
 }
 
 fn execute_http_job(
@@ -1870,6 +1872,7 @@ fn execute_http_job(
                 body_kind: "text".into(),
                 truncated: false,
                 error: Some("HTTP_SCRIPT_FAILED".into()),
+                ..Default::default()
             },
             String::new(),
             0,
@@ -1885,9 +1888,19 @@ fn execute_http_job(
                 body_kind: "text".into(),
                 truncated: false,
                 error: Some("CANCELLED".into()),
+                ..Default::default()
             },
             String::new(),
             0,
+        )
+    } else if let Some(sse) = &input.sse {
+        // interactive execution: text/event-stream responses stream events live
+        // into the shared state and stay open past the request timeout
+        scripta_core::execute_http_request_streaming(
+            &request,
+            &variables,
+            input.cookies_enabled.then_some(input.cookie_scope.as_str()),
+            sse,
         )
     } else {
         execute_http_request_with_cookie_control(
@@ -2218,6 +2231,10 @@ struct State {
     http_runtime_evaluation: Option<HttpRuntimeEvaluation>,
     http_response_receiver: Option<std::sync::mpsc::Receiver<HttpJobResult>>,
     http_cancel: Option<Arc<AtomicBool>>,
+    http_sse: Option<Arc<scripta_core::SseStreamState>>,
+    http_sse_format_json: bool,
+    http_sse_auto_scroll: bool,
+    http_sse_switched: bool,
     update_receiver: Option<std::sync::mpsc::Receiver<UpdateCheckResult>>,
     semantic_sender: Option<std::sync::mpsc::Sender<SemanticJob>>,
     semantic_event_receiver: Option<std::sync::mpsc::Receiver<SemanticEvent>>,
@@ -2953,6 +2970,10 @@ impl State {
             http_runtime_evaluation: None,
             http_response_receiver: None,
             http_cancel: None,
+            http_sse: None,
+            http_sse_format_json: true,
+            http_sse_auto_scroll: true,
+            http_sse_switched: false,
             update_receiver: None,
             semantic_sender: None,
             semantic_event_receiver: None,
@@ -10176,6 +10197,7 @@ Current vault context:
                 trusted,
                 cancel: Some(cancel.clone()),
                 post_response_order,
+                sse: None,
             };
             jobs.push(input);
         }
@@ -12949,6 +12971,9 @@ log: {log}"
             true,
         );
         self.http_pending_console_entry = (pending_entry != 0).then_some(pending_entry);
+        let sse_state = Arc::new(scripta_core::SseStreamState::default());
+        self.http_sse = Some(sse_state.clone());
+        self.http_sse_switched = false;
         let (sender, receiver) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let request = effective_request.clone();
@@ -12963,6 +12988,7 @@ log: {log}"
                 trusted,
                 cancel: Some(cancel),
                 post_response_order,
+                sse: Some(sse_state),
             };
             let (result, evaluation, script_runs, _) = execute_http_job(input);
             let _ = sender.send((id, request, result, evaluation, script_runs));
@@ -27217,6 +27243,26 @@ fn http_detail(s: &State) -> El {
                 s.http_response_tab == HttpResponseTab::History,
                 history_count,
             ));
+        // upstream #1032: the Events tab appears once the response headers
+        // identify the stream, even before the first event lands
+        let sse_status = s
+            .http_sse
+            .as_ref()
+            .map(|state| state.status.load(std::sync::atomic::Ordering::Relaxed))
+            .unwrap_or(0);
+        let sse_live = sse_status > 0
+            || s.http_response
+                .as_ref()
+                .is_some_and(|response| response.body_kind == "sse");
+        if sse_live {
+            response_tabs = response_tabs.child(http_response_tab_button(
+                "http-response-events",
+                "Events",
+                HttpResponseTab::Events,
+                s.http_response_tab == HttpResponseTab::Events,
+                0,
+            ));
+        }
     }
     if !is_websocket {
         response_tabs = response_tabs.child(spacer());
@@ -27794,6 +27840,163 @@ fn http_detail(s: &State) -> El {
                 .scroll(ScrollSpec::default())
                 .child(rows)
                 .into()
+        }
+        HttpResponseTab::Events => {
+            let state = s.http_sse.clone();
+            let mut panel = col().key("http-sse-events").w_full().h_full();
+            if let Some(state) = state {
+                let done = state.done.load(std::sync::atomic::Ordering::Relaxed);
+                let stopped = state.stopped.load(std::sync::atomic::Ordering::Relaxed);
+                let total = state.total_events.load(std::sync::atomic::Ordering::Relaxed);
+                let dropped = state.dropped_events.load(std::sync::atomic::Ordering::Relaxed);
+                let status_label = if stopped {
+                    "Stopped"
+                } else if done {
+                    "Complete"
+                } else {
+                    "Streaming"
+                };
+                let mut toolbar = row()
+                    .key("http-sse-toolbar")
+                    .h(30.0)
+                    .px(8.0)
+                    .center_y()
+                    .gap(8.0)
+                    .fill(MC.list)
+                    .child(
+                        text(format!("{status_label} · {total} events"))
+                            .font(type_::LABEL)
+                            .color(if done { MC.faint } else { MC.accent }),
+                    );
+                if dropped > 0 {
+                    toolbar = toolbar.child(
+                        text(format!("{dropped} dropped"))
+                            .font(type_::LABEL)
+                            .color(rgb(215, 91, 91)),
+                    );
+                }
+                toolbar = toolbar.child(spacer());
+                if !done {
+                    toolbar = toolbar.child(
+                        row()
+                            .key("http-sse-stop")
+                            .role("button")
+                            .label("Stop stream")
+                            .focusable(true)
+                            .h(22.0)
+                            .px(8.0)
+                            .center_y()
+                            .radius(4.0)
+                            .fill(MC.hover)
+                            .hover(MC.selected)
+                            .on_press(|s: &mut State, _: &mut Tx| {
+                                if let Some(state) = &s.http_sse {
+                                    state.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+                                }
+                            })
+                            .child(text("Stop stream").font(type_::LABEL).color(MC.text)),
+                    );
+                }
+                toolbar = toolbar.child(
+                    row()
+                        .key("http-sse-format-toggle")
+                        .role("button")
+                        .label("Toggle JSON formatting")
+                        .focusable(true)
+                        .h(22.0)
+                        .px(8.0)
+                        .center_y()
+                        .radius(4.0)
+                        .fill(if s.http_sse_format_json { MC.selected } else { MC.hover })
+                        .hover(MC.selected)
+                        .on_press(|s: &mut State, _: &mut Tx| {
+                            s.http_sse_format_json = !s.http_sse_format_json;
+                        })
+                        .child(text("JSON").font(type_::LABEL).color(MC.text)),
+                );
+                panel = panel.child(toolbar);
+                let events = state.events.lock().map(|events| events.clone()).unwrap_or_default();
+                let format_json = s.http_sse_format_json;
+                let mut list = col().key("http-sse-event-list").w_full().gap(1.0);
+                if events.is_empty() {
+                    list = list.child(
+                        row()
+                            .key("http-sse-empty")
+                            .h(32.0)
+                            .px(10.0)
+                            .center_y()
+                            .child(
+                                text("Waiting for events…")
+                                    .font(type_::BODY)
+                                    .color(MC.faint),
+                            ),
+                    );
+                }
+                for event in events {
+                    let seconds = event.time / 1000 % 86400;
+                    let stamp = format!(
+                        "{:02}:{:02}:{:02}.{:03}",
+                        seconds / 3600,
+                        seconds / 60 % 60,
+                        seconds % 60,
+                        event.time % 1000
+                    );
+                    let mut meta = format!("#{} {}", event.index, event.event);
+                    if let Some(id) = &event.id {
+                        meta.push_str(&format!(" id:{id}"));
+                    }
+                    if let Some(retry) = event.retry {
+                        meta.push_str(&format!(" retry:{retry}"));
+                    }
+                    meta.push_str(&format!(" · {stamp} · {} B", event.size_bytes));
+                    let data = if format_json {
+                        serde_json::from_str::<serde_json::Value>(&event.data)
+                            .ok()
+                            .and_then(|value| serde_json::to_string_pretty(&value).ok())
+                            .unwrap_or_else(|| event.data.clone())
+                    } else {
+                        event.data.clone()
+                    };
+                    list = list.child(
+                        col()
+                            .key(format!("sse-event-{}", event.index))
+                            .w_full()
+                            .px(10.0)
+                            .py(4.0)
+                            .gap(2.0)
+                            .child(text(meta).font(type_::LABEL).color(MC.faint))
+                            .child(
+                                text(data)
+                                    .font(type_::BODY.mono())
+                                    .color(MC.text)
+                                    .selectable(true),
+                            ),
+                    );
+                }
+                let scroll_spec = if s.http_sse_auto_scroll {
+                    ScrollSpec::stick_bottom()
+                } else {
+                    ScrollSpec::default()
+                };
+                panel = panel.child(
+                    col()
+                        .key("http-sse-scroll")
+                        .w_full()
+                        .h_full()
+                        .scroll(scroll_spec)
+                        .child(list),
+                );
+            } else {
+                panel = panel.child(
+                    row()
+                        .key("http-sse-none")
+                        .h(32.0)
+                        .px(10.0)
+                        .center_y()
+                        .child(text("No stream").font(type_::BODY).color(MC.faint)),
+                );
+            }
+            panel
         }
         HttpResponseTab::History => {
             let mut rows = col().key("http-history-rows").w_full().gap(1.0);
@@ -39558,6 +39761,7 @@ fn seed_http_demo(s: &mut State) {
                 body_kind: "json".into(),
                 truncated: false,
                 error: None,
+                ..Default::default()
             };
             if let Ok(json) = serde_json::to_string_pretty(&snapshot) {
                 let _ = std::fs::write(directory.join("1796991866858.json"), json);
@@ -40491,6 +40695,26 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         }
         return true;
     }
+    // upstream #1032: the response panel switches to the Events tab when an SSE
+    // stream's first events arrive, and the UI repaints promptly while streaming
+    if let Some(sse) = &s.http_sse {
+        let streaming = sse.status.load(std::sync::atomic::Ordering::Relaxed) > 0
+            && !sse.done.load(std::sync::atomic::Ordering::Relaxed);
+        let has_events = sse.total_events.load(std::sync::atomic::Ordering::Relaxed) > 0;
+        if has_events
+            && !s.http_sse_switched
+            && matches!(
+                s.http_response_tab,
+                HttpResponseTab::Preview | HttpResponseTab::Response
+            )
+        {
+            s.http_sse_switched = true;
+            s.http_response_tab = HttpResponseTab::Events;
+        }
+        if streaming {
+            tx.wake_at(clock + 0.2);
+        }
+    }
     let received = s
         .http_response_receiver
         .as_ref()
@@ -40536,7 +40760,11 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         s.record_http_console_execution(&request, &response, &final_url, duration_ms, &script_runs);
         s.http_script_results = script_runs;
         if s.http_selected == Some(id) {
-            if s.preferences.preferences().http_auto_switch_to_response {
+            // upstream #1032: SSE streams stay on the Events tab at completion —
+            // the auto-switch-to-response preference applies to plain responses only
+            if s.preferences.preferences().http_auto_switch_to_response
+                && response.body_kind != "sse"
+            {
                 s.http_response_tab = HttpResponseTab::Response;
             }
             s.http_response_size_bytes = Some(response.body.len() as u64);

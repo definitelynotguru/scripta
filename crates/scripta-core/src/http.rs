@@ -7,7 +7,6 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -263,7 +262,7 @@ pub struct HttpHistorySnapshot {
     pub response: HttpResponseSnapshot,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HttpResponseSnapshot {
     pub status: Option<u16>,
@@ -273,6 +272,16 @@ pub struct HttpResponseSnapshot {
     pub truncated: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// SSE streams: total events received over the connection's lifetime
+    /// (upstream `HttpSseResult.totalEvents`), present iff body_kind is `sse`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sse_total_events: Option<u64>,
+    /// SSE streams: older events trimmed beyond the 5000-event retention cap.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sse_dropped_events: Option<u64>,
+    /// SSE streams: the user stopped the stream before the server closed it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sse_stopped: Option<bool>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -349,6 +358,7 @@ fn transport_error_snapshot(message: String) -> HttpResponseSnapshot {
         body_kind: "text".into(),
         truncated: false,
         error: Some(message),
+        ..Default::default()
     }
 }
 
@@ -678,10 +688,39 @@ pub fn interpolate_http_variables(template: &str, variables: &BTreeMap<String, S
 /// pure with respect to vault files, so callers can run it on a worker thread
 /// and persist history back on the UI thread.
 #[must_use]
+/// Shared state an SSE streaming execution reports through: events append as they
+/// arrive (capped per upstream's retention), `done` flips when the stream ends or is
+/// stopped, and `cancel` (the stop-stream control) ends the connection early while
+/// preserving everything received so far.
+pub struct SseStreamState {
+    pub events: std::sync::Mutex<Vec<crate::sse::SseEvent>>,
+    pub total_events: std::sync::atomic::AtomicU64,
+    pub dropped_events: std::sync::atomic::AtomicU64,
+    pub done: std::sync::atomic::AtomicBool,
+    pub stopped: std::sync::atomic::AtomicBool,
+    pub status: std::sync::atomic::AtomicU64,
+    pub cancel: std::sync::atomic::AtomicBool,
+}
+
+impl Default for SseStreamState {
+    fn default() -> Self {
+        Self {
+            events: std::sync::Mutex::new(Vec::new()),
+            total_events: std::sync::atomic::AtomicU64::new(0),
+            dropped_events: std::sync::atomic::AtomicU64::new(0),
+            done: std::sync::atomic::AtomicBool::new(false),
+            stopped: std::sync::atomic::AtomicBool::new(false),
+            status: std::sync::atomic::AtomicU64::new(0),
+            cancel: std::sync::atomic::AtomicBool::new(false),
+        }
+    }
+}
+
 fn execute_http_request_inner(
     request: &HttpRequest,
     variables: &BTreeMap<String, String>,
     cookie_scope: Option<&str>,
+    sse: Option<&SseStreamState>,
 ) -> (HttpResponseSnapshot, String, u64) {
     let initial_url = interpolate(&request.url, variables);
     let started = Instant::now();
@@ -694,6 +733,7 @@ fn execute_http_request_inner(
                 body_kind: "text".into(),
                 truncated: false,
                 error: Some("request URL is empty".into()),
+                ..Default::default()
             },
             initial_url,
             0,
@@ -782,7 +822,6 @@ fn execute_http_request_inner(
         || {
             { crate::install_crypto_provider(); }
             ureq::Agent::config_builder()
-                .timeout_global(Some(Duration::from_millis(timeout_ms)))
                 .max_redirects(0)
                 .build()
                 .into()
@@ -833,10 +872,16 @@ fn execute_http_request_inner(
 
         macro_rules! prepare {
             ($builder:expr) => {{
-                let mut config = $builder
-                    .config()
-                    .timeout_global(Some(Duration::from_millis(timeout_ms)))
-                    .max_redirects(0);
+                // upstream #1032: interactive SSE streams stay open past the request
+                // timeout once headers arrive, so the end-to-end budget only governs
+                // non-interactive execution; interactive streams bound just the
+                // time-to-headers phase instead
+                let config = $builder.config().max_redirects(0);
+                let mut config = if sse.is_some() {
+                    config.timeout_recv_response(Some(Duration::from_millis(timeout_ms)))
+                } else {
+                    config.timeout_global(Some(Duration::from_millis(timeout_ms)))
+                };
                 if let Some(tls_config) = &insecure_tls {
                     config = config.tls_config(tls_config.clone());
                 }
@@ -865,6 +910,7 @@ fn execute_http_request_inner(
                             body_kind: "text".into(),
                             truncated: false,
                             error: Some(error),
+                            ..Default::default()
                         },
                         target,
                         started.elapsed().as_millis() as u64,
@@ -898,6 +944,7 @@ fn execute_http_request_inner(
                             body_kind: "text".into(),
                             truncated: false,
                             error: Some(error.to_string()),
+                            ..Default::default()
                         },
                         target,
                         started.elapsed().as_millis() as u64,
@@ -948,24 +995,137 @@ fn execute_http_request_inner(
                 .find(|header| header.key.eq_ignore_ascii_case("content-type"))
                 .map(|header| header.value.clone());
             let body_kind = response_body_kind(content_type.as_deref());
-            let (bytes_read, read_result) = match hop {
+            // upstream #1032: text/event-stream responses stream incrementally — chunks
+            // parse into events as they arrive, the connection stays open past the
+            // request timeout once streaming begins, and the stop-stream cancel flag
+            // ends it early preserving everything received. Non-SSE bodies enforce the
+            // total timeout manually in the same chunked loop.
+            let is_sse = crate::sse::is_sse_content_type(content_type.as_deref());
+            let sse_active = is_sse && sse.is_some();
+            if sse_active && let Some(state) = sse {
+                state
+                    .status
+                    .store(u64::from(status), std::sync::atomic::Ordering::Relaxed);
+            }
+            let mut sse_parser = sse_active.then(crate::sse::SseStreamParser::default);
+            let mut read_error: Option<String> = None;
+            let stream_stopped = std::sync::atomic::AtomicBool::new(false);
+            let bytes = match hop {
                 Hop::Ureq(mut response) => {
-                    let mut bytes = Vec::new();
-                    let result = response
-                        .body_mut()
-                        .with_config()
-                        .reader()
-                        .take(max_response_bytes.saturating_add(1))
-                        .read_to_end(&mut bytes);
-                    (bytes, result.err().map(|error| error.to_string()))
+                    let mut bytes: Vec<u8> = Vec::new();
+                    let mut reader = response.body_mut().with_config().reader();
+                    let mut chunk = [0u8; 8192];
+                    let cap = max_response_bytes.saturating_add(1) as usize;
+                    loop {
+                        if sse_active
+                            && sse.is_some_and(|state| {
+                                state.cancel.load(std::sync::atomic::Ordering::Relaxed)
+                            })
+                        {
+                            stream_stopped.store(true, std::sync::atomic::Ordering::Relaxed);
+                            break;
+                        }
+                        // non-SSE bodies enforce the total timeout; interactive SSE
+                        // streams are exempt once headers arrive (upstream's exact rule)
+                        if !sse_active && started.elapsed().as_millis() as u64 > timeout_ms {
+                            read_error = Some("timeout".into());
+                            break;
+                        }
+                        let remaining = cap.saturating_sub(bytes.len());
+                        if remaining == 0 {
+                            // over the byte cap: drain no further, truncation reports below
+                            break;
+                        }
+                        let limit = remaining.min(chunk.len());
+                        match std::io::Read::read(&mut reader, &mut chunk[..limit]) {
+                            Ok(0) => break,
+                            Ok(n) => {
+                                let incoming = &chunk[..n];
+                                bytes.extend_from_slice(incoming);
+                                if let (Some(state), Some(parser)) = (sse, sse_parser.as_mut())
+                                {
+                                    let events = parser.push_bytes(incoming);
+                                    if !events.is_empty() {
+                                        let count = events.len() as u64;
+                                        state
+                                            .total_events
+                                            .fetch_add(count, std::sync::atomic::Ordering::Relaxed);
+                                        let mut guard = state
+                                            .events
+                                            .lock()
+                                            .unwrap_or_else(std::sync::PoisonError::into_inner);
+                                        let (kept, dropped) = crate::sse::append_bounded_sse_events(
+                                            &guard,
+                                            &events,
+                                            crate::sse::HTTP_SSE_MAX_EVENTS,
+                                        );
+                                        if dropped > 0 {
+                                            state.dropped_events.fetch_add(
+                                                dropped as u64,
+                                                std::sync::atomic::Ordering::Relaxed,
+                                            );
+                                        }
+                                        *guard = kept;
+                                    }
+                                }
+                            }
+                            Err(error) => {
+                                // a stopped stream surfaces as a connection error on some
+                                // platforms; it is not an execution failure
+                                if stream_stopped.load(std::sync::atomic::Ordering::Relaxed) {
+                                    break;
+                                }
+                                read_error = Some(error.to_string());
+                                break;
+                            }
+                        }
+                    }
+                    bytes
                 }
                 Hop::H2(result) => {
                     let mut bytes = result.body;
                     bytes.truncate(max_response_bytes.saturating_add(1) as usize);
-                    (bytes, None)
+                    if let (Some(state), Some(parser)) = (sse, sse_parser.as_mut()) {
+                        // h2 bodies arrive buffered: parse after the fact so the events
+                        // view/history still populate, without incremental streaming
+                        let events = parser.push_bytes(&bytes);
+                        if !events.is_empty() {
+                            state
+                                .total_events
+                                .store(events.len() as u64, std::sync::atomic::Ordering::Relaxed);
+                            let mut guard = state
+                                .events
+                                .lock()
+                                .unwrap_or_else(std::sync::PoisonError::into_inner);
+                            *guard = events;
+                        }
+                    }
+                    bytes
                 }
             };
-            let mut bytes = bytes_read;
+            if let (Some(state), Some(parser)) = (sse, sse_parser.as_mut()) {
+                let tail_events = parser.finish();
+                if !tail_events.is_empty() {
+                    state.total_events.fetch_add(
+                        tail_events.len() as u64,
+                        std::sync::atomic::Ordering::Relaxed,
+                    );
+                    let mut guard = state
+                        .events
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                    guard.extend(tail_events);
+                }
+                if stream_stopped.load(std::sync::atomic::Ordering::Relaxed) {
+                    state
+                        .stopped
+                        .store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+                state
+                    .done
+                    .store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+            let mut bytes = bytes;
             let truncated = bytes.len() as u64 > max_response_bytes;
             bytes.truncate(max_response_bytes as usize);
             let response_body = if body_kind == "binary" {
@@ -973,14 +1133,28 @@ fn execute_http_request_inner(
             } else {
                 String::from_utf8_lossy(&bytes).into_owned()
             };
+            let (sse_total, sse_dropped, sse_stop) = if is_sse && sse.is_some() {
+                let state = sse.expect("sse state present when sse active");
+                (
+                    Some(state.total_events.load(std::sync::atomic::Ordering::Relaxed)),
+                    Some(state.dropped_events.load(std::sync::atomic::Ordering::Relaxed)),
+                    Some(stream_stopped.load(std::sync::atomic::Ordering::Relaxed)),
+                )
+            } else {
+                (None, None, None)
+            };
             return (
                 HttpResponseSnapshot {
                     status: Some(status),
                     headers: response_headers,
-                    body_kind: body_kind.into(),
+                    body_kind: if is_sse { "sse".into() } else { body_kind.into() },
                     body: response_body,
                     truncated,
-                    error: read_result,
+                    error: read_error,
+                    sse_total_events: sse_total,
+                    sse_dropped_events: sse_dropped,
+                    sse_stopped: sse_stop,
+                    ..Default::default()
                 },
                 final_response_url,
                 started.elapsed().as_millis() as u64,
@@ -1521,7 +1695,7 @@ pub fn execute_http_request(
     request: &HttpRequest,
     variables: &BTreeMap<String, String>,
 ) -> (HttpResponseSnapshot, String, u64) {
-    execute_http_request_inner(request, variables, None)
+    execute_http_request_inner(request, variables, None, None)
 }
 
 /// Execute an HTTP request using the persistent cookie jar for one vault scope.
@@ -1531,7 +1705,7 @@ pub fn execute_http_request_with_cookies(
     variables: &BTreeMap<String, String>,
     cookie_scope: &str,
 ) -> (HttpResponseSnapshot, String, u64) {
-    execute_http_request_inner(request, variables, Some(cookie_scope))
+    execute_http_request_inner(request, variables, Some(cookie_scope), None)
 }
 
 /// Execute an HTTP request using a vault cookie jar only when enabled for it.
@@ -1542,7 +1716,22 @@ pub fn execute_http_request_with_cookie_control(
     cookie_scope: &str,
     cookies_enabled: bool,
 ) -> (HttpResponseSnapshot, String, u64) {
-    execute_http_request_inner(request, variables, cookies_enabled.then_some(cookie_scope))
+    execute_http_request_inner(request, variables, cookies_enabled.then_some(cookie_scope), None)
+}
+
+/// Execute an HTTP request with interactive SSE streaming: `text/event-stream`
+/// responses stream events into the shared state as they arrive instead of buffering
+/// to completion, honor the stop-stream cancel flag, and stay open past the request
+/// timeout once streaming — upstream #1032's interactive semantics. Non-interactive
+/// callers (runner, MCP) use the plain executors, which keep enforcing the timeout.
+#[must_use]
+pub fn execute_http_request_streaming(
+    request: &HttpRequest,
+    variables: &BTreeMap<String, String>,
+    cookie_scope: Option<&str>,
+    sse: &SseStreamState,
+) -> (HttpResponseSnapshot, String, u64) {
+    execute_http_request_inner(request, variables, cookie_scope, Some(sse))
 }
 
 #[derive(Debug)]
