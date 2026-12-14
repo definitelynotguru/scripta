@@ -1,34 +1,39 @@
 [
-  {
-    "t": 0.1,
-    "type": "tap",
-    "key": "space-http"
-  },
-  {
-    "t": 0.35,
-    "type": "tap",
-    "key": "import-http"
-  },
-  {
-    "t": 0.65,
-    "type": "tap",
-    "key": "http-import-choose-files"
-  },
-  {
-    "t": 0.95,
-    "type": "file-dialog",
-    "paths": [
-      "/home/ubuntu/repos/scripta/fixtures/http/postman-shop.json"
-    ]
-  },
-  {
-    "t": 1.45,
-    "type": "tap",
-    "key": "http-import-apply"
-  },
-  {
-    "t": 2.15,
-    "type": "mark",
-    "name": "done"
-  }
+ {
+  "t": 0.1,
+  "type": "tap",
+  "key": "space-http"
+ },
+ {
+  "t": 0.6,
+  "type": "tap",
+  "key": "http-create-menu"
+ },
+ {
+  "t": 1.5,
+  "type": "tap",
+  "key": "masscode-popup-menu-item-import"
+ },
+ {
+  "t": 1.95,
+  "type": "tap",
+  "key": "http-import-choose-files"
+ },
+ {
+  "t": 2.4,
+  "type": "file-dialog",
+  "paths": [
+   "/home/ubuntu/repos/scripta/fixtures/http/postman-shop.json"
+  ]
+ },
+ {
+  "t": 2.85,
+  "type": "tap",
+  "key": "http-import-apply"
+ },
+ {
+  "t": 3.3,
+  "type": "mark",
+  "name": "done"
+ }
 ]

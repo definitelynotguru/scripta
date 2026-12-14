@@ -19559,7 +19559,7 @@ fn note_library_rows(s: &State) -> El {
             &icons::CALENDAR,
             "Today".into(),
             s.note_library_mode == NoteLibraryMode::Today && s.selected_note_folder.is_none(),
-            0.0,
+            1.0,
             MC.muted,
             |s: &mut State, _: &mut Tx| s.select_note_library(NoteLibraryMode::Today),
         ))
@@ -19568,7 +19568,7 @@ fn note_library_rows(s: &State) -> El {
             &icons::CLOCK,
             "Upcoming".into(),
             s.note_library_mode == NoteLibraryMode::Upcoming && s.selected_note_folder.is_none(),
-            0.0,
+            1.0,
             MC.muted,
             |s: &mut State, _: &mut Tx| s.select_note_library(NoteLibraryMode::Upcoming),
         ))
@@ -19577,7 +19577,7 @@ fn note_library_rows(s: &State) -> El {
             &icons::CHECK,
             "Completed".into(),
             s.note_library_mode == NoteLibraryMode::Completed && s.selected_note_folder.is_none(),
-            0.0,
+            1.0,
             MC.muted,
             |s: &mut State, _: &mut Tx| s.select_note_library(NoteLibraryMode::Completed),
         ))
@@ -25043,12 +25043,8 @@ fn note_detail(s: &State) -> El {
                                 },
                             );
                         })
-                        .child(
-                            text(s.note_editor_mode.label())
-                                .font(type_::LABEL)
-                                .color(MC.faint),
-                        )
-                        .child(text("⌄").font(type_::LABEL).color(MC.faint)),
+                        .child(icon(&icons::PENCIL, 13.0).color(MC.faint))
+                        .child(icon(&icons::CHEVRON_DOWN, 10.0).color(MC.faint)),
                 )
                 .child(spacer().w(0.0))
                 .child(
