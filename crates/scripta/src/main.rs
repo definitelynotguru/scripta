@@ -2241,7 +2241,7 @@ struct State {
     semantic_indexed: usize,
     semantic_progress_done: usize,
     semantic_progress_total: usize,
-    semantic_palette_hits: Vec<(String, String, u64, String, f32)>,
+    semantic_palette_hits: Vec<(String, String, u64, String, f32, String)>,
     semantic_last_query: String,
     ai_store: Option<scripta_core::AiSettingsStore>,
     ai_provider_edit: String,
@@ -12217,10 +12217,10 @@ log: {log}"
             let top = self
                 .semantic_palette_hits
                 .first()
-                .map(|(_, _, _, _, score)| *score)
+                .map(|(_, _, _, _, score, _)| *score)
                 .unwrap_or(1.0)
                 .max(f32::EPSILON);
-            for (rank, (key, kind, id, title, meaning)) in self.semantic_palette_hits.iter().enumerate() {
+            for (rank, (key, kind, id, title, meaning, excerpt)) in self.semantic_palette_hits.iter().enumerate() {
                 // z-score gating already dropped noise hits upstream-style; the
                 // percentage is confidence relative to the strongest hit.
                 let meaning = *meaning / top;
@@ -12235,7 +12235,11 @@ log: {log}"
                     6 + rank,
                     CommandPaletteResult {
                         title: title.clone(),
-                        subtitle: format!("✦ meaning match ({:.0}%)", meaning.min(1.0) * 100.0),
+                        subtitle: if excerpt.is_empty() {
+                            format!("✦ meaning match ({:.0}%)", meaning.min(1.0) * 100.0)
+                        } else {
+                            format!("✦ {:.0}% · {}", meaning.min(1.0) * 100.0, excerpt)
+                        },
                         target,
                     },
                 ));
@@ -41012,7 +41016,7 @@ enum SemanticEvent {
     Loading,
     Indexing { done: usize, total: usize },
     Ready { count: usize },
-    Results { id: u64, hits: Vec<(String, String, u64, String, f32)> },
+    Results { id: u64, hits: Vec<(String, String, u64, String, f32, String)> },
     Error(String),
 }
 

@@ -75,6 +75,29 @@ pub fn chunk_text(text: &str) -> Vec<String> {
     chunks
 }
 
+
+/// massCode's `meaningExcerpt`: whitespace-collapsed chunk text cut at a word
+/// boundary near 240 letters.
+pub fn meaning_excerpt(text: &str) -> String {
+    const LENGTH: usize = 240;
+    let flat: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let flat = flat.trim();
+    if flat.len() <= LENGTH {
+        return flat.to_string();
+    }
+    let cut = flat
+        .char_indices()
+        .take(LENGTH + 1)
+        .last()
+        .map(|(index, _)| index)
+        .unwrap_or(LENGTH);
+    let head = &flat[..cut.min(flat.len())];
+    match head.rfind(' ') {
+        Some(space) if space > LENGTH / 2 => head[..space].to_string(),
+        _ => head.to_string(),
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct VectorRecord {
     key: String,
@@ -391,7 +414,7 @@ impl SemanticIndex {
 
     /// Rank records against an embedded query vector; returns `(key, kind, id,
     /// title, score)` pairs, best first.
-    pub fn rank(&self, query: &[f32], limit: usize) -> Vec<(String, String, u64, String, f32)> {
+    pub fn rank(&self, query: &[f32], limit: usize) -> Vec<(String, String, u64, String, f32, String)> {
         self.rank_hybrid(query, "", limit)
     }
 
@@ -404,7 +427,7 @@ impl SemanticIndex {
         query: &[f32],
         query_text: &str,
         limit: usize,
-    ) -> Vec<(String, String, u64, String, f32)> {
+    ) -> Vec<(String, String, u64, String, f32, String)> {
         let records: Vec<_> = self
             .records
             .iter()
@@ -420,13 +443,20 @@ impl SemanticIndex {
             })
             .collect();
         let scored = rank_scored(&records, query, query_text, false, limit * 4 + 8, &ScoringOptions::default());
+        let texts: HashMap<&str, &str> = records
+            .iter()
+            .map(|(key, _, _, _, text, _)| (key.as_str(), text.as_str()))
+            .collect();
         // Collapse multi-chunk records: one hit per document, best chunk wins.
         let mut seen = std::collections::HashSet::new();
         scored
             .into_iter()
             .filter(|hit| seen.insert((hit.kind.clone(), hit.id)))
             .take(limit)
-            .map(|hit| (hit.key, hit.kind, hit.id, hit.title, hit.score))
+            .map(|hit| {
+                let excerpt = meaning_excerpt(texts.get(hit.key.as_str()).copied().unwrap_or_default());
+                (hit.key, hit.kind, hit.id, hit.title, hit.score, excerpt)
+            })
             .collect()
     }
 }

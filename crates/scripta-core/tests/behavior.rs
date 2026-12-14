@@ -4510,7 +4510,7 @@ mod semantic_support {
         let mut query_embedder = FakeEmbedder { calls: 0 };
         let query = query_embedder.embed(&[long_body.clone()]).unwrap().remove(0);
         let ranked = index.rank(&query, 10);
-        let doc_hits = ranked.iter().filter(|(_, kind, id, _, _)| kind == "snippet" && *id == 1).count();
+        let doc_hits = ranked.iter().filter(|(_, kind, id, _, _, _)| kind == "snippet" && *id == 1).count();
         assert!(doc_hits <= 1, "chunks must collapse to one hit, got {doc_hits}");
     }
 
