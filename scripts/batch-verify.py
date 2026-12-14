@@ -81,6 +81,7 @@ FLOW_VAULTS = {
     "vault-doctor-flow.json": "fixtures/doctor-vault",
     "vault-doctor-decision-flow.json": "fixtures/doctor-vault",
     "vault-doctor-apply-flow.json": "fixtures/doctor-vault",
+    "http-runner-context-flow.json": "fixtures/http-runner-context-vault",
 }
 
 # flows whose expectations predate the current demo vault or harness behavior,

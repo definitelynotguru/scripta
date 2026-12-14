@@ -2654,6 +2654,9 @@ struct State {
     http_runner_cancel: Option<Arc<AtomicBool>>,
     http_runner_prepared_folder: Option<Id>,
     http_runner_prepared: Vec<HttpRequest>,
+    /// upstream startHttpRun context capture: the vault path and active environment
+    /// id at prepare time — a run whose context drifted is refused/aborted
+    http_runner_context: Option<(std::path::PathBuf, Option<Id>)>,
     http_runner_total: usize,
     http_runner_continue_on_failure: bool,
     http_runner_results: Vec<HttpRunnerResult>,
@@ -3429,6 +3432,7 @@ impl State {
             http_runner_cancel: None,
             http_runner_prepared_folder: None,
             http_runner_prepared: Vec::new(),
+            http_runner_context: None,
             http_runner_total: 0,
             http_runner_continue_on_failure: false,
             http_runner_results: Vec::new(),
@@ -7243,6 +7247,7 @@ impl State {
         self.http_collection_tab = 0;
         self.http_runner_prepared_folder = None;
         self.http_runner_prepared.clear();
+        self.http_runner_context = None;
         self.http_runner_results.clear();
         self.load_http_collection_editor();
         self.ensure_http_selection();
@@ -7382,6 +7387,7 @@ impl State {
         self.http_folder_panel_open = false;
         self.http_runner_prepared_folder = None;
         self.http_runner_prepared.clear();
+        self.http_runner_context = None;
         self.http_runner_results.clear();
         self.ensure_http_selection();
     }
@@ -11227,6 +11233,8 @@ Current vault context:
                 let count = requests.len();
                 self.http_runner_prepared_folder = Some(folder_id);
                 self.http_runner_prepared = requests;
+                self.http_runner_context =
+                    Some((self.root.clone(), self.http.active_environment_id()));
                 self.http_runner_total = count;
                 self.http_runner_results.clear();
                 self.status = format!("Collection run ready: {count} requests");
@@ -11280,6 +11288,23 @@ Current vault context:
             || self.http_runner_prepared.is_empty()
         {
             self.prepare_http_collection();
+            return;
+        }
+        // upstream startHttpRun: a prepared run whose context drifted (vault moved,
+        // active environment switched) is refused rather than run stale
+        let context_current = self
+            .http_runner_context
+            .as_ref()
+            .is_some_and(|(root, environment)| {
+                *root == self.root && *environment == self.http.active_environment_id()
+            });
+        if !context_current {
+            self.status = "Collection run context changed — prepare the run again".into();
+            let toast_message = self.status.clone();
+            self.toast(ToastKind::Error, toast_message);
+            self.http_runner_prepared_folder = None;
+            self.http_runner_prepared.clear();
+            self.http_runner_context = None;
             return;
         }
         let prepared_requests = self.http_runner_prepared.clone();
@@ -42886,6 +42911,17 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             s.http_runtime_evaluation = Some(evaluation);
         }
         return true;
+    }
+    // upstream runner.ts: the run aborts when the captured context (vault path,
+    // active environment) drifts mid-run — checked here on the frame heartbeat
+    if s.http_runner_receiver.is_some()
+        && let Some((root, environment)) = &s.http_runner_context
+    {
+        let context_current =
+            *root == s.root && *environment == s.http.active_environment_id();
+        if !context_current && let Some(cancel) = &s.http_runner_cancel {
+            cancel.store(true, Ordering::Relaxed);
+        }
     }
     let mut runner_results = Vec::new();
     let mut runner_finished = false;
