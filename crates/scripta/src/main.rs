@@ -1476,6 +1476,22 @@ enum Space {
     Settings,
 }
 
+/// upstream useNavigationHistory entries: routes capture the notes subroute,
+/// entities capture the selection across spaces
+#[derive(Clone, Debug, PartialEq)]
+enum NavEntry {
+    NotesDashboard,
+    NotesGraph,
+    Snippet(Id),
+    Note(Id),
+    HttpRequest(Id),
+    HttpFolder(Id),
+    Drawing(String),
+}
+
+/// upstream MAX_HISTORY_SIZE
+const NAV_HISTORY_SIZE: usize = 50;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 enum LibraryMode {
     Inbox,
@@ -2424,6 +2440,8 @@ struct State {
     drawings: scripta_core::DrawingsVault,
     drawing_items: Vec<scripta_core::DrawingRecord>,
     drawing_selected: Option<String>,
+    nav_entries: Vec<NavEntry>,
+    nav_cursor: usize,
     drawing_name_edit: TextEdit,
     editing_drawing: Option<String>,
     drawing_strokes: Vec<scripta_core::DrawingStroke>,
@@ -3215,6 +3233,8 @@ impl State {
             drawings,
             drawing_items,
             drawing_selected: None,
+            nav_entries: Vec::new(),
+            nav_cursor: 0,
             drawing_name_edit: TextEdit::new(""),
             editing_drawing: None,
             drawing_strokes: Vec::new(),
@@ -3869,6 +3889,126 @@ impl State {
         }
         self.status = format!("Unsupported deep link {url}");
         let _ = tx;
+    }
+
+    /// upstream useNavigationHistory captureCurrentLocation
+    fn capture_nav_location(&self) -> Option<NavEntry> {
+        match self.active_space {
+            Space::Code => self.selected_snippet.map(NavEntry::Snippet),
+            Space::Notes => match self.notes_view {
+                NotesView::Dashboard => Some(NavEntry::NotesDashboard),
+                NotesView::Graph => Some(NavEntry::NotesGraph),
+                NotesView::Workspace => self.selected_note.map(NavEntry::Note),
+            },
+            Space::Http => {
+                if self.http_folder_panel_open {
+                    self.http_selected_folder.map(NavEntry::HttpFolder)
+                } else {
+                    self.http_selected.map(NavEntry::HttpRequest)
+                }
+            }
+            Space::Drawings => self.drawing_selected.clone().map(NavEntry::Drawing),
+            _ => None,
+        }
+    }
+
+    /// upstream recordNavigation: push-or-replace on the cursor position,
+    /// truncating the forward entries, capped at MAX_HISTORY_SIZE
+    fn nav_record(&mut self) {
+        let Some(location) = self.capture_nav_location() else {
+            return;
+        };
+        if std::env::var("SCRIPTA_NAV_DEBUG").is_ok() {
+            let current = self.nav_entries.get(self.nav_cursor);
+            if current != Some(&location) {
+                eprintln!("nav record: {:?} (cursor {} len {})", location, self.nav_cursor, self.nav_entries.len());
+            }
+        }
+        let current = if self.nav_entries.is_empty() {
+            None
+        } else {
+            self.nav_entries.get(self.nav_cursor)
+        };
+        if current == Some(&location) {
+            return;
+        }
+        self.nav_entries.truncate(if self.nav_entries.is_empty() { 0 } else { self.nav_cursor + 1 });
+        // same-as-top replaces rather than duplicates
+        if self.nav_entries.last() == Some(&location) {
+            self.nav_cursor = self.nav_entries.len().saturating_sub(1);
+            return;
+        }
+        self.nav_entries.push(location);
+        if self.nav_entries.len() > NAV_HISTORY_SIZE {
+            let overflow = self.nav_entries.len() - NAV_HISTORY_SIZE;
+            self.nav_entries.drain(..overflow);
+        }
+        self.nav_cursor = self.nav_entries.len() - 1;
+    }
+
+    fn nav_can_back(&self) -> bool {
+        !self.nav_entries.is_empty() && self.nav_cursor > 0
+    }
+
+    fn nav_can_forward(&self) -> bool {
+        !self.nav_entries.is_empty() && self.nav_cursor + 1 < self.nav_entries.len()
+    }
+
+    /// upstream navigateBack/navigateForward: move the cursor and replay the entry
+    fn nav_go(&mut self, delta: isize, tx: &mut Tx) {
+        let next = self.nav_cursor as isize + delta;
+        if next < 0 || next >= self.nav_entries.len() as isize {
+            return;
+        }
+        self.nav_cursor = next as usize;
+        let entry = self.nav_entries[self.nav_cursor].clone();
+        if std::env::var("SCRIPTA_NAV_DEBUG").is_ok() {
+            eprintln!("nav go: cursor {} entry {:?}", self.nav_cursor, entry);
+        }
+        self.apply_nav_entry(&entry, tx);
+    }
+
+    fn apply_nav_entry(&mut self, entry: &NavEntry, _tx: &mut Tx) {
+        match entry {
+            NavEntry::Snippet(id) => {
+                if self.vault.snippet(*id).is_some() {
+                    self.select_space(Space::Code);
+                    self.select_snippet(*id);
+                }
+            }
+            NavEntry::Note(id) => {
+                if self.notes.note(*id).is_some() {
+                    self.select_space(Space::Notes);
+                    self.select_note(*id);
+                }
+            }
+            NavEntry::NotesDashboard => {
+                self.select_space(Space::Notes);
+                self.notes_view = NotesView::Dashboard;
+            }
+            NavEntry::NotesGraph => {
+                self.select_space(Space::Notes);
+                self.notes_view = NotesView::Graph;
+            }
+            NavEntry::HttpRequest(id) => {
+                if self.http.request(*id).is_some() {
+                    self.select_space(Space::Http);
+                    self.select_http_request(*id);
+                }
+            }
+            NavEntry::HttpFolder(id) => {
+                if self.http.folders().iter().any(|folder| folder.id == *id) {
+                    self.select_space(Space::Http);
+                    self.select_http_folder(Some(*id));
+                }
+            }
+            NavEntry::Drawing(id) => {
+                if self.drawing_items.iter().any(|drawing| drawing.id == *id) {
+                    self.select_space(Space::Drawings);
+                    self.drawing_selected = Some(id.clone());
+                }
+            }
+        }
     }
 
     fn select_space(&mut self, space: Space) {
@@ -41170,6 +41310,7 @@ fn note_link_modifiers(s: &mut State, mods: rune::Mods, tx: &mut Tx) {
 }
 
 fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
+    s.nav_record();
     if std::env::var_os("SCRIPTA_DEBUG_VIEWPORT").is_some() {
         eprintln!("poll tick {clock}");
     }
@@ -42388,6 +42529,14 @@ fn menu_find(s: &mut State, tx: &mut Tx) {
     }
 }
 
+fn menu_nav_back(s: &mut State, tx: &mut Tx) {
+    s.nav_go(-1, tx);
+}
+
+fn menu_nav_forward(s: &mut State, tx: &mut Tx) {
+    s.nav_go(1, tx);
+}
+
 fn menu_toggle_sidebar(s: &mut State, _: &mut Tx) {
     s.toggle_primary_sidebar();
 }
@@ -43036,6 +43185,7 @@ fn app_menu_items(s: &State) -> Vec<MenuItem<State>> {
     let m_edit = tr(s, "menu.edit.label");
     let m_view = tr(s, "menu.view.label");
     let m_editor = tr(s, "menu.editor.label");
+    let m_history = tr(s, "menu.history.label");
     let m_window = tr(s, "menu.window.label");
     let m_help = tr(s, "menu.help.label");
     vec![
@@ -43086,6 +43236,22 @@ fn app_menu_items(s: &State) -> Vec<MenuItem<State>> {
             Some("mod+f"),
             None,
         ),
+        menu_entry(
+            &tr(s, "menu.history.back"),
+            menu_nav_back,
+            &m_history,
+            Some("mod+["),
+            None,
+        )
+        .enabled(s.nav_can_back()),
+        menu_entry(
+            &tr(s, "menu.history.forward"),
+            menu_nav_forward,
+            &m_history,
+            Some("mod+]"),
+            None,
+        )
+        .enabled(s.nav_can_forward()),
         menu_entry(
             &tr(s, "menu.view.primarySidebar"),
             menu_toggle_sidebar,

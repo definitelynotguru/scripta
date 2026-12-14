@@ -1,0 +1,6 @@
+[
+ {"t":0.3,"type":"tap","key":"space-notes"},
+ {"t":0.9,"type":"tap","key":"space-http"},
+ {"t":1.5,"type":"key","name":"[","cmd":true},
+ {"t":2.4,"type":"mark","name":"done"}
+]
