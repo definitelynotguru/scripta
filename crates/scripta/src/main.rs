@@ -17334,62 +17334,85 @@ fn syntax_color(token: &str) -> Color {
         return override_color;
     }
     let dark = mc_is_dark();
-    if token.starts_with("comment") {
-        if dark {
-            rgb(106, 153, 85)
+    if dark {
+        // massCode darkHighlightStyle verbatim (oklch converted to srgb):
+        // keywords violet, strings green, numbers orange, types teal
+        if token.starts_with("comment") {
+            rgb(99, 99, 99) // oklch(50% 0 0)
+        } else if token.starts_with("string.escape")
+            || token.starts_with("string.regex")
+            || token.starts_with("regexp")
+            || token.starts_with("escape")
+        {
+            rgb(255, 111, 105) // oklch(72% 0.18 25)
+        } else if token.starts_with("string") || token.starts_with("quote") {
+            rgb(83, 190, 112) // oklch(72% 0.15 150)
+        } else if token.starts_with("number")
+            || token.starts_with("constant")
+            || token.starts_with("atom")
+            || token.starts_with("bool")
+            || token.starts_with("attribute")
+        {
+            rgb(249, 143, 58) // oklch(75% 0.16 55)
+        } else if token.starts_with("keyword")
+            || token.starts_with("control")
+            || token.starts_with("tag")
+        {
+            rgb(165, 143, 255) // oklch(72% 0.17 290)
+        } else if token.starts_with("type")
+            || token.starts_with("entity")
+            || token.starts_with("constructor")
+            || token.starts_with("namespace")
+            || token.starts_with("class")
+            || token.starts_with("enum")
+            || token.starts_with("variant")
+        {
+            rgb(0, 191, 184) // oklch(72% 0.14 190)
+        } else if token.starts_with("function")
+            || token.starts_with("support.function")
+            || token.starts_with("def")
+            || token.starts_with("label")
+        {
+            rgb(44, 185, 255) // oklch(75% 0.16 240)
+        } else if token.starts_with("property") {
+            rgb(230, 134, 119) // oklch(72% 0.12 30)
+        } else if token.starts_with("operator") || token.starts_with("meta") {
+            rgb(183, 129, 99) // oklch(65% 0.08 50)
+        } else if token.starts_with("punctuation") {
+            rgb(128, 128, 128) // oklch(60% 0 0)
         } else {
-            rgb(0, 128, 0)
-        }
-    } else if token.starts_with("string") {
-        if dark {
-            rgb(206, 145, 120)
-        } else {
-            rgb(163, 21, 21)
-        }
-    } else if token.starts_with("number") || token.starts_with("constant") {
-        if dark {
-            rgb(181, 206, 168)
-        } else {
-            rgb(9, 134, 88)
-        }
-    } else if token.starts_with("keyword") || token.starts_with("control") {
-        if dark {
-            rgb(87, 157, 211)
-        } else {
-            rgb(0, 0, 205)
-        }
-    } else if token.starts_with("type")
-        || token.starts_with("entity")
-        || token.starts_with("constructor")
-    {
-        if dark {
-            rgb(78, 201, 176)
-        } else {
-            rgb(38, 127, 153)
-        }
-    } else if token.starts_with("function") || token.starts_with("support.function") {
-        if dark {
-            rgb(220, 220, 170)
-        } else {
-            rgb(121, 94, 38)
-        }
-    } else if token.starts_with("property")
-        || token.starts_with("attribute")
-        || token.starts_with("variable")
-    {
-        if dark {
-            rgb(156, 220, 254)
-        } else {
-            rgb(0, 16, 128)
-        }
-    } else if token.starts_with("operator") || token.starts_with("punctuation") {
-        if dark {
-            rgb(212, 212, 212)
-        } else {
-            rgb(70, 70, 70)
+            // plain variableName and everything else: base text tone
+            rgb(174, 174, 174) // oklch(75% 0 0)
         }
     } else {
-        MC.text
+        // light theme: upstream uses codemirror's defaultHighlightStyle verbatim
+        if token.starts_with("comment") {
+            rgb(153, 68, 0) // #940
+        } else if token.starts_with("string") {
+            rgb(170, 17, 17) // #a11
+        } else if token.starts_with("regexp") || token.starts_with("escape") {
+            rgb(238, 68, 0) // #e40
+        } else if token.starts_with("constant")
+            || token.starts_with("atom")
+            || token.starts_with("bool")
+        {
+            rgb(34, 34, 153) // #219
+        } else if token.starts_with("keyword") || token.starts_with("control") {
+            rgb(119, 0, 136) // #708
+        } else if token.starts_with("type") || token.starts_with("namespace") {
+            rgb(0, 136, 85) // #085
+        } else if token.starts_with("constructor") || token.starts_with("class") {
+            rgb(17, 102, 119) // #167
+        } else if token.starts_with("entity") {
+            rgb(0, 136, 85)
+        } else if token.starts_with("function") || token.starts_with("def") {
+            rgb(0, 0, 255) // #00f
+        } else if token.starts_with("meta") {
+            rgb(64, 71, 64) // #404740
+        } else {
+            // number, operator, punctuation, property, plain variables: unstyled
+            MC.text
+        }
     }
 }
 
