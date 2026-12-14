@@ -75,6 +75,7 @@ BIN = os.path.join(REPO, "target/debug/scripta")
 SCRIPTS = os.path.join(REPO, "fixtures/scripts")
 
 FLOW_VAULTS = {
+    "http-nav-chevrons-flow.json": "fixtures/http-runner-context-vault",
     "http-history-flow.json": "fixtures/http-history-vault",
     "http-history-retention-flow.json": "fixtures/http-history-vault",
     "http-history-request-flow.json": "fixtures/http-history-vault",
