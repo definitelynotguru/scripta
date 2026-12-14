@@ -23458,11 +23458,87 @@ fn http_response_result_counts(s: &State) -> (usize, usize, usize, usize) {
 }
 
 fn http_response_tests_view(s: &State) -> El {
+    // upstream ResponseTests.vue: a pass/fail summary card counting assertions
+    // plus script tests (errored phases counting as one failure), then script
+    // phase results, then grouped Assertions / Variable extraction sections.
+    let mut script_passed = 0usize;
+    let mut script_total = 0usize;
+    for (_, execution) in &s.http_script_results {
+        if execution.error.is_some() {
+            script_total += 1;
+        } else {
+            for test in &execution.tests {
+                script_total += 1;
+                if test.ok {
+                    script_passed += 1;
+                }
+            }
+        }
+    }
+    let evaluation = s.http_runtime_evaluation.as_ref();
+    let assertions: &[scripta_core::HttpRuntimeResult] =
+        evaluation.map(|evaluation| evaluation.assertions.as_slice()).unwrap_or(&[]);
+    let extractions: &[scripta_core::HttpRuntimeResult] =
+        evaluation.map(|evaluation| evaluation.extractions.as_slice()).unwrap_or(&[]);
+    let assertion_passed = assertions.iter().filter(|result| result.ok).count();
+    let passed = script_passed + assertion_passed;
+    let total = script_total + assertions.len();
+    let failed = total - passed;
+
     let mut rows = col()
         .key("http-response-test-rows")
         .w_full()
-        .gap(4.0)
-        .py(6.0);
+        .gap(16.0)
+        .px(12.0)
+        .py(12.0);
+    if total > 0 {
+        rows = rows.child(
+            row()
+                .key("http-response-test-summary")
+                .w_full()
+                .h(44.0)
+                .px(12.0)
+                .center_y()
+                .gap(8.0)
+                .fill(MC.list)
+                .border(1.0, MC.border)
+                .radius(6.0)
+                .child(
+                    text(if failed > 0 { "\u{2715}" } else { "\u{2713}" })
+                        .font(type_::BODY)
+                        .color(if failed > 0 {
+                            rgb(215, 91, 91)
+                        } else {
+                            rgb(78, 178, 112)
+                        }),
+                )
+                .child(
+                    text("Test Results")
+                        .font(type_::BODY)
+                        .color(MC.text_strong),
+                )
+                .child(
+                    text(format!("{passed}/{total}"))
+                        .font(type_::LABEL)
+                        .color(MC.faint),
+                )
+                .child(text("").grow(1.0))
+                .child(
+                    text(format!("{passed} Passed"))
+                        .font(type_::LABEL)
+                        .color(rgb(78, 178, 112)),
+                )
+                .child(
+                    text(format!("{failed} Failed"))
+                        .font(type_::LABEL)
+                        .color(if failed > 0 {
+                            rgb(215, 91, 91)
+                        } else {
+                            MC.faint
+                        }),
+                ),
+        );
+    }
     for (phase_index, (phase, execution)) in s.http_script_results.iter().enumerate() {
         let mut card = col()
             .key(format!("http-response-script-{phase_index}"))
@@ -23484,9 +23560,9 @@ fn http_response_tests_view(s: &State) -> El {
                     .gap(7.0)
                     .child(
                         text(if execution.error.is_some() {
-                            "✕"
+                            "\u{2715}"
                         } else {
-                            "✓"
+                            "\u{2713}"
                         })
                         .font(type_::LABEL)
                         .color(if execution.error.is_some() {
@@ -23512,7 +23588,7 @@ fn http_response_tests_view(s: &State) -> El {
                     .center_y()
                     .gap(7.0)
                     .child(
-                        text(if test.ok { "✓" } else { "✕" })
+                        text(if test.ok { "\u{2713}" } else { "\u{2715}" })
                             .font(type_::LABEL)
                             .color(if test.ok {
                                 rgb(78, 178, 112)
@@ -23533,45 +23609,72 @@ fn http_response_tests_view(s: &State) -> El {
         }
         rows = rows.child(card);
     }
-    if let Some(evaluation) = &s.http_runtime_evaluation {
-        for (kind, results) in [
-            ("extraction", &evaluation.extractions),
-            ("assertion", &evaluation.assertions),
-        ] {
-            for (index, result) in results.iter().enumerate() {
-                rows = rows.child(
-                    row()
-                        .key(format!("http-response-runtime-{kind}-{index}"))
-                        .w_full()
-                        .min_h(28.0)
-                        .px(10.0)
-                        .center_y()
-                        .gap(8.0)
-                        .fill(if result.ok { MC.list } else { rgb(82, 42, 42) })
-                        .child(
-                            text(if result.ok { "✓" } else { "✕" })
-                                .font(type_::LABEL)
-                                .color(if result.ok {
-                                    rgb(78, 178, 112)
-                                } else {
-                                    rgb(215, 91, 91)
-                                }),
-                        )
-                        .child(
-                            text(result.name.clone())
-                                .font(type_::BODY)
-                                .color(MC.text)
-                                .grow(1.0)
-                                .truncate(),
-                        )
-                        .child(
-                            text(result.error_code.clone().unwrap_or_else(|| kind.into()))
-                                .font(type_::LABEL)
-                                .color(MC.faint),
-                        ),
-                );
-            }
+    // upstream RuntimeResultGroup: labeled section header with count, then a
+    // bordered row list tinting failed rows
+    for (kind, label, results) in [
+        ("assertion", "Assertions", assertions),
+        ("extraction", "Variable extraction", extractions),
+    ] {
+        if results.is_empty() {
+            continue;
         }
+        let mut group = col()
+            .key(format!("http-response-runtime-group-{kind}"))
+            .w_full()
+            .gap(8.0)
+            .child(
+                row()
+                    .h(18.0)
+                    .center_y()
+                    .gap(8.0)
+                    .px(4.0)
+                    .child(
+                        text(label)
+                            .font(type_::LABEL)
+                            .color(MC.muted),
+                    )
+                    .child(
+                        text(format!("{}", results.len()))
+                            .font(type_::LABEL)
+                            .color(MC.faint),
+                    ),
+            );
+        for (index, result) in results.iter().enumerate() {
+            group = group.child(
+                row()
+                    .key(format!("http-response-runtime-{kind}-{index}"))
+                    .w_full()
+                    .min_h(28.0)
+                    .px(10.0)
+                    .center_y()
+                    .gap(8.0)
+                    .fill(if result.ok { MC.list } else { rgb(82, 42, 42) })
+                    .border(1.0, MC.border)
+                    .radius(6.0)
+                    .child(
+                        text(if result.ok { "\u{2713}" } else { "\u{2715}" })
+                            .font(type_::LABEL)
+                            .color(if result.ok {
+                                rgb(78, 178, 112)
+                            } else {
+                                rgb(215, 91, 91)
+                            }),
+                    )
+                    .child(
+                        text(result.name.clone())
+                            .font(type_::BODY)
+                            .color(MC.text)
+                            .grow(1.0)
+                            .truncate(),
+                    )
+                    .child(
+                        text(result.error_code.clone().unwrap_or_else(|| kind.into()))
+                            .font(type_::LABEL)
+                            .color(MC.faint),
+                    ),
+            );
+        }
+        rows = rows.child(group);
     }
     col()
         .key("http-response-tests-scroll")
