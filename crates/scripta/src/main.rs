@@ -2464,6 +2464,7 @@ struct State {
     http_collection_dirty: bool,
     http_collection_dirty_deadline: Option<f64>,
     http_library_mode: LibraryMode,
+    http_trash_open: bool,
     http_query: TextEdit,
     http_name_edit: TextEdit,
     http_url_edit: TextEdit,
@@ -3221,6 +3222,7 @@ impl State {
             http_collection_dirty: false,
             http_collection_dirty_deadline: None,
             http_library_mode: LibraryMode::All,
+            http_trash_open: false,
             http_query: TextEdit::new(""),
             http_name_edit: TextEdit::new(""),
             http_url_edit: TextEdit::new(""),
@@ -16771,19 +16773,6 @@ fn sidebar(s: &State) -> El {
                     col()
                         .w_full()
                         .gap(1.0)
-                        .child(
-                            text(tr(s, "ui.common.library").to_uppercase())
-                                .font(type_::SECTION)
-                                .color(MC.faint)
-                                .px(8.0)
-                                .h(22.0),
-                        )
-                        .child(library_rows),
-                )
-                .child(
-                    col()
-                        .w_full()
-                        .gap(1.0)
                         .child(sidebar_heading(
                             &tr(s, "ui.common.folders").to_uppercase(),
                             "add-folder",
@@ -26129,71 +26118,6 @@ fn http_folder_rows(s: &State, parent: Option<Id>, depth: f32) -> Vec<El> {
 }
 
 fn http_sidebar(s: &State) -> El {
-    let library_rows = col()
-        .key("http-library-rows")
-        .w_full()
-        .gap(1.0)
-        .child(
-            sidebar_row(
-                "http-library-inbox".into(),
-                &icons::INBOX,
-                "Inbox".into(),
-                s.http_selected_folder.is_none() && s.http_library_mode == LibraryMode::Inbox,
-                0.0,
-                MC.muted,
-                |s: &mut State, _: &mut Tx| s.select_http_library(LibraryMode::Inbox),
-            )
-            .accepts_payload(|_: &State, payload: &DragPayload| payload.is::<HttpRequestDrag>())
-            .on_payload_drop_as(
-                |s: &mut State, drag: &HttpRequestDrag, _, _: &mut Tx| {
-                    s.move_http_request_to_folder(drag.0, None);
-                },
-            ),
-        )
-        .child(sidebar_row(
-            "http-library-favorites".into(),
-            &icons::STAR,
-            "Favorites".into(),
-            s.http_selected_folder.is_none() && s.http_library_mode == LibraryMode::Favorites,
-            0.0,
-            MC.muted,
-            |s: &mut State, _: &mut Tx| s.select_http_library(LibraryMode::Favorites),
-        ))
-        .child(
-            sidebar_row(
-                "http-library-all".into(),
-                &icons::LIBRARY,
-                tr(s, "ui.spaces.http.allRequests").into(),
-                s.http_selected_folder.is_none() && s.http_library_mode == LibraryMode::All,
-                0.0,
-                MC.muted,
-                |s: &mut State, _: &mut Tx| s.select_http_library(LibraryMode::All),
-            )
-            .accepts_payload(|_: &State, payload: &DragPayload| payload.is::<HttpRequestDrag>())
-            .on_payload_drop_as(
-                |s: &mut State, drag: &HttpRequestDrag, _, _: &mut Tx| {
-                    s.move_http_request_to_folder(drag.0, None);
-                },
-            ),
-        )
-        .child(
-            sidebar_row(
-                "http-library-trash".into(),
-                &icons::TRASH,
-                tr(s, "ui.common.trash").into(),
-                s.http_library_mode == LibraryMode::Trash,
-                0.0,
-                MC.muted,
-                |s: &mut State, _: &mut Tx| s.select_http_library(LibraryMode::Trash),
-            )
-            .accepts_payload(|_: &State, payload: &DragPayload| payload.is::<HttpRequestDrag>())
-            .on_payload_drop_as(
-                |s: &mut State, drag: &HttpRequestDrag, _, _: &mut Tx| {
-                    s.trash_or_restore_http_request(drag.0, true);
-                },
-            ),
-        );
-
     let mut collection_rows = col().key("http-collection-rows").w_full().gap(1.0);
     for row_el in http_folder_rows(s, None, 0.0) {
         collection_rows = collection_rows.child(row_el);
@@ -26225,6 +26149,52 @@ fn http_sidebar(s: &State) -> El {
     }
 
     let mut environment_rows = col().key("http-environment-rows").w_full().gap(1.0);
+    {
+        // upstream always lists a "No environment" row above the environments
+        let active = s.http.active_environment_id().is_none();
+        environment_rows = environment_rows.child(
+            row()
+                .key("http-environment-none")
+                .role("button")
+                .label("Use no HTTP environment")
+                .focusable(true)
+                .w_full()
+                .h(26.0)
+                .px(8.0)
+                .center_y()
+                .gap(6.0)
+                .radius(4.0)
+                .fill(if active {
+                    MC.selected
+                } else {
+                    Color::TRANSPARENT
+                })
+                .hover(MC.hover)
+                .on_press(|s: &mut State, _: &mut Tx| {
+                    if let Err(error) = s.http.select_environment(None) {
+                        s.status = format!("Environment failed: {error}");
+                    } else {
+                        s.load_http_environment_editor();
+                    }
+                })
+                .child(
+                    text("No environment")
+                        .font(type_::BODY)
+                        .color(MC.text)
+                        .grow(1.0)
+                        .truncate(),
+                ),
+        );
+    }
+    if s.http.environments().is_empty() {
+        environment_rows = environment_rows.child(
+            text("No environments yet")
+                .font(type_::LABEL)
+                .color(MC.faint)
+                .px(8.0)
+                .h(20.0),
+        );
+    }
     for environment in s.http.environments() {
         let id = environment.id;
         let active = s.http.active_environment_id() == Some(id);
@@ -26284,31 +26254,6 @@ fn http_sidebar(s: &State) -> El {
         .gap(2.0)
         .child(
             row()
-                .key("http-sidebar-title")
-                .h(28.0)
-                .px(8.0)
-                .center_y()
-                .child(
-                    text("HTTP Client")
-                        .font(type_::BODY)
-                        .color(MC.text_strong)
-                        .grow(1.0),
-                )
-                .child(small_icon_button(
-                    "import-http".into(),
-                    &icons::UPLOAD,
-                    "Import HTTP collections",
-                    |s: &mut State, _: &mut Tx| s.open_http_import_dialog(),
-                ))
-                .child(small_icon_button(
-                    "new-http-request".into(),
-                    &icons::PLUS,
-                    "New request",
-                    |s: &mut State, _: &mut Tx| s.new_http_request(),
-                )),
-        )
-        .child(
-            row()
                 .key("http-search-row")
                 .h(36.0)
                 .px(7.0)
@@ -26319,7 +26264,7 @@ fn http_sidebar(s: &State) -> El {
                     text_input(&s.http_query, type_::BODY)
                         .key("http-search")
                         .label("Search HTTP requests")
-                        .placeholder("Search requests", MC.faint)
+                        .placeholder("Search", MC.faint)
                         .single_line()
                         .color(MC.text_strong)
                         .grow(1.0)
@@ -26331,6 +26276,81 @@ fn http_sidebar(s: &State) -> El {
                             s.http_search_deadline = Some(deadline);
                             tx.wake_at(deadline);
                         }),
+                )
+                .child({
+                    // upstream: the star in the search header toggles the
+                    // favorites-only filter; it is a filter, not a library row
+                    let favorites_on = s.http_library_mode == LibraryMode::Favorites;
+                    row()
+                        .key("http-favorites-toggle")
+                        .role("button")
+                        .label("Filter favorite requests")
+                        .focusable(true)
+                        .w(22.0)
+                        .h(22.0)
+                        .center()
+                        .radius(4.0)
+                        .fill(if favorites_on {
+                            MC.selected
+                        } else {
+                            Color::TRANSPARENT
+                        })
+                        .hover(MC.hover)
+                        .on_press(|s: &mut State, _: &mut Tx| {
+                            s.select_http_library(
+                                if s.http_library_mode == LibraryMode::Favorites {
+                                    LibraryMode::All
+                                } else {
+                                    LibraryMode::Favorites
+                                },
+                            );
+                        })
+                        .child(icon(&icons::STAR, 13.0).color(if favorites_on {
+                            MC.text_strong
+                        } else {
+                            MC.muted
+                        }))
+                })
+                .child(
+                    row()
+                        .key("http-create-menu")
+                        .role("button")
+                        .label("Create request or collection")
+                        .focusable(true)
+                        .w(22.0)
+                        .h(22.0)
+                        .center()
+                        .radius(4.0)
+                        .hover(MC.hover)
+                        .on_press(|s: &mut State, tx: &mut Tx| {
+                            // upstream's plus opens a menu: new collection,
+                            // new request, import
+                            let menu = PopupMenu::new()
+                                .item(PopupItem::new("new-collection", "New collection"))
+                                .item(PopupItem::new("new-request", "New request"))
+                                .item(PopupItem::new("import", "Import"));
+                            let x = s.sidebar_width - 24.0;
+                            tx.popup_menu(menu, rune::PointerPress { x, y: 30.0 }, |s: &mut State, picked, _: &mut Tx| {
+                                match picked.as_deref() {
+                                    Some("new-collection") => {
+                                        match s.http.create_folder(
+                                            "New collection",
+                                            s.http_selected_folder,
+                                        ) {
+                                            Ok(id) => s.select_http_folder(Some(id)),
+                                            Err(error) => {
+                                                s.status =
+                                                    format!("Create collection failed: {error}")
+                                            }
+                                        }
+                                    }
+                                    Some("new-request") => s.new_http_request(),
+                                    Some("import") => s.open_http_import_dialog(),
+                                    _ => {}
+                                }
+                            });
+                        })
+                        .child(icon(&icons::PLUS, 13.0).color(MC.muted)),
                 ),
         )
         .child(
@@ -26340,19 +26360,6 @@ fn http_sidebar(s: &State) -> El {
                 .min_h(0.0)
                 .gap(8.0)
                 .scroll(ScrollSpec::default())
-                .child(
-                    col()
-                        .w_full()
-                        .gap(1.0)
-                        .child(
-                            text(tr(s, "ui.common.library").to_uppercase())
-                                .font(type_::SECTION)
-                                .color(MC.faint)
-                                .px(8.0)
-                                .h(22.0),
-                        )
-                        .child(library_rows),
-                )
                 .child(
                     col()
                         .w_full()
@@ -26369,20 +26376,6 @@ fn http_sidebar(s: &State) -> El {
                                         .color(MC.faint)
                                         .grow(1.0),
                                 )
-                                .child(small_icon_button(
-                                    "add-http-collection".into(),
-                                    &icons::PLUS,
-                                    "New collection",
-                                    |s: &mut State, _: &mut Tx| match s
-                                        .http
-                                        .create_folder("New collection", s.http_selected_folder)
-                                    {
-                                        Ok(id) => s.select_http_folder(Some(id)),
-                                        Err(error) => {
-                                            s.status = format!("Create collection failed: {error}")
-                                        }
-                                    },
-                                )),
                         )
                         .child(collection_rows),
                 )
@@ -26422,6 +26415,54 @@ fn http_sidebar(s: &State) -> El {
                         .child(environment_rows),
                 ),
         )
+        .child({
+            // upstream: trash is a collapsible section pinned to the sidebar bottom
+            let mut trash_rows = col().key("http-trash-rows").w_full().gap(1.0);
+            if s.http_trash_open {
+                let mut deleted = s
+                    .http
+                    .requests()
+                    .iter()
+                    .filter(|request| request.is_deleted == 1)
+                    .cloned()
+                    .collect::<Vec<_>>();
+                deleted.sort_by_key(|request| request.updated_at);
+                deleted.reverse();
+                for request in deleted {
+                    trash_rows = trash_rows.child(http_request_sidebar_row(s, &request, 0.0));
+                }
+            }
+            col()
+                .key("http-trash-section")
+                .w_full()
+                .gap(1.0)
+                .child(
+                    row()
+                        .key("http-trash-heading")
+                        .role("button")
+                        .label("Toggle HTTP trash")
+                        .focusable(true)
+                        .h(22.0)
+                        .px(8.0)
+                        .center_y()
+                        .on_press(|s: &mut State, _: &mut Tx| {
+                            s.http_trash_open = !s.http_trash_open;
+                        })
+                        .child(
+                            text(if s.http_trash_open { "\u{25be}" } else { "\u{25b8}" })
+                                .font(type_::LABEL)
+                                .color(MC.faint)
+                                .w(12.0),
+                        )
+                        .child(
+                            text("TRASH")
+                                .font(type_::SECTION)
+                                .color(MC.faint)
+                                .grow(1.0),
+                        ),
+                )
+                .child(trash_rows)
+        })
         .child(
             row()
                 .key("http-version")
@@ -27371,7 +27412,7 @@ fn http_detail(s: &State) -> El {
             .center()
             .fill(MC.editor)
             .child(
-                text("Select or create a request")
+                text("No request selected")
                     .font(type_::BODY)
                     .color(MC.muted),
             );
