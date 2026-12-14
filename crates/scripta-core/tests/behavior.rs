@@ -1485,7 +1485,6 @@ fn math_notebook_persists_sheets_and_evaluates_variables() {
     assert!(temp.path().join("math/.state.yaml").exists());
 }
 
-
 #[test]
 fn math_currency_conversion_uses_live_rates() {
     // upstream normalizes rates to per-USD units with USD pinned at 1
@@ -1694,7 +1693,8 @@ fn drawings_vault_persists_excalidraw_freedraw_files() {
         points: vec![[10.0, 20.0], [40.0, 60.0], [80.0, 30.0]],
         color: "#ff7b72".into(),
         text: String::new(),
- fill: "transparent".into(),
+        fill: "transparent".into(),
+        angle: 0.0,
     }];
     vault
         .write(
@@ -2024,7 +2024,9 @@ fn bruno_opencollection_import_preserves_hierarchy_requests_and_runtime() {
     let (extractions, assertions) = scripta_core::read_http_runtime_rules(Some(&assertions_only));
     assert!(extractions.is_empty());
     assert_eq!(assertions.len(), 1);
-    let extractions_only = serde_yaml::from_str("extractions:\n  - name: token\n    source: json\n    path: /token\n").unwrap();
+    let extractions_only =
+        serde_yaml::from_str("extractions:\n  - name: token\n    source: json\n    path: /token\n")
+            .unwrap();
     let (extractions, assertions) = scripta_core::read_http_runtime_rules(Some(&extractions_only));
     assert_eq!(extractions.len(), 1);
     assert!(assertions.is_empty());
@@ -3154,14 +3156,16 @@ fn drawing_shapes_round_trip_excalidraw_element_types() {
             ),
             color: "#aa3333".into(),
             text: String::new(),
- fill: "transparent".into(),
+            fill: "transparent".into(),
+            angle: 0.0,
         },
         scripta_core::DrawingStroke {
             kind: scripta_core::DrawingElementKind::Arrow,
             points: vec![[10.0, 10.0], [120.0, 60.0]],
             color: "#1f2328".into(),
             text: String::new(),
- fill: "transparent".into(),
+            fill: "transparent".into(),
+            angle: 0.0,
         },
     ];
     let serialized = scripta_core::serialize_drawing_strokes(&strokes, &[]);
@@ -3179,10 +3183,26 @@ fn drawing_shapes_round_trip_excalidraw_element_types() {
     assert_eq!(parsed[1].kind, scripta_core::DrawingElementKind::Arrow);
     // rectangles round-trip through excalidraw x/y/width/height and regenerate their
     // rounded-corner point paths with the same bounding box
-    let max_x = parsed[0].points.iter().map(|point| point[0]).fold(f32::NEG_INFINITY, f32::max);
-    let max_y = parsed[0].points.iter().map(|point| point[1]).fold(f32::NEG_INFINITY, f32::max);
-    let min_x = parsed[0].points.iter().map(|point| point[0]).fold(f32::INFINITY, f32::min);
-    let min_y = parsed[0].points.iter().map(|point| point[1]).fold(f32::INFINITY, f32::min);
+    let max_x = parsed[0]
+        .points
+        .iter()
+        .map(|point| point[0])
+        .fold(f32::NEG_INFINITY, f32::max);
+    let max_y = parsed[0]
+        .points
+        .iter()
+        .map(|point| point[1])
+        .fold(f32::NEG_INFINITY, f32::max);
+    let min_x = parsed[0]
+        .points
+        .iter()
+        .map(|point| point[0])
+        .fold(f32::INFINITY, f32::min);
+    let min_y = parsed[0]
+        .points
+        .iter()
+        .map(|point| point[1])
+        .fold(f32::INFINITY, f32::min);
     assert!((max_x - 90.0).abs() < 0.01);
     assert!((max_y - 80.0).abs() < 0.01);
     assert!((min_x - 20.0).abs() < 0.01);
@@ -3200,6 +3220,7 @@ fn drawing_text_elements_round_trip_excalidraw_format() {
         color: "#1f2328".into(),
         text: "hello\ncanvas".into(),
         fill: "transparent".into(),
+        angle: 0.0,
     }];
     let serialized = scripta_core::serialize_drawing_strokes(&strokes, &[]);
     let json: serde_json::Value = serde_json::from_str(&serialized).unwrap();
@@ -3215,19 +3236,26 @@ fn drawing_text_elements_round_trip_excalidraw_format() {
     assert_eq!(parsed[0].text, "hello\ncanvas");
     assert!((parsed[0].points[0][0] - 50.0).abs() < 0.01);
     let svg = scripta_core::drawing_strokes_svg(&parsed, &[]);
-    assert!(svg.contains("<text"), "svg must render text elements: {svg}");
+    assert!(
+        svg.contains("<text"),
+        "svg must render text elements: {svg}"
+    );
     assert!(svg.contains("hello"));
 }
 
 #[test]
 fn drawing_strokes_export_svg_bounds_and_geometry() {
-    let svg = scripta_core::drawing_strokes_svg(&[scripta_core::DrawingStroke {
-        kind: scripta_core::DrawingElementKind::Freedraw,
-        points: vec![[10.0, 20.0], [110.0, 80.0], [140.0, 30.0]],
-        color: "#1f2328".into(),
-        text: String::new(),
- fill: "transparent".into(),
-    }], &[]);
+    let svg = scripta_core::drawing_strokes_svg(
+        &[scripta_core::DrawingStroke {
+            kind: scripta_core::DrawingElementKind::Freedraw,
+            points: vec![[10.0, 20.0], [110.0, 80.0], [140.0, 30.0]],
+            color: "#1f2328".into(),
+            text: String::new(),
+            fill: "transparent".into(),
+            angle: 0.0,
+        }],
+        &[],
+    );
     assert!(svg.starts_with("<svg"));
     assert!(svg.contains("viewBox=\"-6.00 4.00 162.00 92.00\""));
     assert!(svg.contains("points=\"10.00,20.00 110.00,80.00 140.00,30.00\""));
@@ -3881,12 +3909,7 @@ fn note_export_warnings_count_lossy_content() {
     let drawings = scripta_core::DrawingsVault::open(temp.path()).unwrap();
 
     // no diagram previews: the mermaid block falls back to source
-    let warnings = scripta_core::note_export_warnings(
-        &note.content,
-        &notes,
-        Some(&drawings),
-        None,
-    );
+    let warnings = scripta_core::note_export_warnings(&note.content, &notes, Some(&drawings), None);
     assert_eq!(warnings.mermaid, 1);
     assert_eq!(warnings.drawings, 1);
     assert_eq!(warnings.managed_images, 1);
@@ -3895,13 +3918,15 @@ fn note_export_warnings_count_lossy_content() {
     assert!(!warnings.is_empty());
     let details = warnings.details();
     assert!(details.contains("Diagrams kept as source: 1"), "{details}");
-    assert!(details.contains("Internal links kept as text: 1"), "{details}");
+    assert!(
+        details.contains("Internal links kept as text: 1"),
+        "{details}"
+    );
     assert!(details.contains("Remote images blocked: 1"), "{details}");
 
     // resolved content produces no warnings
     let clean = "[[Existing Target]]\n";
-    let clean_warnings =
-        scripta_core::note_export_warnings(clean, &notes, Some(&drawings), None);
+    let clean_warnings = scripta_core::note_export_warnings(clean, &notes, Some(&drawings), None);
     assert!(clean_warnings.is_empty());
 
     // a mermaid block with an available preview does not warn
@@ -3910,12 +3935,8 @@ fn note_export_warnings_count_lossy_content() {
         blocks[0].clone(),
         r#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>"#.to_string(),
     )]);
-    let with_previews = scripta_core::note_export_warnings(
-        &note.content,
-        &notes,
-        Some(&drawings),
-        Some(&diagrams),
-    );
+    let with_previews =
+        scripta_core::note_export_warnings(&note.content, &notes, Some(&drawings), Some(&diagrams));
     assert_eq!(with_previews.mermaid, 0);
     assert_eq!(with_previews.drawings, 1);
 }
@@ -4465,7 +4486,10 @@ mod semantic_support {
         index
             .sync(&entries, &mut embedder, |_, _| {})
             .expect("unchanged sync");
-        assert_eq!(embedder.calls, calls_after_first, "unchanged entries must not re-embed");
+        assert_eq!(
+            embedder.calls, calls_after_first,
+            "unchanged entries must not re-embed"
+        );
 
         let changed = vec![
             CorpusEntry::new("snippet", 1, "alpha", "first body"),
@@ -4474,7 +4498,10 @@ mod semantic_support {
         index
             .sync(&changed, &mut embedder, |_, _| {})
             .expect("changed sync");
-        assert!(embedder.calls > calls_after_first, "edited entry must re-embed");
+        assert!(
+            embedder.calls > calls_after_first,
+            "edited entry must re-embed"
+        );
 
         // Persistence round-trip.
         let reopened = SemanticIndex::open(&path).unwrap();
@@ -4489,7 +4516,11 @@ mod semantic_support {
         // 5000 chars -> chunks at 0, 1600, 3200 (+ tail) with 200 overlap
         let long = "a".repeat(5000);
         let chunks = chunk_text(&long);
-        assert!(chunks.len() >= 3, "expected multiple chunks, got {}", chunks.len());
+        assert!(
+            chunks.len() >= 3,
+            "expected multiple chunks, got {}",
+            chunks.len()
+        );
         assert_eq!(chunks[0].len(), 1800);
         assert_eq!(chunks[1].len(), 1800);
         // tail dropped when shorter than 12 letters
@@ -4507,13 +4538,26 @@ mod semantic_support {
         let long_body = "rust ".repeat(1500); // ~7500 chars -> multiple chunks
         let entries = vec![CorpusEntry::new("snippet", 1, "long doc", &long_body)];
         index.sync(&entries, &mut embedder, |_, _| {}).unwrap();
-        assert!(index.len() > 1, "long entry must produce multiple chunk records, got {}", index.len());
+        assert!(
+            index.len() > 1,
+            "long entry must produce multiple chunk records, got {}",
+            index.len()
+        );
         // ranking collapses chunks back to one hit per document
         let mut query_embedder = FakeEmbedder { calls: 0 };
-        let query = query_embedder.embed(&[long_body.clone()]).unwrap().remove(0);
+        let query = query_embedder
+            .embed(&[long_body.clone()])
+            .unwrap()
+            .remove(0);
         let ranked = index.rank(&query, 10);
-        let doc_hits = ranked.iter().filter(|(_, kind, id, _, _, _)| kind == "snippet" && *id == 1).count();
-        assert!(doc_hits <= 1, "chunks must collapse to one hit, got {doc_hits}");
+        let doc_hits = ranked
+            .iter()
+            .filter(|(_, kind, id, _, _, _)| kind == "snippet" && *id == 1)
+            .count();
+        assert!(
+            doc_hits <= 1,
+            "chunks must collapse to one hit, got {doc_hits}"
+        );
     }
 
     #[test]
@@ -4555,7 +4599,6 @@ mod semantic_support {
     }
 }
 
-
 mod i18n_support {
     use scripta_core::{resolve_locale, translate, translate_with};
 
@@ -4564,8 +4607,18 @@ mod i18n_support {
         assert_eq!(translate("de_DE", "menu.edit.label"), "Bearbeiten");
         assert_eq!(translate("de_DE", "ui.common.inbox"), "Posteingang");
         assert_eq!(translate("de_DE", "ui.common.library"), "Bibliothek");
-        assert_eq!(translate("de_DE", "ui.spaces.code.allSnippets"), "Alle Snippets");
-        assert_eq!(translate_with("en_US", "ui.commandPalette.scopedPlaceholder", &[("space", "Code")]), "Search in Code...");
+        assert_eq!(
+            translate("de_DE", "ui.spaces.code.allSnippets"),
+            "Alle Snippets"
+        );
+        assert_eq!(
+            translate_with(
+                "en_US",
+                "ui.commandPalette.scopedPlaceholder",
+                &[("space", "Code")]
+            ),
+            "Search in Code..."
+        );
         assert_eq!(translate("en_US", "menu.edit.label"), "Edit");
     }
 
@@ -4597,7 +4650,6 @@ mod i18n_support {
         assert_eq!(resolve_locale(None), "en_US");
     }
 }
-
 
 mod formatter_support {
     use scripta_core::{format_json_native, is_formattable_language, parser_for_language};
@@ -4660,7 +4712,10 @@ mod license_support {
 
     #[test]
     fn rejects_invalid_keys() {
-        assert!(verify_license_key(NAME_ONLY_KEY).is_none(), "signed but missing email");
+        assert!(
+            verify_license_key(NAME_ONLY_KEY).is_none(),
+            "signed but missing email"
+        );
         assert!(verify_license_key("garbage").is_none());
         assert!(verify_license_key("a.b").is_none());
         // cryptographically valid signature from a foreign key
@@ -4689,8 +4744,8 @@ mod license_support {
 }
 
 mod cloud_support {
-    use std::fs;
     use scripta_core::Vault;
+    use std::fs;
 
     // massCode's simulation escape hatch, ported verbatim: a hidden
     // `.<name>.cloudstub` sidecar marks the file a placeholder, and deleting
@@ -4710,14 +4765,18 @@ mod cloud_support {
 
     fn write_snippet(dir: &std::path::Path, name: &str) -> std::path::PathBuf {
         let path = dir.join(format!("{name}.md"));
-        fs::write(&path, "---
+        fs::write(
+            &path,
+            "---
 name: Real content
 ---
 ## Fragment: one
 ```js
 real()
 ```
-").expect("write");
+",
+        )
+        .expect("write");
         path
     }
 
@@ -4732,11 +4791,25 @@ real()
         fs::write(inbox.join(".Clouded.md.cloudstub"), "stub").expect("stub");
 
         let mut vault = Vault::open(&root).expect("open");
-        let pending: Vec<_> = vault.snippets().iter().filter(|s| s.pending_cloud_download).collect();
-        assert_eq!(pending.len(), 1, "placeholder file must scan as a pending row");
+        let pending: Vec<_> = vault
+            .snippets()
+            .iter()
+            .filter(|s| s.pending_cloud_download)
+            .collect();
+        assert_eq!(
+            pending.len(),
+            1,
+            "placeholder file must scan as a pending row"
+        );
         assert_eq!(pending[0].name, "Clouded");
-        assert!(pending[0].fragments.is_empty(), "no content is read from a placeholder");
-        assert!(vault.cloud_status().queued + vault.cloud_status().downloading > 0, "hydration enqueued");
+        assert!(
+            pending[0].fragments.is_empty(),
+            "no content is read from a placeholder"
+        );
+        assert!(
+            vault.cloud_status().queued + vault.cloud_status().downloading > 0,
+            "hydration enqueued"
+        );
 
         // simulate the provider completing the download
         fs::remove_file(inbox.join(".Clouded.md.cloudstub")).expect("remove stub");
@@ -4751,10 +4824,17 @@ real()
         assert!(materialized.iter().any(|path| path.ends_with("Clouded.md")));
         probe_detects_and_exempts_inner();
         vault.reload().expect("reload");
-        let hydrated = vault.snippets().iter().find(|s| !s.pending_cloud_download && s.path.ends_with("Clouded.md"));
+        let hydrated = vault
+            .snippets()
+            .iter()
+            .find(|s| !s.pending_cloud_download && s.path.ends_with("Clouded.md"));
         let hydrated = hydrated.expect("hydrated snippet after rescan");
         assert_eq!(hydrated.name, "Real content");
-        assert_eq!(hydrated.fragments.len(), 1, "real content parsed after hydration");
+        assert_eq!(
+            hydrated.fragments.len(),
+            1,
+            "real content parsed after hydration"
+        );
     }
 
     fn probe_detects_and_exempts_inner() {
@@ -4762,9 +4842,15 @@ real()
         let file = temp.path().join("file.md");
         fs::write(&file, "content").expect("write");
         let mut probe = scripta_core::CloudProbe::new();
-        assert!(!probe.availability(&file).is_cloud_placeholder, "plain file is local");
+        assert!(
+            !probe.availability(&file).is_cloud_placeholder,
+            "plain file is local"
+        );
         fs::write(temp.path().join(".file.md.cloudstub"), "x").expect("stub");
-        assert!(probe.availability(&file).is_cloud_placeholder, "stub marks placeholder");
+        assert!(
+            probe.availability(&file).is_cloud_placeholder,
+            "stub marks placeholder"
+        );
         fs::remove_file(temp.path().join(".file.md.cloudstub")).expect("remove");
         assert!(!probe.availability(&file).is_cloud_placeholder);
         assert!(!probe.availability(&temp.path().join("missing.md")).exists);
@@ -4787,18 +4873,36 @@ mod ai_tools_support {
         let tools = vault_tools_schema();
         let array = tools.as_array().expect("array");
         assert_eq!(array.len(), 2);
-        let names: Vec<&str> = array.iter().map(|t| t["function"]["name"].as_str().unwrap()).collect();
+        let names: Vec<&str> = array
+            .iter()
+            .map(|t| t["function"]["name"].as_str().unwrap())
+            .collect();
         assert_eq!(names, ["search_vault", "read_vault_item"]);
         // upstream-mandated descriptions and required fields
-        assert!(array[0]["function"]["description"].as_str().unwrap().contains("Never substitute unrelated records"));
-        assert_eq!(array[0]["function"]["parameters"]["required"], serde_json::json!(["query", "type"]));
-        assert_eq!(array[1]["function"]["parameters"]["required"], serde_json::json!(["type", "id"]));
+        assert!(
+            array[0]["function"]["description"]
+                .as_str()
+                .unwrap()
+                .contains("Never substitute unrelated records")
+        );
+        assert_eq!(
+            array[0]["function"]["parameters"]["required"],
+            serde_json::json!(["query", "type"])
+        );
+        assert_eq!(
+            array[1]["function"]["parameters"]["required"],
+            serde_json::json!(["type", "id"])
+        );
     }
 
     #[test]
     fn search_and_read_follow_upstream_contract() {
         let snapshot = snapshot();
-        let found = execute_vault_tool(&snapshot, "search_vault", r#"{"query":"retry","type":"all"}"#);
+        let found = execute_vault_tool(
+            &snapshot,
+            "search_vault",
+            r#"{"query":"retry","type":"all"}"#,
+        );
         let results = found["results"].as_array().expect("results");
         assert_eq!(results.len(), 1);
         assert_eq!(results[0]["name"], "Retry helper");
@@ -4806,9 +4910,22 @@ mod ai_tools_support {
         let item = execute_vault_tool(&snapshot, "read_vault_item", r#"{"type":"snippet","id":7}"#);
         assert_eq!(item["name"], "Retry helper");
         // upstream error taxonomy
-        assert_eq!(execute_vault_tool(&snapshot, "read_vault_item", r#"{"type":"snippet","id":99}"#)["error"], "NOT_FOUND");
-        assert_eq!(execute_vault_tool(&snapshot, "read_vault_item", "not json")["error"], "INVALID_ARGUMENTS");
-        assert_eq!(execute_vault_tool(&snapshot, "bogus_tool", r#"{}"#)["error"], "UNKNOWN_TOOL");
+        assert_eq!(
+            execute_vault_tool(
+                &snapshot,
+                "read_vault_item",
+                r#"{"type":"snippet","id":99}"#
+            )["error"],
+            "NOT_FOUND"
+        );
+        assert_eq!(
+            execute_vault_tool(&snapshot, "read_vault_item", "not json")["error"],
+            "INVALID_ARGUMENTS"
+        );
+        assert_eq!(
+            execute_vault_tool(&snapshot, "bogus_tool", r#"{}"#)["error"],
+            "UNKNOWN_TOOL"
+        );
     }
 }
 
@@ -4820,13 +4937,21 @@ mod prompt_history_support {
     fn browses_newest_first_and_restores_draft() {
         let mut history = PromptHistory::new(vec!["first".into(), "second".into()]);
         let draft = "unfinished";
-        let value = history.navigate(true, draft, draft.len(), false, false).expect("up");
+        let value = history
+            .navigate(true, draft, draft.len(), false, false)
+            .expect("up");
         assert_eq!(value, "second");
-        let value = history.navigate(true, &value, value.len(), false, false).expect("up again");
+        let value = history
+            .navigate(true, &value, value.len(), false, false)
+            .expect("up again");
         assert_eq!(value, "first");
-        let value = history.navigate(false, &value, value.len(), false, false).expect("down");
+        let value = history
+            .navigate(false, &value, value.len(), false, false)
+            .expect("down");
         assert_eq!(value, "second");
-        let value = history.navigate(false, &value, value.len(), false, false).expect("down to draft");
+        let value = history
+            .navigate(false, &value, value.len(), false, false)
+            .expect("down to draft");
         assert_eq!(value, "unfinished");
     }
 
@@ -4836,10 +4961,20 @@ mod prompt_history_support {
         let value = history.navigate(true, "", 0, false, false).expect("up");
         assert_eq!(value, "second");
         history.on_input("second edited");
-        assert!(history.navigate(true, "second edited", 0, false, false).is_none());
-        assert!(history.navigate(false, "second edited", 0, false, false).is_none());
+        assert!(
+            history
+                .navigate(true, "second edited", 0, false, false)
+                .is_none()
+        );
+        assert!(
+            history
+                .navigate(false, "second edited", 0, false, false)
+                .is_none()
+        );
         history.on_input("");
-        let value = history.navigate(true, "", 0, false, false).expect("re-armed");
+        let value = history
+            .navigate(true, "", 0, false, false)
+            .expect("re-armed");
         assert_eq!(value, "second");
     }
 
@@ -4850,7 +4985,11 @@ mod prompt_history_support {
         // caret on the first line with more lines below: arrow down stays
         assert!(history.navigate(false, draft, 0, false, false).is_none());
         // caret past the newline going up stays with the input
-        assert!(history.navigate(true, draft, draft.len(), false, false).is_none());
+        assert!(
+            history
+                .navigate(true, draft, draft.len(), false, false)
+                .is_none()
+        );
         // selections and modifiers never browse
         assert!(history.navigate(true, "", 0, true, false).is_none());
         assert!(history.navigate(true, "", 0, false, true).is_none());
@@ -4871,10 +5010,15 @@ mod prompt_history_support {
 
 mod workspace_ai_support {
     use scripta_core::{
-        ai_apply_undo, execute_workspace_write, workspace_write_tools_schema, NotesVault, Vault,
+        NotesVault, Vault, ai_apply_undo, execute_workspace_write, workspace_write_tools_schema,
     };
 
-    fn vaults() -> (tempfile::TempDir, Vault, NotesVault, scripta_core::HttpVault) {
+    fn vaults() -> (
+        tempfile::TempDir,
+        Vault,
+        NotesVault,
+        scripta_core::HttpVault,
+    ) {
         let root = tempfile::tempdir().expect("tempdir");
         let vault = Vault::open(root.path()).expect("vault");
         let notes = NotesVault::open(root.path()).expect("notes");
@@ -4969,7 +5113,13 @@ mod workspace_ai_support {
     #[test]
     fn invalid_json_and_unknown_target_follow_upstream_error_shape() {
         let (_root, mut vault, mut notes, mut http) = vaults();
-        let bad = execute_workspace_write(&mut vault, &mut notes, &mut http, "propose_workspace_changes", "{not json");
+        let bad = execute_workspace_write(
+            &mut vault,
+            &mut notes,
+            &mut http,
+            "propose_workspace_changes",
+            "{not json",
+        );
         assert_eq!(bad.result["error"], "INVALID_JSON");
         let missing = execute_workspace_write(
             &mut vault,
@@ -4979,7 +5129,12 @@ mod workspace_ai_support {
             r#"{"summary":"x","operations":[{"space":"code","kind":"item","action":"update","id":999,"fields":{"name":"n"}}]}"#,
         );
         assert_eq!(missing.result["error"], "INVALID_WORKSPACE_OPERATION");
-        assert!(missing.result["hint"].as_str().unwrap().contains("TARGET_UNAVAILABLE"));
+        assert!(
+            missing.result["hint"]
+                .as_str()
+                .unwrap()
+                .contains("TARGET_UNAVAILABLE")
+        );
     }
 
     #[test]
@@ -5007,7 +5162,12 @@ mod workspace_ai_support {
             ]}"#,
         );
         assert_eq!(outcome.result["applied"].as_array().unwrap().len(), 1);
-        let folder = vault.folders().iter().find(|f| f.name == "AI folder").cloned().expect("folder");
+        let folder = vault
+            .folders()
+            .iter()
+            .find(|f| f.name == "AI folder")
+            .cloned()
+            .expect("folder");
         assert_eq!(outcome.undo.len(), 1);
         // rename it
         let outcome2 = execute_workspace_write(
@@ -5104,10 +5264,21 @@ mod workspace_ai_support {
             "propose_workspace_changes",
             r##"{"summary":"env","operations":[{"space":"http","kind":"environments","action":"create","fields":{"name":"staging","variables":{"host":"staging.example.com","retries":"3"},"activate":true}}]}"##,
         );
-        assert!(outcome.result.get("applied").is_some(), "unexpected: {:?}", outcome.result);
-        let env = http.environments().iter().find(|e| e.name == "staging").expect("created");
+        assert!(
+            outcome.result.get("applied").is_some(),
+            "unexpected: {:?}",
+            outcome.result
+        );
+        let env = http
+            .environments()
+            .iter()
+            .find(|e| e.name == "staging")
+            .expect("created");
         let env_id = env.id;
-        assert_eq!(env.variables.get("host").map(String::as_str), Some("staging.example.com"));
+        assert_eq!(
+            env.variables.get("host").map(String::as_str),
+            Some("staging.example.com")
+        );
         assert_eq!(http.active_environment_id(), Some(env_id));
         // update patches variables and unsets keys, preserving others
         let outcome2 = execute_workspace_write(
@@ -5117,15 +5288,33 @@ mod workspace_ai_support {
             "propose_workspace_changes",
             format!(r##"{{"summary":"env","operations":[{{"space":"http","kind":"environments","action":"update","id":{env_id},"fields":{{"variables":{{"host":"v2.example.com"}},"unset":["retries"]}}}}]}}"##).as_str(),
         );
-        assert!(outcome2.result.get("applied").is_some(), "unexpected: {:?}", outcome2.result);
-        let env = http.environments().iter().find(|e| e.id == env_id).expect("env");
-        assert_eq!(env.variables.get("host").map(String::as_str), Some("v2.example.com"));
+        assert!(
+            outcome2.result.get("applied").is_some(),
+            "unexpected: {:?}",
+            outcome2.result
+        );
+        let env = http
+            .environments()
+            .iter()
+            .find(|e| e.id == env_id)
+            .expect("env");
+        assert_eq!(
+            env.variables.get("host").map(String::as_str),
+            Some("v2.example.com")
+        );
         assert!(!env.variables.contains_key("retries"));
         // undo of update restores the original variables and activation state
         let restored = ai_apply_undo(&mut vault, &mut notes, &mut http, &outcome2.undo);
         assert_eq!(restored, 1);
-        let env = http.environments().iter().find(|e| e.id == env_id).expect("env");
-        assert_eq!(env.variables.get("host").map(String::as_str), Some("staging.example.com"));
+        let env = http
+            .environments()
+            .iter()
+            .find(|e| e.id == env_id)
+            .expect("env");
+        assert_eq!(
+            env.variables.get("host").map(String::as_str),
+            Some("staging.example.com")
+        );
         assert_eq!(env.variables.get("retries").map(String::as_str), Some("3"));
         // undo of create removes the environment entirely
         let restored = ai_apply_undo(&mut vault, &mut notes, &mut http, &outcome.undo);
@@ -5146,7 +5335,11 @@ mod workspace_ai_support {
             "propose_workspace_changes",
             format!(r##"{{"summary":"sw","operations":[{{"space":"http","kind":"environments","action":"activate","id":0,"fields":{{"environmentId":{second}}}}}]}}"##).as_str(),
         );
-        assert!(outcome.result.get("applied").is_some(), "unexpected: {:?}", outcome.result);
+        assert!(
+            outcome.result.get("applied").is_some(),
+            "unexpected: {:?}",
+            outcome.result
+        );
         assert_eq!(http.active_environment_id(), Some(second));
         // undo restores the previous activation
         ai_apply_undo(&mut vault, &mut notes, &mut http, &outcome.undo);
@@ -5159,7 +5352,11 @@ mod workspace_ai_support {
             "propose_workspace_changes",
             r##"{"summary":"off","operations":[{"space":"http","kind":"environments","action":"activate","id":0,"fields":{"environmentId":null}}]}"##,
         );
-        assert!(outcome.result.get("applied").is_some(), "unexpected: {:?}", outcome.result);
+        assert!(
+            outcome.result.get("applied").is_some(),
+            "unexpected: {:?}",
+            outcome.result
+        );
         assert_eq!(http.active_environment_id(), None);
     }
 
@@ -5167,7 +5364,8 @@ mod workspace_ai_support {
     fn environment_protected_and_sensitive_keys_rejected() {
         let (_root, mut vault, mut notes, mut http) = vaults();
         let id = http.create_environment("prod", Default::default()).unwrap();
-        http.set_environment_secret_key(id, "password", true).unwrap();
+        http.set_environment_secret_key(id, "password", true)
+            .unwrap();
         // writing a protected key is rejected
         let outcome = execute_workspace_write(
             &mut vault,
@@ -5177,7 +5375,14 @@ mod workspace_ai_support {
             format!(r##"{{"summary":"x","operations":[{{"space":"http","kind":"environments","action":"update","id":{id},"fields":{{"variables":{{"password":"hunter2"}}}}}}]}}"##).as_str(),
         );
         assert_eq!(outcome.result["error"], "INVALID_WORKSPACE_OPERATION");
-        assert!(outcome.result["hint"].as_str().unwrap().contains("PROTECTED_VARIABLE"), "{:?}", outcome.result);
+        assert!(
+            outcome.result["hint"]
+                .as_str()
+                .unwrap()
+                .contains("PROTECTED_VARIABLE"),
+            "{:?}",
+            outcome.result
+        );
         // unsetting a protected key is rejected too
         let outcome = execute_workspace_write(
             &mut vault,
@@ -5186,7 +5391,12 @@ mod workspace_ai_support {
             "propose_workspace_changes",
             format!(r##"{{"summary":"x","operations":[{{"space":"http","kind":"environments","action":"update","id":{id},"fields":{{"unset":["password"]}}}}]}}"##).as_str(),
         );
-        assert!(outcome.result["hint"].as_str().unwrap().contains("PROTECTED_VARIABLE"));
+        assert!(
+            outcome.result["hint"]
+                .as_str()
+                .unwrap()
+                .contains("PROTECTED_VARIABLE")
+        );
         // sensitive-looking key names are rejected even when not yet protected
         let outcome = execute_workspace_write(
             &mut vault,
@@ -5195,13 +5405,22 @@ mod workspace_ai_support {
             "propose_workspace_changes",
             format!(r##"{{"summary":"x","operations":[{{"space":"http","kind":"environments","action":"update","id":{id},"fields":{{"variables":{{"api_token":"abc"}}}}}}]}}"##).as_str(),
         );
-        assert!(outcome.result["hint"].as_str().unwrap().contains("PROTECTED_VARIABLE"), "{:?}", outcome.result);
+        assert!(
+            outcome.result["hint"]
+                .as_str()
+                .unwrap()
+                .contains("PROTECTED_VARIABLE"),
+            "{:?}",
+            outcome.result
+        );
     }
 
     #[test]
     fn environment_delete_requires_confirmation_and_is_not_undoable() {
         let (_root, mut vault, mut notes, mut http) = vaults();
-        let id = http.create_environment("doomed", Default::default()).unwrap();
+        let id = http
+            .create_environment("doomed", Default::default())
+            .unwrap();
         // without confirmIrreversible the batch is rejected before applying
         let outcome = execute_workspace_write(
             &mut vault,
@@ -5220,15 +5439,29 @@ mod workspace_ai_support {
             "propose_workspace_changes",
             format!(r##"{{"summary":"x","confirmIrreversible":true,"operations":[{{"space":"http","kind":"environments","action":"delete","id":{id},"fields":{{}}}}]}}"##).as_str(),
         );
-        assert!(outcome.result.get("applied").is_some(), "unexpected: {:?}", outcome.result);
+        assert!(
+            outcome.result.get("applied").is_some(),
+            "unexpected: {:?}",
+            outcome.result
+        );
         assert!(!http.environments().iter().any(|e| e.id == id));
-        assert!(outcome.undo.is_empty(), "environment deletion must not be undoable");
+        assert!(
+            outcome.undo.is_empty(),
+            "environment deletion must not be undoable"
+        );
     }
 
-
-    fn http_vault_with_request() -> (tempfile::TempDir, Vault, NotesVault, scripta_core::HttpVault, u64) {
+    fn http_vault_with_request() -> (
+        tempfile::TempDir,
+        Vault,
+        NotesVault,
+        scripta_core::HttpVault,
+        u64,
+    ) {
         let (root, vault, notes, mut http) = vaults();
-        let id = http.create_request("Patched request", None).expect("request");
+        let id = http
+            .create_request("Patched request", None)
+            .expect("request");
         (root, vault, notes, http, id)
     }
 
@@ -5240,14 +5473,25 @@ mod workspace_ai_support {
             &mut vault, &mut notes, &mut http, "propose_workspace_changes",
             format!(r##"{{"summary":"x","operations":[{{"space":"http","kind":"item","action":"update","id":{id},"fields":{{"runtime":{{"assertions":[{{"kind":"status","expected":200}}],"transport":{{"timeout":"5s","verifyTls":false}}}}}}}}]}}"##).as_str(),
         );
-        assert!(outcome.result.get("applied").is_some(), "unexpected: {:?}", outcome.result);
+        assert!(
+            outcome.result.get("applied").is_some(),
+            "unexpected: {:?}",
+            outcome.result
+        );
         // second patch adds extractions and unsets one transport key
         let outcome = execute_workspace_write(
             &mut vault, &mut notes, &mut http, "propose_workspace_changes",
             format!(r##"{{"summary":"x","operations":[{{"space":"http","kind":"item","action":"update","id":{id},"fields":{{"runtime":{{"extractions":[{{"source":"body","target":"token"}}],"transport":{{"proxy":"none"}},"unsetTransport":["verifyTls"]}}}}}}]}}"##).as_str(),
         );
-        assert!(outcome.result.get("applied").is_some(), "unexpected: {:?}", outcome.result);
-        let runtime = http.request(id).and_then(|r| r.runtime.clone()).expect("runtime");
+        assert!(
+            outcome.result.get("applied").is_some(),
+            "unexpected: {:?}",
+            outcome.result
+        );
+        let runtime = http
+            .request(id)
+            .and_then(|r| r.runtime.clone())
+            .expect("runtime");
         let text = serde_yaml::to_string(&runtime).unwrap();
         // assertions preserved from the first patch
         assert!(text.contains("status"), "assertions preserved: {text}");
@@ -5267,19 +5511,40 @@ mod workspace_ai_support {
             &mut vault, &mut notes, &mut http, "propose_workspace_changes",
             format!(r##"{{"summary":"x","operations":[{{"space":"http","kind":"item","action":"update","id":{id},"fields":{{"runtime":{{"assertions":[]}},"scripts":{{"pre":"x"}}}}}}]}}"##).as_str(),
         );
-        assert!(outcome.result["hint"].as_str().unwrap_or("").contains("CONFLICTING_RUNTIME"), "{:?}", outcome.result);
+        assert!(
+            outcome.result["hint"]
+                .as_str()
+                .unwrap_or("")
+                .contains("CONFLICTING_RUNTIME"),
+            "{:?}",
+            outcome.result
+        );
         // set + unset the same transport key conflicts
         let outcome = execute_workspace_write(
             &mut vault, &mut notes, &mut http, "propose_workspace_changes",
             format!(r##"{{"summary":"x","operations":[{{"space":"http","kind":"item","action":"update","id":{id},"fields":{{"runtime":{{"transport":{{"timeout":"1s"}},"unsetTransport":["timeout"]}}}}}}]}}"##).as_str(),
         );
-        assert!(outcome.result["hint"].as_str().unwrap_or("").contains("CONFLICTING_RUNTIME"), "{:?}", outcome.result);
+        assert!(
+            outcome.result["hint"]
+                .as_str()
+                .unwrap_or("")
+                .contains("CONFLICTING_RUNTIME"),
+            "{:?}",
+            outcome.result
+        );
         // redacted placeholders are rejected before any write
         let outcome = execute_workspace_write(
             &mut vault, &mut notes, &mut http, "propose_workspace_changes",
             format!(r##"{{"summary":"x","operations":[{{"space":"http","kind":"item","action":"update","id":{id},"fields":{{"headers":[{{"key":"Authorization","value":"[REDACTED]"}}]}}}}]}}"##).as_str(),
         );
-        assert!(outcome.result["hint"].as_str().unwrap_or("").contains("REDACTED_VALUE"), "{:?}", outcome.result);
+        assert!(
+            outcome.result["hint"]
+                .as_str()
+                .unwrap_or("")
+                .contains("REDACTED_VALUE"),
+            "{:?}",
+            outcome.result
+        );
     }
 
     #[test]
@@ -5289,7 +5554,11 @@ mod workspace_ai_support {
             &mut vault, &mut notes, &mut http, "propose_workspace_changes",
             format!(r##"{{"summary":"x","operations":[{{"space":"http","kind":"item","action":"update","id":{id},"fields":{{"protocol":"websocket","bodyType":"json","body":"{{\"a\":1}}","headers":[{{"key":"X-Test","value":"1"}}],"query":[{{"key":"q","value":"2"}}],"auth":{{"type":"bearer","value":"tok"}}}}}}]}}"##).as_str(),
         );
-        assert!(outcome.result.get("applied").is_some(), "unexpected: {:?}", outcome.result);
+        assert!(
+            outcome.result.get("applied").is_some(),
+            "unexpected: {:?}",
+            outcome.result
+        );
         let request = http.request(id).expect("request");
         assert_eq!(request.protocol.as_deref(), Some("websocket"));
         assert_eq!(request.body_type, "json");
@@ -5304,11 +5573,7 @@ mod workspace_ai_support {
         assert_eq!(request.protocol, None);
         assert!(request.headers.is_empty());
     }
-
 }
-
-
-
 
 mod ai_protocols_support {
     use std::io::{BufRead, BufReader, Read, Write};
@@ -5338,7 +5603,10 @@ mod ai_protocols_support {
                 }
                 captured.push_str(&line);
             }
-            if captured.to_lowercase().contains("transfer-encoding: chunked") {
+            if captured
+                .to_lowercase()
+                .contains("transfer-encoding: chunked")
+            {
                 // minimal dechunking: hex-size lines followed by data and CRLF
                 loop {
                     let mut size_line = String::new();
@@ -5419,8 +5687,13 @@ mod ai_protocols_support {
         let (base, rx) = serve_once(sse);
         let mut deltas = String::new();
         let outcome = scripta_core::stream_chat_anthropic(
-            &base, "sk-test", "claude-test", &history(), None,
-            |delta| deltas.push_str(delta), None,
+            &base,
+            "sk-test",
+            "claude-test",
+            &history(),
+            None,
+            |delta| deltas.push_str(delta),
+            None,
         )
         .expect("stream");
         assert_eq!(outcome.text, "Hello there");
@@ -5428,13 +5701,26 @@ mod ai_protocols_support {
         assert_eq!(outcome.tool_calls.len(), 1);
         assert_eq!(outcome.tool_calls[0].name, "read_vault_item");
         assert_eq!(outcome.tool_calls[0].id, "toolu_1");
-        assert_eq!(outcome.tool_calls[0].arguments, "{\"type\":\"snippet\",\"id\":7}");
-        let captured = rx.recv_timeout(std::time::Duration::from_secs(5)).expect("captured");
+        assert_eq!(
+            outcome.tool_calls[0].arguments,
+            "{\"type\":\"snippet\",\"id\":7}"
+        );
+        let captured = rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("captured");
         assert!(captured.contains("x-api-key: sk-test"), "api key header");
-        assert!(captured.contains("anthropic-version: 2023-06-01"), "version header");
+        assert!(
+            captured.contains("anthropic-version: 2023-06-01"),
+            "version header"
+        );
         let body = body_json(&captured);
         assert_eq!(body["system"], "be brief");
-        let roles: Vec<&str> = body["messages"].as_array().unwrap().iter().map(|m| m["role"].as_str().unwrap()).collect();
+        let roles: Vec<&str> = body["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| m["role"].as_str().unwrap())
+            .collect();
         assert_eq!(roles, ["user", "assistant", "user"]);
         assert_eq!(body["messages"][1]["content"][1]["type"], "tool_use");
         assert_eq!(body["messages"][1]["content"][1]["input"]["query"], "retry");
@@ -5453,24 +5739,54 @@ mod ai_protocols_support {
         let base = base.replace("/v1", "/v1beta");
         let mut deltas = String::new();
         let outcome = scripta_core::stream_chat_gemini(
-            &base, "gm-key", "gemini-test", &history(), None,
-            |delta| deltas.push_str(delta), None,
+            &base,
+            "gm-key",
+            "gemini-test",
+            &history(),
+            None,
+            |delta| deltas.push_str(delta),
+            None,
         )
         .expect("stream");
         assert_eq!(outcome.text, "Partial answer");
         assert_eq!(outcome.tool_calls.len(), 1);
         assert_eq!(outcome.tool_calls[0].name, "search_vault");
-        assert_eq!(outcome.tool_calls[0].arguments, "{\"query\":\"retry\",\"type\":\"all\"}");
-        let captured = rx.recv_timeout(std::time::Duration::from_secs(5)).expect("captured");
-        assert!(captured.contains("x-goog-api-key: gm-key"), "api key header");
-        assert!(captured.contains("streamGenerateContent?alt=sse"), "sse endpoint");
+        assert_eq!(
+            outcome.tool_calls[0].arguments,
+            "{\"query\":\"retry\",\"type\":\"all\"}"
+        );
+        let captured = rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("captured");
+        assert!(
+            captured.contains("x-goog-api-key: gm-key"),
+            "api key header"
+        );
+        assert!(
+            captured.contains("streamGenerateContent?alt=sse"),
+            "sse endpoint"
+        );
         let body = body_json(&captured);
         assert_eq!(body["system_instruction"]["parts"][0]["text"], "be brief");
-        let roles: Vec<&str> = body["contents"].as_array().unwrap().iter().map(|m| m["role"].as_str().unwrap()).collect();
+        let roles: Vec<&str> = body["contents"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| m["role"].as_str().unwrap())
+            .collect();
         assert_eq!(roles, ["user", "model", "user"]);
-        assert_eq!(body["contents"][1]["parts"][1]["functionCall"]["name"], "search_vault");
-        assert_eq!(body["contents"][1]["parts"][1]["functionCall"]["args"]["query"], "retry");
-        assert_eq!(body["contents"][2]["parts"][0]["functionResponse"]["name"], "search_vault");
+        assert_eq!(
+            body["contents"][1]["parts"][1]["functionCall"]["name"],
+            "search_vault"
+        );
+        assert_eq!(
+            body["contents"][1]["parts"][1]["functionCall"]["args"]["query"],
+            "retry"
+        );
+        assert_eq!(
+            body["contents"][2]["parts"][0]["functionResponse"]["name"],
+            "search_vault"
+        );
     }
 
     #[test]
@@ -5490,17 +5806,25 @@ mod ai_protocols_support {
         ];
         let sse = "data: {\"type\":\"message_stop\"}\r\n\r\n";
         let (base, rx) = serve_once(sse);
-        scripta_core::stream_chat_anthropic(&base, "k", "m", &messages, None, |_| {}, None).expect("stream");
-        let captured = rx.recv_timeout(std::time::Duration::from_secs(5)).expect("captured");
+        scripta_core::stream_chat_anthropic(&base, "k", "m", &messages, None, |_| {}, None)
+            .expect("stream");
+        let captured = rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("captured");
         let body = body_json(&captured);
-        let roles: Vec<&str> = body["messages"].as_array().unwrap().iter().map(|m| m["role"].as_str().unwrap()).collect();
+        let roles: Vec<&str> = body["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| m["role"].as_str().unwrap())
+            .collect();
         assert_eq!(roles, ["user", "assistant", "user"]);
         assert_eq!(body["messages"][2]["content"].as_array().unwrap().len(), 2);
     }
 }
 
 mod semantic_scoring_support {
-    use scripta_core::{keyword_evidence, meaning_gate, rank_scored, ScoringOptions};
+    use scripta_core::{ScoringOptions, keyword_evidence, meaning_gate, rank_scored};
 
     fn vector(dim: usize, hot: usize, value: f32) -> Vec<f32> {
         let mut vector = vec![0.0f32; dim];
@@ -5508,8 +5832,20 @@ mod semantic_scoring_support {
         vector
     }
 
-    fn record(key: &str, title: &str, text: &str, vector: Vec<f32>) -> (String, String, u64, String, String, Vec<f32>) {
-        (key.into(), "snippet".into(), 1, title.into(), text.into(), vector)
+    fn record(
+        key: &str,
+        title: &str,
+        text: &str,
+        vector: Vec<f32>,
+    ) -> (String, String, u64, String, String, Vec<f32>) {
+        (
+            key.into(),
+            "snippet".into(),
+            1,
+            title.into(),
+            text.into(),
+            vector,
+        )
     }
 
     #[test]
@@ -5549,8 +5885,21 @@ mod semantic_scoring_support {
             ));
         }
         let query = vector(dim, 63, 1.0);
-        let hits = rank_scored(&records, &query, "unrelated noise terms", false, 20, &ScoringOptions::default());
-        assert!(hits.iter().all(|hit| !hit.pinned), "noise must never pin: {:?}", hits.iter().map(|h| (&h.title, h.z, h.pinned)).collect::<Vec<_>>());
+        let hits = rank_scored(
+            &records,
+            &query,
+            "unrelated noise terms",
+            false,
+            20,
+            &ScoringOptions::default(),
+        );
+        assert!(
+            hits.iter().all(|hit| !hit.pinned),
+            "noise must never pin: {:?}",
+            hits.iter()
+                .map(|h| (&h.title, h.z, h.pinned))
+                .collect::<Vec<_>>()
+        );
     }
 
     #[test]
@@ -5568,21 +5917,41 @@ mod semantic_scoring_support {
         // a record nearly identical to the query
         let mut target_vector = vector(dim, 63, 1.0);
         target_vector[5] = 0.01;
-        records.push(record("snippet:target", "Target", "retry logic for flaky network calls", target_vector));
+        records.push(record(
+            "snippet:target",
+            "Target",
+            "retry logic for flaky network calls",
+            target_vector,
+        ));
         let query = vector(dim, 63, 1.0);
         let hits = rank_scored(&records, &query, "", false, 20, &ScoringOptions::default());
         assert!(!hits.is_empty(), "expected hits");
-        assert_eq!(hits[0].title, "Target", "the meaning hit must rank first: {:?}", hits.iter().map(|h| (&h.title, h.z)).collect::<Vec<_>>());
+        assert_eq!(
+            hits[0].title,
+            "Target",
+            "the meaning hit must rank first: {:?}",
+            hits.iter().map(|h| (&h.title, h.z)).collect::<Vec<_>>()
+        );
         assert!(hits[0].pinned, "a hit far above the noise gate is pinned");
     }
 
     #[test]
     fn full_keyword_coverage_pinned_without_meaning() {
-        let records = vec![
-            record("snippet:a", "Retry backoff", "retry logic with jitter and backoff", vector(8, 0, 1.0)),
-        ];
+        let records = vec![record(
+            "snippet:a",
+            "Retry backoff",
+            "retry logic with jitter and backoff",
+            vector(8, 0, 1.0),
+        )];
         let query = vector(8, 1, 1.0); // orthogonal: zero meaning
-        let hits = rank_scored(&records, &query, "retry backoff", false, 20, &ScoringOptions::default());
+        let hits = rank_scored(
+            &records,
+            &query,
+            "retry backoff",
+            false,
+            20,
+            &ScoringOptions::default(),
+        );
         assert_eq!(hits.len(), 1);
         assert!(hits[0].pinned, "full coverage pins without meaning");
     }
@@ -5681,7 +6050,9 @@ mod community_themes_support {
         let doc = document();
         let content = serde_json::to_string(&doc).unwrap();
         let hash = sha256_hex(&content);
-        let path = themes.install(&entry("test-theme", &hash), &doc, &hash, 1000).unwrap();
+        let path = themes
+            .install(&entry("test-theme", &hash), &doc, &hash, 1000)
+            .unwrap();
         assert!(path.exists());
         let installed = themes.installed();
         assert_eq!(installed.len(), 1);
@@ -5699,9 +6070,21 @@ mod community_themes_support {
         let themes = CommunityThemes::open(directory.path()).unwrap();
         let doc = document();
         let hash = "x".repeat(64);
-        assert!(themes.install(&entry("../escape", &hash), &doc, &hash, 0).is_err());
-        assert!(themes.install(&entry("dark", &hash), &doc, &hash, 0).is_err());
-        assert!(themes.install(&entry("UPPER", &hash), &doc, &hash, 0).is_err());
+        assert!(
+            themes
+                .install(&entry("../escape", &hash), &doc, &hash, 0)
+                .is_err()
+        );
+        assert!(
+            themes
+                .install(&entry("dark", &hash), &doc, &hash, 0)
+                .is_err()
+        );
+        assert!(
+            themes
+                .install(&entry("UPPER", &hash), &doc, &hash, 0)
+                .is_err()
+        );
         assert!(themes.uninstall("../escape").is_err());
     }
 
@@ -5746,9 +6129,14 @@ mod ai_tag_write_support {
                     "id": snippet_id,
                     "fields": { "tags": ["keep", "fresh"] }
                 }]
-            }).to_string(),
+            })
+            .to_string(),
         );
-        assert!(result.result.get("error").is_none(), "write failed: {}", result.result);
+        assert!(
+            result.result.get("error").is_none(),
+            "write failed: {}",
+            result.result
+        );
         let names: Vec<String> = vault
             .snippet(snippet_id)
             .unwrap()
@@ -5758,9 +6146,18 @@ mod ai_tag_write_support {
             .map(|tag| tag.name.clone())
             .collect();
         assert!(names.contains(&"keep".to_string()), "keep stays: {names:?}");
-        assert!(names.contains(&"fresh".to_string()), "fresh created+added: {names:?}");
-        assert!(!names.contains(&"stale".to_string()), "stale removed: {names:?}");
-        assert!(vault.tags().iter().any(|tag| tag.name == "fresh"), "tag record created");
+        assert!(
+            names.contains(&"fresh".to_string()),
+            "fresh created+added: {names:?}"
+        );
+        assert!(
+            !names.contains(&"stale".to_string()),
+            "stale removed: {names:?}"
+        );
+        assert!(
+            vault.tags().iter().any(|tag| tag.name == "fresh"),
+            "tag record created"
+        );
 
         // undo restores the original association set
         let undone = workspace_ai::apply_undo(&mut vault, &mut notes, &mut http, &result.undo);
@@ -5773,8 +6170,14 @@ mod ai_tag_write_support {
             .filter_map(|id| vault.tags().iter().find(|tag| tag.id == *id))
             .map(|tag| tag.name.clone())
             .collect();
-        assert!(names.contains(&"stale".to_string()), "undo restores stale: {names:?}");
-        assert!(!names.contains(&"fresh".to_string()), "undo drops fresh: {names:?}");
+        assert!(
+            names.contains(&"stale".to_string()),
+            "undo restores stale: {names:?}"
+        );
+        assert!(
+            !names.contains(&"fresh".to_string()),
+            "undo drops fresh: {names:?}"
+        );
     }
 }
 
@@ -5806,6 +6209,7 @@ fn drawing_images_round_trip_excalidraw_files_section() {
         height: 100.0,
         mime: "image/png".into(),
         data_url: "data:image/png;base64,aGVsbG8=".into(),
+        angle: 0.0,
     };
     let serialized = scripta_core::serialize_drawing_strokes(&[], std::slice::from_ref(&image));
     let document: serde_json::Value = serde_json::from_str(&serialized).expect("valid json");
@@ -5829,7 +6233,8 @@ fn drawing_images_round_trip_excalidraw_files_section() {
         points: vec![[1.0, 2.0], [3.0, 4.0]],
         color: "#fff".into(),
         text: String::new(),
- fill: "transparent".into(),
+        fill: "transparent".into(),
+        angle: 0.0,
     }];
     let combined = scripta_core::serialize_drawing_strokes(&strokes, std::slice::from_ref(&image));
     assert_eq!(scripta_core::parse_drawing_strokes(&combined).len(), 1);
@@ -5837,8 +6242,14 @@ fn drawing_images_round_trip_excalidraw_files_section() {
 
     // svg embeds the image with its data url and accounts for it in the viewbox
     let svg = scripta_core::drawing_strokes_svg(&[], std::slice::from_ref(&image));
-    assert!(svg.contains("<image x=\"40.00\" y=\"60.00\" width=\"200.00\" height=\"100.00\""), "{svg}");
-    assert!(svg.contains("href=\"data:image/png;base64,aGVsbG8=\""), "{svg}");
+    assert!(
+        svg.contains("<image x=\"40.00\" y=\"60.00\" width=\"200.00\" height=\"100.00\""),
+        "{svg}"
+    );
+    assert!(
+        svg.contains("href=\"data:image/png;base64,aGVsbG8=\""),
+        "{svg}"
+    );
 
     // foreign files without payloads parse to nothing rather than hallucinating images
     let payloadless = serde_json::json!({
@@ -5868,7 +6279,8 @@ fn http_bulk_edit_entries_follow_masscode_format() {
     let serialized = scripta_core::serialize_bulk_entries(&previous);
     assert_eq!(serialized, "category:bags\n//legacy:1");
 
-    let parsed = scripta_core::parse_bulk_entries("category:bags\nnewkey: new val\n//legacy:1", &previous);
+    let parsed =
+        scripta_core::parse_bulk_entries("category:bags\nnewkey: new val\n//legacy:1", &previous);
     assert_eq!(parsed.len(), 3);
     // exact match keeps the description
     assert_eq!(parsed[0].description.as_deref(), Some("Product category"));
@@ -5894,7 +6306,10 @@ fn tiny_png_bytes(width: u32, height: u32) -> Vec<u8> {
         ImageBuffer::from_pixel(width, height, Rgba([200, 30, 30, 255]));
     let mut bytes = Vec::new();
     image::DynamicImage::ImageRgba8(image)
-        .write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png)
+        .write_to(
+            &mut std::io::Cursor::new(&mut bytes),
+            image::ImageFormat::Png,
+        )
         .expect("png encode");
     bytes
 }
@@ -6007,22 +6422,37 @@ fn ai_http_redaction_matches_upstream_rules() {
     // assertion expected values with sensitive paths redact string members
     let mut assertion = serde_json::json!({"path": "token", "expected": ["abc", "def"]});
     scripta_core::workspace_ai::redact_ai_http_json(&mut assertion);
-    assert_eq!(assertion["expected"], serde_json::json!(["[REDACTED]", "[REDACTED]"]));
+    assert_eq!(
+        assertion["expected"],
+        serde_json::json!(["[REDACTED]", "[REDACTED]"])
+    );
 }
 
 #[test]
 fn entry_name_validation_matches_upstream_taxonomy() {
     use scripta_core::entry_name::{
-        entry_name_conflict_message, entry_name_validation_issue, validate_entry_name_message,
-        EntryNameIssue,
+        EntryNameIssue, entry_name_conflict_message, entry_name_validation_issue,
+        validate_entry_name_message,
     };
     // empty: blank, dot, dotdot, whitespace-only
     assert_eq!(entry_name_validation_issue(""), Some(EntryNameIssue::Empty));
-    assert_eq!(entry_name_validation_issue("  "), Some(EntryNameIssue::Empty));
-    assert_eq!(entry_name_validation_issue("."), Some(EntryNameIssue::Empty));
-    assert_eq!(entry_name_validation_issue(".."), Some(EntryNameIssue::Empty));
+    assert_eq!(
+        entry_name_validation_issue("  "),
+        Some(EntryNameIssue::Empty)
+    );
+    assert_eq!(
+        entry_name_validation_issue("."),
+        Some(EntryNameIssue::Empty)
+    );
+    assert_eq!(
+        entry_name_validation_issue(".."),
+        Some(EntryNameIssue::Empty)
+    );
     // leading dot beats invalid-char ordering
-    assert_eq!(entry_name_validation_issue(".env"), Some(EntryNameIssue::LeadingDot));
+    assert_eq!(
+        entry_name_validation_issue(".env"),
+        Some(EntryNameIssue::LeadingDot)
+    );
     // invalid chars dedupe in first-seen order; control chars included
     assert_eq!(
         entry_name_validation_issue("a#b#c?"),
@@ -6089,7 +6519,10 @@ fn drawing_file_viewport_matches_upstream_legacy_reader() {
         Some((1.0, 2.0, 1.0))
     );
     // missing scrollX/scrollY or malformed content yields nothing
-    assert_eq!(scripta_core::drawing_file_viewport(r#"{"appState":{"zoom":1}}"#), None);
+    assert_eq!(
+        scripta_core::drawing_file_viewport(r#"{"appState":{"zoom":1}}"#),
+        None
+    );
     assert_eq!(scripta_core::drawing_file_viewport("not json"), None);
     // scripta's own serialized scenes carry no viewport keys
     let content = scripta_core::empty_drawing_content();

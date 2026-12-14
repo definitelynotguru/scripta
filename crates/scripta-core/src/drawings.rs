@@ -66,6 +66,9 @@ pub struct DrawingStroke {
     /// Excalidraw `backgroundColor`: `"transparent"` (the default) or a fill color for closed
     /// shapes.
     pub fill: String,
+    /// Excalidraw `angle`: clockwise rotation in radians about the element's center. The
+    /// points stay in the element's unrotated frame exactly like Excalidraw's own model.
+    pub angle: f32,
 }
 
 /// An embedded raster image element, serialized Excalidraw-style: the element carries the
@@ -80,6 +83,8 @@ pub struct DrawingImage {
     pub height: f32,
     pub mime: String,
     pub data_url: String,
+    /// Excalidraw `angle`: clockwise rotation in radians about the image's center.
+    pub angle: f32,
 }
 
 /// Build the absolute point outline for a draggable Excalidraw shape.
@@ -452,11 +457,66 @@ pub fn parse_drawing_strokes(content: &str) -> Vec<DrawingStroke> {
                             .and_then(serde_json::Value::as_str)
                             .unwrap_or("transparent")
                             .to_string(),
+                        angle: element
+                            .get("angle")
+                            .and_then(serde_json::Value::as_f64)
+                            .unwrap_or(0.0) as f32,
                     })
                 })
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// Rotate a point clockwise about `center` by `angle` radians, matching Excalidraw's
+/// element rotation (screen coordinates: y grows downward, positive angles turn clockwise).
+#[must_use]
+pub fn rotate_point(point: [f32; 2], center: [f32; 2], angle: f32) -> [f32; 2] {
+    if angle == 0.0 {
+        return point;
+    }
+    let (sin, cos) = angle.sin_cos();
+    let dx = point[0] - center[0];
+    let dy = point[1] - center[1];
+    [
+        center[0] + dx * cos - dy * sin,
+        center[1] + dx * sin + dy * cos,
+    ]
+}
+
+/// The rotation pivot of an Excalidraw element: the center of its unrotated bounding box.
+#[must_use]
+pub fn points_center(points: &[[f32; 2]]) -> [f32; 2] {
+    let min_x = points
+        .iter()
+        .map(|point| point[0])
+        .fold(f32::INFINITY, f32::min);
+    let max_x = points
+        .iter()
+        .map(|point| point[0])
+        .fold(f32::NEG_INFINITY, f32::max);
+    let min_y = points
+        .iter()
+        .map(|point| point[1])
+        .fold(f32::INFINITY, f32::min);
+    let max_y = points
+        .iter()
+        .map(|point| point[1])
+        .fold(f32::NEG_INFINITY, f32::max);
+    [(min_x + max_x) / 2.0, (min_y + max_y) / 2.0]
+}
+
+/// Apply an element's Excalidraw rotation to its unrotated absolute points.
+#[must_use]
+pub fn rotated_points(points: &[[f32; 2]], angle: f32) -> Vec<[f32; 2]> {
+    if angle == 0.0 {
+        return points.to_vec();
+    }
+    let center = points_center(points);
+    points
+        .iter()
+        .map(|point| rotate_point(*point, center, angle))
+        .collect()
 }
 
 /// Extract embedded raster images from Excalidraw JSON, joining each `image` element with its
@@ -466,7 +526,10 @@ pub fn parse_drawing_images(content: &str) -> Vec<DrawingImage> {
     let Ok(document) = serde_json::from_str::<serde_json::Value>(content) else {
         return Vec::new();
     };
-    let files = document.get("files").cloned().unwrap_or(serde_json::json!({}));
+    let files = document
+        .get("files")
+        .cloned()
+        .unwrap_or(serde_json::json!({}));
     document
         .get("elements")
         .and_then(serde_json::Value::as_array)
@@ -495,8 +558,14 @@ pub fn parse_drawing_images(content: &str) -> Vec<DrawingImage> {
                     }
                     Some(DrawingImage {
                         file_id,
-                        x: element.get("x").and_then(serde_json::Value::as_f64).unwrap_or(0.0) as f32,
-                        y: element.get("y").and_then(serde_json::Value::as_f64).unwrap_or(0.0) as f32,
+                        x: element
+                            .get("x")
+                            .and_then(serde_json::Value::as_f64)
+                            .unwrap_or(0.0) as f32,
+                        y: element
+                            .get("y")
+                            .and_then(serde_json::Value::as_f64)
+                            .unwrap_or(0.0) as f32,
                         width: element
                             .get("width")
                             .and_then(serde_json::Value::as_f64)
@@ -511,6 +580,10 @@ pub fn parse_drawing_images(content: &str) -> Vec<DrawingImage> {
                             .unwrap_or("image/png")
                             .to_string(),
                         data_url,
+                        angle: element
+                            .get("angle")
+                            .and_then(serde_json::Value::as_f64)
+                            .unwrap_or(0.0) as f32,
                     })
                 })
                 .collect()
@@ -558,7 +631,7 @@ pub fn serialize_drawing_strokes(strokes: &[DrawingStroke], images: &[DrawingIma
                 "y": min_y,
                 "width": max_x - min_x,
                 "height": max_y - min_y,
-                "angle": 0,
+                "angle": stroke.angle,
                 "strokeColor": stroke.color,
                 "backgroundColor": stroke.fill,
                 "fillStyle": "hachure",
@@ -644,7 +717,7 @@ pub fn serialize_drawing_strokes(strokes: &[DrawingStroke], images: &[DrawingIma
             "y": image.y,
             "width": image.width,
             "height": image.height,
-            "angle": 0,
+            "angle": image.angle,
             "strokeColor": "transparent",
             "backgroundColor": "transparent",
             "fillStyle": "hachure",
@@ -704,7 +777,10 @@ pub fn hachure_segments(polygon: &[[f32; 2]], spacing: f32) -> Vec<Vec<[f32; 2]>
         return Vec::new();
     }
     // hatch direction down-right at 45° in screen space
-    let d = [std::f32::consts::FRAC_1_SQRT_2, std::f32::consts::FRAC_1_SQRT_2];
+    let d = [
+        std::f32::consts::FRAC_1_SQRT_2,
+        std::f32::consts::FRAC_1_SQRT_2,
+    ];
     let n = [d[1], -d[0]];
     let cross = |u: [f32; 2], v: [f32; 2]| u[0] * v[1] - u[1] * v[0];
     let mut min_c = f32::INFINITY;
@@ -760,17 +836,29 @@ pub fn drawing_strokes_svg_with_background(
     let mut min_y = f32::INFINITY;
     let mut max_x = f32::NEG_INFINITY;
     let mut max_y = f32::NEG_INFINITY;
-    for point in strokes.iter().flat_map(|stroke| stroke.points.iter()) {
-        min_x = min_x.min(point[0]);
-        min_y = min_y.min(point[1]);
-        max_x = max_x.max(point[0]);
-        max_y = max_y.max(point[1]);
+    for stroke in strokes {
+        for point in rotated_points(&stroke.points, stroke.angle) {
+            min_x = min_x.min(point[0]);
+            min_y = min_y.min(point[1]);
+            max_x = max_x.max(point[0]);
+            max_y = max_y.max(point[1]);
+        }
     }
     for image in images {
-        min_x = min_x.min(image.x);
-        min_y = min_y.min(image.y);
-        max_x = max_x.max(image.x + image.width);
-        max_y = max_y.max(image.y + image.height);
+        let corners = [
+            [image.x, image.y],
+            [image.x + image.width, image.y],
+            [image.x + image.width, image.y + image.height],
+            [image.x, image.y + image.height],
+        ];
+        let center = [image.x + image.width / 2.0, image.y + image.height / 2.0];
+        for corner in corners {
+            let point = rotate_point(corner, center, image.angle);
+            min_x = min_x.min(point[0]);
+            min_y = min_y.min(point[1]);
+            max_x = max_x.max(point[0]);
+            max_y = max_y.max(point[1]);
+        }
     }
     if !min_x.is_finite() {
         min_x = 0.0;
@@ -793,10 +881,20 @@ pub fn drawing_strokes_svg_with_background(
             .replace('&', "&amp;")
             .replace('"', "&quot;")
             .replace('<', "&lt;");
-        body.push_str(&format!(
-            "<image x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" href=\"{}\"/>\n",
-            image.x, image.y, image.width, image.height, href
-        ));
+        if image.angle != 0.0 {
+            let cx = image.x + image.width / 2.0;
+            let cy = image.y + image.height / 2.0;
+            let degrees = image.angle.to_degrees();
+            body.push_str(&format!(
+                "<g transform=\"rotate({degrees:.4} {cx:.2} {cy:.2})\"><image x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" href=\"{}\"/></g>\n",
+                image.x, image.y, image.width, image.height, href
+            ));
+        } else {
+            body.push_str(&format!(
+                "<image x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" href=\"{}\"/>\n",
+                image.x, image.y, image.width, image.height, href
+            ));
+        }
     }
     for stroke in strokes {
         if stroke.points.len() < 2 {
@@ -809,21 +907,31 @@ pub fn drawing_strokes_svg_with_background(
         };
         if stroke.kind == DrawingElementKind::Text {
             let mut line_y = stroke.points[0][1] + 16.0;
+            let transform = if stroke.angle != 0.0 {
+                let center = points_center(&stroke.points);
+                format!(
+                    " transform=\"rotate({:.4} {:.2} {:.2})\"",
+                    stroke.angle.to_degrees(),
+                    center[0],
+                    center[1]
+                )
+            } else {
+                String::new()
+            };
             for line in stroke.text.split('\n') {
                 let escaped = line
                     .replace('&', "&amp;")
                     .replace('<', "&lt;")
                     .replace('>', "&gt;");
                 body.push_str(&format!(
-                    "<text x=\"{:.2}\" y=\"{line_y:.2}\" font-family=\"Virgil, cursive, sans-serif\" font-size=\"20\" fill=\"{color}\">{escaped}</text>\n",
+                    "<text x=\"{:.2}\" y=\"{line_y:.2}\" font-family=\"Virgil, cursive, sans-serif\" font-size=\"20\" fill=\"{color}\"{transform}>{escaped}</text>\n",
                     stroke.points[0][0]
                 ));
                 line_y += 25.0;
             }
             continue;
         }
-        let points = stroke
-            .points
+        let points = rotated_points(&stroke.points, stroke.angle)
             .iter()
             .map(|point| format!("{:.2},{:.2}", point[0], point[1]))
             .collect::<Vec<_>>()
@@ -831,7 +939,9 @@ pub fn drawing_strokes_svg_with_background(
         if stroke.fill != "transparent"
             && matches!(
                 stroke.kind,
-                DrawingElementKind::Rectangle | DrawingElementKind::Ellipse | DrawingElementKind::Diamond
+                DrawingElementKind::Rectangle
+                    | DrawingElementKind::Ellipse
+                    | DrawingElementKind::Diamond
             )
         {
             // hachure fills like the canvas: clipped diagonal hatch lines in the fill color
@@ -840,7 +950,7 @@ pub fn drawing_strokes_svg_with_background(
             } else {
                 color.clone()
             };
-            for segment in hachure_segments(&stroke.points, 8.0) {
+            for segment in hachure_segments(&rotated_points(&stroke.points, stroke.angle), 8.0) {
                 let hatch = segment
                     .iter()
                     .map(|point| format!("{:.2},{:.2}", point[0], point[1]))

@@ -3,6 +3,7 @@
   {"t":0.3,"type":"tap","key":"new-drawing"},
   {"t":0.55,"type":"drag","key":"drawing-canvas","dx":160,"dy":90,"dur":0.25},
   {"t":1.15,"type":"tap","key":"drawing-export-svg"},
-  {"t":1.45,"type":"file-dialog","path":"/tmp/drawing-export.svg"},
-  {"t":1.8,"type":"mark","name":"done"}
+  {"t":1.45,"type":"tap","key":"drawing-export-confirm"},
+  {"t":1.75,"type":"file-dialog","path":"/tmp/drawing-export.svg"},
+  {"t":2.1,"type":"mark","name":"done"}
 ]

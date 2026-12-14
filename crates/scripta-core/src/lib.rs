@@ -7,23 +7,34 @@
 #![forbid(unsafe_code)]
 
 pub mod community_themes;
-pub mod currency;
 pub mod curl_import;
-pub mod sse;
+pub mod currency;
 pub mod folder_icons;
 mod global_picker;
+pub mod sse;
 #[allow(unused_imports)]
 pub use community_themes::CommunityThemes;
+pub mod ai;
+mod cloud;
 pub mod diff;
-pub mod entry_name;
-pub mod donations;
 mod doctor;
+pub mod donations;
 mod drawings;
+pub mod entry_name;
 mod error;
+pub mod faker_data;
+mod formatter;
 mod http;
 mod http_import;
 mod http_ws;
+mod i18n;
 mod internal_links;
+pub mod json_diff;
+pub mod json_generator;
+mod license;
+pub mod locale_data;
+pub mod lorem;
+pub mod lorem_words;
 mod markdown;
 mod math;
 mod math_date_data;
@@ -35,61 +46,64 @@ mod notes_export;
 mod notes_graph;
 mod notes_inspect;
 mod preferences;
-pub mod ai;
-pub mod workspace_ai;
-mod cloud;
-mod formatter;
-mod license;
 mod prompt_history;
-mod i18n;
-pub mod locale_data;
-pub mod terminal_text;
-pub mod json_diff;
+mod semantic;
 pub mod slugify;
 pub mod slugify_charmap;
-pub mod faker_data;
-pub mod json_generator;
-pub mod lorem;
-pub mod lorem_words;
-mod semantic;
 mod snippet_import;
+pub mod terminal_text;
 mod vault;
+pub mod workspace_ai;
 
+pub use ai::{
+    AI_PROVIDERS, AiConversation, AiMessage, AiProfile, AiSettings, AiSettingsStore, AiToolCall,
+    StreamOutcome, default_url as ai_default_url, execute_vault_tool, is_local_provider,
+    list_models as ai_list_models, provider_label as ai_provider_label,
+    stream_chat as ai_stream_chat, stream_chat_anthropic, stream_chat_gemini, stream_chat_provider,
+    stream_chat_with_tools, vault_tools_schema,
+};
+pub use cloud::{
+    CloudDownloadQueue, CloudDownloadStatus, CloudProbe, FileAvailability, set_simulation_for_tests,
+};
 pub use doctor::{
     VaultDoctorConflictGroup, VaultDoctorFingerprint, VaultDoctorItem, VaultDoctorReport,
     VaultDoctorSummary, VaultDoctorWarning, apply_vault_doctor,
     apply_vault_doctor_duplicate_decision, scan_vault_doctor,
+};
+pub use drawings::{
+    DrawingElementKind, DrawingImage, DrawingRecord, DrawingStroke, DrawingsVault,
+    drawing_file_viewport, drawing_shape_points, drawing_strokes_svg,
+    drawing_strokes_svg_with_background, empty_drawing_content, hachure_segments,
+    parse_drawing_images, parse_drawing_strokes, points_center, rotate_point, rotated_points,
+    serialize_drawing_strokes,
+};
+pub use error::{CoreError, Result};
+pub use formatter::{
+    FormatOutcome, format_code, format_json_native, is_formattable_language, parser_for_language,
 };
 pub use global_picker::{
     DEFAULT_GLOBAL_PICKER_SHORTCUT, GlobalPickerActionMode, GlobalPickerSettings,
     GlobalPickerUsageEntry, apply_usage_tie_break, load_usage, normalize_shortcut,
     record_snippet_usage, save_usage, usage_rank_score,
 };
-pub use drawings::{
-    DrawingElementKind, DrawingImage, DrawingRecord, DrawingStroke, DrawingsVault,
-    drawing_file_viewport, drawing_shape_points, drawing_strokes_svg, drawing_strokes_svg_with_background, empty_drawing_content,
-    hachure_segments, parse_drawing_images, parse_drawing_strokes, serialize_drawing_strokes,
-};
-pub use error::{CoreError, Result};
 pub use http::{
     HttpAuth, HttpCollectionConfig, HttpCollectionResolution, HttpCollectionScope,
     HttpCookieFields, HttpCookieRecord, HttpEnvironment, HttpFolder, HttpFolderPatch,
     HttpFormDataEntry, HttpHistoryRecord, HttpHistoryRequestSnapshot, HttpHistorySnapshot,
     HttpKeyValue, HttpRequest, HttpRequestPatch, HttpRequestQuery, HttpResponseSnapshot,
     HttpRuntimeAssertion, HttpRuntimeEvaluation, HttpRuntimeExtraction, HttpRuntimeResult,
-    HttpVault, SseStreamState, apply_http_collection, build_http_axios_preview, build_http_curl_preview,
-    build_http_fetch_preview, build_http_raw_preview, build_http_websocket_connect_input,
-    clear_http_cookies, delete_http_cookie_record, evaluate_http_runtime, execute_http_request,
+    HttpVault, SseStreamState, apply_http_collection, build_http_axios_preview,
+    build_http_curl_preview, build_http_fetch_preview, build_http_raw_preview,
+    build_http_websocket_connect_input, clear_http_cookies, delete_http_cookie_record,
+    evaluate_http_runtime, execute_http_request, execute_http_request_streaming,
     execute_http_request_with_cookie_control, execute_http_request_with_cookies,
-    execute_http_request_streaming,
     graphql_operation_names, graphql_response_state, http_collection_variables,
-    http_cookie_header_for_url, http_cookies_enabled, interpolate_http_variables,
-    list_http_cookie_records, merge_http_collection_runtime, parse_http_cookie_fields,
-    parse_http_request_markdown, read_http_runtime_rules, read_http_runtime_scripts,
-    parse_bulk_entries, save_http_cookie_record, serialize_bulk_entries,
-    serialize_http_cookie_fields, serialize_http_request_markdown,
+    http_cookie_header_for_url, http_cookies_enabled, http_h2_hop_for_test,
+    interpolate_http_variables, list_http_cookie_records, merge_http_collection_runtime,
+    parse_bulk_entries, parse_http_cookie_fields, parse_http_request_markdown,
+    read_http_runtime_rules, read_http_runtime_scripts, save_http_cookie_record,
+    serialize_bulk_entries, serialize_http_cookie_fields, serialize_http_request_markdown,
     set_http_cookies_enabled, write_http_runtime_rules, write_http_runtime_scripts,
-    http_h2_hop_for_test,
 };
 pub use http_import::{
     HttpImportEncoding, HttpImportFile, HttpImportKind, HttpImportPreview,
@@ -102,6 +116,7 @@ pub use http_ws::{
     HttpWebSocketConnection, HttpWebSocketEvent, WS_MESSAGE_LIMIT, WS_PREVIEW_LIMIT,
     connect_http_websocket, connect_http_websocket_with_headers,
 };
+pub use i18n::{locale_names, resolve_locale, system_locale, translate, translate_with};
 pub use internal_links::{
     InternalLinkLookupItem, InternalLinkMatch, InternalLinkRewrite, InternalLinkTargetKind,
     NoteBacklinkLinker, build_internal_link_markdown, escape_internal_link_part,
@@ -110,6 +125,7 @@ pub use internal_links::{
     rewrite_backlinks_after_folder_update, rewrite_backlinks_after_note_update,
     rewrite_internal_links, split_internal_link_target,
 };
+pub use license::{LicensePayload, LicenseStore, StoredLicense, verify_license_key};
 pub use markdown::{parse_snippet_markdown, serialize_snippet_markdown};
 pub use math::{
     MathFormatSettings, MathHighlightKind, MathHighlightToken, MathLineResult, MathNotebook,
@@ -149,14 +165,15 @@ pub use notes_inspect::{
     remap_collapsed_note_headings,
 };
 pub use preferences::{AppPreferences, PreferencesStore};
-pub use semantic::{CorpusEntry, Embedder, FastEmbedder, SemanticIndex, chunk_text, keyword_evidence, keyword_score, meaning_gate, rank_scored, ScoredHit, ScoringOptions};
-pub use i18n::{locale_names, resolve_locale, system_locale, translate, translate_with};
-pub use cloud::{CloudDownloadQueue, CloudDownloadStatus, CloudProbe, FileAvailability, set_simulation_for_tests};
 pub use prompt_history::{AI_PROMPT_HISTORY_DEFAULT_LIMIT, PromptHistory};
-pub use license::{LicensePayload, LicenseStore, StoredLicense, verify_license_key};
-pub use workspace_ai::{UndoEntry, WriteOutcome, apply_undo as ai_apply_undo, execute_workspace_write, workspace_write_tools_schema};
-pub use formatter::{FormatOutcome, format_code, format_json_native, is_formattable_language, parser_for_language};
-pub use ai::{AiConversation, AiMessage, AiProfile, AiSettings, AiSettingsStore, default_url as ai_default_url, is_local_provider, list_models as ai_list_models, provider_label as ai_provider_label, stream_chat as ai_stream_chat, stream_chat_with_tools, stream_chat_anthropic, stream_chat_gemini, stream_chat_provider, vault_tools_schema, execute_vault_tool, AiToolCall, StreamOutcome, AI_PROVIDERS};
+pub use semantic::{
+    CorpusEntry, Embedder, FastEmbedder, ScoredHit, ScoringOptions, SemanticIndex, chunk_text,
+    keyword_evidence, keyword_score, meaning_gate, rank_scored,
+};
+pub use workspace_ai::{
+    UndoEntry, WriteOutcome, apply_undo as ai_apply_undo, execute_workspace_write,
+    workspace_write_tools_schema,
+};
 
 /// Install the aws-lc-rs rustls crypto provider once per process. With both
 /// `ring` and `aws-lc-rs` in the dependency tree (ureq 2.x via hf-hub uses
@@ -167,6 +184,7 @@ pub fn install_crypto_provider() {
         let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     });
 }
+pub use diff::{DiffLine, collapse_context, diff_lines};
 pub use snippet_import::{
     SnippetImportContent, SnippetImportFile, SnippetImportParseResult, SnippetImportPreview,
     SnippetImportSource, SnippetImportSummary, apply_snippet_import, apply_snippet_import_result,
@@ -175,4 +193,3 @@ pub use snippet_import::{
     parse_vscode_snippet_files, preview_snippet_import, preview_snippet_import_result,
 };
 pub use vault::Vault;
-pub use diff::{collapse_context, diff_lines, DiffLine};
