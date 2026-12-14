@@ -41070,10 +41070,7 @@ fn spawn_semantic_worker() -> (
                     if index.is_empty() {
                         continue;
                     }
-                    let embedded = scripta_core::Embedder::embed(&mut embedder, &[text.clone()]);
-                    if let Ok(mut vectors) = embedded
-                        && let Some(vector) = vectors.pop()
-                    {
+                    if let Ok(vector) = scripta_core::Embedder::embed_query(&mut embedder, &text) {
                         let hits = index.rank_hybrid(&vector, &text, 12);
                         let _ = event_sender.send(SemanticEvent::Results { id, hits });
                     }

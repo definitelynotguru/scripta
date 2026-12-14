@@ -36,11 +36,11 @@ impl CorpusEntry {
         }
     }
 
-    /// Text actually embedded: the title carries meaning twice like massCode's
-    /// keyword documents weight names over content.
+    /// Text actually embedded: massCode's exact EmbeddingGemma document
+    /// prompt, truncated to upstream's 1800-letter chunk size.
     pub fn embeddable_text(&self) -> String {
-        let mut text = format!("{}\n{}", self.title, self.text);
-        text.truncate(4096);
+        let mut text = format!("title: {} | text: {}", self.title, self.text);
+        text.truncate(1800);
         text
     }
 }
@@ -60,61 +60,105 @@ struct VectorRecord {
 pub trait Embedder {
     fn embed(&mut self, texts: &[String]) -> std::result::Result<Vec<Vec<f32>>, String>;
     fn dimensions(&self) -> usize;
+    /// Embed a search query. Providers with asymmetric task prompts override
+    /// this; the default embeds the text as-is.
+    fn embed_query(&mut self, text: &str) -> std::result::Result<Vec<f32>, String> {
+        Ok(self.embed(&[text.to_string()])?.remove(0))
+    }
 }
 
-/// Candle-backed neural embedder: sentence-transformers/all-MiniLM-L6-v2
-/// (384 dimensions, ~90 MB download, pure Rust inference so it runs on any
-/// glibc — unlike the ONNX Runtime prebuilts massCode's embeddinggemma uses).
+/// ONNX-backed neural embedder running massCode's exact model:
+/// onnx-community/embeddinggemma-2-ONNX q4 (768 dimensions, ~210 MB download,
+/// multithreaded ONNX Runtime inference). Both the runtime shared library and
+/// the model download into the cache on first use, matching massCode's
+/// builtin-source architecture.
 pub struct FastEmbedder {
-    model: candle_transformers::models::bert::BertModel,
+    session: ort::session::Session,
     tokenizer: tokenizers::Tokenizer,
-    device: candle_core::Device,
+}
+
+const ONNXRUNTIME_VERSION: &str = "1.32.0";
+
+fn ensure_onnxruntime(cache_dir: &Path) -> std::result::Result<PathBuf, String> {
+    let target = cache_dir.join("onnxruntime").join("libonnxruntime.so");
+    if target.exists() {
+        return Ok(target);
+    }
+    let url = format!(
+        "https://github.com/microsoft/onnxruntime/releases/download/v{ONNXRUNTIME_VERSION}/onnxruntime-linux-x64-{ONNXRUNTIME_VERSION}.tgz"
+    );
+    let response = ureq::get(&url)
+        .header("User-Agent", "scripta-semantic")
+        .call()
+        .map_err(|error| format!("onnxruntime download failed: {error}"))?;
+    // Streamed rather than buffered: ureq caps `read_to_vec` at 10 MB and the
+    // runtime archive is larger than that.
+    let mut reader = response.into_body().into_reader();
+    let mut bytes = Vec::new();
+    std::io::Read::read_to_end(&mut reader, &mut bytes)
+        .map_err(|error| format!("onnxruntime download read failed: {error}"))?;
+    let decoder = flate2::read::GzDecoder::new(bytes.as_slice());
+    let mut archive = tar::Archive::new(decoder);
+    let wanted = format!("libonnxruntime.so.{ONNXRUNTIME_VERSION}");
+    let mut payload = Vec::new();
+    let mut found = false;
+    for entry in archive.entries().map_err(|error| error.to_string())? {
+        let mut entry = entry.map_err(|error| error.to_string())?;
+        let name = entry.path().map_err(|error| error.to_string())?.to_string_lossy().to_string();
+        if name.ends_with(&wanted) {
+            std::io::Read::read_to_end(&mut entry, &mut payload).map_err(|error| error.to_string())?;
+            found = true;
+            break;
+        }
+    }
+    if !found {
+        return Err("libonnxruntime.so missing from the release archive".to_string());
+    }
+    if let Some(parent) = target.parent() {
+        fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    fs::write(&target, payload).map_err(|error| error.to_string())?;
+    Ok(target)
 }
 
 impl FastEmbedder {
-    /// Load the model, downloading it into `cache_dir` on first use.
+    /// Load the model, downloading the ONNX Runtime and model files into
+    /// `cache_dir` on first use.
     pub fn load(cache_dir: &Path) -> std::result::Result<Self, String> {
         crate::install_crypto_provider();
-        use candle_transformers::models::bert::{BertModel, Config};
+        let runtime_path = ensure_onnxruntime(cache_dir)?;
+        let environment = ort::init_from(&runtime_path)
+            .map_err(|error| format!("onnxruntime init failed: {error}"))?
+            .build()
+            .map_err(|error| format!("onnxruntime environment failed: {error}"))?;
         let api = hf_hub::api::sync::ApiBuilder::new()
             .with_cache_dir(cache_dir.to_path_buf())
             .build()
             .map_err(|error| format!("could not init HF hub: {error}"))?;
-        let repo = api.model("sentence-transformers/all-MiniLM-L6-v2".to_string());
-        let config_path = repo
-            .get("config.json")
-            .map_err(|error| format!("model config download failed: {error}"))?;
+        let repo = api.model("onnx-community/embeddinggemma-2-ONNX".to_string());
         let tokenizer_path = repo
             .get("tokenizer.json")
             .map_err(|error| format!("tokenizer download failed: {error}"))?;
-        let weights_path = repo
-            .get("model.safetensors")
+        let model_path = repo
+            .get("onnx/model_q4.onnx")
+            .map_err(|error| format!("model download failed: {error}"))?;
+        // The external-data file must sit beside the .onnx in the HF cache.
+        repo.get("onnx/model_q4.onnx_data")
             .map_err(|error| format!("model weights download failed: {error}"))?;
-        let config: Config = serde_json::from_slice(
-            &std::fs::read(&config_path).map_err(|error| error.to_string())?,
-        )
-        .map_err(|error| format!("invalid model config: {error}"))?;
         let mut tokenizer = tokenizers::Tokenizer::from_file(&tokenizer_path)
             .map_err(|error| format!("invalid tokenizer: {error}"))?;
-        let _ = tokenizer.with_truncation(None);
-        let device = candle_core::Device::Cpu;
-        // Loaded fully into memory rather than memory-mapped so the crate can
-        // keep its `forbid(unsafe_code)` guarantee; the tensors become the
-        // model either way, so peak usage is identical after startup.
-        let tensors = candle_core::safetensors::load(&weights_path, &device)
-            .map_err(|error| format!("could not read weights: {error}"))?;
-        let vb = candle_nn::VarBuilder::from_tensors(tensors, candle_core::DType::F32, &device);
-        let model = BertModel::load(vb, &config)
-            .map_err(|error| format!("could not load bert model: {error}"))?;
-        Ok(Self { model, tokenizer, device })
+        let _ = tokenizer.with_truncation(Some(tokenizers::TruncationParams {
+            max_length: 2048,
+            ..Default::default()
+        }));
+        let session = ort::session::Session::builder(&environment)
+            .map_err(|error| format!("onnx session setup failed: {error}"))?
+            .commit_from_file(&model_path)
+            .map_err(|error| format!("onnx model load failed: {error}"))?;
+        Ok(Self { session, tokenizer })
     }
-}
 
-impl Embedder for FastEmbedder {
-    fn embed(&mut self, texts: &[String]) -> std::result::Result<Vec<Vec<f32>>, String> {
-        if texts.is_empty() {
-            return Ok(Vec::new());
-        }
+    fn run(&mut self, texts: &[String]) -> std::result::Result<Vec<Vec<f32>>, String> {
         let encodings = self
             .tokenizer
             .encode_batch(texts.to_vec(), true)
@@ -123,46 +167,66 @@ impl Embedder for FastEmbedder {
             .iter()
             .map(|encoding| encoding.get_ids().len())
             .max()
-            .unwrap_or(0)
-            .min(512);
+            .unwrap_or(1)
+            .max(1);
         let batch = encodings.len();
-        let mut ids = vec![0u32; batch * max_len];
-        let mut type_ids = vec![0u32; batch * max_len];
-        let mut mask = vec![0u32; batch * max_len];
+        let mut ids = vec![0i64; batch * max_len];
+        let mut mask = vec![0i64; batch * max_len];
         for (row, encoding) in encodings.iter().enumerate() {
-            let len = encoding.get_ids().len().min(max_len);
-            ids[row * max_len..row * max_len + len].copy_from_slice(&encoding.get_ids()[..len]);
-            type_ids[row * max_len..row * max_len + len]
-                .copy_from_slice(&encoding.get_type_ids()[..len]);
-            for (index, item) in mask[row * max_len..row * max_len + len].iter_mut().enumerate() {
-                let _ = index;
-                *item = 1;
+            let len = encoding.get_ids().len();
+            for (col, id) in encoding.get_ids().iter().enumerate().take(len) {
+                ids[row * max_len + col] = *id as i64;
+                mask[row * max_len + col] = 1;
             }
         }
-        let run = || -> candle_core::Result<Vec<Vec<f32>>> {
-            let input_ids = candle_core::Tensor::from_vec(ids, (batch, max_len), &self.device)?;
-            let token_type_ids =
-                candle_core::Tensor::from_vec(type_ids, (batch, max_len), &self.device)?;
-            let attention_mask =
-                candle_core::Tensor::from_vec(mask, (batch, max_len), &self.device)?;
-            let hidden =
-                self.model
-                    .forward(&input_ids, &token_type_ids, Some(&attention_mask))?;
-            // Mean pooling over non-padding tokens, then L2 normalize.
-            let mask_f = attention_mask.to_dtype(hidden.dtype())?.unsqueeze(2)?;
-            let masked = hidden.broadcast_mul(&mask_f)?;
-            let summed = masked.sum(1)?;
-            let counts = mask_f.sum(1)?.clamp(1e-9, f64::MAX)?;
-            let pooled = summed.broadcast_div(&counts)?;
-            let norm = pooled.sqr()?.sum_keepdim(1)?.sqrt()?;
-            let normalized = pooled.broadcast_div(&norm.clamp(1e-9, f64::MAX)?)?;
-            Ok(normalized.to_vec2::<f32>()?)
+        let tensor = |shape: Vec<usize>, data: Vec<i64>| {
+            ort::value::Tensor::from_array((shape, data))
+                .map_err(|error| format!("tensor construction failed: {error}"))
         };
-        run().map_err(|error| format!("embedding inference failed: {error}"))
+        let ids_tensor = tensor(vec![batch, max_len], ids)?;
+        let mask_tensor = tensor(vec![batch, max_len], mask)?;
+        let empty = || {
+            ort::value::Tensor::from_array((vec![0usize, 512], Vec::<f32>::new()))
+                .map_err(|error| format!("tensor construction failed: {error}"))
+        };
+        let outputs = self
+            .session
+            .run(ort::inputs![
+                "input_ids" => ids_tensor,
+                "attention_mask" => mask_tensor,
+                "image_features" => empty()?,
+                "video_features" => empty()?,
+                "audio_features" => empty()?,
+            ])
+            .map_err(|error| format!("embedding inference failed: {error}"))?;
+        let (shape, data) = outputs["sentence_embedding"]
+            .try_extract_tensor::<f32>()
+            .map_err(|error| format!("embedding extraction failed: {error}"))?;
+        let width = shape
+            .iter()
+            .nth(1)
+            .map(|dim| *dim as usize)
+            .ok_or_else(|| "unexpected embedding shape".to_string())?;
+        Ok(data.chunks(width).map(|chunk| chunk.to_vec()).collect())
+    }
+}
+
+impl Embedder for FastEmbedder {
+    fn embed(&mut self, texts: &[String]) -> std::result::Result<Vec<Vec<f32>>, String> {
+        if texts.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.run(texts)
     }
 
     fn dimensions(&self) -> usize {
-        384
+        768
+    }
+
+    /// massCode's exact EmbeddingGemma query prompt.
+    fn embed_query(&mut self, text: &str) -> std::result::Result<Vec<f32>, String> {
+        let prompted = format!("task: search result | query: {text}");
+        Ok(self.embed(&[prompted])?.remove(0))
     }
 }
 

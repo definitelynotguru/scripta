@@ -4485,13 +4485,17 @@ mod semantic_support {
         let path = directory.path().join("index.json");
         let mut index = SemanticIndex::open(&path).unwrap();
         let mut embedder = FakeEmbedder { calls: 0 };
+        // Content dominates upstream's document/query prompt prefixes so the
+        // asymmetric prompting does not drown the match signal.
+        let body_a = "aaaa".repeat(80);
+        let body_z = "zzzz".repeat(80);
         let entries = vec![
-            CorpusEntry::new("snippet", 1, "rust helper", "aaaa"),
-            CorpusEntry::new("note", 2, "other", "zzzz"),
+            CorpusEntry::new("snippet", 1, "rust helper", &body_a),
+            CorpusEntry::new("note", 2, "other", &body_z),
         ];
         index.sync(&entries, &mut embedder, |_, _| {}).unwrap();
         let mut query_embedder = FakeEmbedder { calls: 0 };
-        let query = query_embedder.embed(&["aaaa".to_string()]).unwrap().remove(0);
+        let query = query_embedder.embed(&[body_a.clone()]).unwrap().remove(0);
         let ranked = index.rank(&query, 10);
         assert!(!ranked.is_empty(), "identical text must surface");
         assert_eq!(ranked[0].0, "snippet:1", "identical text must rank first");
