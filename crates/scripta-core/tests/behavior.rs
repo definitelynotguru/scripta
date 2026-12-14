@@ -6021,3 +6021,36 @@ fn entry_name_validation_matches_upstream_taxonomy() {
         "A folder with this name already exists at this level."
     );
 }
+
+#[test]
+fn drawing_file_viewport_matches_upstream_legacy_reader() {
+    // zoom as plain number
+    let content = r#"{"type":"excalidraw","appState":{"scrollX":10.5,"scrollY":-3.0,"zoom":1.5}}"#;
+    assert_eq!(
+        scripta_core::drawing_file_viewport(content),
+        Some((10.5, -3.0, 1.5))
+    );
+    // zoom as {value} object (excalidraw's runtime shape)
+    let content = r#"{"appState":{"scrollX":1.0,"scrollY":2.0,"zoom":{"value":2.0}}}"#;
+    assert_eq!(
+        scripta_core::drawing_file_viewport(content),
+        Some((1.0, 2.0, 2.0))
+    );
+    // missing zoom defaults to 1; non-positive zoom corrected to 1
+    let content = r#"{"appState":{"scrollX":1.0,"scrollY":2.0}}"#;
+    assert_eq!(
+        scripta_core::drawing_file_viewport(content),
+        Some((1.0, 2.0, 1.0))
+    );
+    let content = r#"{"appState":{"scrollX":1.0,"scrollY":2.0,"zoom":0}}"#;
+    assert_eq!(
+        scripta_core::drawing_file_viewport(content),
+        Some((1.0, 2.0, 1.0))
+    );
+    // missing scrollX/scrollY or malformed content yields nothing
+    assert_eq!(scripta_core::drawing_file_viewport(r#"{"appState":{"zoom":1}}"#), None);
+    assert_eq!(scripta_core::drawing_file_viewport("not json"), None);
+    // scripta's own serialized scenes carry no viewport keys
+    let content = scripta_core::empty_drawing_content();
+    assert_eq!(scripta_core::drawing_file_viewport(&content), None);
+}

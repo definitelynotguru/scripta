@@ -1,0 +1,9 @@
+[
+  {"t":0.1,"type":"tap","key":"space-drawings"},
+  {"t":0.4,"type":"tap","key":"drawing-zoom-in"},
+  {"t":0.6,"type":"tap","key":"drawing-zoom-in"},
+  {"t":1.6,"type":"tap","key":"new-drawing"},
+  {"t":2.1,"type":"tap","key":"drawing-zoom-reset"},
+  {"t":2.6,"type":"tap","key":"drawing-Sketch"},
+  {"t":3.4,"type":"mark","name":"done"}
+]

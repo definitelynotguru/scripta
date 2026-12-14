@@ -1689,6 +1689,7 @@ struct PersistedUi {
     selected_http_request: Option<Id>,
     selected_http_folder: Option<Id>,
     selected_drawing: Option<String>,
+    drawing_viewports: std::collections::BTreeMap<String, [f32; 3]>,
     fragment_index: usize,
     sort: Option<ContentSortField>,
     order: Option<ContentSortOrder>,
@@ -2391,6 +2392,9 @@ struct State {
     drawing_move_last: Option<[f32; 2]>,
     drawing_zoom: f32,
     drawing_pan: [f32; 2],
+    drawing_viewports: std::collections::BTreeMap<String, [f32; 3]>,
+    drawing_viewport_dirty_deadline: Option<f64>,
+    drawing_last_flushed_view: (f32, [f32; 2]),
     drawing_pan_last: Option<[f32; 2]>,
     drawing_undo: Vec<(Vec<scripta_core::DrawingStroke>, Vec<scripta_core::DrawingImage>)>,
     drawing_redo: Vec<(Vec<scripta_core::DrawingStroke>, Vec<scripta_core::DrawingImage>)>,
@@ -3139,6 +3143,9 @@ impl State {
             drawing_move_last: None,
             drawing_zoom: 1.0,
             drawing_pan: [0.0, 0.0],
+            drawing_viewports: persisted.drawing_viewports.clone(),
+            drawing_viewport_dirty_deadline: None,
+            drawing_last_flushed_view: (1.0, [0.0, 0.0]),
             drawing_pan_last: None,
             drawing_undo: Vec::new(),
             drawing_redo: Vec::new(),
@@ -3495,6 +3502,7 @@ impl State {
             selected_http_request: self.http_selected,
             selected_http_folder: self.http_selected_folder,
             selected_drawing: self.drawing_selected.clone(),
+            drawing_viewports: self.drawing_viewports.clone(),
             fragment_index: self.fragment_index,
             sort: Some(self.sort),
             order: Some(self.order),
@@ -3758,6 +3766,11 @@ impl State {
             self.save_http_current();
         }
         self.active_space = space;
+        if space == Space::Drawings {
+            // upstream useDrawings init: entering the space reloads the list and
+            // normalizes the active selection before anything renders
+            self.refresh_drawings();
+        }
         self.persist_ui();
     }
 
@@ -8288,6 +8301,27 @@ Current vault context:
 
     fn refresh_drawings(&mut self) {
         self.drawing_items = self.drawings.list().unwrap_or_default();
+        // upstream pruneViewports: stored viewport entries die with their drawing
+        let ids: std::collections::BTreeSet<String> = self
+            .drawing_items
+            .iter()
+            .map(|drawing| drawing.id.clone())
+            .collect();
+        self.drawing_viewports
+            .retain(|id, _| ids.contains(id));
+        // upstream normalizeSelection: an absent or dangling selection falls
+        // back to the first drawing, and the active drawing's content loads
+        let valid = self
+            .drawing_selected
+            .as_deref()
+            .is_some_and(|selected| ids.contains(selected));
+        if !valid {
+            let fallback = self.drawing_items.first().map(|drawing| drawing.id.clone());
+            if fallback != self.drawing_selected {
+                self.drawing_selected = fallback;
+                self.load_drawing();
+            }
+        }
     }
 
     fn load_drawing(&mut self) {
@@ -8306,6 +8340,27 @@ Current vault context:
         self.drawing_current.clear();
         self.drawing_dirty = false;
         self.drawing_dirty_deadline = None;
+        // upstream drawings.viewport restore, falling back to the scene file's
+        // legacy appState viewport (readLegacyFileViewport) exactly like massCode
+        let viewport = self
+            .drawing_selected
+            .as_deref()
+            .and_then(|id| self.drawing_viewports.get(id).copied())
+            .map(|stored| (stored[0], stored[1], stored[2]))
+            .or_else(|| {
+                content
+                    .as_deref()
+                    .and_then(scripta_core::drawing_file_viewport)
+            });
+        if let Some((scroll_x, scroll_y, zoom)) = viewport {
+            self.drawing_zoom = zoom;
+            self.drawing_pan = [scroll_x * zoom, scroll_y * zoom];
+        } else {
+            self.drawing_zoom = 1.0;
+            self.drawing_pan = [0.0, 0.0];
+        }
+        self.drawing_last_flushed_view = (self.drawing_zoom, self.drawing_pan);
+        self.drawing_viewport_dirty_deadline = None;
     }
 
     fn new_drawing(&mut self) {
@@ -8321,12 +8376,30 @@ Current vault context:
         }
     }
 
+    // upstream flushes the pending viewport save on canvas unmount; scripta's
+    // switch point is select_drawing, so the outgoing drawing keeps its pan/zoom
+    fn flush_drawing_viewport(&mut self) {
+        if self.drawing_viewport_dirty_deadline.is_none() {
+            return;
+        }
+        self.drawing_viewport_dirty_deadline = None;
+        if let Some(id) = self.drawing_selected.clone() {
+            let zoom = self.drawing_zoom.max(0.01);
+            self.drawing_viewports.insert(
+                id,
+                [self.drawing_pan[0] / zoom, self.drawing_pan[1] / zoom, self.drawing_zoom],
+            );
+            self.persist_ui();
+        }
+    }
+
     fn select_drawing(&mut self, id: String) {
         self.drawing_text_input.replace_text("");
         self.drawing_text_position = None;
         if self.drawing_dirty {
             self.save_drawing_current();
         }
+        self.flush_drawing_viewport();
         self.drawing_selected = Some(id);
         self.load_drawing();
         self.persist_ui();
@@ -38850,6 +38923,9 @@ fn note_link_modifiers(s: &mut State, mods: rune::Mods, tx: &mut Tx) {
 }
 
 fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
+    if std::env::var_os("SCRIPTA_DEBUG_VIEWPORT").is_some() {
+        eprintln!("poll tick {clock}");
+    }
     if !s.window_size_restored {
         s.window_size_restored = true;
         if let Some((width, height)) = s.restore_window_size
@@ -38868,6 +38944,31 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         // placement-only changes persist within a second rather than waiting
         // for the next user action, upstream's close-time save made continuous
         s.persist_ui();
+    }
+    // upstream's 500ms-debounced drawings.viewport persistence: pan/zoom changes
+    // on the active drawing start the debounce, flushed in upstream semantics
+    // (scrollX/scrollY scene offsets) so vault-adjacent state interchanges cleanly
+    let current_view = (s.drawing_zoom, s.drawing_pan);
+    if std::env::var_os("SCRIPTA_DEBUG_VIEWPORT").is_some() && s.drawing_zoom != 1.0 {
+        eprintln!("view check zoom={} flushed={} selected={:?}", s.drawing_zoom, s.drawing_last_flushed_view.0, s.drawing_selected);
+    }
+    if current_view != s.drawing_last_flushed_view {
+        s.drawing_last_flushed_view = current_view;
+        if s.drawing_selected.is_some() {
+            if std::env::var_os("SCRIPTA_DEBUG_VIEWPORT").is_some() {
+                eprintln!("viewport change detected at {clock} zoom={}", s.drawing_zoom);
+            }
+            s.drawing_viewport_dirty_deadline = Some(clock + 0.5);
+            tx.wake_at(clock + 0.55);
+        }
+    }
+    if let Some(deadline) = s.drawing_viewport_dirty_deadline
+        && clock >= deadline
+    {
+        if std::env::var_os("SCRIPTA_DEBUG_VIEWPORT").is_some() {
+            eprintln!("viewport flush at {clock} zoom={} selected={:?}", s.drawing_zoom, s.drawing_selected);
+        }
+        s.flush_drawing_viewport();
     }
     s.toasts.retain(|toast| toast.expires_at_ms > app_now_ms());
     if clock >= s.watch_next_check {

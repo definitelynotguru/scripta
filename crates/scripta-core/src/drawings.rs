@@ -864,3 +864,24 @@ fn sanitize_drawing_name(name: &str) -> String {
         name.into()
     }
 }
+
+/// Upstream `readLegacyFileViewport` in excalidrawHost.ts: viewport recovery from
+/// the scene file's appState for drawings last edited by older massCode versions.
+/// Returns `(scrollX, scrollY, zoom)` in upstream semantics.
+#[must_use]
+pub fn drawing_file_viewport(content: &str) -> Option<(f32, f32, f32)> {
+    let data: serde_json::Value = serde_json::from_str(content).ok()?;
+    let app_state = data.get("appState")?;
+    let scroll_x = app_state.get("scrollX")?.as_f64()? as f32;
+    let scroll_y = app_state.get("scrollY")?.as_f64()? as f32;
+    let zoom = match app_state.get("zoom") {
+        Some(serde_json::Value::Number(number)) => number.as_f64().unwrap_or(1.0) as f32,
+        Some(serde_json::Value::Object(object)) => object
+            .get("value")
+            .and_then(|value| value.as_f64())
+            .unwrap_or(1.0) as f32,
+        _ => 1.0,
+    };
+    let zoom = if zoom > 0.0 { zoom } else { 1.0 };
+    Some((scroll_x, scroll_y, zoom))
+}
