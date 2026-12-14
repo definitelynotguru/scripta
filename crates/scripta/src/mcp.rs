@@ -1905,10 +1905,28 @@ fn tool_preview_http_request(root: &PathBuf, args: &Value) -> Value {
     }))
 }
 
+static MCP_HTTP_EXECUTION_BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 fn tool_execute_http_request(root: &PathBuf, args: &Value) -> Value {
     let Some(id) = get_id(args, "id") else {
         return invalid_input("id is required");
     };
+    // upstream beginHttpExecution: one HTTP execution at a time across the app
+    if MCP_HTTP_EXECUTION_BUSY.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return failure(
+            "HTTP_REQUEST_RUNNING",
+            "Another HTTP request or collection run is in progress.",
+            false,
+            json!({}),
+        );
+    }
+    let result = tool_execute_http_request_inner(root, args, id);
+    MCP_HTTP_EXECUTION_BUSY.store(false, std::sync::atomic::Ordering::SeqCst);
+    result
+}
+
+fn tool_execute_http_request_inner(root: &PathBuf, args: &Value, id: u64) -> Value {
+    let _ = args;
     let Ok((_, _, mut http)) = open_vaults(root) else {
         return storage_failure("STORAGE_ERROR");
     };
@@ -1929,73 +1947,47 @@ fn tool_execute_http_request(root: &PathBuf, args: &Value) -> Value {
             json!({}),
         );
     }
-    // upstream caps MCP execution at 60 seconds and response bodies at 256 KiB
-    // regardless of the saved transport configuration
-    let mut request = request;
-    let mut runtime = request
-        .runtime
-        .clone()
-        .unwrap_or_else(|| serde_yaml::Value::Mapping(serde_yaml::Mapping::new()));
-    if !runtime.is_mapping() {
-        runtime = serde_yaml::Value::Mapping(serde_yaml::Mapping::new());
+    let (response, script_runs) =
+        crate::mcp_execute_http_scripted(root, &mut http, request, 60_000, CONTENT_LIMIT as u64);
+    let errored = response.error.is_some();
+    let scripts: Vec<Value> = script_runs
+        .iter()
+        .map(|(label, execution)| {
+            json!({
+                "label": label,
+                "error": execution.error,
+                "tests": execution.tests.iter().map(|test| json!({
+                    "name": test.name,
+                    "ok": test.ok,
+                })).collect::<Vec<_>>(),
+                "logs": execution.logs,
+                "variables": execution.variables.keys().collect::<Vec<_>>(),
+            })
+        })
+        .collect();
+    let mut value = json!({
+        "type": "http_request",
+        "id": id,
+        "status": response.status,
+        "headers": response.headers,
+        "body": response.body,
+        "bodyKind": response.body_kind,
+        "truncated": response.truncated,
+        "error": response.error,
+        "scripts": scripts,
+        "historyId": Value::Null,
+    });
+    if errored {
+        let mut result = tool_result(value);
+        result.as_object_mut().map(|map| map.insert("isError".into(), json!(true)));
+        return result;
     }
-    let mut transport = runtime
-        .get("transport")
-        .cloned()
-        .filter(|value| value.is_mapping())
-        .unwrap_or_else(|| serde_yaml::Value::Mapping(serde_yaml::Mapping::new()));
-    if let serde_yaml::Value::Mapping(map) = &mut transport {
-        let existing_timeout = map
-            .get(serde_yaml::Value::String("timeoutMs".into()))
-            .and_then(|value| value.as_u64())
-            .unwrap_or(30_000);
-        map.insert(
-            serde_yaml::Value::String("timeoutMs".into()),
-            serde_yaml::Value::Number(existing_timeout.min(60_000).into()),
-        );
-        map.insert(
-            serde_yaml::Value::String("maxResponseBytes".into()),
-            serde_yaml::Value::Number((CONTENT_LIMIT as u64).into()),
-        );
-    }
-    if let serde_yaml::Value::Mapping(map) = &mut runtime {
-        map.insert(serde_yaml::Value::String("transport".into()), transport);
-    }
-    request.runtime = Some(runtime);
-    let runtime_override = request.runtime.clone();
-    match http.execute_request_with_runtime(id, runtime_override) {
-        Ok(response) => {
-            let errored = response.error.is_some();
-            let mut value = json!({
-                "type": "http_request",
-                "id": id,
-                "status": response.status,
-                "headers": response.headers,
-                "body": response.body,
-                "bodyKind": response.body_kind,
-                "truncated": response.truncated,
-                "error": response.error,
-                "historyId": Value::Null,
-            });
-            if errored {
-                let mut result = tool_result(value);
-                result.as_object_mut().map(|map| map.insert("isError".into(), json!(true)));
-                return result;
-            }
-            value.as_object_mut().map(|map| {
-                if let Some(latest) = http.history_entries(id).first() {
-                    map.insert("historyId".into(), json!(latest.id));
-                }
-            });
-            tool_result(value)
+    value.as_object_mut().map(|map| {
+        if let Some(latest) = http.history_entries(id).first() {
+            map.insert("historyId".into(), json!(latest.id));
         }
-        Err(_) => failure(
-            "HTTP_EXECUTION_FAILED",
-            "Execution did not complete normally. The server may have processed the request. Inspect HTTP history; do not resend automatically.",
-            false,
-            json!({ "type": "http_request", "id": id }),
-        ),
-    }
+    });
+    tool_result(value)
 }
 
 fn tool_list_http_history(root: &PathBuf, args: &Value) -> Value {

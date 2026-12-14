@@ -1810,6 +1810,204 @@ struct HttpExecutionInput {
     sse: Option<Arc<scripta_core::SseStreamState>>,
 }
 
+/// MCP `execute_http_request` pipeline mirroring the interactive send path:
+/// collection inheritance + runtime merge, transport caps, environment secrets,
+/// trusted-script execution with destination protection, session commits,
+/// redacted history recording. Scripts never gain trust through MCP — upstream's
+/// exact "does not grant script trust" semantics: grants must pre-exist.
+fn mcp_execute_http_scripted(
+    root: &std::path::Path,
+    http: &mut scripta_core::HttpVault,
+    mut request: HttpRequest,
+    timeout_cap_ms: u64,
+    response_cap_bytes: u64,
+) -> (
+    HttpResponseSnapshot,
+    Vec<(String, http_scripts::HttpScriptExecution)>,
+) {
+    let collection = http.resolve_collection(request.folder_id).ok().flatten();
+    let config = collection
+        .as_ref()
+        .and_then(|collection| collection.config.clone());
+    scripta_core::apply_http_collection(&mut request, config.as_ref());
+    request.runtime = scripta_core::merge_http_collection_runtime(
+        request.runtime.as_ref(),
+        config.as_ref().and_then(|config| config.runtime.as_ref()),
+    );
+    // MCP transport caps overlay, never persisted
+    let mut runtime = request
+        .runtime
+        .clone()
+        .filter(|value| value.is_mapping())
+        .unwrap_or_else(|| serde_yaml::Value::Mapping(serde_yaml::Mapping::new()));
+    if let serde_yaml::Value::Mapping(map) = &mut runtime {
+        let mut transport = map
+            .get(serde_yaml::Value::String("transport".into()))
+            .cloned()
+            .filter(|value| value.is_mapping())
+            .unwrap_or_else(|| serde_yaml::Value::Mapping(serde_yaml::Mapping::new()));
+        if let serde_yaml::Value::Mapping(transport_map) = &mut transport {
+            let existing = transport_map
+                .get(serde_yaml::Value::String("timeoutMs".into()))
+                .and_then(|value| value.as_u64())
+                .unwrap_or(30_000);
+            transport_map.insert(
+                serde_yaml::Value::String("timeoutMs".into()),
+                serde_yaml::Value::Number(existing.min(timeout_cap_ms).into()),
+            );
+            transport_map.insert(
+                serde_yaml::Value::String("maxResponseBytes".into()),
+                serde_yaml::Value::Number(response_cap_bytes.into()),
+            );
+        }
+        map.insert(serde_yaml::Value::String("transport".into()), transport);
+    }
+    request.runtime = Some(runtime);
+
+    // environment variables plus keyring-resolved secrets
+    let mut environment = http
+        .environments()
+        .iter()
+        .find(|environment| Some(environment.id) == http.active_environment_id())
+        .map(|environment| environment.variables.clone())
+        .unwrap_or_default();
+    let canonical_root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    if let Some(active) = http
+        .environments()
+        .iter()
+        .find(|environment| Some(environment.id) == http.active_environment_id())
+    {
+        let service = format!(
+            "scripta-http-secrets-{}",
+            State::sha256_text(&canonical_root.display().to_string())
+        );
+        let storage = active
+            .secret_storage_id
+            .clone()
+            .unwrap_or_else(|| active.id.to_string());
+        for key in &active.secret_keys {
+            if let Ok(entry) = keyring::Entry::new(&service, &format!("{storage}/{key}")) {
+                if let Ok(value) = entry.get_password() {
+                    environment.insert(key.clone(), value);
+                }
+            }
+        }
+    }
+    let collection_variables = scripta_core::http_collection_variables(config.as_ref());
+    let mut variables = collection_variables.clone();
+    variables.extend(environment.clone());
+
+    let mut subjects = Vec::new();
+    if let Some(collection) = &collection {
+        for scope in &collection.scopes {
+            if let Some(config) = &scope.config {
+                subjects.push((
+                    "collection".to_string(),
+                    scope.id,
+                    scope.created_at,
+                    scripta_core::read_http_runtime_scripts(config.runtime.as_ref()),
+                ));
+            }
+        }
+    }
+    subjects.push((
+        "request".to_string(),
+        request.id,
+        request.created_at,
+        scripta_core::read_http_runtime_scripts(request.runtime.as_ref()),
+    ));
+
+    let grants = std::fs::read_to_string(
+        std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("."))
+            .join(".config/scripta/http-script-trust.json"),
+    )
+    .ok()
+    .and_then(|text| serde_json::from_str::<BTreeMap<String, String>>(&text).ok())
+    .unwrap_or_default();
+    let trusted = subjects.iter().all(|(subject, id, created_at, scripts)| {
+        if scripts.0.trim().is_empty() && scripts.1.trim().is_empty() {
+            return true;
+        }
+        let digest =
+            State::sha256_text(&serde_json::to_string(scripts).unwrap_or_else(|_| "[]".into()));
+        let key = State::sha256_text(&format!(
+            "masscode-script-trust:{}:{subject}:{id}:{created_at}",
+            canonical_root.display()
+        ));
+        grants.get(&key) == Some(&digest)
+    });
+
+    let cookie_scope = root.to_string_lossy().into_owned();
+    let cookies_enabled =
+        scripta_core::http_cookies_enabled(&cookie_scope, &request.id.to_string());
+    let post_response_order = config
+        .as_ref()
+        .and_then(|config| config.post_response_order.clone())
+        .unwrap_or_else(|| "child-first".into());
+    let input = HttpExecutionInput {
+        request: request.clone(),
+        cookie_scope,
+        cookies_enabled,
+        variables,
+        environment,
+        collection_variables,
+        subjects: subjects
+            .into_iter()
+            .map(|(source, _, _, scripts)| (source, scripts))
+            .collect(),
+        trusted,
+        cancel: None,
+        post_response_order,
+        sse: None,
+    };
+    let ((response, final_url, duration_ms), evaluation, script_runs, _) = execute_http_job(input);
+
+    // history with upstream's redaction, then session commits when scripts succeeded
+    let secret_values = http
+        .environments()
+        .iter()
+        .find(|environment| Some(environment.id) == http.active_environment_id())
+        .map(|environment| {
+            let service = format!(
+                "scripta-http-secrets-{}",
+                State::sha256_text(&canonical_root.display().to_string())
+            );
+            let storage = environment
+                .secret_storage_id
+                .clone()
+                .unwrap_or_else(|| environment.id.to_string());
+            environment
+                .secret_keys
+                .iter()
+                .filter_map(|key| {
+                    keyring::Entry::new(&service, &format!("{storage}/{key}"))
+                        .ok()
+                        .and_then(|entry| entry.get_password().ok())
+                })
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    let mut history_request = request.clone();
+    let mut history_url = final_url.clone();
+    State::redact_http_request_snapshot(&mut history_request, &mut history_url, &secret_values);
+    history_request.url = history_url;
+    let mut history_response = response.clone();
+    State::redact_http_response_snapshot(&mut history_response, &secret_values);
+    let error = response.error.clone();
+    let _ = http.record_history(&history_request, &history_response, duration_ms, error);
+    if http_script_runs_succeeded(&script_runs) {
+        http.commit_session_values(evaluation.values.clone());
+        let mut writes = BTreeMap::new();
+        for (_, execution) in &script_runs {
+            writes.extend(execution.variables.clone());
+        }
+        http.commit_session_write_values(writes);
+    }
+    (response, script_runs)
+}
+
 fn execute_http_job(
     input: HttpExecutionInput,
 ) -> (
