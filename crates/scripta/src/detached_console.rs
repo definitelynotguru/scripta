@@ -22,6 +22,7 @@ pub struct HttpConsoleEntry {
     pub details: String,
     pub status: Option<u16>,
     pub duration_ms: Option<u64>,
+    pub pending: bool,
 }
 
 pub struct HttpConsoleShared {
@@ -43,10 +44,25 @@ pub fn append_console_entry(
     details: String,
     status: Option<u16>,
     duration_ms: Option<u64>,
-) {
+) -> u64 {
+    append_console_entry_pending(level, kind, message, details, status, duration_ms, false)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn append_console_entry_pending(
+    level: &str,
+    kind: &str,
+    message: String,
+    details: String,
+    status: Option<u16>,
+    duration_ms: Option<u64>,
+    pending: bool,
+) -> u64 {
+    let mut assigned = 0;
     if let Ok(mut shared) = HTTP_CONSOLE_SHARED.lock() {
         let id = shared.next_id;
         shared.next_id += 1;
+        assigned = id;
         shared.entries.push(HttpConsoleEntry {
             id,
             level: level.to_owned(),
@@ -55,12 +71,24 @@ pub fn append_console_entry(
             details,
             status,
             duration_ms,
+            pending,
         });
         // upstream's ring retention cap
         if shared.entries.len() > 200 {
             let excess = shared.entries.len() - 200;
             shared.entries.drain(0..excess);
         }
+    }
+    assigned
+}
+
+// upstream updates network entries in place: pending at request start, then
+// status/duration/details filled when the response arrives
+pub fn update_console_entry(id: u64, mutate: impl FnOnce(&mut HttpConsoleEntry)) {
+    if let Ok(mut shared) = HTTP_CONSOLE_SHARED.lock()
+        && let Some(entry) = shared.entries.iter_mut().find(|entry| entry.id == id)
+    {
+        mutate(entry);
     }
 }
 
@@ -156,6 +184,13 @@ pub fn shared_console_view(s: &State, _cx: &mut rune::Cx<State>) -> El {
                     .grow(1.0)
                     .truncate(),
             );
+        if entry.pending {
+            row_content = row_content.child(
+                text("pending")
+                    .font(type_::LABEL.mono())
+                    .color(rgb(218, 165, 72)),
+            );
+        }
         if let Some(status) = entry.status {
             row_content = row_content.child(
                 text(status.to_string())

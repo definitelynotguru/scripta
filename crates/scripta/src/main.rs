@@ -7,7 +7,7 @@ mod api;
 mod folder_icon_catalog;
 mod detached_console;
 mod picker;
-use detached_console::{append_console_entry, clear_console_entries, console_entries};
+use detached_console::{append_console_entry, append_console_entry_pending, clear_console_entries, console_entries, update_console_entry};
 mod mcp;
 mod http_scripts;
 mod icons;
@@ -2274,6 +2274,7 @@ struct State {
     http_devtools_tab: u8,
     http_console_selected: Option<u64>,
     me: Option<rune::AppHandle<State>>,
+    http_pending_console_entry: Option<u64>,
     detached_console_open_count: u64,
     detached_console_filter: TextEdit,
     detached_console_selected: Option<u64>,
@@ -3000,6 +3001,7 @@ impl State {
             http_devtools_tab: 0,
             http_console_selected: None,
             me: None,
+            http_pending_console_entry: None,
             detached_console_open_count: 0,
             detached_console_filter: TextEdit::new(""),
             detached_console_selected: None,
@@ -10665,19 +10667,34 @@ Current vault context:
         if !final_url.is_empty() || response.status.is_some() || response.error.is_some() {
             let failed =
                 response.error.is_some() || response.status.is_none_or(|status| status >= 400);
-            self.append_http_console_entry(
-                if failed { "error" } else { "info" },
-                "network",
-                format!("{} {}", request.method, final_url),
-                format!(
-                    "status: {}
+            let level = if failed { "error" } else { "info" }.to_owned();
+            let details = format!(
+                "status: {}
 error: {}",
-                    response.status.unwrap_or(0),
-                    response.error.as_deref().unwrap_or("none")
-                ),
-                response.status,
-                Some(duration_ms),
+                response.status.unwrap_or(0),
+                response.error.as_deref().unwrap_or("none")
             );
+            let status = response.status;
+            if let Some(pending_id) = self.http_pending_console_entry.take() {
+                // the pending row flips to its final state in place, upstream's
+                // pending:false update
+                update_console_entry(pending_id, move |entry| {
+                    entry.pending = false;
+                    entry.level = level;
+                    entry.details = details;
+                    entry.status = status;
+                    entry.duration_ms = Some(duration_ms);
+                });
+            } else {
+                self.append_http_console_entry(
+                    if failed { "error" } else { "info" },
+                    "network",
+                    format!("{} {}", request.method, final_url),
+                    details,
+                    response.status,
+                    Some(duration_ms),
+                );
+            }
         }
         for (phase, execution) in script_runs {
             for log in &execution.logs {
@@ -12151,6 +12168,18 @@ log: {log}"
         self.http_cancel = Some(cancel.clone());
         // upstream increments the sent counter as the execution starts
         self.donation_sent();
+        // upstream's network capture: the console entry appears the moment the
+        // wire request starts (pending), then updates in place on completion
+        let pending_entry = append_console_entry_pending(
+            "log",
+            "network",
+            format!("{} {}", effective_request.method, effective_request.url),
+            String::new(),
+            None,
+            None,
+            true,
+        );
+        self.http_pending_console_entry = (pending_entry != 0).then_some(pending_entry);
         let (sender, receiver) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let request = effective_request.clone();
@@ -27720,6 +27749,13 @@ fn http_devtools_panel(s: &State) -> El {
                         .grow(1.0)
                         .truncate(),
                 );
+            if entry.pending {
+                row_content = row_content.child(
+                    text("pending")
+                        .font(type_::LABEL.mono())
+                        .color(rgb(218, 165, 72)),
+                );
+            }
             if let Some(status) = entry.status {
                 row_content = row_content.child(
                     text(status.to_string())
