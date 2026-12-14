@@ -8,9 +8,58 @@ FLOW_VAULTS; flows known-stale from demo vault drift are in KNOWN_STALE with
 the reason, so the report separates regressions from rotten fixtures.
 """
 import concurrent.futures
+
+
+def ensure_sse_server():
+    """http-sse-flow.json needs a live SSE server on 127.0.0.1:8471."""
+    import socket, subprocess, sys
+    probe = socket.socket()
+    try:
+        probe.connect(("127.0.0.1", 8471))
+        probe.close()
+        return None
+    except OSError:
+        pass
+    server = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "fixtures", "sse_server.py")
+    proc = subprocess.Popen(
+        [sys.executable, server],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    for _ in range(40):
+        try:
+            probe = socket.socket()
+            probe.connect(("127.0.0.1", 8471))
+            probe.close()
+            break
+        except OSError:
+            time.sleep(0.25)
+    return proc
+
+def ensure_fixture_assets():
+    """Some fixtures paste /tmp/test-paste.png; recreate it when missing."""
+    import struct, zlib
+    path = "/tmp/test-paste.png"
+    if os.path.exists(path):
+        return
+    w, h = 40, 30
+    raw = b"".join(b"\x00" + bytes([200, 60, 60]) * w for _ in range(h))
+    def chunk(tag, data):
+        c = tag + data
+        return struct.pack(">I", len(data)) + c + struct.pack(">I", zlib.crc32(c))
+    png = (b"\x89PNG\r\n\x1a\n"
+           + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+           + chunk(b"IDAT", zlib.compress(raw))
+           + chunk(b"IEND", b""))
+    with open(path, "wb") as fh:
+        fh.write(png)
+
+
 import json
 import os
 import shutil
+import time
 import subprocess
 import sys
 import tempfile
@@ -132,6 +181,9 @@ def main() -> int:
             print(f"  {flow}: {KNOWN_STALE[flow]}")
     return 1 if fresh_fail else 0
 
+
+ensure_fixture_assets()
+ensure_sse_server()
 
 if __name__ == "__main__":
     sys.exit(main())
