@@ -96,8 +96,39 @@ fn storage_failure(code: &str) -> Value {
             false,
             json!({}),
         ),
+        hydration @ ("VAULT_HYDRATING" | "CLOUD_FILE_NOT_DOWNLOADED") => failure(
+            hydration,
+            "Content is not locally available yet. Retry after download completes.",
+            true,
+            json!({}),
+        ),
+        "HISTORY_SNAPSHOT_UNAVAILABLE" => failure(
+            "HISTORY_SNAPSHOT_UNAVAILABLE",
+            "The saved history snapshot is unavailable. Inspect history in massCode.",
+            false,
+            json!({}),
+        ),
+        "UNSUPPORTED_BODY_TYPE" => failure(
+            "UNSUPPORTED_BODY_TYPE",
+            "Set a supported text bodyType before changing this request body.",
+            false,
+            json!({}),
+        ),
+        "HTTP_RUNTIME_UNAVAILABLE" => failure(
+            "HTTP_RUNTIME_UNAVAILABLE",
+            "Resolve the saved runtime configuration in massCode before previewing.",
+            false,
+            json!({}),
+        ),
+        "CONFLICT" => failure(
+            "CONFLICT",
+            "The request changed. Read it again and reconcile your changes before retrying.",
+            false,
+            json!({}),
+        ),
         "NAME_CONFLICT" => failure("NAME_CONFLICT", "An item with this name already exists.", false, json!({})),
         "INVALID_NAME" => failure("INVALID_NAME", "The item name is invalid.", false, json!({})),
+        "RESERVED_NAME" => failure("RESERVED_NAME", "This folder name is reserved by massCode.", false, json!({})),
         _ => failure("STORAGE_ERROR", "The storage operation failed.", false, json!({})),
     }
 }

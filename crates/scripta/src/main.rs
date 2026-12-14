@@ -9607,6 +9607,25 @@ Current vault context:
                     if let (Some(corner), Some(index)) =
                         (self.drawing_resize_corner, self.drawing_selected_image)
                     {
+                        // resize operates in the image's unrotated frame: the pointer
+                        // inverse-rotates about the center exactly like the hit-test probe
+                        let (canvas_x, canvas_y) = {
+                            let image = &self.drawing_images[index];
+                            if image.angle != 0.0 {
+                                let center = [
+                                    image.x + image.width / 2.0,
+                                    image.y + image.height / 2.0,
+                                ];
+                                let rotated = scripta_core::rotate_point(
+                                    [canvas_x, canvas_y],
+                                    center,
+                                    -image.angle,
+                                );
+                                (rotated[0], rotated[1])
+                            } else {
+                                (canvas_x, canvas_y)
+                            }
+                        };
                         if let Some(image) = self.drawing_images.get_mut(index) {
                             // the opposite corner anchors; the dragged corner follows the cursor,
                             // clamped to a minimum extent so the image never inverts or vanishes
@@ -41269,7 +41288,19 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
                 let manual = s.update_manual;
                 match &result {
                     UpdateCheckResult::Available { version, .. } => {
-                        s.status = format!("Scripta {version} is available — see Settings → About");
+                        // upstream notifications.lastNotifiedUpdateVersion: automatic
+                        // checks surface each version once, manual checks always surface
+                        let already_notified =
+                            s.preferences.preferences().last_notified_update_version == *version;
+                        if manual || !already_notified {
+                            s.status = format!("Scripta {version} is available — see Settings → About");
+                        }
+                        if !manual && !already_notified {
+                            let version = version.clone();
+                            s.update_preferences(|preferences| {
+                                preferences.last_notified_update_version = version;
+                            });
+                        }
                     }
                     UpdateCheckResult::UpToDate if manual => {
                         s.status = format!("You're up to date (v{})", env!("CARGO_PKG_VERSION"));

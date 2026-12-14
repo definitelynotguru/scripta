@@ -48,6 +48,10 @@ pub struct AppPreferences {
     pub api_mcp_allow_edits: bool,
     pub theme: String,
     pub updates_auto_check: bool,
+    /// massCode `notifications.lastNotifiedUpdateVersion`: automatic checks report
+    /// each available version once, manual checks always report.
+    #[serde(default)]
+    pub last_notified_update_version: String,
     pub semantic_search_enabled: bool,
     /// massCode `appearance.communityTheme`; empty means the built-in palette.
     pub community_theme: String,
@@ -116,6 +120,7 @@ impl Default for AppPreferences {
             api_mcp_allow_edits: false,
             theme: "auto".into(),
             updates_auto_check: true,
+            last_notified_update_version: String::new(),
             semantic_search_enabled: false,
             community_theme: String::new(),
             light_theme: String::new(),
