@@ -17,8 +17,8 @@ all = "warn"
 pedantic = "warn"
 
 [patch.crates-io]
-winit = { git = "https://github.com/anomalyco/rune", rev = "146d838c4723f4142387259acd62e7b4685de797" }
-sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "146d838c4723f4142387259acd62e7b4685de797" }
-parley_engine = { git = "https://github.com/anomalyco/rune", rev = "146d838c4723f4142387259acd62e7b4685de797" }
-wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "146d838c4723f4142387259acd62e7b4685de797" }
-naga = { git = "https://github.com/anomalyco/rune", rev = "146d838c4723f4142387259acd62e7b4685de797" }
+winit = { git = "https://github.com/anomalyco/rune", rev = "9dedebacefad9af1f7e57e785f51ef8d9f80c915" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "9dedebacefad9af1f7e57e785f51ef8d9f80c915" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "9dedebacefad9af1f7e57e785f51ef8d9f80c915" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "9dedebacefad9af1f7e57e785f51ef8d9f80c915" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "9dedebacefad9af1f7e57e785f51ef8d9f80c915" }

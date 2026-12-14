@@ -127,8 +127,11 @@ def run_flow(flow: str) -> tuple[str, bool, str]:
             return flow, False, f"missing key {detail}"
         if "error" in output.lower() and "script:" in output:
             for line in output.splitlines():
-                if "script:" in line and "error" in line.lower():
-                    return flow, False, line.strip()[:120]
+                stripped = line.strip()
+                # harness errors start with "script:" — substrings like "complex script:"
+                # (ICU4X fallback logging) are not harness errors
+                if stripped.startswith("script:") and "error" in stripped.lower():
+                    return flow, False, stripped[:120]
         passed = "rune-mark done" in output or os.path.exists(os.path.join(tmp, "snap.png"))
         return flow, passed, "" if passed else "no done mark / no snapshot"
     except subprocess.TimeoutExpired:
@@ -142,6 +145,10 @@ def main() -> int:
         print("build the debug binary first: cargo build -p scripta", file=sys.stderr)
         return 2
     flows = sorted(f for f in os.listdir(SCRIPTS) if f.endswith(".json"))
+    # optional positional args limit the run to named fixtures (substring match)
+    names = sys.argv[1:]
+    if names:
+        flows = [f for f in flows if any(n in f for n in names)]
     workers = int(os.environ.get("BATCH_VERIFY_WORKERS", "3"))
     results: list[tuple[str, bool, str]] = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
