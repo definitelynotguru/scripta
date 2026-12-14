@@ -2191,6 +2191,8 @@ struct State {
     http_rename_edit: TextEdit,
     http_last_row_click: Option<(String, f64)>,
     http_folder_panel_open: bool,
+    http_inspector_open: bool,
+    http_inspector_query: TextEdit,
     http_collection_config_edit: TextEdit,
     http_collection_tab: usize,
     http_collection_doc_edit: TextEdit,
@@ -2940,6 +2942,8 @@ impl State {
             http_rename_edit: TextEdit::new(""),
             http_last_row_click: None,
             http_folder_panel_open: false,
+            http_inspector_open: false,
+            http_inspector_query: TextEdit::new(""),
             http_collection_config_edit: TextEdit::new(""),
             http_collection_tab: 0,
             http_collection_doc_edit: TextEdit::new(""),
@@ -3889,6 +3893,106 @@ impl State {
         }
         self.status = format!("Unsupported deep link {url}");
         let _ = tx;
+    }
+
+    /// upstream useHttpVariableInspection layers: folder chain root→leaf with
+    /// collection/folder scopes, then the active environment (secret values
+    /// masked), then the session layer with all values masked
+    fn http_variable_layers(&self) -> Vec<scripta_core::http_variable_inspection::VariableLayer> {
+        use scripta_core::http_variable_inspection::{VariableLayer, VariableScope};
+        let mut layers = Vec::new();
+        let folder_context = if self.http_folder_panel_open {
+            self.http_selected_folder
+        } else {
+            self.http_selected
+                .and_then(|id| self.http.request(id))
+                .and_then(|request| request.folder_id)
+        };
+        if let Ok(Some(resolution)) = self.http.resolve_collection(folder_context) {
+            for scope in &resolution.scopes {
+                let folder = self.http.folders().iter().find(|folder| folder.id == scope.id);
+                let Some(folder) = folder else { continue };
+                let values = scope
+                    .config
+                    .as_ref()
+                    .map(|config| {
+                        config
+                            .variables
+                            .iter()
+                            .filter(|row| row.enabled != Some(false) && !row.key.trim().is_empty())
+                            .map(|row| (row.key.clone(), row.value.clone()))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                layers.push(VariableLayer {
+                    scope: if folder.parent_id.is_none() {
+                        VariableScope::Collection
+                    } else {
+                        VariableScope::Folder
+                    },
+                    label: folder.name.clone(),
+                    folder_id: Some(folder.id),
+                    values,
+                });
+            }
+        }
+        if let Some(active_id) = self.http.active_environment_id() {
+            if let Some(environment) = self.http.environments().iter().find(|env| env.id == active_id) {
+                let values = environment
+                    .variables
+                    .iter()
+                    .map(|(key, value)| {
+                        let value = if environment.secret_keys.contains(key) {
+                            "••••••".to_string()
+                        } else {
+                            value.clone()
+                        };
+                        (key.clone(), value)
+                    })
+                    .collect();
+                layers.push(VariableLayer {
+                    scope: VariableScope::Environment,
+                    label: environment.name.clone(),
+                    folder_id: None,
+                    values,
+                });
+            }
+        }
+        layers.push(VariableLayer {
+            scope: VariableScope::Session,
+            label: "Session".into(),
+            folder_id: None,
+            // upstream masks every session value in the inspector
+            values: self
+                .http
+                .session_variables()
+                .keys()
+                .map(|key| (key.clone(), "••••••".to_string()))
+                .collect(),
+        });
+        layers
+    }
+
+    /// upstream useHttpVariableInspection used: `{{variable}}` references across
+    /// the draft url/body, enabled header/query values, text form values and
+    /// auth credential fields
+    fn http_used_variables(&self) -> Vec<String> {
+        let mut inputs: Vec<String> = vec![
+            self.http_url_edit.text.clone(),
+            self.http_body_edit.text.clone(),
+            self.http_auth_token_edit.text.clone(),
+            self.http_auth_username_edit.text.clone(),
+            self.http_auth_password_edit.text.clone(),
+        ];
+        for kind in [HttpTableKind::Params, HttpTableKind::Headers, HttpTableKind::FormData] {
+            for entry in self.http_table_entries(kind) {
+                if entry.enabled != Some(false) {
+                    inputs.push(entry.value.clone());
+                }
+            }
+        }
+        let refs: Vec<&str> = inputs.iter().map(String::as_str).collect();
+        scripta_core::http_variable_inspection::referenced_variables(&refs)
     }
 
     /// upstream useNavigationHistory captureCurrentLocation
@@ -26840,6 +26944,18 @@ fn http_detail(s: &State) -> El {
                 "Move request to trash"
             },
             move |s: &mut State, _: &mut Tx| s.trash_or_restore_http_request(id, !in_trash),
+        ))
+        .child(small_icon_button(
+            "http-inspector-toggle".into(),
+            &icons::BRACES,
+            if s.http_inspector_open {
+                "Close variables inspector"
+            } else {
+                "Open variables inspector"
+            },
+            |s: &mut State, _: &mut Tx| {
+                s.http_inspector_open = !s.http_inspector_open;
+            },
         ));
 
     let param_count = s
@@ -30190,6 +30306,128 @@ fn http_devtools_footer(s: &State) -> El {
         .into()
 }
 
+/// upstream VariablesInspector.vue: the request's referenced variables with
+/// their resolution layers — current value in the winning scope, overridden
+/// values beneath, valueless-but-used rows, search filtering
+fn http_inspector_panel(s: &State) -> El {
+    let layers = s.http_variable_layers();
+    let used = s.http_used_variables();
+    let variables = scripta_core::http_variable_inspection::inspect_variables(&layers, &used);
+    let query = s.http_inspector_query.text.trim().to_lowercase();
+
+    let mut list = col().key("http-inspector-rows").w_full().gap(2.0);
+    let mut shown = 0usize;
+    for variable in &variables {
+        if !query.is_empty() && !variable.name.to_lowercase().contains(&query) {
+            continue;
+        }
+        shown += 1;
+        if shown > 200 {
+            break;
+        }
+        let mut block = col()
+            .key(format!("http-var-{}", variable.name))
+            .w_full()
+            .gap(1.0)
+            .padding(4.0);
+        let mut head = row().w_full().gap(6.0);
+        head = head.child(
+            text(variable.name.clone())
+                .font(type_::LABEL.mono())
+                .color(if variable.used { MC.text } else { MC.faint }),
+        );
+        if variable.used {
+            head = head.child(text("used").font(type_::SECTION).color(MC.accent));
+        }
+        block = block.child(head);
+        match &variable.current {
+            Some(current) => {
+                block = block.child(
+                    text(format!("{} · {}", current.value, current.label))
+                        .font(type_::SECTION.mono())
+                        .color(MC.text),
+                );
+                for overridden in variable.overridden.iter().take(4) {
+                    block = block.child(
+                        text(format!("{} · {} (overridden)", overridden.value, overridden.label))
+                            .font(type_::SECTION.mono())
+                            .color(MC.faint),
+                    );
+                }
+            }
+            None => {
+                block = block.child(
+                    text("not set").font(type_::SECTION).color(MC.faint),
+                );
+            }
+        }
+        list = list.child(block);
+    }
+    if shown == 0 {
+        list = list.child(
+            text(if variables.is_empty() {
+                "No variables in scope".to_string()
+            } else {
+                "No variables match the filter".to_string()
+            })
+            .font(type_::LABEL)
+            .color(MC.faint)
+            .padding(6.0),
+        );
+    }
+
+    let search = text_input(&s.http_inspector_query, type_::BODY)
+        .key("http-inspector-search")
+        .placeholder("Search variables", MC.faint)
+        .single_line()
+        .color(MC.text_strong)
+        .h(26.0)
+        .w_full()
+        .on_edit(|s: &mut State| &mut s.http_inspector_query);
+
+    col()
+        .key("http-inspector")
+        .w(280.0)
+        .h_full()
+        .padding(8.0)
+        .gap(6.0)
+        .child(
+            row()
+                .w_full()
+                .child(
+                    text("Variables")
+                        .font(type_::TITLE)
+                        .color(MC.text_strong),
+                )
+                .child(
+                    row()
+                        .key("http-inspector-close")
+                        .role("button")
+                        .label("Close variables inspector")
+                        .focusable(true)
+                        .size(24.0, 24.0)
+                        .center()
+                        .radius(5.0)
+                        .hover(MC.hover)
+                        .press(MC.selected)
+                        .on_press(|s: &mut State, _: &mut Tx| {
+                            s.http_inspector_open = false;
+                        })
+                        .child(text("×").font(type_::LABEL).color(MC.faint)),
+                ),
+        )
+        .child(search)
+        .child(
+            col()
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .scroll(ScrollSpec::default())
+                .child(list),
+        )
+        .into()
+}
+
 fn http_space(s: &State) -> El {
     let dock: El = if s.http_devtools_open {
         http_devtools_panel(s)
@@ -30213,11 +30451,15 @@ fn http_space(s: &State) -> El {
                     .child(http_sidebar(s))
                     .child(resize_handle("sidebar-resize", true));
             }
-            space.child(if s.http_folder_panel_open {
+            space = space.child(if s.http_folder_panel_open {
                 http_collection_panel(s)
             } else {
                 http_detail(s)
-            })
+            });
+            if s.http_inspector_open {
+                space = space.child(http_inspector_panel(s));
+            }
+            space
         })
         .child(dock)
         .child(http_devtools_footer(s))

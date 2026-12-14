@@ -192,4 +192,5 @@ pub use snippet_import::{
     parse_raycast_snippet_files, parse_snippet_import_files, parse_snippetslab_files,
     parse_vscode_snippet_files, preview_snippet_import, preview_snippet_import_result,
 };
+pub mod http_variable_inspection;
 pub use vault::Vault;

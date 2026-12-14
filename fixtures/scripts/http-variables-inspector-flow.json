@@ -1,0 +1,5 @@
+[
+ {"t":0.3,"type":"tap","key":"space-http"},
+ {"t":1.0,"type":"tap","key":"http-inspector-toggle"},
+ {"t":1.9,"type":"mark","name":"done"}
+]
