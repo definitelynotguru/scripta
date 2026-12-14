@@ -10,6 +10,10 @@ use crate::error::{CoreError, Result};
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct AppPreferences {
+    /// Upstream `storage.vaultPath`: empty means the platform default
+    /// (`~/.local/share/scripta/markdown-vault`).
+    #[serde(default)]
+    pub vault_path: String,
     pub http_timeout_ms: u64,
     pub http_max_redirects: u32,
     pub http_follow_redirects: bool,
@@ -81,6 +85,7 @@ pub struct AppPreferences {
 impl Default for AppPreferences {
     fn default() -> Self {
         Self {
+            vault_path: String::new(),
             http_timeout_ms: 30_000,
             http_max_redirects: 5,
             http_follow_redirects: true,

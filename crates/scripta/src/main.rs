@@ -1634,6 +1634,7 @@ static LATEST_PLACEMENT: std::sync::Mutex<Option<SavedPlacementTuple>> =
 fn default_vault_root() -> PathBuf {
     std::env::var_os("MASSCODE_VAULT")
         .map(PathBuf::from)
+        .or_else(stored_vault_root)
         .or_else(|| {
             std::env::var_os("HOME").map(|home| {
                 PathBuf::from(home)
@@ -1644,6 +1645,22 @@ fn default_vault_root() -> PathBuf {
             })
         })
         .unwrap_or_else(|| PathBuf::from("masscode-vault"))
+}
+
+/// Upstream `storage.vaultPath`: a relocation target chosen in Settings →
+/// Storage persists here and the next launch opens the vault there.
+fn stored_vault_root() -> Option<PathBuf> {
+    let path = std::env::var_os("HOME")
+        .map(PathBuf::from)?
+        .join(".config/scripta/preferences.json");
+    let source = std::fs::read_to_string(path).ok()?;
+    let json: serde_json::Value = serde_json::from_str(&source).ok()?;
+    let value = json.get("vaultPath")?.as_str()?;
+    if value.is_empty() {
+        None
+    } else {
+        Some(PathBuf::from(value))
+    }
 }
 
 fn encode_placement(p: rune::WindowPlacement) -> SavedPlacementTuple {
@@ -1760,6 +1777,9 @@ enum ConfirmAction {
         id: String,
         name: String,
         expected_sha: String,
+    },
+    MoveVault {
+        target: PathBuf,
     },
 }
 
@@ -9349,6 +9369,83 @@ Current vault context:
         request.runtime = Some(serde_yaml::Value::Mapping(runtime));
     }
 
+    /// Upstream moveVaultStorage: pick a target directory, confirm overwrite
+    /// when it is not empty, then move the vault entry-wise and re-root every
+    /// store. Upstream's confirmLeave/HTTP-run guard has no equivalent here —
+    /// scripta's runner inputs are pre-cloned, so a move mid-run cannot corrupt
+    /// in-flight executions.
+    fn start_vault_move(&mut self, tx: &mut Tx) {
+        tx.open_folder(
+            FileDialogOptions {
+                title: "Choose the new vault location".into(),
+                ..FileDialogOptions::default()
+            },
+            move |s: &mut State, result, _: &mut Tx| {
+                let target = match result {
+                    Ok(Some(path)) => Some(path),
+                    Ok(None) => None,
+                    Err(error) => {
+                        s.status = format!("Directory dialog failed: {error}");
+                        return;
+                    }
+                };
+                let Some(target) = target else {
+                    return;
+                };
+                if !scripta_core::move_vault::directory_is_empty(&target) {
+                    s.confirm_action = Some(ConfirmAction::MoveVault { target });
+                } else {
+                    s.perform_vault_move(target);
+                }
+            },
+        );
+    }
+
+    fn perform_vault_move(&mut self, target: PathBuf) {
+        match scripta_core::move_vault::move_vault_contents(&self.root.clone(), &target) {
+            Ok(()) => {
+                self.root = target.clone();
+                self.update_preferences(move |preferences| {
+                    preferences.vault_path = target.display().to_string();
+                });
+                self.reopen_vault_stores();
+                // upstream messages:success.vaultMoved verbatim
+                self.status = "Vault successfully moved.".into();
+                let message = self.status.clone();
+                self.toast(ToastKind::Success, message);
+            }
+            Err(error) => {
+                self.status = error.clone();
+                self.toast(ToastKind::Error, error);
+            }
+        }
+    }
+
+    /// Reopen every vault-backed store after the root changed (vault move),
+    /// mirroring upstream's resetAndReloadVaultData.
+    fn reopen_vault_stores(&mut self) {
+        let root = self.root.clone();
+        if let Ok(vault) = Vault::open(&root) {
+            self.vault = vault;
+        }
+        if let Ok(notes) = NotesVault::open(&root) {
+            self.notes = notes;
+        }
+        if let Ok(http) = scripta_core::HttpVault::open(&root) {
+            self.http = http;
+        }
+        if let Ok(math) = scripta_core::MathNotebook::open(&root) {
+            self.math = math;
+        }
+        if let Ok(drawings) = scripta_core::DrawingsVault::open(&root) {
+            self.drawings = drawings;
+        }
+        self.watch_fingerprint = 0;
+        self.vault_doctor_report = None;
+        self.refresh_visible();
+        self.refresh_note_visible();
+    }
+
     fn open_vault_location(&mut self) {
         let result = if cfg!(target_os = "macos") {
             Command::new("open").arg(&self.root).status()
@@ -15296,6 +15393,10 @@ log: {log}"
                 };
                 ("Overwrite existing theme file?".into(), body)
             }
+            ConfirmAction::MoveVault { .. } => (
+                "Overwrite selected directory?".into(),
+                "The selected directory is not empty. Its contents will be overwritten by the current vault.".into(),
+            ),
             ConfirmAction::UninstallCommunityTheme { name, .. } => (
                 "Delete modified theme file?".into(),
                 format!(
@@ -15339,6 +15440,7 @@ log: {log}"
             ConfirmAction::UninstallCommunityTheme {
                 id, expected_sha, ..
             } => self.uninstall_community_theme(&id, Some(expected_sha)),
+            ConfirmAction::MoveVault { target } => self.perform_vault_move(target),
         }
     }
 
@@ -33255,18 +33357,38 @@ fn settings_space(s: &State) -> El {
             .child(text(s.root.display().to_string()).font(type_::BODY.mono()).color(MC.text))
             .child(
                 row()
-                    .key("settings-open-vault")
-                    .role("button")
-                    .label("Open vault location")
-                    .focusable(true)
-                    .h(30.0)
-                    .px(10.0)
-                    .center()
-                    .radius(4.0)
-                    .fill(MC.hover)
-                    .hover(MC.selected)
-                    .on_press(|s: &mut State, _: &mut Tx| s.open_vault_location())
-                    .child(text("Open location").font(type_::LABEL).color(MC.text)),
+                    .key("settings-vault-location-actions")
+                    .gap(8.0)
+                    .child(
+                        row()
+                            .key("settings-open-vault")
+                            .role("button")
+                            .label("Open vault location")
+                            .focusable(true)
+                            .h(30.0)
+                            .px(10.0)
+                            .center()
+                            .radius(4.0)
+                            .fill(MC.hover)
+                            .hover(MC.selected)
+                            .on_press(|s: &mut State, _: &mut Tx| s.open_vault_location())
+                            .child(text("Open location").font(type_::LABEL).color(MC.text)),
+                    )
+                    .child(
+                        row()
+                            .key("settings-move-vault")
+                            .role("button")
+                            .label("Move the vault to a different directory")
+                            .focusable(true)
+                            .h(30.0)
+                            .px(10.0)
+                            .center()
+                            .radius(4.0)
+                            .fill(MC.hover)
+                            .hover(MC.selected)
+                            .on_press(|s: &mut State, tx: &mut Tx| s.start_vault_move(tx))
+                            .child(text("Move vault").font(type_::LABEL).color(MC.text)),
+                    ),
             )
             .child(
                 row()

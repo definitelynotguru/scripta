@@ -6,6 +6,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod move_vault;
 pub mod community_themes;
 pub mod curl_import;
 pub mod currency;

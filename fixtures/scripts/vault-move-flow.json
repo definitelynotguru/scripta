@@ -1,0 +1,7 @@
+[
+  {"t":0.1,"type":"tap","key":"open-preferences"},
+  {"t":0.3,"type":"tap","key":"settings-section-2"},
+  {"t":0.55,"type":"tap","key":"settings-move-vault"},
+  {"t":0.8,"type":"file-dialog","path":"/tmp/vault-move-flow-target"},
+  {"t":1.6,"type":"mark","name":"done"}
+]

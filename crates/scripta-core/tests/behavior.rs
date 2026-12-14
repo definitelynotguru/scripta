@@ -3321,6 +3321,54 @@ fn vault_doctor_detects_conflicts_duplicates_and_missing_metadata() {
 }
 
 #[test]
+fn move_vault_contents_matches_upstream_semantics() {
+    use scripta_core::move_vault::{directory_is_empty, move_vault_contents};
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("vault");
+    fs::create_dir_all(source.join("code/Folder")).unwrap();
+    fs::write(source.join("code/Folder/Note.md"), "body").unwrap();
+    fs::write(source.join("code/.state.yaml"), "state").unwrap();
+
+    // happy path: entry-wise move into an empty target, source removed when empty
+    let target = temp.path().join("relocated");
+    fs::create_dir_all(&target).unwrap();
+    move_vault_contents(&source, &target).unwrap();
+    assert_eq!(
+        fs::read_to_string(target.join("code/Folder/Note.md")).unwrap(),
+        "body"
+    );
+    assert!(!source.exists(), "empty source should be removed");
+
+    // upstream validation messages verbatim
+    let err = move_vault_contents(&target, &target).unwrap_err();
+    assert_eq!(err, "Cannot move the vault to the current directory.");
+    let nested = target.join("inner");
+    let err = move_vault_contents(&target, &nested).unwrap_err();
+    assert_eq!(err, "Cannot move the vault into a nested directory.");
+    let err = move_vault_contents(&nested.join("x"), &target).unwrap_err();
+    // nested/x does not exist — but the parent-dir check fires first
+    assert_eq!(
+        err,
+        "Cannot move the vault into a parent directory of the current vault."
+    );
+    let err = move_vault_contents(&temp.path().join("missing"), &temp.path().join("other"))
+        .unwrap_err();
+    assert_eq!(err, "Current vault path does not exist.");
+
+    // overwrite: non-empty target entries are replaced
+    let source2 = temp.path().join("vault2");
+    fs::create_dir_all(&source2).unwrap();
+    fs::write(source2.join("file.md"), "new-content").unwrap();
+    let target2 = temp.path().join("target2");
+    fs::create_dir_all(&target2).unwrap();
+    fs::write(target2.join("file.md"), "old-content").unwrap();
+    assert!(!directory_is_empty(&target2));
+    move_vault_contents(&source2, &target2).unwrap();
+    assert_eq!(fs::read_to_string(target2.join("file.md")).unwrap(), "new-content");
+    assert!(directory_is_empty(&temp.path().join("empty-check-not-exist")));
+}
+
+#[test]
 fn vault_doctor_notes_asset_warnings_match_upstream() {
     let temp = tempfile::tempdir().unwrap();
     let notes = temp.path().join("notes");
