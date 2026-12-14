@@ -95,6 +95,16 @@ KNOWN_STALE = {
     # working GPU. The picker itself is verified end-to-end through xvfb+kwin
     # (window maps, typing filters, Enter copies and records usage).
     "picker-flow.json": "needs --desktop compositing with a real GPU; wgpu panics on GPU-less xvfb",
+    # vc-* flows are ad-hoc visual-capture probes written against the master
+    # markdown vault on the original verification machine, not self-contained
+    # fixtures — they cannot pass in the batch's fresh-vault context
+    "vc-http-flow.json": "ad-hoc probe needs the master markdown vault",
+    "vc-http-request-flow.json": "ad-hoc probe needs the master markdown vault",
+    "vc-draw-flow.json": "ad-hoc probe needs the master markdown vault",
+    "vc-math-flow.json": "ad-hoc probe needs the master markdown vault",
+    "vc-prefs-flow.json": "ad-hoc probe needs the master markdown vault",
+    "vc-rust-flow.json": "ad-hoc probe needs the master markdown vault",
+    "vc-tools-flow.json": "ad-hoc probe needs the master markdown vault",
 }
 
 
