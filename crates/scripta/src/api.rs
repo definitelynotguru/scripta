@@ -624,13 +624,49 @@ fn http_folder_tree_json(folders: &[HttpFolder], parent_id: Option<u64>) -> Vec<
         .collect()
 }
 
-fn http_environment_json(environment: &scripta_core::HttpEnvironment) -> serde_json::Value {
+/// Upstream `GET /http-environments` semantics: secret values never leave the
+/// process — secret-keyed variables are stripped from the listing, and
+/// `missingSecretKeys` reports keys with nothing usable in the keyring.
+fn http_environment_json(
+    root: &std::path::Path,
+    environment: &scripta_core::HttpEnvironment,
+) -> serde_json::Value {
+    let variables: serde_json::Map<String, serde_json::Value> = environment
+        .variables
+        .iter()
+        .filter(|(key, _)| !environment.secret_keys.iter().any(|secret| secret == *key))
+        .map(|(key, value)| (key.clone(), serde_json::Value::String(value.clone())))
+        .collect();
+    let service = format!(
+        "scripta-http-secrets-{}",
+        format!("{:x}", Sha256::digest(
+            std::fs::canonicalize(root)
+                .unwrap_or_else(|_| root.to_path_buf())
+                .display()
+                .to_string()
+                .as_bytes()
+        ))
+    );
+    let storage = environment
+        .secret_storage_id
+        .clone()
+        .unwrap_or_else(|| environment.id.to_string());
+    let missing: Vec<String> = environment
+        .secret_keys
+        .iter()
+        .filter(|key| {
+            keyring::Entry::new(&service, &format!("{storage}/{key}"))
+                .and_then(|entry| entry.get_password())
+                .is_err()
+        })
+        .cloned()
+        .collect();
     json!({
         "id": environment.id,
         "name": environment.name,
-        "variables": environment.variables,
+        "variables": variables,
         "secretKeys": environment.secret_keys,
-        "missingSecretKeys": [],
+        "missingSecretKeys": missing,
         "createdAt": environment.created_at,
         "updatedAt": environment.updated_at,
     })
@@ -3613,7 +3649,7 @@ fn handle_request(
                 "items": vault
                     .environments()
                     .iter()
-                    .map(http_environment_json)
+                    .map(|environment| http_environment_json(root, environment))
                     .collect::<Vec<_>>(),
             }))
         }) {
