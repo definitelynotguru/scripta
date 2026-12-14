@@ -2801,6 +2801,7 @@ struct State {
     notes_graph_node_drag: Option<(Id, (f32, f32), bool)>,
     notes_graph_hover: Option<Id>,
     notes_dashboard_settings_open: bool,
+    settings_return_space: Space,
     note_editor_mode: NotesEditorMode,
     note_live_widget_width: f32,
     note_preview_width: f32,
@@ -3594,6 +3595,7 @@ impl State {
             notes_graph_node_drag: None,
             notes_graph_hover: None,
             notes_dashboard_settings_open: false,
+            settings_return_space: Space::Code,
             note_editor_mode: persisted.note_editor_mode.unwrap_or_default(),
             note_live_widget_width: 680.0,
             note_preview_width: 680.0,
@@ -13074,7 +13076,7 @@ log: {log}"
                     Space::Math => "Math",
                     Space::Drawings => "Drawings",
                     Space::Tools => "Tools",
-                    Space::Settings => "Settings",
+                    Space::Settings => "Preferences",
                 };
                 Some(CommandPaletteResult {
                     title: format!("Go to {name}"),
@@ -13898,6 +13900,11 @@ log: {log}"
                 self.new_http_websocket_request();
             }
             CommandPaletteTarget::OpenHttpSettings => {
+                self.settings_return_space = if self.active_space != Space::Settings {
+                    self.active_space
+                } else {
+                    self.settings_return_space
+                };
                 self.select_space(Space::Settings);
                 self.settings_section = 1;
             }
@@ -14020,6 +14027,11 @@ log: {log}"
                 self.new_drawing();
             }
             CommandPaletteTarget::Preferences => {
+                self.settings_return_space = if self.active_space != Space::Settings {
+                    self.active_space
+                } else {
+                    self.settings_return_space
+                };
                 self.select_space(Space::Settings);
             }
             CommandPaletteTarget::LayoutAllPanels => {
@@ -16031,6 +16043,11 @@ fn space_rail(s: &State) -> El {
                     .radius(10.0)
                     .hover(MC.hover)
                     .on_press(|s: &mut State, _: &mut Tx| {
+                        s.settings_return_space = if s.active_space != Space::Settings {
+                            s.active_space
+                        } else {
+                            s.settings_return_space
+                        };
                         s.select_space(Space::Settings);
                         s.settings_section = 9;
                     })
@@ -16075,6 +16092,11 @@ fn space_rail(s: &State) -> El {
                     .radius(10.0)
                     .hover(MC.hover)
                     .on_press(|s: &mut State, _: &mut Tx| {
+                        s.settings_return_space = if s.active_space != Space::Settings {
+                            s.active_space
+                        } else {
+                            s.settings_return_space
+                        };
                         s.select_space(Space::Settings);
                         s.settings_section = 2;
                     })
@@ -16771,6 +16793,19 @@ fn sidebar(s: &State) -> El {
                 .min_h(0.0)
                 .gap(8.0)
                 .scroll(ScrollSpec::default())
+                .child(
+                    col()
+                        .w_full()
+                        .gap(1.0)
+                        .child(
+                            text(tr(s, "ui.common.library").to_uppercase())
+                                .font(type_::SECTION)
+                                .color(MC.faint)
+                                .px(8.0)
+                                .h(22.0),
+                        )
+                        .child(library_rows),
+                )
                 .child(
                     col()
                         .w_full()
@@ -31585,8 +31620,6 @@ fn drawings_space(s: &State) -> El {
                 .grow(1.0)
                 .truncate()
         };
-    let export_name = active_name.clone().unwrap_or_else(|| "drawing".into());
-    let export_svg = scripta_core::drawing_strokes_svg(&s.drawing_strokes, &s.drawing_images);
     let canvas_or_empty: El = if active_name.is_some() {
         canvas(drawing_shape(
             &s.drawing_strokes,
@@ -34952,7 +34985,33 @@ fn settings_space(s: &State) -> El {
                         .h(32.0)
                         .px(8.0)
                         .center_y()
-                        .child(text("Settings").font(type_::BODY).color(MC.text_strong)),
+                        .gap(4.0)
+                        .child(
+                            text("Preferences")
+                                .font(type_::BODY)
+                                .color(MC.text_strong)
+                                .grow(1.0),
+                        )
+                        .child(
+                            // upstream: a back arrow at the header's right returns
+                            // to the space the preferences were opened from
+                            row()
+                                .key("preferences-back")
+                                .role("button")
+                                .label("Back")
+                                .focusable(true)
+                                .w(22.0)
+                                .h(22.0)
+                                .center()
+                                .radius(4.0)
+                                .hover(MC.hover)
+                                .on_press(|s: &mut State, tx: &mut Tx| {
+                                    let target = s.settings_return_space;
+                                    s.select_space(target);
+                                    let _ = tx;
+                                })
+                                .child(icon(&icons::ARROW_LEFT, 13.0).color(MC.muted)),
+                        ),
                 )
                 .child(section_rows),
         )
@@ -36343,11 +36402,6 @@ fn math_space(s: &State) -> El {
             .gap(8.0)
             .fill(MC.editor)
             .child(icon(&icons::CALCULATOR, 48.0).color(MC.faint.alpha(0.35)))
-            .child(
-                text("Create a sheet to start calculating")
-                    .font(type_::BODY)
-                    .color(MC.muted),
-            )
             .into()
     };
 
@@ -36528,7 +36582,7 @@ fn math_space(s: &State) -> El {
             .w_full()
             .py(28.0)
             .center()
-            .child(text("No math sheets").font(type_::LABEL).color(MC.faint))
+            .child(text("No Sheets").font(type_::LABEL).color(MC.faint))
             .into()
     } else if filtered_sheets_empty {
         col()
@@ -36576,6 +36630,19 @@ fn math_space(s: &State) -> El {
                             text("Math Notebook")
                                 .font(type_::BODY)
                                 .color(MC.text_strong)
+                                .grow(1.0),
+                        ),
+                )
+                .child(
+                    row()
+                        .key("math-list-heading")
+                        .h(22.0)
+                        .px(8.0)
+                        .center_y()
+                        .child(
+                            text("SHEET LIST")
+                                .font(type_::SECTION)
+                                .color(MC.faint)
                                 .grow(1.0),
                         )
                         .child(small_icon_button(
@@ -41191,15 +41258,19 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
             .child(space_placeholder(s.active_space))
     };
 
-    let frame_inner = row()
+    // upstream: preferences is a full-window route — the space rail hides
+    let mut frame_inner = row()
         .key("app")
         .w_full()
         .grow(1.0)
         .min_h(0.0)
-        .fill(MC.app_bg)
-        .child(space_rail(s))
-        .child(divider_vertical("rail-divider"))
-        .child(content);
+        .fill(MC.app_bg);
+    if s.active_space != Space::Settings {
+        frame_inner = frame_inner
+            .child(space_rail(s))
+            .child(divider_vertical("rail-divider"));
+    }
+    let frame_inner = frame_inner.child(content);
 
     static KIT: LazyLock<Kit> = LazyLock::new(|| Kit::neutral(true));
     let mut overlays = Vec::new();
@@ -43635,11 +43706,21 @@ fn menu_new_task(s: &mut State, _: &mut Tx) {
 }
 
 fn menu_preferences(s: &mut State, _: &mut Tx) {
-    s.select_space(Space::Settings);
+    s.settings_return_space = if s.active_space != Space::Settings {
+                            s.active_space
+                        } else {
+                            s.settings_return_space
+                        };
+                        s.select_space(Space::Settings);
 }
 
 fn menu_about(s: &mut State, _: &mut Tx) {
-    s.select_space(Space::Settings);
+    s.settings_return_space = if s.active_space != Space::Settings {
+                            s.active_space
+                        } else {
+                            s.settings_return_space
+                        };
+                        s.select_space(Space::Settings);
     s.settings_section = 3;
 }
 
