@@ -8585,6 +8585,50 @@ Current vault context:
         self.persist_ui();
     }
 
+    fn export_drawing_image(&mut self, tx: &mut Tx) {
+        // upstream exportDrawingImage opens Excalidraw's image export for the
+        // selected drawing; scripta renders the scene through the same svg
+        // pipeline the canvas export buttons use and saves png
+        let Some(id) = self.drawing_selected.clone() else {
+            return;
+        };
+        let name = self
+            .drawing_items
+            .iter()
+            .find(|drawing| drawing.id == id)
+            .map(|drawing| drawing.name.clone())
+            .unwrap_or_else(|| "drawing".into());
+        let svg = scripta_core::drawing_strokes_svg(&self.drawing_strokes, &self.drawing_images);
+        let png = match mindmap_svg_to_png(&svg) {
+            Ok(png) => png,
+            Err(error) => {
+                self.status = format!("Drawing export failed: {error}");
+                let toast_message = self.status.clone();
+                self.toast(ToastKind::Error, toast_message);
+                return;
+            }
+        };
+        let mut options = FileDialogOptions::default().filter("PNG", &["png"]);
+        options.title = "Export drawing image".into();
+        options.file_name = Some(format!("{name}.png"));
+        tx.save_file(options, move |s: &mut State, result, _| {
+            if let Ok(Some(path)) = result {
+                match std::fs::write(&path, &png) {
+                    Ok(()) => {
+                        s.status = format!("Saved drawing image to {}", path.display());
+                        let toast_message = format!("Export saved to {}", path.display());
+                        s.toast(ToastKind::Success, toast_message);
+                    }
+                    Err(error) => {
+                        s.status = format!("Drawing export failed: {error}");
+                        let toast_message = s.status.clone();
+                        s.toast(ToastKind::Error, toast_message);
+                    }
+                }
+            }
+        });
+    }
+
     fn duplicate_drawing(&mut self, id: String) {
         match self.drawings.duplicate(&id) {
             Ok(drawing) => {
@@ -29315,11 +29359,41 @@ fn drawings_space(s: &State) -> El {
                         PopupMenu::new()
                             .item(PopupItem::new("rename", "Rename Drawing"))
                             .item(PopupItem::new("duplicate", "Duplicate Drawing"))
+                            .item(PopupItem::new("copy-link", "Copy Link for Note"))
+                            .item(PopupItem::new("export-image", "Export Image"))
                             .item(PopupItem::new("delete", "Delete Drawing")),
                         press,
                         move |s: &mut State, picked, tx: &mut Tx| match picked.as_deref() {
                             Some("rename") => s.start_rename_drawing(id.clone(), tx),
                             Some("duplicate") => s.duplicate_drawing(id.clone()),
+                            Some("copy-link") => {
+                                // upstream copyLinkForNote: markdown image embed
+                                // through the masscode://drawing deep-link form
+                                let name = s
+                                    .drawing_items
+                                    .iter()
+                                    .find(|drawing| drawing.id == id)
+                                    .map(|drawing| drawing.name.clone())
+                                    .unwrap_or_default();
+                                let mut encoded = String::new();
+                                for ch in name.chars() {
+                                    if ch.is_alphanumeric() || "-_.~".contains(ch) {
+                                        encoded.push(ch);
+                                    } else {
+                                        let mut buf = [0u8; 4];
+                                        for byte in ch.encode_utf8(&mut buf).bytes() {
+                                            encoded.push_str(&format!("%{byte:02X}"));
+                                        }
+                                    }
+                                }
+                                tx.copy(format!("![{name}](masscode://drawing/{encoded})"));
+                                let toast_message: String = "Copied to clipboard".into();
+                                s.toast(ToastKind::Success, toast_message);
+                            }
+                            Some("export-image") => {
+                                s.select_drawing(id.clone());
+                                s.export_drawing_image(tx);
+                            }
                             Some("delete") => s.delete_drawing(id.clone()),
                             _ => {}
                         },
