@@ -1,0 +1,12 @@
+[
+  {"t":0.1,"type":"tap","key":"space-drawings"},
+  {"t":0.3,"type":"tap","key":"new-drawing"},
+  {"t":0.55,"type":"drag","key":"drawing-canvas","dx":160,"dy":90,"dur":0.25},
+  {"t":1.2,"type":"tap","key":"drawing-export-png"},
+  {"t":1.7,"type":"tap","key":"drawing-export-scale-3"},
+  {"t":2.1,"type":"tap","key":"drawing-export-background"},
+  {"t":2.6,"type":"tap","key":"drawing-export-format-svg"},
+  {"t":3.1,"type":"tap","key":"drawing-export-confirm"},
+  {"t":3.6,"type":"file-dialog","path":"/tmp/drawing-dialog-export.svg"},
+  {"t":4.6,"type":"mark","name":"done"}
+]

@@ -746,6 +746,16 @@ pub fn hachure_segments(polygon: &[[f32; 2]], spacing: f32) -> Vec<Vec<[f32; 2]>
 }
 
 pub fn drawing_strokes_svg(strokes: &[DrawingStroke], images: &[DrawingImage]) -> String {
+    drawing_strokes_svg_with_background(strokes, images, true)
+}
+
+/// `drawing_strokes_svg` with the backdrop optional: Excalidraw's image export
+/// dialog offers exactly this as its background toggle.
+pub fn drawing_strokes_svg_with_background(
+    strokes: &[DrawingStroke],
+    images: &[DrawingImage],
+    background: bool,
+) -> String {
     let mut min_x = f32::INFINITY;
     let mut min_y = f32::INFINITY;
     let mut max_x = f32::NEG_INFINITY;
@@ -845,8 +855,13 @@ pub fn drawing_strokes_svg(strokes: &[DrawingStroke], images: &[DrawingImage]) -
             "<polyline fill=\"none\" stroke=\"{color}\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" points=\"{points}\"/>\n"
         ));
     }
+    let backdrop = if background {
+        "<rect width=\"100%\" height=\"100%\" fill=\"#212121\"/>\n"
+    } else {
+        ""
+    };
     format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{width:.2}\" height=\"{height:.2}\" viewBox=\"{x:.2} {y:.2} {width:.2} {height:.2}\"><rect width=\"100%\" height=\"100%\" fill=\"#212121\"/>\n{body}</svg>\n"
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{width:.2}\" height=\"{height:.2}\" viewBox=\"{x:.2} {y:.2} {width:.2} {height:.2}\">{backdrop}{body}</svg>\n"
     )
 }
 

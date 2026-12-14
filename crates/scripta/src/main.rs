@@ -2293,6 +2293,10 @@ struct State {
     http_terminal: Option<HttpTerminalSession>,
     http_terminal_input: TextEdit,
     http_cookie_dialog_open: bool,
+    drawing_export_open: bool,
+    drawing_export_png: bool,
+    drawing_export_scale: u32,
+    drawing_export_background: bool,
     toasts: Vec<Toast>,
     donations: scripta_core::donations::DonationsState,
     next_toast_id: u64,
@@ -3028,6 +3032,10 @@ impl State {
             http_terminal: None,
             http_terminal_input: TextEdit::new(""),
             http_cookie_dialog_open: false,
+            drawing_export_open: false,
+            drawing_export_png: true,
+            drawing_export_scale: 2,
+            drawing_export_background: true,
             toasts: Vec::new(),
             donations: scripta_core::donations::DonationsState::load(),
             next_toast_id: 1,
@@ -8655,10 +8663,15 @@ Current vault context:
         self.persist_ui();
     }
 
-    fn export_drawing_image(&mut self, tx: &mut Tx) {
-        // upstream exportDrawingImage opens Excalidraw's image export for the
-        // selected drawing; scripta renders the scene through the same svg
-        // pipeline the canvas export buttons use and saves png
+    fn export_drawing_image(&mut self, _tx: &mut Tx) {
+        // upstream exportDrawingImage opens Excalidraw's image export dialog
+        if self.drawing_selected.is_some() {
+            self.drawing_export_open = true;
+        }
+    }
+
+    fn confirm_drawing_export(&mut self, tx: &mut Tx) {
+        self.drawing_export_open = false;
         let Some(id) = self.drawing_selected.clone() else {
             return;
         };
@@ -8668,8 +8681,34 @@ Current vault context:
             .find(|drawing| drawing.id == id)
             .map(|drawing| drawing.name.clone())
             .unwrap_or_else(|| "drawing".into());
-        let svg = scripta_core::drawing_strokes_svg(&self.drawing_strokes, &self.drawing_images);
-        let png = match mindmap_svg_to_png(&svg) {
+        let svg = scripta_core::drawing_strokes_svg_with_background(
+            &self.drawing_strokes,
+            &self.drawing_images,
+            self.drawing_export_background,
+        );
+        if !self.drawing_export_png {
+            let mut options = FileDialogOptions::default().filter("SVG", &["svg"]);
+            options.title = "Export drawing image".into();
+            options.file_name = Some(format!("{name}.svg"));
+            tx.save_file(options, move |s: &mut State, result, _| {
+                if let Ok(Some(path)) = result {
+                    match std::fs::write(&path, svg.as_bytes()) {
+                        Ok(()) => {
+                            s.status = format!("Saved drawing image to {}", path.display());
+                            let toast_message = format!("Export saved to {}", path.display());
+                            s.toast(ToastKind::Success, toast_message);
+                        }
+                        Err(error) => {
+                            s.status = format!("Drawing export failed: {error}");
+                            let toast_message = s.status.clone();
+                            s.toast(ToastKind::Error, toast_message);
+                        }
+                    }
+                }
+            });
+            return;
+        }
+        let png = match mindmap_svg_to_png_scaled(&svg, self.drawing_export_scale as f32) {
             Ok(png) => png,
             Err(error) => {
                 self.status = format!("Drawing export failed: {error}");
@@ -20709,11 +20748,16 @@ fn markdown_to_mindmap(markdown: &str, fallback_root: &str) -> String {
 }
 
 fn mindmap_svg_to_png(svg: &str) -> Result<Vec<u8>, String> {
+    mindmap_svg_to_png_scaled(svg, 2.0)
+}
+
+/// `mindmap_svg_to_png` at an explicit raster scale — the drawing export
+/// dialog offers 1x/2x/3x exactly like Excalidraw's image export.
+fn mindmap_svg_to_png_scaled(svg: &str, scale: f32) -> Result<Vec<u8>, String> {
     let mut options = resvg::usvg::Options::default();
     options.fontdb_mut().load_system_fonts();
     let tree = resvg::usvg::Tree::from_data(svg.as_bytes(), &options)
         .map_err(|error| format!("SVG parse failed: {error}"))?;
-    let scale = 2.0;
     let size = tree.size().to_int_size();
     let width = ((size.width() as f32) * scale).ceil() as u32;
     let height = ((size.height() as f32) * scale).ceil() as u32;
@@ -29638,9 +29682,7 @@ fn drawings_space(s: &State) -> El {
                         .center_y()
                         .gap(8.0)
                         .child(drawing_title)
-                        .child({
-                            let svg = export_svg.clone();
-                            let name = export_name.clone();
+                        .child(
                             row()
                                 .key("drawing-export-svg")
                                 .role("button")
@@ -29654,46 +29696,17 @@ fn drawings_space(s: &State) -> El {
                                 .radius(4.0)
                                 .fill(MC.hover)
                                 .hover(MC.border)
-                                .on_press(move |s: &mut State, tx: &mut Tx| {
+                                .on_press(move |s: &mut State, _tx: &mut Tx| {
                                     if s.drawing_selected.is_none() {
                                         return;
                                     }
-                                    let mut options =
-                                        FileDialogOptions::default().filter("SVG", &["svg"]);
-                                    options.title = "Save drawing as SVG".into();
-                                    options.file_name = Some(format!("{name}.svg"));
-                                    let svg = svg.clone();
-                                    tx.save_file(options, move |s: &mut State, result, _| {
-                                        match result {
-                                            Ok(Some(path)) => {
-                                                match std::fs::write(&path, svg.as_bytes()) {
-                                                    Ok(()) => {
-                                                        s.status = format!(
-                                                            "Saved drawing SVG to {}",
-                                                            path.display()
-                                                        );
-                                                    }
-                                                    Err(error) => {
-                                                        s.status = format!(
-                                                            "Drawing export failed: {error}"
-                                                        );
-                                                    }
-                                                }
-                                            }
-                                            Ok(None) => {}
-                                            Err(error) => {
-                                                s.status =
-                                                    format!("Drawing export failed: {error}");
-                                            }
-                                        }
-                                    });
+                                    s.drawing_export_png = false;
+                                    s.drawing_export_open = true;
                                 })
                                 .child(text("SVG").font(type_::LABEL).color(MC.text))
                                 .child(icon(&icons::DOWNLOAD, 12.0).color(MC.muted))
-                        })
-                        .child({
-                            let svg = export_svg.clone();
-                            let name = export_name.clone();
+                        )
+                        .child(
                             row()
                                 .key("drawing-export-png")
                                 .role("button")
@@ -29707,48 +29720,16 @@ fn drawings_space(s: &State) -> El {
                                 .radius(4.0)
                                 .fill(MC.hover)
                                 .hover(MC.border)
-                                .on_press(move |s: &mut State, tx: &mut Tx| {
+                                .on_press(move |s: &mut State, _tx: &mut Tx| {
                                     if s.drawing_selected.is_none() {
                                         return;
                                     }
-                                    let png = match mindmap_svg_to_png(&svg) {
-                                        Ok(png) => png,
-                                        Err(error) => {
-                                            s.status = format!("Drawing export failed: {error}");
-                                            let toast_message = s.status.clone();
-                                            s.toast(ToastKind::Error, toast_message);
-                                            return;
-                                        }
-                                    };
-                                    let mut options =
-                                        FileDialogOptions::default().filter("PNG", &["png"]);
-                                    options.title = "Save drawing as PNG".into();
-                                    options.file_name = Some(format!("{name}.png"));
-                                    tx.save_file(options, move |s: &mut State, result, _| {
-                                        match result {
-                                            Ok(Some(path)) => match std::fs::write(&path, png) {
-                                                Ok(()) => {
-                                                    s.status = format!(
-                                                        "Saved drawing PNG to {}",
-                                                        path.display()
-                                                    );
-                                                }
-                                                Err(error) => {
-                                                    s.status =
-                                                        format!("Drawing export failed: {error}");
-                                                }
-                                            },
-                                            Ok(None) => {}
-                                            Err(error) => {
-                                                s.status =
-                                                    format!("Drawing export failed: {error}");
-                                            }
-                                        }
-                                    });
+                                    s.drawing_export_png = true;
+                                    s.drawing_export_open = true;
                                 })
                                 .child(text("PNG").font(type_::LABEL).color(MC.text))
                                 .child(icon(&icons::DOWNLOAD, 12.0).color(MC.muted))
-                        })
+                        )
                         .child(
                             text(if s.drawing_dirty {
                                 "Saving…"
@@ -37710,6 +37691,189 @@ fn http_cookie_dialog_overlay(s: &State, window_width: f32, window_height: f32) 
     )
 }
 
+fn drawing_export_dialog_overlay(s: &State, window_width: f32, window_height: f32) -> Option<El> {
+    if !s.drawing_export_open {
+        return None;
+    }
+    let format_tab = |label: &'static str, png: bool, key: &'static str| {
+        let active = s.drawing_export_png == png;
+        row()
+            .key(key)
+            .role("button")
+            .label(label)
+            .focusable(true)
+            .h(26.0)
+            .px(12.0)
+            .center()
+            .radius(4.0)
+            .fill(if active { MC.accent } else { MC.hover })
+            .hover(if active { MC.accent } else { MC.border })
+            .on_press(move |s: &mut State, _: &mut Tx| s.drawing_export_png = png)
+            .child(
+                text(label)
+                    .font(type_::LABEL)
+                    .color(if active { rgb(255, 255, 255) } else { MC.text }),
+            )
+    };
+    let scale_option = |scale: u32| {
+        let active = s.drawing_export_scale == scale;
+        row()
+            .key(format!("drawing-export-scale-{scale}"))
+            .role("button")
+            .label(&format!("{scale}x"))
+            .focusable(true)
+            .h(24.0)
+            .px(10.0)
+            .center()
+            .radius(4.0)
+            .fill(if active { MC.hover } else { MC.app_bg })
+            .hover(MC.border)
+            .on_press(move |s: &mut State, _: &mut Tx| s.drawing_export_scale = scale)
+            .child(
+                text(format!("{scale}x"))
+                    .font(type_::LABEL)
+                    .color(if active { MC.text_strong } else { MC.muted }),
+            )
+    };
+    let background_active = s.drawing_export_background;
+    let dialog = col()
+        .key("drawing-export-dialog")
+        .role("dialog")
+        .label("Export drawing image")
+        .w(380.0)
+        .px(14.0)
+        .py(12.0)
+        .gap(12.0)
+        .radius(7.0)
+        .fill(MC.list)
+        .border(1.0, MC.border)
+        .on_press(|_: &mut State, _: &mut Tx| {})
+        .child(
+            row()
+                .key("drawing-export-title-row")
+                .w_full()
+                .h(28.0)
+                .center_y()
+                .child(
+                    text("Export image")
+                        .font(type_::TITLE)
+                        .color(MC.text_strong)
+                        .grow(1.0),
+                )
+                .child(
+                    row()
+                        .key("drawing-export-close")
+                        .role("button")
+                        .label("Close export dialog")
+                        .focusable(true)
+                        .w(26.0)
+                        .h(24.0)
+                        .center()
+                        .radius(4.0)
+                        .fill(MC.hover)
+                        .hover(MC.border)
+                        .on_press(|s: &mut State, _: &mut Tx| s.drawing_export_open = false)
+                        .child(text("×").font(type_::BODY).color(MC.text)),
+                ),
+        )
+        .child(
+            row()
+                .key("drawing-export-format-row")
+                .w_full()
+                .h(30.0)
+                .center_y()
+                .gap(8.0)
+                .child(text("Format").font(type_::LABEL).color(MC.muted).w(86.0))
+                .child(format_tab("PNG", true, "drawing-export-format-png"))
+                .child(format_tab("SVG", false, "drawing-export-format-svg")),
+        )
+        .child(
+            row()
+                .key("drawing-export-scale-row")
+                .w_full()
+                .h(28.0)
+                .center_y()
+                .gap(8.0)
+                .child(text("Scale").font(type_::LABEL).color(MC.muted).w(86.0))
+                .child(scale_option(1))
+                .child(scale_option(2))
+                .child(scale_option(3)),
+        )
+        .child(
+            row()
+                .key("drawing-export-background")
+                .role("button")
+                .label("Toggle export background")
+                .focusable(true)
+                .w_full()
+                .h(28.0)
+                .center_y()
+                .gap(8.0)
+                .on_press(move |s: &mut State, _: &mut Tx| {
+                    s.drawing_export_background = !s.drawing_export_background;
+                })
+                .child(
+                    text(if background_active { "◉" } else { "○" })
+                        .font(type_::BODY)
+                        .color(if background_active { MC.accent } else { MC.muted })
+                        .w(20.0),
+                )
+                .child(
+                    text("Background")
+                        .font(type_::LABEL)
+                        .color(MC.text),
+                ),
+        )
+        .child(
+            row()
+                .key("drawing-export-actions")
+                .w_full()
+                .h(32.0)
+                .center_y()
+                .gap(8.0)
+                .child(
+                    row()
+                        .key("drawing-export-confirm")
+                        .role("button")
+                        .label("Export drawing image")
+                        .focusable(true)
+                        .h(28.0)
+                        .px(14.0)
+                        .center()
+                        .radius(4.0)
+                        .fill(MC.accent)
+                        .on_press(|s: &mut State, tx: &mut Tx| s.confirm_drawing_export(tx))
+                        .child(text("Export").font(type_::LABEL).color(rgb(255, 255, 255))),
+                )
+                .child(
+                    row()
+                        .key("drawing-export-cancel")
+                        .role("button")
+                        .label("Cancel export")
+                        .focusable(true)
+                        .h(28.0)
+                        .px(12.0)
+                        .center()
+                        .radius(4.0)
+                        .fill(MC.hover)
+                        .hover(MC.border)
+                        .on_press(|s: &mut State, _: &mut Tx| s.drawing_export_open = false)
+                        .child(text("Cancel").font(type_::LABEL).color(MC.text)),
+                ),
+        );
+    Some(
+        row()
+            .key("drawing-export-backdrop")
+            .absolute(0.0, 0.0)
+            .w(window_width)
+            .h(window_height)
+            .fill(rgb(0, 0, 0).alpha(0.45))
+            .center()
+            .on_press(|s: &mut State, _: &mut Tx| s.drawing_export_open = false)
+            .child(dialog),
+    )
+}
+
 fn icon_picker_overlay(s: &State, window_width: f32, window_height: f32) -> Option<El> {
     let picker = s.icon_picker.as_ref()?;
     let columns = 8usize;
@@ -38475,6 +38639,9 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     if let Some(cookies) = http_cookie_dialog_overlay(s, window_width, window_height) {
         overlays.push(cookies);
+    }
+    if let Some(export) = drawing_export_dialog_overlay(s, window_width, window_height) {
+        overlays.push(export);
     }
     if let Some(history) = http_history_dialog_overlay(s, window_width, window_height) {
         overlays.push(history);
