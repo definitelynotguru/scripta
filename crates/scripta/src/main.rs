@@ -43415,6 +43415,14 @@ fn menu_send_request(s: &mut State, _: &mut Tx) {
     }
 }
 
+fn menu_preview_mindmap(s: &mut State, _: &mut Tx) {
+    s.note_mindmap_open = !s.note_mindmap_open;
+}
+
+fn menu_presentation_mode(s: &mut State, _: &mut Tx) {
+    s.note_presentation_open = !s.note_presentation_open;
+}
+
 fn menu_editor_raw(s: &mut State, _: &mut Tx) {
     s.set_note_editor_mode(NotesEditorMode::Raw);
 }
@@ -44216,6 +44224,25 @@ fn app_menu_items(s: &State) -> Vec<MenuItem<State>> {
             Some(in_notes && s.note_editor_mode == NotesEditorMode::Preview),
         )
         .enabled(in_notes),
+        MenuItem::separator().menu(&m_editor),
+        // upstream menu:markdown.previewMindmap / presentationMode — checkboxes
+        // enabled while a notes markdown note can render either view
+        menu_entry(
+            &tr(s, "menu.markdown.previewMindmap"),
+            menu_preview_mindmap,
+            &m_editor,
+            Some("mod+shift+i"),
+            Some(in_notes && s.note_mindmap_open),
+        )
+        .enabled(in_notes && s.selected_note.is_some()),
+        menu_entry(
+            &tr(s, "menu.markdown.presentationMode"),
+            menu_presentation_mode,
+            &m_editor,
+            Some("mod+shift+p"),
+            Some(in_notes && s.note_presentation_open),
+        )
+        .enabled(in_notes && s.selected_note.is_some()),
         MenuItem::separator().menu(&m_editor),
         menu_entry(
             &tr(s, "menu.editor.previewCode"),

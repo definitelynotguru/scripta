@@ -1,0 +1,9 @@
+[
+ {"t":0.1,"type":"tap","key":"space-notes"},
+ {"t":0.6,"type":"key","name":"i","cmd":true,"shift":true},
+ {"t":1.4,"type":"move","x":1000,"y":600},
+ {"t":2.0,"type":"key","name":"i","cmd":true,"shift":true},
+ {"t":2.6,"type":"key","name":"p","cmd":true,"shift":true},
+ {"t":3.4,"type":"move","x":900,"y":500},
+ {"t":4.0,"type":"mark","name":"done"}
+]
