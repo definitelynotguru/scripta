@@ -20,6 +20,11 @@
   "key": "masscode-popup-menu-item-light"
  },
  {
+  "t": 1.6,
+  "type": "tap",
+  "key": "preferences-back"
+ },
+ {
   "t": 1.9,
   "type": "tap",
   "key": "space-code"
@@ -43,6 +48,11 @@
   "t": 3.2,
   "type": "tap",
   "key": "masscode-popup-menu-item-dark"
+ },
+ {
+  "t": 3.55,
+  "type": "tap",
+  "key": "preferences-back"
  },
  {
   "t": 3.8,

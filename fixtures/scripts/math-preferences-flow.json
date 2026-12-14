@@ -1,15 +1,72 @@
 [
-  {"t":0.1,"type":"tap","key":"open-preferences"},
-  {"t":0.35,"type":"tap","key":"settings-section-5"},
-  {"t":0.65,"type":"tap","key":"settings-math-locale"},
-  {"t":0.95,"type":"menu-pick","id":"de-DE"},
-  {"t":1.25,"type":"tap","key":"settings-math-decimals"},
-  {"t":1.55,"type":"menu-pick","id":"2"},
-  {"t":1.85,"type":"tap","key":"settings-math-date-format"},
-  {"t":2.15,"type":"menu-pick","id":"short"},
-  {"t":2.45,"type":"tap","key":"space-math"},
-  {"t":2.75,"type":"tap","key":"new-math-sheet"},
-  {"t":3.05,"type":"tap","key":"math-editor"},
-  {"t":3.3,"type":"type","text":"1/3"},
-  {"t":4.1,"type":"mark","name":"done"}
+ {
+  "t": 0.1,
+  "type": "tap",
+  "key": "open-preferences"
+ },
+ {
+  "t": 0.35,
+  "type": "tap",
+  "key": "settings-section-5"
+ },
+ {
+  "t": 0.65,
+  "type": "tap",
+  "key": "settings-math-locale"
+ },
+ {
+  "t": 0.95,
+  "type": "menu-pick",
+  "id": "de-DE"
+ },
+ {
+  "t": 1.25,
+  "type": "tap",
+  "key": "settings-math-decimals"
+ },
+ {
+  "t": 1.55,
+  "type": "menu-pick",
+  "id": "2"
+ },
+ {
+  "t": 1.85,
+  "type": "tap",
+  "key": "settings-math-date-format"
+ },
+ {
+  "t": 2.15,
+  "type": "menu-pick",
+  "id": "short"
+ },
+ {
+  "t": 2.3,
+  "type": "tap",
+  "key": "preferences-back"
+ },
+ {
+  "t": 2.7,
+  "type": "tap",
+  "key": "space-math"
+ },
+ {
+  "t": 3.1,
+  "type": "tap",
+  "key": "new-math-sheet"
+ },
+ {
+  "t": 3.4,
+  "type": "tap",
+  "key": "math-editor"
+ },
+ {
+  "t": 3.75,
+  "type": "type",
+  "text": "1/3"
+ },
+ {
+  "t": 4.3,
+  "type": "mark",
+  "name": "done"
+ }
 ]

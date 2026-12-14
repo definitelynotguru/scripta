@@ -1,7 +1,32 @@
 [
-  {"t":0.1,"type":"tap","key":"open-preferences"},
-  {"t":0.4,"type":"tap","key":"setting-compact-list"},
-  {"t":0.75,"type":"tap","key":"space-math"},
-  {"t":1.05,"type":"tap","key":"new-math-sheet"},
-  {"t":1.55,"type":"mark","name":"done"}
+ {
+  "t": 0.1,
+  "type": "tap",
+  "key": "open-preferences"
+ },
+ {
+  "t": 0.4,
+  "type": "tap",
+  "key": "setting-compact-list"
+ },
+ {
+  "t": 0.45,
+  "type": "tap",
+  "key": "preferences-back"
+ },
+ {
+  "t": 0.75,
+  "type": "tap",
+  "key": "space-math"
+ },
+ {
+  "t": 1.05,
+  "type": "tap",
+  "key": "new-math-sheet"
+ },
+ {
+  "t": 1.55,
+  "type": "mark",
+  "name": "done"
+ }
 ]

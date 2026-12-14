@@ -1,27 +1,32 @@
 [
-  {
-    "t": 0.1,
-    "type": "tap",
-    "key": "space-notes"
-  },
-  {
-    "t": 0.4,
-    "type": "tap",
-    "key": "note-inspector-tab-outline"
-  },
-  {
-    "t": 0.75,
-    "type": "tap",
-    "key": "note-inspector-tab-annotations"
-  },
-  {
-    "t": 1.1,
-    "type": "tap",
-    "key": "note-annotation-reveal-186"
-  },
-  {
-    "t": 1.5,
-    "type": "mark",
-    "name": "done"
-  }
+ {
+  "t": 0.1,
+  "type": "tap",
+  "key": "space-notes"
+ },
+ {
+  "t": 0.35,
+  "type": "tap",
+  "key": "note-inspector-toggle"
+ },
+ {
+  "t": 0.55,
+  "type": "tap",
+  "key": "note-inspector-tab-outline"
+ },
+ {
+  "t": 0.75,
+  "type": "tap",
+  "key": "note-inspector-tab-annotations"
+ },
+ {
+  "t": 1.1,
+  "type": "tap",
+  "key": "note-annotation-reveal-186"
+ },
+ {
+  "t": 1.5,
+  "type": "mark",
+  "name": "done"
+ }
 ]

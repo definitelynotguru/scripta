@@ -10561,7 +10561,7 @@ Current vault context:
     }
 
     fn run_tool(&mut self) {
-        if self.tool_selected == 16 {
+        if self.tool_selected == 17 {
             use scripta_core::json_generator::{FIELD_TYPES, generate_json_rows};
             let count = self
                 .gen_count
@@ -10627,7 +10627,7 @@ Current vault context:
             self.tool_output.text.clear();
             return;
         }
-        let output = if self.tool_selected == 17 {
+        let output = if self.tool_selected == 16 {
             let count = self
                 .tool_lorem_count
                 .text
@@ -35409,7 +35409,7 @@ fn json_generator_input_panel(s: &State) -> El {
                                         if target != start {
                                             let field = s.gen_fields.remove(start);
                                             s.gen_fields.insert(target, field);
-                                            if s.tool_selected == 16 {
+                                            if s.tool_selected == 17 {
                                                 s.run_tool();
                                             }
                                         }
@@ -35566,7 +35566,7 @@ fn tools_space(s: &State) -> El {
     for (index, name) in DEV_TOOLS.iter().enumerate() {
         let section = match index {
             0 => Some("CONVERTERS"),
-            9 => Some("CRYPTO"),
+            9 => Some("CRYPTOGRAPHY / SECURITY"),
             13 => Some("WEB"),
             16 => Some("GENERATORS"),
             18 => Some("COMPARE"),
@@ -35614,7 +35614,7 @@ fn tools_space(s: &State) -> El {
     }
     let tool_name = DEV_TOOLS.get(s.tool_selected).copied().unwrap_or("Tool");
     let generator = matches!(s.tool_selected, 11 | 12 | 16 | 17);
-    let inputless_generator = matches!(s.tool_selected, 11 | 12 | 17);
+    let inputless_generator = matches!(s.tool_selected, 11 | 12 | 16);
     let secret_panel: El = if s.tool_selected == 10 {
         col()
             .key("tool-secret-panel")
@@ -35695,7 +35695,7 @@ fn tools_space(s: &State) -> El {
                     .px(10.0)
                     .center_y()
                     .child(
-                        text(if s.tool_selected == 16 { "" } else { "INPUT" })
+                        text(if s.tool_selected == 17 { "" } else { "INPUT" })
                             .font(type_::SECTION)
                             .color(MC.faint),
                     ),
@@ -35747,14 +35747,14 @@ fn tools_space(s: &State) -> El {
                     );
                 }
                 fields.into()
-            } else if s.tool_selected == 16 {
+            } else if s.tool_selected == 17 {
                 json_generator_input_panel(s)
             } else {
                 let editor = text_input(&s.tool_input, type_::BODY.mono())
                     .key("tool-input")
                     .label("Developer tool input")
                     .placeholder(
-                        if s.tool_selected == 16 {
+                        if s.tool_selected == 17 {
                             "Enter schema JSON"
                         } else {
                             "Enter input"
@@ -35807,7 +35807,7 @@ fn tools_space(s: &State) -> El {
                         .px(8.0)
                         .center_y()
                         .child(
-                            text("DevTools")
+                            text("Developer Tools")
                                 .font(type_::BODY)
                                 .color(MC.text_strong)
                                 .grow(1.0),
@@ -35947,7 +35947,7 @@ fn tools_space(s: &State) -> El {
                 } else {
                     col().key("password-options-empty").w(0.0).into()
                 })
-                .child(if s.tool_selected == 17 {
+                .child(if s.tool_selected == 16 {
                     let mut options_row = row()
                         .key("lorem-options")
                         .w_full()
@@ -36738,22 +36738,22 @@ fn space_placeholder(space: Space) -> El {
 const DEV_TOOLS: &[&str] = &[
     "Case Converter",
     "Text to Unicode",
-    "Text to ASCII/Binary",
+    "Text to ASCII Binary",
     "Line Break Normalizer",
-    "Base64 Converter",
+    "Base64 Encoder / Decoder",
     "JSON to YAML",
     "JSON to TOML",
     "JSON to XML",
     "Color Converter",
-    "Hash",
-    "HMAC",
+    "Hash Generator",
+    "HMAC Generator",
     "Password Generator",
     "UUID Generator",
     "URL Parser",
-    "URL Encoder",
+    "URL Encoder / Decoder",
     "Slugify",
-    "JSON Generator",
     "Lorem Ipsum Generator",
+    "JSON Generator",
     "JSON Diff",
 ];
 

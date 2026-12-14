@@ -36,6 +36,53 @@ massCode main moved after the v6.4.0 release the matrix was built against. New u
 | Command palette | ![Command palette reference](reference/command-palette-search.png) |
 | JSON diff tool | ![JSON diff reference](reference/devtools-json-diff.png) |
 
+## Live-oracle visual sweep (December 2026)
+
+With upstream massCode v6.4.0 running live on the verification machine (electron dev
+build under xvfb with CDP control), the spaces were compared side-by-side against the
+same vault. Structural corrections shipped from that sweep:
+
+- **HTTP sidebar architecture** — upstream has no library rows in HTTP: the search
+  header carries the favorites star-toggle and a create menu (new collection /
+  new request / import), collections are the request tree itself, the environments
+  section always lists a "No environment" row with its empty-state text, and trash
+  is a collapsible section pinned to the sidebar bottom. Scripta previously mirrored
+  the code space's library rows; rebuilt to upstream's structure exactly
+- **HTTP tree selection color** — the active row is painted in `--primary`
+  oklch(0.5 0.19 260) with white text (measured off the live DOM), unlike the
+  neutral selection grays of the code/notes spaces
+- **HTTP send action** — a ghost paper-plane icon button in the editor header,
+  not an accent Send button
+- **Drawings/math empty states** — no canvas chrome (titlebar, toolbar, zoom
+  control) renders without a selection, only the centered empty state; sidebars
+  carry the DRAWING LIST/SHEET LIST section headers with the create button,
+  search inputs, and upstream's exact empty texts
+- **Preferences chrome** — upstream preferences is a full-window route: the space
+  rail hides while open and the header reads Preferences with a back arrow
+  returning to the originating space
+- **Notes library nesting** — today/upcoming/completed indent one level under Tasks
+- **Editor-mode control** — upstream's pencil icon with chevron at the editor
+  footer, not a text label
+- **Syntax palettes** — massCode's exact dark HighlightStyle (oklch values
+  converted to srgb) and codemirror's defaultHighlightStyle for light, replacing
+  the earlier VS Code approximation
+
+Documented residual divergences, all cosmetic-depth:
+
+- devtools case converter lays out input-top + labeled output rows upstream;
+  scripta renders input/output side-by-side with the same copy rows inside
+- the HTTP response panel upstream uses a format dropdown (HTTP/curl/fetch/axios)
+  with an "Interpolate variables" checkbox; scripta renders the formats as a row
+  of text toggles. Scripta also keeps a Cookies response tab upstream does not
+  have (documented superset)
+- `undefined` in TypeScript renders teal upstream (lezer typeName) vs orange in
+  scripta: tree-sitter/zed classifies it `constant.builtin` — a grammar-engine
+  artifact, not a mapping bug
+- upstream HTTP editor header carries breadcrumb back/forward arrows; scripta
+  shows the request name only
+- light-theme side-by-side capture comparison not yet performed (the light
+  palette itself is already upstream-exact by construction)
+
 ## Application shell
 
 | Feature | massCode behavior | Rust + Rune status |

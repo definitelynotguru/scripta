@@ -1,6 +1,27 @@
 [
-  {"t":0.1,"type":"tap","key":"space-notes"},
-  {"t":2.0,"type":"tap","key":"note-note-linked-notes-internal-reveal-4"},
-  {"t":2.6,"type":"tap","key":"note-note-linked-notes-internal-reveal-4"},
-  {"t":3.4,"type":"mark","name":"revealed"}
+ {
+  "t": 0.1,
+  "type": "tap",
+  "key": "space-notes"
+ },
+ {
+  "t": 0.35,
+  "type": "tap",
+  "key": "note-inspector-toggle"
+ },
+ {
+  "t": 2.0,
+  "type": "tap",
+  "key": "note-note-linked-notes-internal-reveal-4"
+ },
+ {
+  "t": 2.6,
+  "type": "tap",
+  "key": "note-note-linked-notes-internal-reveal-4"
+ },
+ {
+  "t": 3.4,
+  "type": "mark",
+  "name": "revealed"
+ }
 ]
