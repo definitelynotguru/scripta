@@ -36,6 +36,26 @@ struct Counters {
     tag_id: Id,
 }
 
+/// massCode writes `mtimeMs` through JavaScript's `Date`/`fs.stat` numbers, which
+/// serialize with a fractional part (1797278608535.0063) — a strict u64 reader
+/// rejects real upstream-written state files outright, so accept both shapes.
+fn lenient_u64<'de, D>(deserializer: D) -> std::result::Result<u64, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    use serde::Deserialize;
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Number {
+        Int(u64),
+        Float(f64),
+    }
+    Ok(match Number::deserialize(deserializer)? {
+        Number::Int(value) => value,
+        Number::Float(value) => value as u64,
+    })
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 struct SnippetIndexMetadata {
@@ -44,6 +64,7 @@ struct SnippetIndexMetadata {
     description: Option<String>,
     is_deleted: u8,
     is_favorites: u8,
+    #[serde(deserialize_with = "lenient_u64")]
     mtime_ms: u64,
     name: String,
     size: u64,
