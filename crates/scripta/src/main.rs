@@ -1489,6 +1489,38 @@ enum NavEntry {
     Drawing(String),
 }
 
+/// latest observed y-offset of each tracked entity-list scroll viewport, fed by
+/// on_scroll_offset handlers for nav-history UI-state capture
+thread_local! {
+    static NAV_LIST_SCROLLS: RefCell<BTreeMap<&'static str, f32>> = RefCell::new(BTreeMap::new());
+}
+
+fn track_list_scroll(key: &'static str, y: f32) {
+    NAV_LIST_SCROLLS.with(|map| {
+        map.borrow_mut().insert(key, y);
+    });
+}
+
+fn list_scroll_y(key: &'static str) -> Option<f32> {
+    NAV_LIST_SCROLLS.with(|map| map.borrow().get(key).copied())
+}
+
+fn nav_list_scroll_key(entry: &NavEntry) -> Option<&'static str> {
+    match entry {
+        NavEntry::Snippet(_) => Some("snippet-rows"),
+        NavEntry::Note(_) => Some("note-rows"),
+        _ => None,
+    }
+}
+
+/// a history entry plus the list scroll position captured when it was last current,
+/// mirroring upstream's per-entry navigation UI-state capture
+#[derive(Clone)]
+struct NavRecord {
+    entry: NavEntry,
+    scroll_y: Option<f32>,
+}
+
 /// upstream MAX_HISTORY_SIZE
 const NAV_HISTORY_SIZE: usize = 50;
 
@@ -2671,7 +2703,7 @@ struct State {
     drawings: scripta_core::DrawingsVault,
     drawing_items: Vec<scripta_core::DrawingRecord>,
     drawing_selected: Option<String>,
-    nav_entries: Vec<NavEntry>,
+    nav_entries: Vec<NavRecord>,
     nav_cursor: usize,
     drawing_name_edit: TextEdit,
     editing_drawing: Option<String>,
@@ -4253,7 +4285,7 @@ impl State {
         };
         if std::env::var("SCRIPTA_NAV_DEBUG").is_ok() {
             let current = self.nav_entries.get(self.nav_cursor);
-            if current != Some(&location) {
+            if current.map(|record| &record.entry) != Some(&location) {
                 eprintln!("nav record: {:?} (cursor {} len {})", location, self.nav_cursor, self.nav_entries.len());
             }
         }
@@ -4262,16 +4294,32 @@ impl State {
         } else {
             self.nav_entries.get(self.nav_cursor)
         };
-        if current == Some(&location) {
+        if current.map(|record| &record.entry) == Some(&location) {
+            // still on the same entry: keep its captured scroll current so
+            // leaving it later replays the last position, upstream's live capture
+            if let Some(key) = nav_list_scroll_key(&location)
+                && let Some(y) = list_scroll_y(key)
+                && let Some(record) = self.nav_entries.get_mut(self.nav_cursor)
+            {
+                record.scroll_y = Some(y);
+            }
             return;
+        }
+        // before moving on, capture the outgoing entry's final scroll position
+        if let Some(record) = self.nav_entries.get_mut(self.nav_cursor)
+            && let Some(key) = nav_list_scroll_key(&record.entry)
+            && let Some(y) = list_scroll_y(key)
+        {
+            record.scroll_y = Some(y);
         }
         self.nav_entries.truncate(if self.nav_entries.is_empty() { 0 } else { self.nav_cursor + 1 });
         // same-as-top replaces rather than duplicates
-        if self.nav_entries.last() == Some(&location) {
+        if self.nav_entries.last().map(|record| &record.entry) == Some(&location) {
             self.nav_cursor = self.nav_entries.len().saturating_sub(1);
             return;
         }
-        self.nav_entries.push(location);
+        let scroll_y = nav_list_scroll_key(&location).and_then(list_scroll_y);
+        self.nav_entries.push(NavRecord { entry: location, scroll_y });
         if self.nav_entries.len() > NAV_HISTORY_SIZE {
             let overflow = self.nav_entries.len() - NAV_HISTORY_SIZE;
             self.nav_entries.drain(..overflow);
@@ -4293,12 +4341,23 @@ impl State {
         if next < 0 || next >= self.nav_entries.len() as isize {
             return;
         }
-        self.nav_cursor = next as usize;
-        let entry = self.nav_entries[self.nav_cursor].clone();
-        if std::env::var("SCRIPTA_NAV_DEBUG").is_ok() {
-            eprintln!("nav go: cursor {} entry {:?}", self.nav_cursor, entry);
+        // capture the outgoing entry's scroll before leaving it
+        if let Some(record) = self.nav_entries.get_mut(self.nav_cursor)
+            && let Some(key) = nav_list_scroll_key(&record.entry)
+            && let Some(y) = list_scroll_y(key)
+        {
+            record.scroll_y = Some(y);
         }
-        self.apply_nav_entry(&entry, tx);
+        self.nav_cursor = next as usize;
+        let record = self.nav_entries[self.nav_cursor].clone();
+        if std::env::var("SCRIPTA_NAV_DEBUG").is_ok() {
+            eprintln!("nav go: cursor {} entry {:?}", self.nav_cursor, record.entry);
+        }
+        self.apply_nav_entry(&record.entry, tx);
+        // upstream restores the captured per-entry UI state after replay
+        if let (Some(key), Some(y)) = (nav_list_scroll_key(&record.entry), record.scroll_y) {
+            tx.scroll_to_y(key, y);
+        }
     }
 
     fn apply_nav_entry(&mut self, entry: &NavEntry, _tx: &mut Tx) {
@@ -17114,6 +17173,7 @@ fn snippet_list(s: &State) -> El {
                 .grow(1.0)
                 .min_h(0.0)
                 .scroll(ScrollSpec::default())
+                .on_scroll_offset(|pos: rune::ScrollPos| track_list_scroll("snippet-rows", pos.offset[1]))
                 .child(rows)
         })
 }
@@ -20335,6 +20395,7 @@ fn notes_list(s: &State) -> El {
                 .grow(1.0)
                 .min_h(0.0)
                 .scroll(ScrollSpec::default())
+                .on_scroll_offset(|pos: rune::ScrollPos| track_list_scroll("note-rows", pos.offset[1]))
                 .child(rows),
         )
 }
