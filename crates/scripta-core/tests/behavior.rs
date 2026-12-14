@@ -5930,3 +5930,41 @@ fn math_scales_suffixes_match_upstream() {
         conversion.output
     );
 }
+
+#[test]
+fn ai_http_redaction_matches_upstream_rules() {
+    // authorization header object form: entry-sensitive value redacted
+    let mut headers = serde_json::json!([{"key": "Authorization", "value": "Bearer secret-token"}, {"key": "Accept", "value": "application/json"}]);
+    scripta_core::workspace_ai::redact_ai_http_json(&mut headers);
+    assert_eq!(headers[0]["value"], "[REDACTED]");
+    assert_eq!(headers[1]["value"], "application/json");
+
+    // two-element array pair form
+    let mut pair = serde_json::json!([["cookie", "session=abc"], ["accept", "text/html"]]);
+    scripta_core::workspace_ai::redact_ai_http_json(&mut pair);
+    assert_eq!(pair[0][1], "[REDACTED]");
+    assert_eq!(pair[1][1], "text/html");
+
+    // auth reduces to type alone, upstream's exact replacement
+    let mut auth = serde_json::json!({"auth": {"type": "basic", "username": "u", "password": "p"}});
+    scripta_core::workspace_ai::redact_ai_http_json(&mut auth);
+    assert_eq!(auth["auth"], serde_json::json!({"type": "basic"}));
+
+    // binary body and file values redacted; plain text body survives
+    let mut body = serde_json::json!({"bodyType": "binary", "body": "raw-bytes"});
+    scripta_core::workspace_ai::redact_ai_http_json(&mut body);
+    assert_eq!(body["body"], "[REDACTED]");
+    let mut text_body = serde_json::json!({"bodyType": "text", "body": "hello"});
+    scripta_core::workspace_ai::redact_ai_http_json(&mut text_body);
+    assert_eq!(text_body["body"], "hello");
+
+    // apikey without separator is sensitive, upstream's api[-_]?key
+    let mut key = serde_json::json!({"x-apikey": "123"});
+    scripta_core::workspace_ai::redact_ai_http_json(&mut key);
+    assert_eq!(key["x-apikey"], "[REDACTED]");
+
+    // assertion expected values with sensitive paths redact string members
+    let mut assertion = serde_json::json!({"path": "token", "expected": ["abc", "def"]});
+    scripta_core::workspace_ai::redact_ai_http_json(&mut assertion);
+    assert_eq!(assertion["expected"], serde_json::json!(["[REDACTED]", "[REDACTED]"]));
+}

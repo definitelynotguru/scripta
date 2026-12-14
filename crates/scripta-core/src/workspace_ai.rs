@@ -575,6 +575,85 @@ fn apply_environment_operation(
     }
 }
 
+/// Upstream's `redactAiHttp` verbatim: HTTP state serialized for the AI keeps
+/// placeholders and structure, but sensitive-keyed values, file bodies, binary
+/// bodies and auth material are replaced with `[REDACTED]`, and auth objects
+/// reduce to their type alone.
+pub fn redact_ai_http_json(value: &mut serde_json::Value) {
+    match value {
+        serde_json::Value::Array(items) => {
+            let pair_sensitive = items.len() == 2
+                && items
+                    .first()
+                    .and_then(serde_json::Value::as_str)
+                    .is_some_and(regexless_sensitive_key);
+            if pair_sensitive {
+                items[1] = serde_json::Value::String("[REDACTED]".into());
+            } else {
+                for item in items {
+                    redact_ai_http_json(item);
+                }
+            }
+        }
+        serde_json::Value::Object(record) => {
+            let entry_sensitive = record
+                .get("key")
+                .or_else(|| record.get("name"))
+                .and_then(serde_json::Value::as_str)
+                .is_some_and(regexless_sensitive_key);
+            let file_value = record.get("type").and_then(serde_json::Value::as_str) == Some("file");
+            let binary_body =
+                record.get("bodyType").and_then(serde_json::Value::as_str) == Some("binary");
+            let expected_sensitive = record
+                .get("path")
+                .or_else(|| record.get("name"))
+                .and_then(serde_json::Value::as_str)
+                .is_some_and(regexless_sensitive_key);
+            let keys: Vec<String> = record.keys().cloned().collect();
+            for key in keys {
+                let redact = regexless_sensitive_key(&key)
+                    || (entry_sensitive && key == "value")
+                    || (file_value && key == "value")
+                    || (binary_body && key == "body")
+                    || (key == "expected" && expected_sensitive);
+                if redact {
+                    let child = record.get_mut(&key).expect("key present");
+                    if key == "expected" {
+                        match child {
+                            serde_json::Value::Array(items) => {
+                                for item in items.iter_mut() {
+                                    if item.is_string() {
+                                        *item = serde_json::Value::String("[REDACTED]".into());
+                                    }
+                                }
+                            }
+                            serde_json::Value::String(_) => {
+                                *child = serde_json::Value::String("[REDACTED]".into());
+                            }
+                            _ => {}
+                        }
+                    } else {
+                        *child = serde_json::Value::String("[REDACTED]".into());
+                    }
+                } else if key == "auth" {
+                    if let Some(child) = record.get_mut(&key) {
+                        if let Some(auth_type) = child
+                            .get("type")
+                            .and_then(serde_json::Value::as_str)
+                            .map(str::to_owned)
+                        {
+                            *child = serde_json::json!({ "type": auth_type });
+                        }
+                    }
+                } else if let Some(child) = record.get_mut(&key) {
+                    redact_ai_http_json(child);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
 /// key names massCode treats as sensitive when redacting HTTP state for the AI
 fn regexless_sensitive_key(key: &str) -> bool {
     let key = key.to_lowercase();
@@ -583,6 +662,7 @@ fn regexless_sensitive_key(key: &str) -> bool {
         .any(|needle| key.contains(needle))
         || key.contains("api-key")
         || key.contains("api_key")
+        || key.contains("apikey")
 }
 
 fn apply_snippet(

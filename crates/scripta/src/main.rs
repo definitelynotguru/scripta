@@ -7467,13 +7467,29 @@ runtime:
             .http
             .requests()
             .iter()
-            .map(|request| serde_json::json!({
-                "id": request.id,
-                "name": request.name,
-                "method": request.method,
-                "url": request.url,
-                "description": request.description,
-            }))
+            .map(|request| {
+                // upstream exposes the full definition to the AI through
+                // redactAiHttp: structure survives, secrets become [REDACTED]
+                let mut value = serde_json::json!({
+                    "id": request.id,
+                    "name": request.name,
+                    "method": request.method,
+                    "url": request.url,
+                    "description": request.description,
+                    "headers": request.headers.iter().map(|entry| serde_json::json!({
+                        "key": entry.key,
+                        "value": entry.value,
+                    })).collect::<Vec<_>>(),
+                    "query": request.query.iter().map(|entry| serde_json::json!({
+                        "key": entry.key,
+                        "value": entry.value,
+                    })).collect::<Vec<_>>(),
+                    "body": request.body,
+                    "auth": request.auth,
+                });
+                scripta_core::workspace_ai::redact_ai_http_json(&mut value);
+                value
+            })
             .collect();
         serde_json::json!({ "snippets": snippets, "notes": notes, "http": http })
     }
