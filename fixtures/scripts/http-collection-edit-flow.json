@@ -10,24 +10,52 @@
     "key": "http-folder-1"
   },
   {
-    "t": 0.8,
+    "t": 0.7,
     "type": "tap",
-    "key": "http-collection-config-editor"
+    "key": "http-collection-tab-1"
   },
   {
-    "t": 0.9,
-    "type": "key",
-    "name": "a",
-    "cmd": true
+    "t": 0.95,
+    "type": "tap",
+    "key": "http-header-edit-add"
   },
   {
-    "t": 1.0,
-    "type": "type",
-    "text": "documentation: Edited docs\nversion: v1\nheaders:\n- key: x-test\n  value: yes\nvariables: []\nauth:\n  type: none\nruntime:\n  version: 2\n  extractions: []\n  assertions: []\n",
-    "every": 0.004
+    "t": 1.2,
+    "type": "tap",
+    "key": "http-header-edit-key-0"
   },
   {
-    "t": 4.2,
+    "t": 1.35,
+    "type": "paste",
+    "text": "x-test"
+  },
+  {
+    "t": 1.6,
+    "type": "tap",
+    "key": "http-header-edit-value-0"
+  },
+  {
+    "t": 1.75,
+    "type": "paste",
+    "text": "yes"
+  },
+  {
+    "t": 2.1,
+    "type": "tap",
+    "key": "http-collection-tab-0"
+  },
+  {
+    "t": 2.35,
+    "type": "tap",
+    "key": "http-collection-doc-editor"
+  },
+  {
+    "t": 2.5,
+    "type": "paste",
+    "text": "Edited docs"
+  },
+  {
+    "t": 3.6,
     "type": "mark",
     "name": "done"
   }

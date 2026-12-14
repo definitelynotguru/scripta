@@ -2138,6 +2138,8 @@ struct State {
     http_last_row_click: Option<(String, f64)>,
     http_folder_panel_open: bool,
     http_collection_config_edit: TextEdit,
+    http_collection_tab: usize,
+    http_collection_doc_edit: TextEdit,
     http_collection_dirty: bool,
     http_collection_dirty_deadline: Option<f64>,
     http_library_mode: LibraryMode,
@@ -2866,6 +2868,8 @@ impl State {
             http_last_row_click: None,
             http_folder_panel_open: false,
             http_collection_config_edit: TextEdit::new(""),
+            http_collection_tab: 0,
+            http_collection_doc_edit: TextEdit::new(""),
             http_collection_dirty: false,
             http_collection_dirty_deadline: None,
             http_library_mode: LibraryMode::All,
@@ -6346,6 +6350,9 @@ impl State {
         if self.http_ws_request_id.is_some_and(|active| active != id) {
             self.close_http_websocket();
         }
+        if self.http_collection_dirty {
+            self.save_http_collection_config();
+        }
         if self.http_dirty {
             self.save_http_current();
         }
@@ -6362,6 +6369,8 @@ impl State {
         self.http_selected_folder = id;
         self.http_library_mode = LibraryMode::All;
         self.http_folder_panel_open = id.is_some();
+        // upstream useHttpCollection: the editor always reopens on the overview tab
+        self.http_collection_tab = 0;
         self.http_runner_prepared_folder = None;
         self.http_runner_prepared.clear();
         self.http_runner_results.clear();
@@ -6512,25 +6521,121 @@ impl State {
     }
 
     fn load_http_collection_editor(&mut self) {
-        let source = self
+        // upstream useHttpCollection: the structured collection editor edits a
+        // draft of the folder's collection config; scripta reuses the request
+        // editing scratch vectors since the two editors never show at once
+        let folder = self
             .http_selected_folder
-            .and_then(|id| self.http.folders().iter().find(|folder| folder.id == id))
+            .and_then(|id| self.http.folders().iter().find(|folder| folder.id == id).cloned());
+        let config = folder
+            .as_ref()
+            .and_then(|folder| folder.collection_config.clone())
+            .and_then(|value| {
+                serde_yaml::from_value::<scripta_core::HttpCollectionConfig>(value).ok()
+            });
+        let parent = folder.as_ref().and_then(|folder| folder.parent_id);
+        // upstream: a fresh collection auth defaults to inherit inside a parent
+        // folder and none at the root
+        let default_auth = if parent.is_some() { "inherit" } else { "none" };
+        let load_entries = |entries: &[scripta_core::HttpKeyValue]| {
+            (
+                entries
+                    .iter()
+                    .map(|entry| TextEdit::new(entry.key.clone()))
+                    .collect::<Vec<_>>(),
+                entries
+                    .iter()
+                    .map(|entry| TextEdit::new(entry.value.clone()))
+                    .collect::<Vec<_>>(),
+                entries
+                    .iter()
+                    .map(|entry| entry.enabled.unwrap_or(true))
+                    .collect::<Vec<_>>(),
+                entries
+                    .iter()
+                    .map(|entry| TextEdit::new(entry.description.clone().unwrap_or_default()))
+                    .collect::<Vec<_>>(),
+            )
+        };
+        let empty: Vec<scripta_core::HttpKeyValue> = Vec::new();
+        let headers = config.as_ref().map_or(&empty, |config| &config.headers);
+        let (keys, values, enabled, descriptions) = load_entries(headers);
+        self.http_header_key_edits = keys;
+        self.http_header_value_edits = values;
+        self.http_header_enabled = enabled;
+        self.http_header_description_edits = descriptions;
+        let variables = config.as_ref().map_or(&empty, |config| &config.variables);
+        let (keys, values, enabled, descriptions) = load_entries(variables);
+        self.http_param_key_edits = keys;
+        self.http_param_value_edits = values;
+        self.http_param_enabled = enabled;
+        self.http_param_description_edits = descriptions;
+        let auth = config.as_ref().map(|config| config.auth.clone());
+        self.http_auth_kind = auth
+            .as_ref()
+            .map(|auth| auth.kind.clone())
+            .unwrap_or_else(|| default_auth.into());
+        self.http_auth_token_edit
+            .replace_text(auth.as_ref().and_then(|auth| auth.token.clone()).unwrap_or_default());
+        self.http_auth_username_edit
+            .replace_text(auth.as_ref().and_then(|auth| auth.username.clone()).unwrap_or_default());
+        self.http_auth_password_edit
+            .replace_text(auth.as_ref().and_then(|auth| auth.password.clone()).unwrap_or_default());
+        self.http_auth_key_edit
+            .replace_text(auth.as_ref().and_then(|auth| auth.key.clone()).unwrap_or_default());
+        self.http_auth_value_edit
+            .replace_text(auth.as_ref().and_then(|auth| auth.value.clone()).unwrap_or_default());
+        self.http_auth_location_query = auth
+            .as_ref()
+            .and_then(|auth| auth.location.as_deref())
+            == Some("query");
+        let runtime = config.as_ref().and_then(|config| config.runtime.clone());
+        let (pre_script, post_script) = scripta_core::read_http_runtime_scripts(runtime.as_ref());
+        self.http_pre_script_edit.replace_text(pre_script);
+        self.http_post_script_edit.replace_text(post_script);
+        let (extractions, assertions) = scripta_core::read_http_runtime_rules(runtime.as_ref());
+        self.http_extraction_name_edits = extractions
+            .iter()
+            .map(|rule| TextEdit::new(rule.name.clone()))
+            .collect();
+        self.http_extraction_source =
+            extractions.iter().map(|rule| rule.source.clone()).collect();
+        self.http_extraction_path_edits = extractions
+            .iter()
+            .map(|rule| TextEdit::new(rule.path.clone()))
+            .collect();
+        self.http_assertion_name_edits = assertions
+            .iter()
+            .map(|rule| TextEdit::new(rule.name.clone()))
+            .collect();
+        self.http_assertion_source =
+            assertions.iter().map(|rule| rule.source.clone()).collect();
+        self.http_assertion_path_edits = assertions
+            .iter()
+            .map(|rule| TextEdit::new(rule.path.clone().unwrap_or_default()))
+            .collect();
+        self.http_assertion_operator =
+            assertions.iter().map(|rule| rule.operator.clone()).collect();
+        self.http_assertion_expected_edits = assertions
+            .iter()
+            .map(|rule| {
+                TextEdit::new(
+                    rule.expected
+                        .as_ref()
+                        .map(|expected| expected.to_string())
+                        .unwrap_or_default(),
+                )
+            })
+            .collect();
+        self.http_collection_doc_edit.replace_text(
+            config.as_ref().map(|config| config.documentation.clone()).unwrap_or_default(),
+        );
+        // keep the legacy yaml buffer roughly in sync for any latent readers
+        let source = folder
+            .as_ref()
             .and_then(|folder| folder.collection_config.as_ref())
             .and_then(|config| serde_yaml::to_string(config).ok())
-            .unwrap_or_else(|| {
-                "documentation: ''
-version: ''
-headers: []
-variables: []
-auth:
-  type: none
-runtime:
-  version: 2
-  extractions: []
-  assertions: []
-"
-                .into()
-            });
+            .unwrap_or_default();
         self.http_collection_config_edit.replace_text(source);
         self.http_collection_dirty = false;
         self.http_collection_dirty_deadline = None;
@@ -6549,29 +6654,91 @@ runtime:
             self.http_collection_dirty_deadline = None;
             return;
         };
-        let parsed =
-            match serde_yaml::from_str::<serde_yaml::Value>(&self.http_collection_config_edit.text)
-            {
-                Ok(value) => value,
-                Err(error) => {
-                    self.status = format!("Collection YAML invalid: {error}");
-                    let toast_message = self.status.clone();
-                    self.toast(ToastKind::Error, toast_message);
-                    return;
+        let headers = Self::collect_http_entries(
+            &self.http_header_key_edits,
+            &self.http_header_value_edits,
+            &self.http_header_enabled,
+            &self.http_header_description_edits,
+        );
+        let variables = Self::collect_http_entries(
+            &self.http_param_key_edits,
+            &self.http_param_value_edits,
+            &self.http_param_enabled,
+            &self.http_param_description_edits,
+        );
+        let (extractions, assertions) = match self.collect_http_runtime_rules() {
+            Ok(rules) => rules,
+            Err(message) => {
+                self.status = format!("Collection runtime not saved: {message}");
+                let toast_message = self.status.clone();
+                self.toast(ToastKind::Error, toast_message);
+                return;
+            }
+        };
+        // preserve unknown yaml keys (postResponseOrder, version, transport) by
+        // editing the existing config mapping in place, upstream's update semantics
+        let existing = self
+            .http
+            .folders()
+            .iter()
+            .find(|folder| folder.id == id)
+            .and_then(|folder| folder.collection_config.clone());
+        let mut mapping = match existing {
+            Some(serde_yaml::Value::Mapping(mapping)) => mapping,
+            _ => serde_yaml::Mapping::new(),
+        };
+        let runtime = mapping
+            .get(serde_yaml::Value::String("runtime".into()))
+            .cloned();
+        let runtime = scripta_core::write_http_runtime_scripts(
+            runtime.as_ref(),
+            &self.http_pre_script_edit.text,
+            &self.http_post_script_edit.text,
+        );
+        let runtime =
+            scripta_core::write_http_runtime_rules(Some(&runtime), &extractions, &assertions);
+        let entries_yaml = |entries: &[scripta_core::HttpKeyValue]| {
+            serde_yaml::to_value(entries).unwrap_or_default()
+        };
+        mapping.insert(
+            serde_yaml::Value::String("documentation".into()),
+            self.http_collection_doc_edit.text.clone().into(),
+        );
+        mapping.insert(serde_yaml::Value::String("headers".into()), entries_yaml(&headers));
+        mapping.insert(
+            serde_yaml::Value::String("variables".into()),
+            entries_yaml(&variables),
+        );
+        let auth = HttpAuth {
+            kind: self.http_auth_kind.clone(),
+            token: (!self.http_auth_token_edit.text.is_empty())
+                .then(|| self.http_auth_token_edit.text.clone()),
+            username: (!self.http_auth_username_edit.text.is_empty())
+                .then(|| self.http_auth_username_edit.text.clone()),
+            password: (!self.http_auth_password_edit.text.is_empty())
+                .then(|| self.http_auth_password_edit.text.clone()),
+            key: (!self.http_auth_key_edit.text.is_empty())
+                .then(|| self.http_auth_key_edit.text.clone()),
+            value: (!self.http_auth_value_edit.text.is_empty())
+                .then(|| self.http_auth_value_edit.text.clone()),
+            location: (self.http_auth_kind == "apikey").then(|| {
+                if self.http_auth_location_query {
+                    "query".into()
+                } else {
+                    "header".into()
                 }
-            };
-        if let Err(error) =
-            serde_yaml::from_value::<scripta_core::HttpCollectionConfig>(parsed.clone())
-        {
-            self.status = format!("Collection config invalid: {error}");
-            let toast_message = self.status.clone();
-            self.toast(ToastKind::Error, toast_message);
-            return;
-        }
+            }),
+        };
+        mapping.insert(
+            serde_yaml::Value::String("auth".into()),
+            serde_yaml::to_value(&auth).unwrap_or_default(),
+        );
+        mapping.insert(serde_yaml::Value::String("runtime".into()), runtime);
+        let value = serde_yaml::Value::Mapping(mapping);
         match self.http.update_folder(
             id,
             scripta_core::HttpFolderPatch {
-                collection_config: Some(Some(parsed)),
+                collection_config: Some(Some(value)),
                 ..scripta_core::HttpFolderPatch::default()
             },
         ) {
@@ -6580,11 +6747,21 @@ runtime:
                 self.http_collection_dirty_deadline = None;
                 self.status = "Collection config saved".into();
             }
-            Err(error) => self.status = format!("Collection save failed: {error}"),
+            Err(error) => {
+                self.status = format!("Collection save failed: {error}");
+                let toast_message = self.status.clone();
+                self.toast(ToastKind::Error, toast_message);
+            }
         }
     }
 
     fn mark_http_dirty(&mut self, tx: &mut Tx) {
+        // the collection panel reuses the request editing scratch vectors, so
+        // commits must route to the collection config while it is open
+        if self.http_folder_panel_open && self.http_selected_folder.is_some() {
+            self.mark_http_collection_dirty(tx);
+            return;
+        }
         self.http_dirty = true;
         let deadline = tx.clock() + 0.5;
         self.http_dirty_deadline = Some(deadline);
@@ -24510,6 +24687,206 @@ fn http_sidebar(s: &State) -> El {
         )
 }
 
+
+fn http_auth_editor_panel(s: &State) -> El {
+        let mut panel = col()
+            .key("http-auth-panel")
+            .w_full()
+            .h(176.0)
+            .px(10.0)
+            .py(8.0)
+            .gap(6.0)
+            .child(
+                row()
+                    .key("http-auth-kind-row")
+                    .h(26.0)
+                    .center_y()
+                    .gap(7.0)
+                    .child(
+                        row()
+                            .key("http-auth-kind")
+                            .role("button")
+                            .label("Change auth type")
+                            .focusable(true)
+                            .h(23.0)
+                            .px(8.0)
+                            .center()
+                            .radius(4.0)
+                            .fill(MC.hover)
+                            .hover(MC.selected)
+                            .on_press(|s: &mut State, tx: &mut Tx| s.cycle_http_auth_kind(tx))
+                            .child(
+                                text(s.http_auth_kind.clone())
+                                    .font(type_::LABEL)
+                                    .color(MC.text),
+                            ),
+                    )
+                    .child(
+                        text("Click to cycle inherit, none, bearer, basic, apikey")
+                            .font(type_::LABEL)
+                            .color(MC.faint),
+                    ),
+            );
+        match s.http_auth_kind.as_str() {
+            "bearer" => {
+                panel = panel.child(
+                    row()
+                        .key("http-auth-token-row")
+                        .h(32.0)
+                        .center_y()
+                        .gap(7.0)
+                        .child(text("Token").font(type_::LABEL).color(MC.faint).w(70.0))
+                        .child(
+                            text_input(&s.http_auth_token_edit, type_::BODY.mono())
+                                .key("http-auth-token")
+                                .label("Bearer token")
+                                .placeholder("token", MC.faint)
+                                .single_line()
+                                .color(MC.text)
+                                .grow(1.0)
+                                .h(28.0)
+                                .px(5.0)
+                                .fill(MC.hover.alpha(0.35))
+                                .on_edit(|s: &mut State| &mut s.http_auth_token_edit)
+                                .on_input_change(|s: &mut State, tx: &mut Tx| {
+                                    s.mark_http_dirty(tx)
+                                }),
+                        ),
+                );
+            }
+            "basic" => {
+                panel = panel
+                    .child(
+                        row()
+                            .key("http-auth-username-row")
+                            .h(32.0)
+                            .center_y()
+                            .gap(7.0)
+                            .child(text("Username").font(type_::LABEL).color(MC.faint).w(70.0))
+                            .child(
+                                text_input(&s.http_auth_username_edit, type_::BODY.mono())
+                                    .key("http-auth-username")
+                                    .label("Basic auth username")
+                                    .single_line()
+                                    .color(MC.text)
+                                    .grow(1.0)
+                                    .h(28.0)
+                                    .px(5.0)
+                                    .fill(MC.hover.alpha(0.35))
+                                    .on_edit(|s: &mut State| &mut s.http_auth_username_edit)
+                                    .on_input_change(|s: &mut State, tx: &mut Tx| {
+                                        s.mark_http_dirty(tx)
+                                    }),
+                            ),
+                    )
+                    .child(
+                        row()
+                            .key("http-auth-password-row")
+                            .h(32.0)
+                            .center_y()
+                            .gap(7.0)
+                            .child(text("Password").font(type_::LABEL).color(MC.faint).w(70.0))
+                            .child(
+                                text_input(&s.http_auth_password_edit, type_::BODY.mono())
+                                    .key("http-auth-password")
+                                    .label("Basic auth password")
+                                    .single_line()
+                                    .color(MC.text)
+                                    .grow(1.0)
+                                    .h(28.0)
+                                    .px(5.0)
+                                    .fill(MC.hover.alpha(0.35))
+                                    .on_edit(|s: &mut State| &mut s.http_auth_password_edit)
+                                    .on_input_change(|s: &mut State, tx: &mut Tx| {
+                                        s.mark_http_dirty(tx)
+                                    }),
+                            ),
+                    );
+            }
+            "apikey" => {
+                panel = panel
+                    .child(
+                        row()
+                            .key("http-auth-key-row")
+                            .h(32.0)
+                            .center_y()
+                            .gap(7.0)
+                            .child(text("Key").font(type_::LABEL).color(MC.faint).w(70.0))
+                            .child(
+                                text_input(&s.http_auth_key_edit, type_::BODY.mono())
+                                    .key("http-auth-key")
+                                    .label("API key name")
+                                    .single_line()
+                                    .color(MC.text)
+                                    .w(180.0)
+                                    .h(28.0)
+                                    .px(5.0)
+                                    .fill(MC.hover.alpha(0.35))
+                                    .on_edit(|s: &mut State| &mut s.http_auth_key_edit)
+                                    .on_input_change(|s: &mut State, tx: &mut Tx| {
+                                        s.mark_http_dirty(tx)
+                                    }),
+                            )
+                            .child(
+                                text_input(&s.http_auth_value_edit, type_::BODY.mono())
+                                    .key("http-auth-value")
+                                    .label("API key value")
+                                    .single_line()
+                                    .color(MC.text)
+                                    .grow(1.0)
+                                    .h(28.0)
+                                    .px(5.0)
+                                    .fill(MC.hover.alpha(0.35))
+                                    .on_edit(|s: &mut State| &mut s.http_auth_value_edit)
+                                    .on_input_change(|s: &mut State, tx: &mut Tx| {
+                                        s.mark_http_dirty(tx)
+                                    }),
+                            ),
+                    )
+                    .child(
+                        row()
+                            .key("http-auth-location")
+                            .role("button")
+                            .label("Toggle API key location")
+                            .focusable(true)
+                            .h(24.0)
+                            .px(8.0)
+                            .center_y()
+                            .gap(5.0)
+                            .radius(4.0)
+                            .fill(MC.hover)
+                            .hover(MC.selected)
+                            .on_press(|s: &mut State, tx: &mut Tx| {
+                                s.toggle_http_auth_location(tx)
+                            })
+                            .child(text("in").font(type_::LABEL).color(MC.faint))
+                            .child(
+                                text(if s.http_auth_location_query {
+                                    "query"
+                                } else {
+                                    "header"
+                                })
+                                .font(type_::LABEL)
+                                .color(MC.text),
+                            ),
+                    );
+            }
+            "inherit" => {
+                panel = panel.child(
+                    text("Inherited collection authentication is applied when sending")
+                        .font(type_::BODY)
+                        .color(MC.muted),
+                );
+            }
+            _ => {
+                panel =
+                    panel.child(text("No authentication").font(type_::BODY).color(MC.muted));
+            }
+        }
+        panel.into()
+        
+}
+
 fn http_editable_key_value_rows(s: &State, kind: HttpTableKind) -> El {
     http_editable_key_value_rows_height(s, kind, 176.0)
 }
@@ -25711,203 +26088,7 @@ fn http_detail(s: &State) -> El {
                 .on_edit(|s: &mut State| &mut s.http_description_edit)
                 .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx))
         }
-        HttpEditorTab::Auth => {
-            let mut panel = col()
-                .key("http-auth-panel")
-                .w_full()
-                .h(176.0)
-                .px(10.0)
-                .py(8.0)
-                .gap(6.0)
-                .child(
-                    row()
-                        .key("http-auth-kind-row")
-                        .h(26.0)
-                        .center_y()
-                        .gap(7.0)
-                        .child(
-                            row()
-                                .key("http-auth-kind")
-                                .role("button")
-                                .label("Change auth type")
-                                .focusable(true)
-                                .h(23.0)
-                                .px(8.0)
-                                .center()
-                                .radius(4.0)
-                                .fill(MC.hover)
-                                .hover(MC.selected)
-                                .on_press(|s: &mut State, tx: &mut Tx| s.cycle_http_auth_kind(tx))
-                                .child(
-                                    text(s.http_auth_kind.clone())
-                                        .font(type_::LABEL)
-                                        .color(MC.text),
-                                ),
-                        )
-                        .child(
-                            text("Click to cycle inherit, none, bearer, basic, apikey")
-                                .font(type_::LABEL)
-                                .color(MC.faint),
-                        ),
-                );
-            match s.http_auth_kind.as_str() {
-                "bearer" => {
-                    panel = panel.child(
-                        row()
-                            .key("http-auth-token-row")
-                            .h(32.0)
-                            .center_y()
-                            .gap(7.0)
-                            .child(text("Token").font(type_::LABEL).color(MC.faint).w(70.0))
-                            .child(
-                                text_input(&s.http_auth_token_edit, type_::BODY.mono())
-                                    .key("http-auth-token")
-                                    .label("Bearer token")
-                                    .placeholder("token", MC.faint)
-                                    .single_line()
-                                    .color(MC.text)
-                                    .grow(1.0)
-                                    .h(28.0)
-                                    .px(5.0)
-                                    .fill(MC.hover.alpha(0.35))
-                                    .on_edit(|s: &mut State| &mut s.http_auth_token_edit)
-                                    .on_input_change(|s: &mut State, tx: &mut Tx| {
-                                        s.mark_http_dirty(tx)
-                                    }),
-                            ),
-                    );
-                }
-                "basic" => {
-                    panel = panel
-                        .child(
-                            row()
-                                .key("http-auth-username-row")
-                                .h(32.0)
-                                .center_y()
-                                .gap(7.0)
-                                .child(text("Username").font(type_::LABEL).color(MC.faint).w(70.0))
-                                .child(
-                                    text_input(&s.http_auth_username_edit, type_::BODY.mono())
-                                        .key("http-auth-username")
-                                        .label("Basic auth username")
-                                        .single_line()
-                                        .color(MC.text)
-                                        .grow(1.0)
-                                        .h(28.0)
-                                        .px(5.0)
-                                        .fill(MC.hover.alpha(0.35))
-                                        .on_edit(|s: &mut State| &mut s.http_auth_username_edit)
-                                        .on_input_change(|s: &mut State, tx: &mut Tx| {
-                                            s.mark_http_dirty(tx)
-                                        }),
-                                ),
-                        )
-                        .child(
-                            row()
-                                .key("http-auth-password-row")
-                                .h(32.0)
-                                .center_y()
-                                .gap(7.0)
-                                .child(text("Password").font(type_::LABEL).color(MC.faint).w(70.0))
-                                .child(
-                                    text_input(&s.http_auth_password_edit, type_::BODY.mono())
-                                        .key("http-auth-password")
-                                        .label("Basic auth password")
-                                        .single_line()
-                                        .color(MC.text)
-                                        .grow(1.0)
-                                        .h(28.0)
-                                        .px(5.0)
-                                        .fill(MC.hover.alpha(0.35))
-                                        .on_edit(|s: &mut State| &mut s.http_auth_password_edit)
-                                        .on_input_change(|s: &mut State, tx: &mut Tx| {
-                                            s.mark_http_dirty(tx)
-                                        }),
-                                ),
-                        );
-                }
-                "apikey" => {
-                    panel = panel
-                        .child(
-                            row()
-                                .key("http-auth-key-row")
-                                .h(32.0)
-                                .center_y()
-                                .gap(7.0)
-                                .child(text("Key").font(type_::LABEL).color(MC.faint).w(70.0))
-                                .child(
-                                    text_input(&s.http_auth_key_edit, type_::BODY.mono())
-                                        .key("http-auth-key")
-                                        .label("API key name")
-                                        .single_line()
-                                        .color(MC.text)
-                                        .w(180.0)
-                                        .h(28.0)
-                                        .px(5.0)
-                                        .fill(MC.hover.alpha(0.35))
-                                        .on_edit(|s: &mut State| &mut s.http_auth_key_edit)
-                                        .on_input_change(|s: &mut State, tx: &mut Tx| {
-                                            s.mark_http_dirty(tx)
-                                        }),
-                                )
-                                .child(
-                                    text_input(&s.http_auth_value_edit, type_::BODY.mono())
-                                        .key("http-auth-value")
-                                        .label("API key value")
-                                        .single_line()
-                                        .color(MC.text)
-                                        .grow(1.0)
-                                        .h(28.0)
-                                        .px(5.0)
-                                        .fill(MC.hover.alpha(0.35))
-                                        .on_edit(|s: &mut State| &mut s.http_auth_value_edit)
-                                        .on_input_change(|s: &mut State, tx: &mut Tx| {
-                                            s.mark_http_dirty(tx)
-                                        }),
-                                ),
-                        )
-                        .child(
-                            row()
-                                .key("http-auth-location")
-                                .role("button")
-                                .label("Toggle API key location")
-                                .focusable(true)
-                                .h(24.0)
-                                .px(8.0)
-                                .center_y()
-                                .gap(5.0)
-                                .radius(4.0)
-                                .fill(MC.hover)
-                                .hover(MC.selected)
-                                .on_press(|s: &mut State, tx: &mut Tx| {
-                                    s.toggle_http_auth_location(tx)
-                                })
-                                .child(text("in").font(type_::LABEL).color(MC.faint))
-                                .child(
-                                    text(if s.http_auth_location_query {
-                                        "query"
-                                    } else {
-                                        "header"
-                                    })
-                                    .font(type_::LABEL)
-                                    .color(MC.text),
-                                ),
-                        );
-                }
-                "inherit" => {
-                    panel = panel.child(
-                        text("Inherited collection authentication is applied when sending")
-                            .font(type_::BODY)
-                            .color(MC.muted),
-                    );
-                }
-                _ => {
-                    panel =
-                        panel.child(text("No authentication").font(type_::BODY).color(MC.muted));
-                }
-            }
-            panel.into()
-        }
+        HttpEditorTab::Auth => http_auth_editor_panel(s),
         HttpEditorTab::Variables => {
             let active = s.http.active_environment_id().and_then(|id| {
                 s.http
@@ -27421,6 +27602,157 @@ fn http_detail(s: &State) -> El {
         .child(response_body)
 }
 
+fn http_collection_tab_strip(s: &State) -> El {
+    // upstream CollectionEditor tabs with row counts: headers, variables plus
+    // extractions, and assertions carry their entry counts
+    let config = s
+        .http_selected_folder
+        .and_then(|id| s.http.folders().iter().find(|folder| folder.id == id))
+        .and_then(|folder| folder.collection_config.clone())
+        .and_then(|value| serde_yaml::from_value::<scripta_core::HttpCollectionConfig>(value).ok());
+    let _ = config;
+    let header_count = s.http_header_key_edits.len();
+    let vars_count = s.http_param_key_edits.len() + s.http_extraction_name_edits.len();
+    let tests_count = s.http_assertion_name_edits.len();
+    let tabs: [(&str, usize, usize); 6] = [
+        ("Overview", 0, 0),
+        ("Headers", 1, header_count),
+        ("Auth", 2, 0),
+        ("Vars", 3, vars_count),
+        ("Script", 4, 0),
+        ("Tests", 5, tests_count),
+    ];
+    let mut strip = row()
+        .key("http-collection-tabs")
+        .h(33.0)
+        .px(8.0)
+        .center_y()
+        .gap(4.0)
+        .fill(MC.list);
+    for (label, index, count) in tabs {
+        let active = s.http_collection_tab == index;
+        strip = strip.child(
+            row()
+                .key(format!("http-collection-tab-{index}"))
+                .role("button")
+                .label(format!("{label} tab"))
+                .focusable(true)
+                .h(24.0)
+                .px(9.0)
+                .center()
+                .gap(5.0)
+                .radius(4.0)
+                .fill(if active { MC.selected } else { Color::TRANSPARENT })
+                .hover(MC.hover)
+                .on_press(move |s: &mut State, _: &mut Tx| s.http_collection_tab = index)
+                .child(
+                    text(label)
+                        .font(type_::LABEL)
+                        .color(if active { MC.text_strong } else { MC.faint }),
+                )
+                .child(if count > 0 {
+                    text(count.to_string())
+                        .font(type_::LABEL)
+                        .color(if active { MC.accent } else { MC.muted })
+                        .into()
+                } else {
+                    row().key(format!("http-collection-tab-{index}-empty")).w(0.0).h(0.0).into()
+                }),
+        );
+    }
+    strip.into()
+}
+
+fn http_collection_tab_content(s: &State) -> El {
+    match s.http_collection_tab {
+        1 => http_editable_key_value_rows(s, HttpTableKind::Headers),
+        2 => http_auth_editor_panel(s),
+        3 => col()
+            .key("http-collection-vars")
+            .w_full()
+            .gap(8.0)
+            .child(
+                text("Variables")
+                    .font(type_::LABEL)
+                    .color(MC.faint)
+                    .h(18.0)
+                    .px(8.0),
+            )
+            .child(http_editable_key_value_rows(s, HttpTableKind::Params))
+            .child(
+                text("Runtime variable extraction")
+                    .font(type_::LABEL)
+                    .color(MC.faint)
+                    .h(18.0)
+                    .px(8.0),
+            )
+            .child(http_extraction_editor_rows(s))
+            .into(),
+        4 => col()
+            .key("http-collection-scripts")
+            .w_full()
+            .px(10.0)
+            .py(6.0)
+            .gap(8.0)
+            .child(
+                text("Pre-request")
+                    .font(type_::LABEL)
+                    .color(MC.faint)
+                    .h(18.0),
+            )
+            .child(
+                text_input(&s.http_pre_script_edit, type_::BODY.mono().lh(16.0))
+                    .key("http-collection-pre-script-editor")
+                    .label("Collection pre-request script")
+                    .placeholder("mc.variables.set('token', 'value');", MC.faint)
+                    .color(MC.text)
+                    .caret(MC.text_strong, MC.accent.alpha(0.25))
+                    .w_full()
+                    .h(110.0)
+                    .px(8.0)
+                    .py(6.0)
+                    .fill(MC.editor)
+                    .border(1.0, MC.border)
+                    .radius(5.0)
+                    .return_inserts_newline(true)
+                    .on_edit(|s: &mut State| &mut s.http_pre_script_edit)
+                    .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx)),
+            )
+            .child(
+                text("Post-response")
+                    .font(type_::LABEL)
+                    .color(MC.faint)
+                    .h(18.0),
+            )
+            .child(
+                text_input(&s.http_post_script_edit, type_::BODY.mono().lh(16.0))
+                    .key("http-collection-post-script-editor")
+                    .label("Collection post-response script")
+                    .placeholder("mc.test('status ok', () => ...);", MC.faint)
+                    .color(MC.text)
+                    .caret(MC.text_strong, MC.accent.alpha(0.25))
+                    .w_full()
+                    .h(110.0)
+                    .px(8.0)
+                    .py(6.0)
+                    .fill(MC.editor)
+                    .border(1.0, MC.border)
+                    .radius(5.0)
+                    .return_inserts_newline(true)
+                    .on_edit(|s: &mut State| &mut s.http_post_script_edit)
+                    .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx)),
+            )
+            .into(),
+        5 => col()
+            .key("http-collection-tests")
+            .w_full()
+            .py(4.0)
+            .child(http_assertion_editor_rows(s))
+            .into(),
+        _ => col().key("http-collection-tab-none").into(),
+    }
+}
+
 fn http_collection_panel(s: &State) -> El {
     let Some(folder_id) = s.http_selected_folder else {
         return col().key("http-collection-empty").into();
@@ -27850,6 +28182,7 @@ fn http_collection_panel(s: &State) -> El {
                 ),
         )
         .child(divider_horizontal("http-collection-header-divider"))
+        .child(http_collection_tab_strip(s))
         .child(
             col()
                 .key("http-collection-scroll")
@@ -27857,7 +28190,7 @@ fn http_collection_panel(s: &State) -> El {
                 .grow(1.0)
                 .min_h(0.0)
                 .scroll(ScrollSpec::default())
-                .child(
+                .child(if s.http_collection_tab == 0 {
                     col()
                         .key("http-collection-content")
                         .w_full()
@@ -27946,36 +28279,39 @@ fn http_collection_panel(s: &State) -> El {
                         )
                         .child(runner_section)
                         .child(
-                            text("Collection configuration")
+                            text("Documentation")
                                 .font(type_::BODY)
                                 .color(MC.text_strong),
                         )
                         .child(
-                            text("massCode-compatible YAML: documentation, headers, variables, auth, runtime scripts, extractions, assertions, and transport inheritance")
-                                .font(type_::LABEL)
-                                .color(MC.faint),
-                        )
-                        .child(
-                            text_input(&s.http_collection_config_edit, type_::BODY.mono().lh(17.0))
-                                .key("http-collection-config-editor")
-                                .label("Collection configuration YAML")
-                                .placeholder("headers: []", MC.faint)
+                            text_input(&s.http_collection_doc_edit, type_::BODY.mono().lh(17.0))
+                                .key("http-collection-doc-editor")
+                                .label("Collection documentation")
+                                .placeholder("Describe this collection with markdown", MC.faint)
                                 .color(MC.text)
                                 .caret(MC.text_strong, MC.accent.alpha(0.25))
                                 .w_full()
-                                .h(360.0)
+                                .h(200.0)
                                 .px(10.0)
                                 .py(8.0)
                                 .fill(MC.editor)
                                 .border(1.0, MC.border)
                                 .radius(5.0)
                                 .return_inserts_newline(true)
-                                .on_edit(|s: &mut State| &mut s.http_collection_config_edit)
+                                .on_edit(|s: &mut State| &mut s.http_collection_doc_edit)
                                 .on_input_change(|s: &mut State, tx: &mut Tx| {
                                     s.mark_http_collection_dirty(tx)
                                 }),
-                        ),
-                ),
+                        )
+                        .into()
+                } else {
+                    col()
+                        .key("http-collection-tab-content")
+                        .w_full()
+                        .py(6.0)
+                        .child(http_collection_tab_content(s))
+                        .into()
+                }),
         )
         .into()
 }
