@@ -1978,6 +1978,9 @@ enum CommandPaletteTarget {
     NewHttpRequestWithUrl(String),
     NewHttpCollection,
     NewHttpWebSocket,
+    NewHttpFolder,
+    OpenHttpRunner,
+    OpenHttpRequestSettings,
     OpenHttpSettings,
     OpenHttpEnvironments,
     OpenHttpConsole,
@@ -11474,6 +11477,21 @@ log: {log}"
                 subtitle: "Integrated shell".into(),
                 target: target.clone(),
             }),
+            CommandPaletteTarget::NewHttpFolder => Some(CommandPaletteResult {
+                title: "New HTTP folder".into(),
+                subtitle: "Create a folder inside the current HTTP collection or folder".into(),
+                target: target.clone(),
+            }),
+            CommandPaletteTarget::OpenHttpRunner => Some(CommandPaletteResult {
+                title: "Open HTTP collection runner".into(),
+                subtitle: "Prepare requests in the current collection or folder for a run".into(),
+                target: target.clone(),
+            }),
+            CommandPaletteTarget::OpenHttpRequestSettings => Some(CommandPaletteResult {
+                title: "Current HTTP request settings".into(),
+                subtitle: "Open transport overrides for the current request".into(),
+                target: target.clone(),
+            }),
             CommandPaletteTarget::OpenHttpCookies => Some(CommandPaletteResult {
                 title: "Open HTTP cookies".into(),
                 subtitle: "Cookie jar".into(),
@@ -11788,6 +11806,33 @@ log: {log}"
             CommandPaletteTarget::ToggleCompactList,
         ] {
             if let Some(result) = self.command_palette_result_for_target(&target) {
+                push(result, &mut scored);
+            }
+        }
+        // upstream getHttpCommands: folder-scoped commands appear only inside a
+        // collection, the runner hides while preparing or in flight, and request
+        // settings only for a non-websocket current request
+        if self.active_space == Space::Http && self.http_selected_folder.is_some() {
+            for target in [CommandPaletteTarget::NewHttpFolder] {
+                if let Some(result) = self.command_palette_result_for_target(&target) {
+                    push(result, &mut scored);
+                }
+            }
+            if self.http_runner_receiver.is_none() && self.http_runner_prepared_folder.is_none() {
+                if let Some(result) =
+                    self.command_palette_result_for_target(&CommandPaletteTarget::OpenHttpRunner)
+                {
+                    push(result, &mut scored);
+                }
+            }
+        }
+        if self.active_space == Space::Http
+            && let Some(request) = self.http_selected.and_then(|id| self.http.request(id))
+            && request.protocol.as_deref() != Some("websocket")
+        {
+            if let Some(result) =
+                self.command_palette_result_for_target(&CommandPaletteTarget::OpenHttpRequestSettings)
+            {
                 push(result, &mut scored);
             }
         }
@@ -12166,6 +12211,29 @@ log: {log}"
                 if !self.http_devtools_open || self.http_devtools_tab != 1 {
                     self.toggle_http_devtools(1);
                 }
+            }
+            CommandPaletteTarget::NewHttpFolder => {
+                self.select_space(Space::Http);
+                let parent = self.http_selected_folder;
+                match self.http.create_folder("New folder", parent) {
+                    Ok(id) => {
+                        self.select_http_folder(Some(id));
+                        self.status = "Created folder".into();
+                    }
+                    Err(error) => {
+                        self.status = format!("Create folder failed: {error}");
+                        let toast_message = self.status.clone();
+                        self.toast(ToastKind::Error, toast_message);
+                    }
+                }
+            }
+            CommandPaletteTarget::OpenHttpRunner => {
+                self.select_space(Space::Http);
+                self.prepare_http_collection();
+            }
+            CommandPaletteTarget::OpenHttpRequestSettings => {
+                self.select_space(Space::Http);
+                self.http_editor_tab = HttpEditorTab::Settings;
             }
             CommandPaletteTarget::OpenHttpCookies => {
                 self.select_space(Space::Http);
@@ -37530,7 +37598,9 @@ fn command_palette_overlay(s: &State, window_width: f32, window_height: f32) -> 
             CommandPaletteTarget::Drawing(_) | CommandPaletteTarget::NewDrawing => "✎",
             CommandPaletteTarget::Tool(_) => "▦",
             CommandPaletteTarget::Space(_) => "→",
-            CommandPaletteTarget::NewHttpCollection => "▤",
+            CommandPaletteTarget::NewHttpCollection | CommandPaletteTarget::NewHttpFolder => "▤",
+            CommandPaletteTarget::OpenHttpRunner => "▶",
+            CommandPaletteTarget::OpenHttpRequestSettings => "⚙",
             CommandPaletteTarget::ImportPostman
             | CommandPaletteTarget::ImportOpenApi
             | CommandPaletteTarget::ImportBruno
