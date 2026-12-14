@@ -390,6 +390,127 @@ fn inspect_state_files(root: &Path, report: &mut VaultDoctorReport) {
     }
 }
 
+fn percent_decode(input: &str) -> Option<String> {
+    let mut out = Vec::with_capacity(input.len());
+    let bytes = input.as_bytes();
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' {
+            if index + 2 >= bytes.len() + 1 {
+                return None;
+            }
+            let hex = std::str::from_utf8(bytes.get(index + 1..index + 3)?).ok()?;
+            let value = u8::from_str_radix(hex, 16).ok()?;
+            out.push(value);
+            index += 3;
+        } else {
+            out.push(bytes[index]);
+            index += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
+/// Upstream `parseNotesAssetName`: percent-decoded basename only — anything
+/// with a path separator or `..` is rejected.
+fn parse_notes_asset_name(value: &str) -> Option<String> {
+    let file_name = percent_decode(value)?;
+    if file_name.is_empty()
+        || file_name.contains('/')
+        || file_name.contains('\\')
+        || file_name.contains("..")
+    {
+        return None;
+    }
+    let basename = std::path::Path::new(&file_name)
+        .file_name()
+        .and_then(|name| name.to_str())?;
+    if basename != file_name {
+        return None;
+    }
+    Some(file_name)
+}
+
+fn extract_notes_asset_names(source: &str) -> Vec<String> {
+    let mut names = Vec::new();
+    let needle = "masscode://notes-asset/";
+    let mut rest = source;
+    while let Some(position) = rest.find(needle) {
+        let after = &rest[position + needle.len()..];
+        let end = after
+            .find(|ch: char| matches!(ch, ' ' | '\t' | '\n' | '\r' | ')' | '<' | '>' | '\'' | '"'))
+            .unwrap_or(after.len());
+        if let Some(name) = parse_notes_asset_name(&after[..end]) {
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        rest = &after[end..];
+    }
+    names
+}
+
+fn file_sha256(path: &Path) -> Option<String> {
+    use sha2::Digest;
+    let bytes = fs::read(path).ok()?;
+    Some(format!("{:x}", sha2::Sha256::digest(&bytes)))
+}
+
+/// Verbatim port of upstream `inspectNotesAssets`: compares each referenced
+/// `masscode://notes-asset/<name>` across the legacy (`notes/assets`) and
+/// current (`notes/.masscode/assets`) folders. Cloud-placeholder reasons are
+/// not ported — scripta has no cloud sync, so placeholders cannot exist.
+fn inspect_notes_assets(
+    report: &mut VaultDoctorReport,
+    notes_root: &Path,
+    note_path: &str,
+    source: &str,
+) {
+    let legacy_root = notes_root.join("assets");
+    let current_root = notes_root.join(".masscode").join("assets");
+    for asset_name in extract_notes_asset_names(source) {
+        let source_path = legacy_root.join(&asset_name);
+        let destination_path = current_root.join(&asset_name);
+        let source_exists = source_path.is_file();
+        let destination_exists = destination_path.is_file();
+        let details = |reason: &str| {
+            let mut details = BTreeMap::new();
+            details.insert("assetName".into(), asset_name.clone());
+            details.insert(
+                "destination".into(),
+                posix_relative(notes_root, &destination_path),
+            );
+            details.insert("source".into(), posix_relative(notes_root, &source_path));
+            details.insert("reason".into(), reason.into());
+            details
+        };
+        let push = |report: &mut VaultDoctorReport, code: &str, reason: &str| {
+            report.warnings.push(VaultDoctorWarning {
+                code: code.into(),
+                details: details(reason),
+                path: note_path.to_string(),
+                space: "notes".into(),
+            });
+        };
+        if source_exists && destination_exists {
+            match (file_sha256(&source_path), file_sha256(&destination_path)) {
+                (Some(source_hash), Some(destination_hash)) => {
+                    if source_hash == destination_hash {
+                        push(report, "NOTES_LEGACY_ASSET", "legacy-copy-remains");
+                    } else {
+                        push(report, "NOTES_ASSET_DESTINATION_CONFLICT", "content-mismatch");
+                    }
+                }
+                _ => push(report, "NOTES_ASSET_MIGRATION_PENDING", "inspection-unavailable"),
+            }
+        } else if source_exists {
+            push(report, "NOTES_LEGACY_ASSET", "destination-missing");
+        } else if !destination_exists {
+            push(report, "NOTES_ASSET_MISSING", "source-and-destination-missing");
+        }
+    }
+}
+
 /// Scan the Markdown Vault for merge corruption, identity conflicts,
 /// unregistered files, missing folder metadata, and state consistency issues.
 #[must_use]
@@ -471,12 +592,15 @@ pub fn scan_vault_doctor(root: &Path) -> VaultDoctorReport {
             }
             if let Some(id) = id {
                 entities.push(EntityRecord {
-                    file_path: relative_path,
+                    file_path: relative_path.clone(),
                     fingerprint: fingerprint(&absolute_path),
                     id,
                     kind,
                     space,
                 });
+            }
+            if space == "notes" {
+                inspect_notes_assets(&mut report, &space_root, &relative_path, &source);
             }
         }
 

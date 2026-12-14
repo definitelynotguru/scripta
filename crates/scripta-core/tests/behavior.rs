@@ -3321,6 +3321,74 @@ fn vault_doctor_detects_conflicts_duplicates_and_missing_metadata() {
 }
 
 #[test]
+fn vault_doctor_notes_asset_warnings_match_upstream() {
+    let temp = tempfile::tempdir().unwrap();
+    let notes = temp.path().join("notes");
+    fs::create_dir_all(notes.join("assets")).unwrap();
+    fs::create_dir_all(notes.join(".masscode/assets")).unwrap();
+    let note = |asset: &str| {
+        format!(
+            "---\nid: 1\nname: Note\n---\n![img](masscode://notes-asset/{asset})\n"
+        )
+    };
+    // legacy-only copy: NOTES_LEGACY_ASSET/destination-missing
+    fs::write(notes.join("assets/legacy.png"), b"legacy-bytes").unwrap();
+    fs::write(notes.join("legacy-note.md"), note("legacy.png")).unwrap();
+    // both copies identical: legacy-copy-remains
+    fs::write(notes.join("assets/same.png"), b"same-bytes").unwrap();
+    fs::write(notes.join(".masscode/assets/same.png"), b"same-bytes").unwrap();
+    // both copies diverged: destination conflict
+    fs::write(notes.join("assets/diff.png"), b"old").unwrap();
+    fs::write(notes.join(".masscode/assets/diff.png"), b"newer").unwrap();
+    // referenced nowhere on disk: missing
+    fs::write(notes.join("missing-note.md"), note("gone.png")).unwrap();
+    fs::write(notes.join("multi-note.md"), note("same.png")).unwrap();
+    let mut multi = fs::read_to_string(notes.join("multi-note.md")).unwrap();
+    multi.push_str("![img](masscode://notes-asset/diff.png)\n");
+    fs::write(notes.join("multi-note.md"), multi).unwrap();
+
+    let report = scripta_core::scan_vault_doctor(temp.path());
+    let warnings: Vec<(&str, &str)> = report
+        .warnings
+        .iter()
+        .filter(|warning| warning.code.starts_with("NOTES_"))
+        .map(|warning| {
+            (
+                warning.code.as_str(),
+                warning
+                    .details
+                    .get("reason")
+                    .map_or("", String::as_str),
+            )
+        })
+        .collect();
+    assert!(
+        warnings.contains(&("NOTES_LEGACY_ASSET", "destination-missing")),
+        "warnings: {warnings:?}"
+    );
+    assert!(warnings.contains(&("NOTES_LEGACY_ASSET", "legacy-copy-remains")));
+    assert!(warnings.contains(&("NOTES_ASSET_DESTINATION_CONFLICT", "content-mismatch")));
+    assert!(warnings.contains(&("NOTES_ASSET_MISSING", "source-and-destination-missing")));
+    // percent-encoded names decode before lookup; traversal is rejected silently
+    fs::write(notes.join("evil.md"), note("..%2Fescape.png")).unwrap();
+    fs::write(notes.join("encoded.md"), note("legacy%2Epng")).unwrap();
+    let report = scripta_core::scan_vault_doctor(temp.path());
+    let legacy_hits = report
+        .warnings
+        .iter()
+        .filter(|warning| warning.code == "NOTES_LEGACY_ASSET")
+        .count();
+    // legacy-note + encoded (legacy.png) + multi-note (same.png) = 3
+    assert_eq!(legacy_hits, 3, "warnings: {:?}", report.warnings);
+    assert!(
+        !report
+            .warnings
+            .iter()
+            .any(|warning| warning.details.get("assetName").is_some_and(|n| n.contains("..")))
+    );
+}
+
+#[test]
 fn corrupt_markdown_files_do_not_prevent_vault_doctor_access() {
     let temp = tempfile::tempdir().unwrap();
     for (space, name) in [

@@ -31989,6 +31989,28 @@ fn vault_doctor_settings_panel(s: &State) -> El {
         );
     }
     for (index, warning) in report.warnings.iter().take(4).enumerate() {
+        // upstream preferences:storage.vaultDoctor.assetWarnings verbatim, with
+        // {{assetName}} interpolation from the warning details
+        let asset_name = warning
+            .details
+            .get("assetName")
+            .cloned()
+            .unwrap_or_default();
+        let message = match warning.code.as_str() {
+            "NOTES_LEGACY_ASSET" => format!(
+                "{asset_name} is still stored in the legacy Notes assets folder."
+            ),
+            "NOTES_ASSET_MIGRATION_PENDING" => format!(
+                "{asset_name} is not available locally for migration inspection."
+            ),
+            "NOTES_ASSET_DESTINATION_CONFLICT" => format!(
+                "{asset_name} differs between the legacy and current Notes assets folders."
+            ),
+            "NOTES_ASSET_MISSING" => format!(
+                "{asset_name} is missing from both Notes assets folders."
+            ),
+            _ => warning.code.clone(),
+        };
         item_rows = item_rows.child(
             row()
                 .key(format!("vault-doctor-warning-{index}"))
@@ -32004,7 +32026,7 @@ fn vault_doctor_settings_panel(s: &State) -> El {
                         .w(62.0),
                 )
                 .child(
-                    text(warning.code.clone())
+                    text(message)
                         .font(type_::LABEL)
                         .color(MC.text)
                         .w(158.0)
