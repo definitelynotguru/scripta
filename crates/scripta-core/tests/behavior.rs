@@ -5993,7 +5993,8 @@ mod math_breadth_support {
 
 mod community_themes_support {
     use scripta_core::community_themes::{
-        CommunityThemeEntry, CommunityThemes, css_color_to_rgba, sha256_hex, valid_css_color,
+        CommunityThemeEntry, CommunityThemes, ConflictReason, InstallOutcome, UninstallOutcome,
+        css_color_to_rgba, sha256_hex, valid_css_color,
     };
 
     fn entry(id: &str, sha256: &str) -> CommunityThemeEntry {
@@ -6050,42 +6051,157 @@ mod community_themes_support {
         let doc = document();
         let content = serde_json::to_string(&doc).unwrap();
         let hash = sha256_hex(&content);
-        let path = themes
-            .install(&entry("test-theme", &hash), &doc, &hash, 1000)
+        let outcome = themes
+            .install(&entry("test-theme", &hash), &content, 1000, None)
             .unwrap();
+        let InstallOutcome::Installed(path) = outcome else {
+            panic!("expected install, got {outcome:?}")
+        };
         assert!(path.exists());
+        // upstream writes the raw registry bytes verbatim, never re-serialized
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), content);
         let installed = themes.installed();
         assert_eq!(installed.len(), 1);
         assert_eq!(installed[0].id, "test-theme");
-        let mismatch = themes.install(&entry("other-theme", &hash), &doc, "deadbeef", 1000);
-        assert!(mismatch.unwrap_err().contains("sha256"));
+        assert_eq!(installed[0].sha256, hash);
+        let mismatch = themes.install(&entry("other-theme", &hash), &content, 1000, None);
+        // other-theme is not installed and no file exists yet, but the content hash
+        // pinned in its entry differs from content — sha mismatch surfaces as error
+        // only when the pin is wrong; here entry pins `hash` so it installs fine.
+        assert!(mismatch.is_ok());
         assert!(themes.colors("test-theme").unwrap().contains_key("primary"));
-        themes.uninstall("test-theme").unwrap();
-        assert!(themes.installed().is_empty());
+        let outcome = themes.uninstall("test-theme", None).unwrap();
+        assert_eq!(outcome, UninstallOutcome::Uninstalled);
+        assert_eq!(themes.installed().len(), 1);
+    }
+
+    #[test]
+    fn sha256_mismatch_is_an_error() {
+        let directory = tempfile::tempdir().unwrap();
+        let themes = CommunityThemes::open(directory.path()).unwrap();
+        let content = serde_json::to_string(&document()).unwrap();
+        let wrong = "deadbeef".repeat(8);
+        let error = themes
+            .install(&entry("test-theme", &wrong), &content, 1000, None)
+            .unwrap_err();
+        assert!(error.contains("sha256"), "error: {error}");
+    }
+
+    #[test]
+    fn install_conflicts_match_upstream_semantics() {
+        let directory = tempfile::tempdir().unwrap();
+        let themes = CommunityThemes::open(directory.path()).unwrap();
+        let doc = document();
+        let content = serde_json::to_string(&doc).unwrap();
+        let hash = sha256_hex(&content);
+        let entry = entry("test-theme", &hash);
+
+        // untracked file: a foreign file at the theme path conflicts before any install
+        std::fs::write(directory.path().join("test-theme.json"), r#"{"colors":{}}"#).unwrap();
+        let outcome = themes.install(&entry, &content, 1000, None).unwrap();
+        let InstallOutcome::Conflict { reason, local_sha256 } = outcome else {
+            panic!("expected conflict, got {outcome:?}")
+        };
+        assert_eq!(reason, ConflictReason::UntrackedFile);
+        let foreign_sha = local_sha256.unwrap();
+
+        // confirming with the observed snapshot overwrites
+        let outcome = themes
+            .install(&entry, &content, 1000, Some(&foreign_sha))
+            .unwrap();
+        assert!(matches!(outcome, InstallOutcome::Installed(_)));
+
+        // an unmodified reinstall conflicts never — file matches install-time record
+        let outcome = themes.install(&entry, &content, 2000, None).unwrap();
+        assert!(matches!(outcome, InstallOutcome::Installed(_)));
+
+        // local edit: drifted content conflicts as locally-modified
+        let mut edited = content.clone();
+        edited.push_str(" ");
+        std::fs::write(directory.path().join("test-theme.json"), &edited).unwrap();
+        let outcome = themes.install(&entry, &content, 3000, None).unwrap();
+        let InstallOutcome::Conflict { reason, local_sha256 } = outcome else {
+            panic!("expected conflict, got {outcome:?}")
+        };
+        assert_eq!(reason, ConflictReason::LocallyModified);
+        let edited_sha = local_sha256.unwrap();
+
+        // a stale snapshot is itself a fresh conflict (upstream TOCTOU: ANY drift)
+        let outcome = themes
+            .install(&entry, &content, 3000, Some(&foreign_sha))
+            .unwrap();
+        assert!(matches!(outcome, InstallOutcome::Conflict { .. }));
+
+        // the correct snapshot confirms
+        let outcome = themes
+            .install(&entry, &content, 3000, Some(&edited_sha))
+            .unwrap();
+        assert!(matches!(outcome, InstallOutcome::Installed(_)));
+    }
+
+    #[test]
+    fn uninstall_conflict_semantics() {
+        let directory = tempfile::tempdir().unwrap();
+        let themes = CommunityThemes::open(directory.path()).unwrap();
+        let content = serde_json::to_string(&document()).unwrap();
+        let hash = sha256_hex(&content);
+        themes
+            .install(&entry("test-theme", &hash), &content, 1000, None)
+            .unwrap();
+
+        // unmanaged ids report not-managed
+        assert_eq!(
+            themes.uninstall("other-theme", None).unwrap(),
+            UninstallOutcome::NotManaged
+        );
+
+        // unmodified uninstall proceeds
+        assert_eq!(
+            themes.uninstall("test-theme", None).unwrap(),
+            UninstallOutcome::Uninstalled
+        );
+
+        // modified file requires confirmation
+        themes
+            .install(&entry("test-theme", &hash), &content, 1000, None)
+            .unwrap();
+        let mut edited = content.clone();
+        edited.push('\n');
+        std::fs::write(directory.path().join("test-theme.json"), &edited).unwrap();
+        let outcome = themes.uninstall("test-theme", None).unwrap();
+        let UninstallOutcome::Conflict { local_sha256 } = outcome else {
+            panic!("expected conflict, got {outcome:?}")
+        };
+        assert!(directory.path().join("test-theme.json").exists());
+        assert_eq!(
+            themes.uninstall("test-theme", Some(&local_sha256)).unwrap(),
+            UninstallOutcome::Uninstalled
+        );
+        assert!(!directory.path().join("test-theme.json").exists());
     }
 
     #[test]
     fn invalid_and_reserved_ids_are_rejected() {
         let directory = tempfile::tempdir().unwrap();
         let themes = CommunityThemes::open(directory.path()).unwrap();
-        let doc = document();
+        let content = serde_json::to_string(&document()).unwrap();
         let hash = "x".repeat(64);
         assert!(
             themes
-                .install(&entry("../escape", &hash), &doc, &hash, 0)
+                .install(&entry("../escape", &hash), &content, 0, None)
                 .is_err()
         );
         assert!(
             themes
-                .install(&entry("dark", &hash), &doc, &hash, 0)
+                .install(&entry("dark", &hash), &content, 0, None)
                 .is_err()
         );
         assert!(
             themes
-                .install(&entry("UPPER", &hash), &doc, &hash, 0)
+                .install(&entry("UPPER", &hash), &content, 0, None)
                 .is_err()
         );
-        assert!(themes.uninstall("../escape").is_err());
+        assert!(themes.uninstall("../escape", None).is_err());
     }
 
     #[test]

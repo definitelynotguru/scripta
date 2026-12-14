@@ -1750,6 +1750,17 @@ enum ConfirmAction {
     EmptyNoteTrash,
     DeleteHttpEnvironment(Id),
     DeleteMathSheet(String),
+    OverwriteCommunityTheme {
+        id: String,
+        name: String,
+        untracked: bool,
+        expected_sha: String,
+    },
+    UninstallCommunityTheme {
+        id: String,
+        name: String,
+        expected_sha: String,
+    },
 }
 
 type HttpJobResult = (
@@ -9074,7 +9085,7 @@ Current vault context:
         self.community_registry_status = "loading".into();
     }
 
-    fn install_community_theme(&mut self, id: &str) {
+    fn install_community_theme(&mut self, id: &str, expected_sha: Option<String>) {
         let Some(entry) = self
             .community_registry
             .iter()
@@ -9086,11 +9097,10 @@ Current vault context:
         let (sender, receiver) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let outcome = (|| {
-                let (content, document) = scripta_core::community_themes::fetch_theme_document(
+                let (content, _document) = scripta_core::community_themes::fetch_theme_document(
                     scripta_core::community_themes::RAW_BASE_URL,
                     &entry,
                 )?;
-                let hash = scripta_core::community_themes::sha256_hex(&content);
                 let dir = scripta_config_dir()
                     .ok_or_else(|| "no config directory".to_string())?
                     .join("themes");
@@ -9100,25 +9110,48 @@ Current vault context:
                     .duration_since(std::time::UNIX_EPOCH)
                     .map(|duration| duration.as_millis() as u64)
                     .unwrap_or(0);
-                themes
-                    .install(&entry, &document, &hash, now)
-                    .map(|_| entry.id.clone())
+                themes.install(&entry, &content, now, expected_sha.as_deref())
             })();
-            let _ = sender.send(CommunityEvent::Installed(outcome));
+            let _ = sender.send(CommunityEvent::Installed {
+                id: entry.id.clone(),
+                name: entry.name.clone(),
+                outcome,
+            });
         });
         self.community_receiver = Some(receiver);
     }
 
-    fn uninstall_community_theme(&mut self, id: &str) {
+    fn uninstall_community_theme(&mut self, id: &str, expected_sha: Option<String>) {
+        use scripta_core::community_themes::UninstallOutcome;
+        let mut outcome = UninstallOutcome::NotManaged;
         if let Some(dir) = scripta_config_dir().map(|dir| dir.join("themes")) {
             if let Ok(themes) = scripta_core::community_themes::CommunityThemes::open(dir) {
-                let _ = themes.uninstall(id);
+                if let Ok(result) = themes.uninstall(id, expected_sha.as_deref()) {
+                    outcome = result;
+                }
             }
         }
-        if self.preferences.preferences().community_theme == id {
-            self.set_community_theme("");
+        match outcome {
+            UninstallOutcome::Uninstalled | UninstallOutcome::NotManaged => {
+                if self.preferences.preferences().community_theme == id {
+                    self.set_community_theme("");
+                }
+                self.refresh_installed_themes();
+            }
+            UninstallOutcome::Conflict { local_sha256 } => {
+                let name = self
+                    .community_registry
+                    .iter()
+                    .find(|entry| entry.id == id)
+                    .map(|entry| entry.name.clone())
+                    .unwrap_or_else(|| id.to_string());
+                self.confirm_action = Some(ConfirmAction::UninstallCommunityTheme {
+                    id: id.to_string(),
+                    name,
+                    expected_sha: local_sha256,
+                });
+            }
         }
-        self.refresh_installed_themes();
     }
 
     fn toggle_semantic_search(&mut self) {
@@ -15248,6 +15281,27 @@ log: {log}"
                     "You cannot undo this action.".into(),
                 )
             }
+            ConfirmAction::OverwriteCommunityTheme {
+                name, untracked, ..
+            } => {
+                // upstream preferences:appearance.community.conflict verbatim
+                let body = if *untracked {
+                    format!(
+                        "A local theme file for \"{name}\" already exists in your themes directory. Overwriting it will replace your local file."
+                    )
+                } else {
+                    format!(
+                        "You have local edits in \"{name}\". Continuing will overwrite your changes with the latest version from the registry."
+                    )
+                };
+                ("Overwrite existing theme file?".into(), body)
+            }
+            ConfirmAction::UninstallCommunityTheme { name, .. } => (
+                "Delete modified theme file?".into(),
+                format!(
+                    "You have local edits in \"{name}\". Deleting it will permanently remove your modified file."
+                ),
+            ),
             ConfirmAction::DeleteFragment(id) => {
                 let name = self
                     .selected()
@@ -15279,6 +15333,12 @@ log: {log}"
             ConfirmAction::EmptyNoteTrash => self.empty_note_trash(),
             ConfirmAction::DeleteHttpEnvironment(id) => self.delete_http_environment(id),
             ConfirmAction::DeleteMathSheet(id) => self.delete_math_sheet(id),
+            ConfirmAction::OverwriteCommunityTheme {
+                id, expected_sha, ..
+            } => self.install_community_theme(&id, Some(expected_sha)),
+            ConfirmAction::UninstallCommunityTheme {
+                id, expected_sha, ..
+            } => self.uninstall_community_theme(&id, Some(expected_sha)),
         }
     }
 
@@ -32137,7 +32197,7 @@ fn community_themes_section(s: &State) -> El {
                     .fill(MC.list)
                     .hover(MC.hover)
                     .on_press(move |s: &mut State, _: &mut Tx| {
-                        s.install_community_theme(&install_id)
+                        s.install_community_theme(&install_id, None)
                     })
                     .child(text("Install").font(type_::LABEL).color(MC.accent))
                     .into()
@@ -32184,7 +32244,7 @@ fn community_themes_section(s: &State) -> El {
                             .fill(MC.list)
                             .hover(MC.hover)
                             .on_press(move |s: &mut State, _: &mut Tx| {
-                                s.uninstall_community_theme(&remove_id)
+                                s.uninstall_community_theme(&remove_id, None)
                             })
                             .child(text("Remove").font(type_::LABEL).color(MC.danger)),
                     )
@@ -41999,13 +42059,36 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             CommunityEvent::Registry(Err(error)) => {
                 s.community_registry_status = format!("error: {error}");
             }
-            CommunityEvent::Installed(Ok(id)) => {
-                s.refresh_installed_themes();
-                s.set_community_theme(&id);
-            }
-            CommunityEvent::Installed(Err(error)) => {
-                s.community_error = error;
-            }
+            CommunityEvent::Installed {
+                id,
+                name,
+                outcome,
+            } => match outcome {
+                Ok(scripta_core::community_themes::InstallOutcome::Installed(_)) => {
+                    s.refresh_installed_themes();
+                    s.set_community_theme(&id);
+                }
+                Ok(scripta_core::community_themes::InstallOutcome::Conflict {
+                    reason,
+                    local_sha256,
+                }) => {
+                    if let Some(expected_sha) = local_sha256 {
+                        s.confirm_action = Some(ConfirmAction::OverwriteCommunityTheme {
+                            id: id.clone(),
+                            name: name.clone(),
+                            untracked: reason
+                                == scripta_core::community_themes::ConflictReason::UntrackedFile,
+                            expected_sha,
+                        });
+                    } else {
+                        s.community_error =
+                            format!("Theme file for \"{name}\" vanished before overwriting");
+                    }
+                }
+                Err(error) => {
+                    s.community_error = error;
+                }
+            },
         }
     }
     if s.command_palette_open && s.semantic_status == "ready" {
@@ -43354,7 +43437,11 @@ enum SemanticJob {
 
 enum CommunityEvent {
     Registry(std::result::Result<Vec<scripta_core::community_themes::CommunityThemeEntry>, String>),
-    Installed(std::result::Result<String, String>),
+    Installed {
+        id: String,
+        name: String,
+        outcome: std::result::Result<scripta_core::community_themes::InstallOutcome, String>,
+    },
 }
 
 enum SemanticEvent {

@@ -101,6 +101,38 @@ pub struct InstalledThemeMeta {
     pub installed_at: u64,
 }
 
+/// Install-time bookkeeping, kept in `installed.json` beside the theme files
+/// exactly like upstream's store adapter: the theme file itself is the raw
+/// registry bytes verbatim, so a drifted sha256 means the user edited it.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstalledMeta {
+    pub sha256: String,
+    pub installed_at: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConflictReason {
+    LocallyModified,
+    UntrackedFile,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum InstallOutcome {
+    Installed(PathBuf),
+    Conflict {
+        reason: ConflictReason,
+        local_sha256: Option<String>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum UninstallOutcome {
+    Uninstalled,
+    NotManaged,
+    Conflict { local_sha256: String },
+}
+
 pub struct CommunityThemes {
     dir: PathBuf,
 }
@@ -126,22 +158,50 @@ impl CommunityThemes {
         Some(path)
     }
 
+    /// List installed themes. Theme files are raw registry documents, so the
+    /// id comes from the file stem and name/type from the document — exactly
+    /// upstream's `readLocalThemeMeta` fallback chain.
     pub fn installed(&self) -> Vec<InstalledThemeMeta> {
         let mut metas = Vec::new();
         let Ok(entries) = fs::read_dir(&self.dir) else {
             return metas;
         };
+        let installed_map = self.installed_map();
         for entry in entries.flatten() {
             let path = entry.path();
             if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
                 continue;
             }
+            let Some(stem) = path.file_stem().and_then(|stem| stem.to_str()) else {
+                continue;
+            };
+            if stem == "installed" || !valid_theme_id(stem) {
+                continue;
+            }
             let Ok(content) = fs::read_to_string(&path) else {
                 continue;
             };
-            if let Ok(meta) = serde_json::from_str::<InstalledThemeMeta>(&content) {
-                metas.push(meta);
-            }
+            let Ok(document) = serde_json::from_str::<serde_json::Value>(&content) else {
+                continue;
+            };
+            let name = document
+                .get("name")
+                .and_then(|value| value.as_str())
+                .unwrap_or(stem)
+                .to_string();
+            let theme_type = document
+                .get("type")
+                .and_then(|value| value.as_str())
+                .unwrap_or("dark")
+                .to_string();
+            let meta = installed_map.get(stem);
+            metas.push(InstalledThemeMeta {
+                id: stem.to_string(),
+                name,
+                theme_type,
+                sha256: meta.map(|meta| meta.sha256.clone()).unwrap_or_default(),
+                installed_at: meta.map(|meta| meta.installed_at).unwrap_or(0),
+            });
         }
         metas.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
         metas
@@ -174,40 +234,138 @@ impl CommunityThemes {
         Ok(validated)
     }
 
-    /// Persist an installed theme: metadata plus the validated color tokens in
-    /// one document, upstream-shaped.
-    pub fn install(&self, entry: &CommunityThemeEntry, document: &serde_json::Value, content_hash: &str, now_ms: u64) -> std::result::Result<PathBuf, String> {
+    fn installed_map(&self) -> BTreeMap<String, InstalledMeta> {
+        let path = self.dir.join("installed.json");
+        let Ok(content) = fs::read_to_string(path) else {
+            return BTreeMap::new();
+        };
+        serde_json::from_str(&content).unwrap_or_default()
+    }
+
+    fn write_installed_map(&self, map: &BTreeMap<String, InstalledMeta>) -> std::result::Result<(), String> {
+        let path = self.dir.join("installed.json");
+        let serialized = serde_json::to_string_pretty(map).map_err(|error| error.to_string())?;
+        fs::write(path, serialized).map_err(|error| format!("could not write installed.json: {error}"))
+    }
+
+    fn local_sha256(&self, path: &Path) -> Option<String> {
+        if !path.exists() {
+            return None;
+        }
+        fs::read_to_string(path).ok().map(|content| sha256_hex(&content))
+    }
+
+    /// Verbatim port of upstream `checkInstallConflict`: when the caller
+    /// confirms a specific local snapshot (`expected_local_sha256`), ANY drift —
+    /// even reverting to the install-time copy or deleting the file — is a
+    /// fresh conflict. Otherwise an untracked file or a file whose hash differs
+    /// from the install-time record conflicts.
+    pub fn check_install_conflict(
+        &self,
+        id: &str,
+        expected_local_sha256: Option<&str>,
+    ) -> Option<(ConflictReason, Option<String>)> {
+        let path = self.theme_path(id)?;
+        let current = self.local_sha256(&path);
+        let installed = self.installed_map();
+        let meta = installed.get(id);
+        let reason = if meta.is_some() {
+            ConflictReason::LocallyModified
+        } else {
+            ConflictReason::UntrackedFile
+        };
+        if let Some(expected) = expected_local_sha256 {
+            if current.as_deref() != Some(expected) {
+                return Some((reason, current));
+            }
+            return None;
+        }
+        let Some(current) = current else {
+            return None;
+        };
+        match meta {
+            None => Some((ConflictReason::UntrackedFile, Some(current))),
+            Some(meta) if meta.sha256 != current => {
+                Some((ConflictReason::LocallyModified, Some(current)))
+            }
+            _ => None,
+        }
+    }
+
+    /// Persist an installed theme as the raw registry bytes verbatim (never
+    /// re-serialized, so an untouched file keeps matching the registry pin),
+    /// with install-time bookkeeping in `installed.json`. Conflict checks run
+    /// before writing, mirroring upstream's initial + pre-write TOCTOU guards
+    /// (collapsed here because the fetch already happened in the caller).
+    pub fn install(
+        &self,
+        entry: &CommunityThemeEntry,
+        raw_content: &str,
+        now_ms: u64,
+        expected_local_sha256: Option<&str>,
+    ) -> std::result::Result<InstallOutcome, String> {
         if !valid_theme_id(&entry.id) {
             return Err(format!("invalid theme id: {}", entry.id));
         }
-        if content_hash != entry.sha256 {
+        if let Some((reason, local_sha256)) = self.check_install_conflict(&entry.id, expected_local_sha256) {
+            return Ok(InstallOutcome::Conflict { reason, local_sha256 });
+        }
+        let hash = sha256_hex(raw_content);
+        if hash != entry.sha256 {
             return Err("sha256 mismatch: the downloaded theme does not match the registry pin".into());
         }
-        let colors = Self::validate_theme_document(document)?;
+        let document: serde_json::Value =
+            serde_json::from_str(raw_content).map_err(|error| format!("theme document is not valid JSON: {error}"))?;
+        Self::validate_theme_document(&document)?;
         let path = self
             .theme_path(&entry.id)
             .ok_or_else(|| "theme path escapes the themes directory".to_string())?;
-        let payload = serde_json::json!({
-            "id": entry.id,
-            "name": entry.name,
-            "type": entry.theme_type,
-            "sha256": entry.sha256,
-            "installedAt": now_ms,
-            "colors": colors,
-        });
-        let serialized = serde_json::to_string_pretty(&payload).map_err(|error| error.to_string())?;
-        fs::write(&path, serialized).map_err(|error| format!("could not write theme: {error}"))?;
-        Ok(path)
+        // pre-write TOCTOU re-check, upstream-verbatim
+        if let Some((reason, local_sha256)) = self.check_install_conflict(&entry.id, expected_local_sha256) {
+            return Ok(InstallOutcome::Conflict { reason, local_sha256 });
+        }
+        fs::write(&path, raw_content).map_err(|error| format!("could not write theme: {error}"))?;
+        let mut map = self.installed_map();
+        map.insert(
+            entry.id.clone(),
+            InstalledMeta {
+                sha256: hash,
+                installed_at: now_ms,
+            },
+        );
+        self.write_installed_map(&map)?;
+        Ok(InstallOutcome::Installed(path))
     }
 
-    pub fn uninstall(&self, id: &str) -> std::result::Result<(), String> {
+    pub fn uninstall(
+        &self,
+        id: &str,
+        expected_local_sha256: Option<&str>,
+    ) -> std::result::Result<UninstallOutcome, String> {
         let path = self
             .theme_path(id)
             .ok_or_else(|| format!("invalid theme id: {id}"))?;
+        let installed = self.installed_map();
+        let Some(meta) = installed.get(id) else {
+            return Ok(UninstallOutcome::NotManaged);
+        };
+        if let Some(current) = self.local_sha256(&path) {
+            let confirmed = expected_local_sha256 == Some(current.as_str());
+            if !confirmed && current != meta.sha256 {
+                return Ok(UninstallOutcome::Conflict { local_sha256: current });
+            }
+        } else if expected_local_sha256.is_some() {
+            // confirmed snapshot vanished before the delete — upstream treats
+            // any drift as a fresh conflict
+            return Ok(UninstallOutcome::Conflict { local_sha256: String::new() });
+        }
         if path.exists() {
             fs::remove_file(&path).map_err(|error| format!("could not remove theme: {error}"))?;
         }
-        Ok(())
+        let mut map = installed;
+        map.remove(id);
+        self.write_installed_map(&map)?;
+        Ok(UninstallOutcome::Uninstalled)
     }
 
     /// Load the validated color tokens of an installed theme.
