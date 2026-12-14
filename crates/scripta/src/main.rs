@@ -2466,6 +2466,7 @@ struct State {
     http_library_mode: LibraryMode,
     http_trash_open: bool,
     http_query: TextEdit,
+    drawing_query: TextEdit,
     http_name_edit: TextEdit,
     http_url_edit: TextEdit,
     http_body_edit: TextEdit,
@@ -3224,6 +3225,7 @@ impl State {
             http_library_mode: LibraryMode::All,
             http_trash_open: false,
             http_query: TextEdit::new(""),
+            drawing_query: TextEdit::new(""),
             http_name_edit: TextEdit::new(""),
             http_url_edit: TextEdit::new(""),
             http_body_edit: TextEdit::new(""),
@@ -31446,7 +31448,13 @@ fn drawings_space(s: &State) -> El {
             |drawing| drawing.updated_at,
         )
     });
+    let drawing_needle = s.drawing_query.text.trim().to_lowercase();
+    let mut any_visible = false;
     for drawing in &sorted_drawings {
+        if !drawing_needle.is_empty() && !drawing.name.to_lowercase().contains(&drawing_needle) {
+            continue;
+        }
+        any_visible = true;
         let id = drawing.id.clone();
         let menu_id = drawing.id.clone();
         let active = s.drawing_selected.as_deref() == Some(drawing.id.as_str());
@@ -31533,6 +31541,16 @@ fn drawings_space(s: &State) -> El {
         );
     }
 
+    if !any_visible {
+        drawing_rows = drawing_rows.child(
+            text("No Drawings")
+                .font(type_::LABEL)
+                .color(MC.faint)
+                .px(8.0)
+                .h(22.0),
+        );
+    }
+
     let active_name = s
         .drawing_selected
         .as_deref()
@@ -31611,12 +31629,7 @@ fn drawings_space(s: &State) -> El {
             .center()
             .gap(8.0)
             .fill(MC.editor)
-            .child(text("No drawings").font(type_::TITLE).color(MC.text_strong))
-            .child(
-                text("Create a drawing to start sketching")
-                    .font(type_::BODY)
-                    .color(MC.muted),
-            )
+            .child(text("No drawing selected").font(type_::BODY).color(MC.muted))
             .into()
     };
 
@@ -31650,6 +31663,19 @@ fn drawings_space(s: &State) -> El {
                                 .font(type_::BODY)
                                 .color(MC.text_strong)
                                 .grow(1.0),
+                        ),
+                )
+                .child(
+                    row()
+                        .key("drawings-list-heading")
+                        .h(22.0)
+                        .px(8.0)
+                        .center_y()
+                        .child(
+                            text("DRAWING LIST")
+                                .font(type_::SECTION)
+                                .color(MC.faint)
+                                .grow(1.0),
                         )
                         .child(small_icon_button(
                             "new-drawing".into(),
@@ -31657,6 +31683,27 @@ fn drawings_space(s: &State) -> El {
                             "New drawing",
                             |s: &mut State, _: &mut Tx| s.new_drawing(),
                         )),
+                )
+                .child(
+                    row()
+                        .key("drawings-search-row")
+                        .h(32.0)
+                        .px(7.0)
+                        .center_y()
+                        .gap(5.0)
+                        .child(icon(&icons::SEARCH, 13.0).color(MC.faint))
+                        .child(
+                            text_input(&s.drawing_query, type_::BODY)
+                                .key("drawing-search")
+                                .label("Search drawings")
+                                .placeholder("Search drawings...", MC.faint)
+                                .single_line()
+                                .color(MC.text_strong)
+                                .grow(1.0)
+                                .h(26.0)
+                                .fill(Color::TRANSPARENT)
+                                .on_edit(|s: &mut State| &mut s.drawing_query),
+                        ),
                 )
                 .child(
                     col()
@@ -31668,13 +31715,18 @@ fn drawings_space(s: &State) -> El {
                 ),
         )
         .child(resize_handle("sidebar-resize", true))
-        .child(
-            col()
+        .child({
+            // upstream: with no drawing selected the canvas chrome (titlebar,
+            // toolbar, zoom control) is hidden entirely — only the centered
+            // empty state shows
+            let mut drawing_main =             col()
                 .key("drawing-main")
                 .w(0.0)
                 .grow(1.0)
                 .h_full()
-                .fill(MC.editor)
+                .fill(MC.editor);
+            if active_name.is_some() {
+                drawing_main = drawing_main
                 .child(
                     row()
                         .key("drawing-titlebar")
@@ -31932,7 +31984,9 @@ fn drawings_space(s: &State) -> El {
                             }
                             swatches
                         }),
-                )
+                );
+            }
+            drawing_main = drawing_main
                 .child({
                     let mut canvas_area = col()
                         .key("drawing-canvas-area")
@@ -32099,7 +32153,9 @@ fn drawings_space(s: &State) -> El {
                         }
                     }
                     canvas_area
-                })
+                });
+            if active_name.is_some() {
+                drawing_main = drawing_main
                 .child(
                     row()
                         .key("drawing-zoombar")
@@ -32177,8 +32233,10 @@ fn drawings_space(s: &State) -> El {
                                         .child(icon(&icons::PLUS, 11.0).color(MC.text)),
                                 ),
                         ),
-                ),
-        )
+                );
+            }
+            drawing_main
+        })
 }
 
 fn vault_doctor_settings_panel(s: &State) -> El {
