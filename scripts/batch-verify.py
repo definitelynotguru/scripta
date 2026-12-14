@@ -10,6 +10,12 @@ the reason, so the report separates regressions from rotten fixtures.
 import concurrent.futures
 
 
+def ensure_vault_move_target_clean():
+    # vault-move-flow relocates into a fixed target; a leftover non-empty target
+    # from a previous run would trigger the overwrite-confirm branch instead
+    shutil.rmtree("/tmp/vault-move-flow-target", ignore_errors=True)
+
+
 def ensure_sse_server():
     """http-sse-flow.json needs a live SSE server on 127.0.0.1:8471."""
     import socket, subprocess, sys
@@ -190,6 +196,7 @@ def main() -> int:
 
 
 ensure_fixture_assets()
+ensure_vault_move_target_clean()
 ensure_sse_server()
 
 if __name__ == "__main__":
