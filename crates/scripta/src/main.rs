@@ -15379,40 +15379,45 @@ pub(crate) fn rgb(r: u8, g: u8, b: u8) -> Color {
     }
 }
 
+// massCode's exact dark palette: upstream styles.css oklch tokens converted to
+// sRGB — background oklch(24.78%), foreground 75%, primary oklch(50% .19 260),
+// muted-foreground 60%, accent 32%, border 30%, destructive/success verbatim.
 static MC_DARK: LazyLock<Mc> = LazyLock::new(|| Mc {
     app_bg: rgb(33, 33, 33),
     rail: rgb(33, 33, 33),
     sidebar: rgb(33, 33, 33),
-    list: rgb(46, 46, 46),
+    list: rgb(38, 38, 38),
     editor: rgb(33, 33, 33),
-    border: rgb(51, 51, 51),
-    hover: rgb(51, 51, 51),
-    selected: rgb(60, 60, 60),
-    text: rgb(190, 190, 190),
-    text_strong: rgb(225, 225, 225),
-    muted: rgb(139, 139, 139),
+    border: rgb(46, 46, 46),
+    hover: rgb(42, 42, 42),
+    selected: rgb(51, 51, 51),
+    text: rgb(174, 174, 174),
+    text_strong: rgb(238, 238, 238),
+    muted: rgb(128, 128, 128),
     faint: rgb(105, 105, 105),
-    accent: rgb(87, 157, 211),
-    success: rgb(91, 184, 114),
-    danger: rgb(218, 98, 98),
+    accent: rgb(17, 91, 205),
+    success: rgb(101, 226, 135),
+    danger: rgb(255, 100, 103),
 });
 
+// massCode's exact light palette: foreground oklch(20%), accent 92%,
+// border 90%, muted 97%, destructive/success verbatim oklch conversions.
 static MC_LIGHT: LazyLock<Mc> = LazyLock::new(|| Mc {
     app_bg: rgb(255, 255, 255),
     rail: rgb(255, 255, 255),
     sidebar: rgb(255, 255, 255),
-    list: rgb(246, 246, 246),
+    list: rgb(250, 250, 250),
     editor: rgb(255, 255, 255),
-    border: rgb(228, 228, 228),
-    hover: rgb(236, 236, 236),
-    selected: rgb(224, 224, 224),
-    text: rgb(88, 88, 88),
-    text_strong: rgb(40, 40, 40),
-    muted: rgb(120, 120, 120),
+    border: rgb(222, 222, 222),
+    hover: rgb(242, 242, 242),
+    selected: rgb(228, 228, 228),
+    text: rgb(22, 22, 22),
+    text_strong: rgb(22, 22, 22),
+    muted: rgb(128, 128, 128),
     faint: rgb(165, 165, 165),
-    accent: rgb(0, 102, 204),
-    success: rgb(46, 138, 76),
-    danger: rgb(196, 66, 66),
+    accent: rgb(17, 91, 205),
+    success: rgb(64, 216, 114),
+    danger: rgb(231, 0, 11),
 });
 
 static MC_IS_DARK: AtomicBool = AtomicBool::new(true);
