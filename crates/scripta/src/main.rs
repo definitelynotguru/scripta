@@ -32272,29 +32272,53 @@ fn community_themes_section(s: &State) -> El {
                     )
                     .into()
             };
-            row()
+            // upstream's card form factor: preview header filling the card top,
+            // details below, active ring, rounded border — two cards per row
+            let (bg, card_c, fg, primary, accent_c, keyword, string, comment) =
+                theme_preview_colors(entry);
+            col()
                 .key(format!("community-entry-{id}"))
-                .w_full()
-                .h(68.0)
-                .px(8.0)
-                .center_y()
-                .gap(8.0)
-                .child(theme_preview_mock(entry))
+                .w(272.0)
+                .radius(8.0)
+                .border(1.0, if active { MC.accent } else { MC.border })
                 .child(
                     col()
-                        .grow(1.0)
+                        .w_full()
+                        .child(theme_preview_mock_sized(
+                            270.0, 110.0, bg, card_c, fg, primary, accent_c, keyword, string,
+                            comment,
+                        )),
+                )
+                .child(
+                    col()
+                        .w_full()
+                        .px(10.0)
+                        .py(8.0)
+                        .gap(3.0)
                         .child(
-                            text(format!("{} · {}", entry.name, entry.theme_type))
-                                .font(type_::BODY)
-                                .color(MC.text),
+                            row()
+                                .w_full()
+                                .center_y()
+                                .child(
+                                    text(entry.name.clone())
+                                        .font(type_::BODY)
+                                        .color(MC.text_strong)
+                                        .grow(1.0)
+                                        .truncate(),
+                                )
+                                .child(
+                                    text(entry.theme_type.clone())
+                                        .font(type_::LABEL)
+                                        .color(MC.faint),
+                                ),
                         )
                         .child(
                             text(format!("by {}", entry.author))
                                 .font(type_::LABEL)
                                 .color(MC.faint),
-                        ),
+                        )
+                        .child(row().pt(4.0).child(action)),
                 )
-                .child(action)
                 .into()
         })
         .collect();
@@ -32313,13 +32337,32 @@ fn community_themes_section(s: &State) -> El {
             )
             .into()
     } else {
+        // upstream's grid-cols auto-fill: two 272px cards per row at the
+        // preferences pane's content width
+        let mut grid_rows: Vec<El> = Vec::new();
+        let mut chunk: Vec<El> = Vec::new();
+        for card in rows {
+            chunk.push(card);
+            if chunk.len() == 2 {
+                grid_rows.push(
+                    row()
+                        .w_full()
+                        .gap(10.0)
+                        .children(std::mem::take(&mut chunk))
+                        .into(),
+                );
+            }
+        }
+        if !chunk.is_empty() {
+            grid_rows.push(row().w_full().gap(10.0).children(chunk).into());
+        }
         col()
             .key("community-registry-list")
             .w_full()
-            .max_h(220.0)
+            .max_h(420.0)
             .scroll(ScrollSpec::default())
-            .gap(2.0)
-            .children(rows)
+            .gap(10.0)
+            .children(grid_rows)
             .into()
     };
     col()
@@ -32520,66 +32563,166 @@ fn theme_preview_mock(entry: &scripta_core::community_themes::CommunityThemeEntr
         .or_else(|| entry.preview.get("border"))
         .and_then(|value| parse_hex_rgb(value))
         .unwrap_or_else(|| parse_hex_rgb(fallback("comment")).unwrap_or_else(|| rgb(0, 0, 0)));
+    theme_preview_mock_sized(
+        128.0,
+        56.0,
+        background,
+        card,
+        foreground,
+        primary,
+        accent,
+        keyword,
+        string,
+        comment,
+    )
+}
+
+/// The mini-window theme preview, sized parametrically: the sidebar strip and
+/// editor lines scale proportionally from the 128x56 baseline so registry
+/// cards can render upstream's larger h-24 preview header.
+#[allow(clippy::too_many_arguments)]
+fn theme_preview_mock_sized(
+    width: f32,
+    height: f32,
+    background: Color,
+    card: Color,
+    foreground: Color,
+    primary: Color,
+    accent: Color,
+    keyword: Color,
+    string: Color,
+    comment: Color,
+) -> El {
+    let scale = width / 128.0;
+    let scaled = |value: f32| value * scale;
     row()
-        .w(128.0)
-        .h(56.0)
-        .radius(4.0)
+        .w(width)
+        .h(height)
+        .radius(scaled(4.0))
         .fill(background)
         .child(
             col()
-                .w(42.0)
+                .w(scaled(42.0))
                 .h_full()
                 .fill(card)
-                .px(4.0)
-                .py(4.0)
-                .gap(3.0)
-                .child(theme_mock_pill(20.0, 4.0, primary, 0.9))
+                .px(scaled(4.0))
+                .py(scaled(4.0))
+                .gap(scaled(3.0))
+                .child(theme_mock_pill(scaled(20.0), scaled(4.0), primary, 0.9))
                 .child(
                     row()
                         .w_full()
-                        .h(5.0)
-                        .radius(2.0)
+                        .h(scaled(5.0))
+                        .radius(scaled(2.0))
                         .fill(accent)
-                        .px(3.0)
+                        .px(scaled(3.0))
                         .center_y()
-                        .child(theme_mock_pill(22.0, 2.5, foreground, 1.0)),
+                        .child(theme_mock_pill(scaled(22.0), scaled(2.5), foreground, 1.0)),
                 )
-                .child(theme_mock_pill(30.0, 2.5, foreground, 0.55))
-                .child(theme_mock_pill(24.0, 2.5, foreground, 0.4)),
+                .child(theme_mock_pill(scaled(30.0), scaled(2.5), foreground, 0.55))
+                .child(theme_mock_pill(scaled(24.0), scaled(2.5), foreground, 0.4)),
         )
         .child(
             col()
                 .grow(1.0)
                 .h_full()
-                .px(5.0)
-                .py(6.0)
-                .gap(3.5)
+                .px(scaled(5.0))
+                .py(scaled(6.0))
+                .gap(scaled(3.5))
                 .child(
                     row()
-                        .gap(3.0)
+                        .gap(scaled(3.0))
                         .center_y()
-                        .child(theme_mock_pill(12.0, 2.5, keyword, 1.0))
-                        .child(theme_mock_pill(20.0, 2.5, foreground, 1.0))
-                        .child(theme_mock_pill(16.0, 2.5, string, 1.0)),
+                        .child(theme_mock_pill(scaled(12.0), scaled(2.5), keyword, 1.0))
+                        .child(theme_mock_pill(scaled(20.0), scaled(2.5), foreground, 1.0))
+                        .child(theme_mock_pill(scaled(16.0), scaled(2.5), string, 1.0)),
                 )
                 .child(
                     row()
-                        .gap(3.0)
+                        .gap(scaled(3.0))
                         .center_y()
-                        .px(5.0)
-                        .child(theme_mock_pill(14.0, 2.5, primary, 1.0))
-                        .child(theme_mock_pill(24.0, 2.5, string, 1.0)),
+                        .px(scaled(5.0))
+                        .child(theme_mock_pill(scaled(14.0), scaled(2.5), primary, 1.0))
+                        .child(theme_mock_pill(scaled(24.0), scaled(2.5), string, 1.0)),
                 )
                 .child(
                     row()
-                        .gap(3.0)
+                        .gap(scaled(3.0))
                         .center_y()
-                        .px(5.0)
-                        .child(theme_mock_pill(12.0, 2.5, comment, 1.0))
-                        .child(theme_mock_pill(18.0, 2.5, foreground, 0.7)),
+                        .px(scaled(5.0))
+                        .child(theme_mock_pill(scaled(12.0), scaled(2.5), comment, 1.0))
+                        .child(theme_mock_pill(scaled(18.0), scaled(2.5), foreground, 0.7)),
                 ),
         )
         .into()
+}
+
+/// Same preview color resolution as `theme_preview_mock`, exposed for the
+/// card layout so the large header mock can be sized independently.
+fn theme_preview_colors(
+    entry: &scripta_core::community_themes::CommunityThemeEntry,
+) -> (Color, Color, Color, Color, Color, Color, Color, Color) {
+    let light = entry.theme_type == "light";
+    let fallback = |key: &str| -> &'static str {
+        match (light, key) {
+            (true, "background") => "#ffffff",
+            (true, "card") => "#f5f5f5",
+            (true, "foreground") => "#1f2328",
+            (true, "primary") => "#2563eb",
+            (true, "accent") => "#e5e7eb",
+            (true, "border") => "#d4d4d8",
+            (true, "keyword") => "#7c3aed",
+            (true, "string") => "#16a34a",
+            (true, "comment") => "#9ca3af",
+            (false, "background") => "#18181b",
+            (false, "card") => "#1f1f23",
+            (false, "foreground") => "#e4e4e7",
+            (false, "primary") => "#60a5fa",
+            (false, "accent") => "#27272a",
+            (false, "border") => "#3f3f46",
+            (false, "keyword") => "#c084fc",
+            (false, "string") => "#4ade80",
+            (false, "comment") => "#71717a",
+            _ => "#000000",
+        }
+    };
+    let color_of = |key: &str| -> Color {
+        let value = entry
+            .preview
+            .get(key)
+            .map(String::as_str)
+            .unwrap_or_else(|| fallback(key));
+        parse_hex_rgb(value).unwrap_or_else(|| rgb(0, 0, 0))
+    };
+    let background = color_of("background");
+    let card = color_of("card");
+    let foreground = color_of("foreground");
+    let primary = color_of("primary");
+    let accent = entry
+        .preview
+        .get("accent")
+        .or_else(|| entry.preview.get("card"))
+        .and_then(|value| parse_hex_rgb(value))
+        .unwrap_or_else(|| parse_hex_rgb(fallback("accent")).unwrap_or_else(|| rgb(0, 0, 0)));
+    let keyword = entry
+        .preview
+        .get("keyword")
+        .or_else(|| entry.preview.get("primary"))
+        .and_then(|value| parse_hex_rgb(value))
+        .unwrap_or_else(|| parse_hex_rgb(fallback("keyword")).unwrap_or_else(|| rgb(0, 0, 0)));
+    let string = entry
+        .preview
+        .get("string")
+        .or_else(|| entry.preview.get("foreground"))
+        .and_then(|value| parse_hex_rgb(value))
+        .unwrap_or_else(|| parse_hex_rgb(fallback("string")).unwrap_or_else(|| rgb(0, 0, 0)));
+    let comment = entry
+        .preview
+        .get("comment")
+        .or_else(|| entry.preview.get("border"))
+        .and_then(|value| parse_hex_rgb(value))
+        .unwrap_or_else(|| parse_hex_rgb(fallback("comment")).unwrap_or_else(|| rgb(0, 0, 0)));
+    (background, card, foreground, primary, accent, keyword, string, comment)
 }
 
 fn theme_slot_row(s: &State, light: bool) -> El {
