@@ -17805,11 +17805,11 @@ fn code_image_svg(
     background: bool,
     gradient: usize,
     width: f32,
+    font_size: f32,
+    line_height: f32,
 ) -> String {
     let width = width.clamp(520.0, 920.0);
     let lines = source.split('\n').collect::<Vec<_>>();
-    let font_size = 14.0;
-    let line_height = 21.0;
     let outer = 20.0;
     let frame_x = outer;
     let frame_y = outer;
@@ -17852,13 +17852,13 @@ fn code_image_svg(
     let default_hex = color_hex(text_color);
     let mut offset = 0usize;
     for (index, line) in lines.iter().enumerate() {
-        let y = content_top + index as f32 * line_height + 11.0;
+        let y = content_top + index as f32 * line_height + font_size * 0.78;
         svg.push_str(&format!(
-            "<text x=\"{content_x:.0}\" y=\"{y:.1}\" font-family=\"SF Mono, Consolas, Menlo, monospace\" font-size=\"{font_size:.0}\" fill=\"{number_color}\">{}</text>",
+            "<text x=\"{content_x:.0}\" y=\"{y:.1}\" font-family=\"SF Mono, Consolas, Menlo, monospace\" font-size=\"{font_size:.1}\" fill=\"{number_color}\">{}</text>",
             index + 1
         ));
         svg.push_str(&format!(
-            "<text x=\"{:.0}\" y=\"{y:.1}\" font-family=\"SF Mono, Consolas, Menlo, monospace\" font-size=\"{font_size:.0}\" fill=\"{default_hex}\" xml:space=\"preserve\">",
+            "<text x=\"{:.0}\" y=\"{y:.1}\" font-family=\"SF Mono, Consolas, Menlo, monospace\" font-size=\"{font_size:.1}\" fill=\"{default_hex}\" xml:space=\"preserve\">",
             content_x + number_width
         ));
         for (segment, color) in code_image_line_segments(line, offset, &spans, text_color) {
@@ -18082,6 +18082,7 @@ fn export_code_image(s: &mut State, format: &'static str, tx: &mut Tx) {
     else {
         return;
     };
+    let font = code_editor_text_style(&s.preferences.preferences());
     let svg = code_image_svg(
         &s.editor.text,
         &fragment.language,
@@ -18089,6 +18090,8 @@ fn export_code_image(s: &mut State, format: &'static str, tx: &mut Tx) {
         s.code_image_background,
         s.code_image_gradient,
         s.code_image_width,
+        font.size,
+        (font.size * 1.43).max(font.size + 1.0),
     );
     let bytes = if format == "svg" {
         svg.into_bytes()
@@ -18222,7 +18225,8 @@ fn code_image_view(s: &State, snippet: &Snippet) -> El {
     };
     let source = s.editor.text.clone();
     let lines = source.split('\n').count().max(1) as f32;
-    let line_height = 21.0;
+    let font_size = s.preferences.preferences().editor_font_size.max(1.0);
+    let line_height = (font_size * 1.43).max(font_size + 1.0);
     let content_height = lines * line_height + 24.0;
     let frame_height = content_height + 44.0;
     let width = s.code_image_width.clamp(520.0, 920.0);
@@ -18318,7 +18322,7 @@ fn code_image_view(s: &State, snippet: &Snippet) -> El {
             false,
             |s: &mut State, tx: &mut Tx| export_code_image(s, "svg", tx),
         ));
-    let editor = text_input(&s.editor, type_::BODY.mono())
+    let editor = text_input(&s.editor, code_editor_text_style(s.preferences.preferences()))
         .key("code-image-preview-text")
         .label("Code image preview")
         .color(text_color)
