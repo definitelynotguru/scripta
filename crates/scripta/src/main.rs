@@ -30126,33 +30126,44 @@ fn drawing_shape(
         && let Some(stroke) = strokes.get(index)
         && !stroke.points.is_empty()
     {
-        let projected = project(&stroke.points);
-        let min_x = projected
+        // excalidraw's selection frame rotates with the element: the bbox corners are
+        // computed in the unrotated frame, rotated about the center, then projected
+        let pad = 5.0 / zoom;
+        let min_x = stroke
+            .points
             .iter()
             .map(|point| point[0])
             .fold(f32::INFINITY, f32::min)
-            - 5.0;
-        let min_y = projected
+            - pad;
+        let min_y = stroke
+            .points
             .iter()
             .map(|point| point[1])
             .fold(f32::INFINITY, f32::min)
-            - 5.0;
-        let max_x = projected
+            - pad;
+        let max_x = stroke
+            .points
             .iter()
             .map(|point| point[0])
             .fold(f32::NEG_INFINITY, f32::max)
-            + 5.0;
-        let max_y = projected
+            + pad;
+        let max_y = stroke
+            .points
             .iter()
             .map(|point| point[1])
             .fold(f32::NEG_INFINITY, f32::max)
-            + 5.0;
+            + pad;
+        let center = scripta_core::points_center(&stroke.points);
+        let corner = |x: f32, y: f32| {
+            let rotated = scripta_core::rotate_point([x, y], center, stroke.angle);
+            [rotated[0] * zoom + pan[0], rotated[1] * zoom + pan[1]]
+        };
         let accent = rgb(105, 145, 214);
         for (start, end) in [
-            ([min_x, min_y], [max_x, min_y]),
-            ([max_x, min_y], [max_x, max_y]),
-            ([max_x, max_y], [min_x, max_y]),
-            ([min_x, max_y], [min_x, min_y]),
+            (corner(min_x, min_y), corner(max_x, min_y)),
+            (corner(max_x, min_y), corner(max_x, max_y)),
+            (corner(max_x, max_y), corner(min_x, max_y)),
+            (corner(min_x, max_y), corner(min_x, min_y)),
         ] {
             shape = shape.line(start, end, 1.2, rune::LineCap::Butt, accent);
         }
