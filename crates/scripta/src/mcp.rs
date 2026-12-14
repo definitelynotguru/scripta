@@ -1929,7 +1929,41 @@ fn tool_execute_http_request(root: &PathBuf, args: &Value) -> Value {
             json!({}),
         );
     }
-    match http.execute_request(id) {
+    // upstream caps MCP execution at 60 seconds and response bodies at 256 KiB
+    // regardless of the saved transport configuration
+    let mut request = request;
+    let mut runtime = request
+        .runtime
+        .clone()
+        .unwrap_or_else(|| serde_yaml::Value::Mapping(serde_yaml::Mapping::new()));
+    if !runtime.is_mapping() {
+        runtime = serde_yaml::Value::Mapping(serde_yaml::Mapping::new());
+    }
+    let mut transport = runtime
+        .get("transport")
+        .cloned()
+        .filter(|value| value.is_mapping())
+        .unwrap_or_else(|| serde_yaml::Value::Mapping(serde_yaml::Mapping::new()));
+    if let serde_yaml::Value::Mapping(map) = &mut transport {
+        let existing_timeout = map
+            .get(serde_yaml::Value::String("timeoutMs".into()))
+            .and_then(|value| value.as_u64())
+            .unwrap_or(30_000);
+        map.insert(
+            serde_yaml::Value::String("timeoutMs".into()),
+            serde_yaml::Value::Number(existing_timeout.min(60_000).into()),
+        );
+        map.insert(
+            serde_yaml::Value::String("maxResponseBytes".into()),
+            serde_yaml::Value::Number((CONTENT_LIMIT as u64).into()),
+        );
+    }
+    if let serde_yaml::Value::Mapping(map) = &mut runtime {
+        map.insert(serde_yaml::Value::String("transport".into()), transport);
+    }
+    request.runtime = Some(runtime);
+    let runtime_override = request.runtime.clone();
+    match http.execute_request_with_runtime(id, runtime_override) {
         Ok(response) => {
             let errored = response.error.is_some();
             let mut value = json!({

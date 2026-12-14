@@ -2613,10 +2613,23 @@ impl HttpVault {
     /// Returns an error when the request is missing or the transport fails before
     /// any HTTP response exists.
     pub fn execute_request(&mut self, id: Id) -> Result<HttpResponseSnapshot> {
-        let request = self
+        self.execute_request_with_runtime(id, None)
+    }
+
+    /// Execute with a one-shot runtime overlay (used by the MCP surface to enforce
+    /// its transport caps without persisting them into the vault).
+    pub fn execute_request_with_runtime(
+        &mut self,
+        id: Id,
+        runtime_override: Option<serde_yaml::Value>,
+    ) -> Result<HttpResponseSnapshot> {
+        let mut request = self
             .request(id)
             .cloned()
             .ok_or(CoreError::InvalidInput("request not found"))?;
+        if let Some(runtime) = runtime_override {
+            request.runtime = Some(runtime);
+        }
         let variables = self.active_environment_variables();
         let cookie_scope = self.root.to_string_lossy().into_owned();
         let cookies_enabled = http_cookies_enabled(&cookie_scope, &request.id.to_string());
