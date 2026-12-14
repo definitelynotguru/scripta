@@ -29581,13 +29581,45 @@ fn http_detail(s: &State) -> El {
         .min_w(0.0)
         .h_full()
         .fill(MC.editor)
-        .child(
-            row()
+        .child({
+            let mut name_row = row()
                 .key("http-name-row")
                 .h(38.0)
                 .px(12.0)
                 .center_y()
-                .child(
+                .gap(2.0);
+            // upstream shows the navigation-history chevrons in the editor
+            // header only once history exists to traverse
+            if s.nav_can_back() || s.nav_can_forward() {
+                for (key, chevron, enabled, delta, tip) in [
+                    ("http-nav-back", &icons::CHEVRON_LEFT, s.nav_can_back(), -1isize, "Back"),
+                    ("http-nav-forward", &icons::CHEVRON_RIGHT, s.nav_can_forward(), 1isize, "Forward"),
+                ] {
+                    name_row = name_row.child(
+                        row()
+                            .key(key)
+                            .role("button")
+                            .label(tip)
+                            .focusable(true)
+                            .h(22.0)
+                            .w(22.0)
+                            .center()
+                            .radius(4.0)
+                            .fill(Color::TRANSPARENT)
+                            .hover(if enabled { MC.hover } else { Color::TRANSPARENT })
+                            .on_press(move |s: &mut State, tx: &mut Tx| {
+                                if enabled {
+                                    s.nav_go(delta, tx);
+                                }
+                            })
+                            .child(
+                                icon(chevron, 12.0)
+                                    .color(if enabled { MC.muted } else { MC.faint.alpha(0.5) }),
+                            ),
+                    );
+                }
+            }
+            name_row.child(
                     text_input(&s.http_name_edit, type_::BODY)
                         .key("http-name-editor")
                         .label("Request name")
@@ -29595,13 +29627,14 @@ fn http_detail(s: &State) -> El {
                         .single_line()
                         .color(MC.text_strong)
                         .caret(MC.text_strong, MC.accent.alpha(0.25))
-                        .w_full()
+                        .grow(1.0)
+                        .min_w(0.0)
                         .h(30.0)
                         .px(2.0)
                         .on_edit(|s: &mut State| &mut s.http_name_edit)
                         .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx)),
-                ),
-        )
+            )
+        })
         .child(divider_horizontal("http-name-divider"))
         .child(header)
         .child(divider_horizontal("http-header-divider"))

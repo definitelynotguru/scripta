@@ -78,8 +78,6 @@ Documented residual divergences, all cosmetic-depth:
 - `undefined` in TypeScript renders teal upstream (lezer typeName) vs orange in
   scripta: tree-sitter/zed classifies it `constant.builtin` — a grammar-engine
   artifact, not a mapping bug
-- upstream HTTP editor header carries breadcrumb back/forward arrows; scripta
-  shows the request name only
 - upstream binds the command palette to ctrl+p; scripta now answers both
   ctrl+p and ctrl+k
 
