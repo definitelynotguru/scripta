@@ -27484,12 +27484,53 @@ fn http_detail(s: &State) -> El {
                 .radius(5.0)
                 .fill(http_method_color(&http_method_label(&request)).alpha(0.16))
                 .hover(MC.hover)
-                .on_press(|s: &mut State, _: &mut Tx| s.cycle_http_method())
+                .on_press(|s: &mut State, tx: &mut Tx| {
+                    // upstream's method badge opens a dropdown of the seven
+                    // methods rather than cycling
+                    let mut menu = PopupMenu::new();
+                    if let Some(request) = s.selected_http_request() {
+                        let active = request.method.clone();
+                        for method in ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"] {
+                            menu = menu.item(
+                                PopupItem::new(format!("method-{method}"), method)
+                                    .checked(active == method),
+                            );
+                        }
+                    }
+                    tx.popup_menu(
+                        menu,
+                        rune::PointerPress { x: s.sidebar_width + 40.0, y: 120.0 },
+                        |s: &mut State, picked, _: &mut Tx| {
+                            let Some(method) = picked
+                                .as_deref()
+                                .and_then(|picked| picked.strip_prefix("method-"))
+                                .map(str::to_string)
+                            else {
+                                return;
+                            };
+                            if let Some(request) = s.selected_http_request().cloned() {
+                                if let Err(error) = s.http.update_request(
+                                    request.id,
+                                    HttpRequestPatch {
+                                        method: Some(method),
+                                        protocol: Some(None),
+                                        ..HttpRequestPatch::default()
+                                    },
+                                ) {
+                                    let toast_message = format!("Method update failed: {error}");
+                                    s.status = toast_message.clone();
+                                    s.toast(ToastKind::Error, toast_message);
+                                }
+                            }
+                        },
+                    );
+                })
                 .child(
                     text(http_method_label(&request))
                         .font(type_::LABEL)
                         .color(http_method_color(&http_method_label(&request))),
-                ),
+                )
+                .child(icon(&icons::CHEVRON_DOWN, 10.0).color(http_method_color(&http_method_label(&request)))),
         )
         .child(
             text_input(&s.http_url_edit, type_::BODY.mono())
