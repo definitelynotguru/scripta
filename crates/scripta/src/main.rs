@@ -7892,6 +7892,11 @@ Current vault context:
         let snapshot = self.ai_workspace_snapshot();
         let (sender, receiver) = std::sync::mpsc::channel::<AiStreamEvent>();
         let write_sender = self.ai_write_sender.clone();
+        let semantic_sender = if self.semantic_status == "ready" {
+            self.semantic_sender.clone()
+        } else {
+            None
+        };
         let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         self.ai_cancel = Some(cancel.clone());
         std::thread::spawn(move || {
@@ -7965,7 +7970,72 @@ Current vault context:
                             serde_json::json!({ "error": "WRITE_UNAVAILABLE", "hint": "Workspace writes are unavailable in this session." })
                         }
                     } else {
-                        scripta_core::execute_vault_tool(&snapshot, &call.name, &call.arguments)
+                        let mut result_json = scripta_core::execute_vault_tool(&snapshot, &call.name, &call.arguments);
+                        // massCode blends semantic ranking into vault search
+                        // when the feature is enabled: query the worker
+                        // synchronously and merge meaning hits the keyword
+                        // pass missed.
+                        if call.name == "search_vault"
+                            && let Some(sender) = &semantic_sender
+                            && let Ok(input) = serde_json::from_str::<serde_json::Value>(&call.arguments)
+                            && let Some(query) = input.get("query").and_then(|v| v.as_str())
+                        {
+                            let (reply_tx, reply_rx) = std::sync::mpsc::channel();
+                            let kind_filter = input.get("type").and_then(|v| v.as_str()).unwrap_or("all").to_string();
+                            if sender.send(SemanticJob::QueryBlocking { text: query.to_string(), reply: reply_tx }).is_ok()
+                                && let Ok(hits) = reply_rx.recv_timeout(std::time::Duration::from_secs(30))
+                            {
+                                let results = result_json.get_mut("results").and_then(|v| v.as_array_mut());
+                                if let Some(results) = results {
+                                    for (_, kind, id, _title, _score, _excerpt) in hits {
+                                        if results.len() >= 20 {
+                                            break;
+                                        }
+                                        let type_name = match kind.as_str() {
+                                            "snippet" => "snippet",
+                                            "note" => "note",
+                                            "http" => "http_request",
+                                            _ => continue,
+                                        };
+                                        if kind_filter != "all" && kind_filter != type_name {
+                                            continue;
+                                        }
+                                        let already = results.iter().any(|r| {
+                                            r.get("id").and_then(|v| v.as_i64()) == Some(id as i64)
+                                                && r.get("type").and_then(|v| v.as_str()) == Some(type_name)
+                                        });
+                                        if already {
+                                            continue;
+                                        }
+                                        // matchedField semantics mirror upstream: the name
+                                        // comes from the snapshot so the model can read it.
+                                        let collection = match type_name {
+                                            "snippet" => "snippets",
+                                            "note" => "notes",
+                                            _ => "http",
+                                        };
+                                        let name = snapshot
+                                            .get(collection)
+                                            .and_then(|v| v.as_array())
+                                            .and_then(|items| {
+                                                items.iter().find(|item| {
+                                                    item.get("id").and_then(|v| v.as_i64()) == Some(id as i64)
+                                                })
+                                            })
+                                            .and_then(|item| item.get("name").and_then(|v| v.as_str()))
+                                            .unwrap_or("")
+                                            .to_string();
+                                        results.push(serde_json::json!({
+                                            "type": type_name,
+                                            "id": id,
+                                            "name": name,
+                                            "matchedField": "semantic",
+                                        }));
+                                    }
+                                }
+                            }
+                        }
+                        result_json
                     };
                     let mut tool_message = scripta_core::AiMessage::text("tool", result_json.to_string());
                     tool_message.tool_call_id = Some(call.id.clone());
@@ -41005,6 +41075,12 @@ enum AiStreamEvent {
 enum SemanticJob {
     Reindex(Vec<scripta_core::CorpusEntry>),
     Query { id: u64, text: String },
+    /// Request/response query for the AI vault tools: ranked hits go straight
+    /// back to the asking worker instead of the palette event stream.
+    QueryBlocking {
+        text: String,
+        reply: std::sync::mpsc::Sender<Vec<(String, String, u64, String, f32, String)>>,
+    },
 }
 
 enum CommunityEvent {
@@ -41078,6 +41154,16 @@ fn spawn_semantic_worker() -> (
                         let hits = index.rank_hybrid(&vector, &text, 12);
                         let _ = event_sender.send(SemanticEvent::Results { id, hits });
                     }
+                }
+                SemanticJob::QueryBlocking { text, reply } => {
+                    if index.is_empty() {
+                        let _ = reply.send(Vec::new());
+                        continue;
+                    }
+                    let hits = scripta_core::Embedder::embed_query(&mut embedder, &text)
+                        .map(|vector| index.rank_hybrid(&vector, &text, 12))
+                        .unwrap_or_default();
+                    let _ = reply.send(hits);
                 }
             }
         }
