@@ -111,6 +111,10 @@ pub static PENCIL: Icon = stroke(
     "pencil",
     r#"<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
 );
+pub static COPY: Icon = stroke(
+    "copy",
+    r#"<rect width="14" height="14" x="8" y="8" rx="2" ry="2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+);
 pub static PEN_TOOL: Icon = stroke(
     "pen-tool",
     r#"<path d="M12 19L19 12L22 15L15 22L12 19Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M18 13L13 18M14 5L19 10M14 5L11 2L2 11L5 14M14 5L5 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,

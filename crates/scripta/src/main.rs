@@ -35832,16 +35832,32 @@ fn tools_space(s: &State) -> El {
                 .child(
                     row()
                         .key("tool-titlebar")
-                        .h(42.0)
+                        .h(56.0)
                         .px(12.0)
                         .center_y()
                         .gap(8.0)
                         .child(
-                            text(tool_name)
-                                .font(type_::TITLE)
-                                .color(MC.text_strong)
+                            col()
                                 .grow(1.0)
-                                .truncate(),
+                                .min_w(0.0)
+                                .gap(2.0)
+                                .child(
+                                    text(tool_name)
+                                        .font(type_::TITLE)
+                                        .color(MC.text_strong)
+                                        .truncate(),
+                                )
+                                .child(
+                                    text(
+                                        DEV_TOOL_DESCRIPTIONS
+                                            .get(s.tool_selected)
+                                            .copied()
+                                            .unwrap_or(""),
+                                    )
+                                    .font(type_::LABEL)
+                                    .color(MC.faint)
+                                    .truncate(),
+                                ),
                         )
                         .child(if generator {
                             row()
@@ -36148,9 +36164,7 @@ fn tools_space(s: &State) -> El {
                                                             },
                                                         )
                                                         .child(
-                                                            text("Copy")
-                                                                .font(type_::LABEL)
-                                                                .color(MC.text),
+                                                            icon(&icons::COPY, 13.0).color(MC.muted),
                                                         ),
                                                 ),
                                         );
@@ -36754,6 +36768,28 @@ const DEV_TOOLS: &[&str] = &[
     "JSON Generator",
     "Lorem Ipsum Generator",
     "JSON Diff",
+];
+
+const DEV_TOOL_DESCRIPTIONS: &[&str] = &[
+    "Transform text to different cases",
+    "Convert text to Unicode and vice versa",
+    "Convert text to ASCII binary and vice versa",
+    "Remove hard line wraps and normalize pasted terminal text",
+    "Encode or decode text to Base64",
+    "Convert JSON to YAML and vice versa",
+    "Convert JSON to TOML and vice versa",
+    "Convert JSON to XML and vice versa",
+    "Convert color between different formats",
+    "Generate hashes from text",
+    "Generate hash-based message authentication code (HMAC) composed of a key and a message",
+    "Generate a secure password",
+    "Generate a universal unique identifier (UUID)",
+    "Parse a URL into its components",
+    "Encode or decode URL",
+    "Convert text to a URL-friendly slug",
+    "Generate placeholder text",
+    "Generate random JSON data with various field types",
+    "Compare and visualize differences between two JSON documents",
 ];
 
 fn slugify_text(input: &str) -> String {
