@@ -30,6 +30,7 @@ pub enum HttpImportKind {
     PostmanEnvironment,
     OpenApi,
     Bruno,
+    Curl,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -183,7 +184,55 @@ pub fn apply_http_import(
         HttpImportKind::PostmanEnvironment => import_postman_environment(vault, source),
         HttpImportKind::OpenApi => import_openapi_document(vault, source),
         HttpImportKind::Bruno => import_bruno_opencollection(vault, source),
+        HttpImportKind::Curl => import_curl_document(vault, source),
     }
+}
+
+/// Import cURL command text as a flat collection, upstream's parseCurlText + persist
+/// pipeline: one root folder named after the single host (or `cURL Import`), with
+/// each parsed command becoming one request carrying method/url/query/headers/body/auth.
+///
+/// # Errors
+/// Returns `CoreError::Parse` with upstream's exact error keys for empty/non-cURL
+/// input, or vault persistence errors.
+pub fn import_curl_document(vault: &mut HttpVault, source: &str) -> Result<HttpImportSummary> {
+    let parsed = crate::curl_import::parse_curl_command_list(source, "cURL")
+        .map_err(crate::error::CoreError::Parse)?;
+    let mut summary = HttpImportSummary::default();
+    let collection_name = crate::curl_import::derive_collection_name(&parsed.requests);
+    let folder_name = unique_folder_name(vault, None, &collection_name);
+    let folder_id = vault.create_folder(&folder_name, None)?;
+    summary.root_folder = Some(folder_id);
+    summary.collections = 1;
+    summary.folders += 1;
+    for request in &parsed.requests {
+        let name = unique_request_name(vault, Some(folder_id), &request.name);
+        let id = vault.create_request(&name, Some(folder_id))?;
+        if summary.first_request.is_none() {
+            summary.first_request = Some(id);
+        }
+        vault.update_request(
+            id,
+            crate::http::HttpRequestPatch {
+                method: Some(request.method.clone()),
+                url: Some(request.url.clone()),
+                headers: Some(request.headers.clone()),
+                query: Some(request.query.clone()),
+                body_type: Some(request.body_type.clone()),
+                body: Some(request.body.clone()),
+                form_data: Some(request.form_data.clone()),
+                auth: Some(request.auth.clone()),
+                ..crate::http::HttpRequestPatch::default()
+            },
+        )?;
+        summary.requests += 1;
+    }
+    for warning in &parsed.warnings {
+        summary
+            .warnings
+            .push(format!("{}: {}", warning.source, warning.message));
+    }
+    Ok(summary)
 }
 
 fn preview_folder_descendants(
@@ -288,6 +337,11 @@ fn yaml_value<'a>(mapping: &'a serde_yaml::Mapping, key: &str) -> Option<&'a ser
 #[must_use]
 pub fn detect_http_import_kind(name: &str, source: &str) -> Option<HttpImportKind> {
     let lower = name.to_ascii_lowercase();
+    if (lower.ends_with(".curl") || lower.ends_with(".sh") || lower.ends_with(".txt"))
+        && crate::curl_import::looks_like_curl_command(source)
+    {
+        return Some(HttpImportKind::Curl);
+    }
     if !(lower.ends_with(".json") || lower.ends_with(".yaml") || lower.ends_with(".yml")) {
         return None;
     }

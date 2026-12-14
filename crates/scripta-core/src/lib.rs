@@ -8,6 +8,7 @@
 
 pub mod community_themes;
 pub mod currency;
+pub mod curl_import;
 pub mod folder_icons;
 mod global_picker;
 #[allow(unused_imports)]

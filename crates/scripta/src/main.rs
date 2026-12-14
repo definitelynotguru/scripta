@@ -5005,6 +5005,84 @@ impl State {
         true
     }
 
+    /// Upstream #1031: pasting a cURL command into the request URL input replaces the
+    /// current request draft with the parsed command — method, url, query, headers,
+    /// body, and auth all round-trip through the vault so the editor reloads exactly
+    /// what upstream's draft mutation produces. Multi-command pastes apply the first
+    /// command and report the count, upstream's curlMultipleNotice semantics.
+    fn paste_curl_into_request(&mut self, content: &rune::ClipboardContent, tx: &mut Tx) -> bool {
+        if self.active_space != Space::Http || self.http_selected.is_none() {
+            return false;
+        }
+        if !content.has_plain() {
+            return false;
+        }
+        let text = content.text().to_string();
+        if !scripta_core::curl_import::looks_like_curl_command(&text) {
+            return false;
+        }
+        let Some(id) = self.http_selected else {
+            return false;
+        };
+        match scripta_core::curl_import::parse_curl_command_list(&text, "cURL") {
+            Ok(parsed) => {
+                let Some(first) = parsed.requests.first() else {
+                    return true;
+                };
+                let patch = scripta_core::HttpRequestPatch {
+                    method: Some(first.method.clone()),
+                    url: Some(first.url.clone()),
+                    query: Some(first.query.clone()),
+                    headers: Some(first.headers.clone()),
+                    body_type: Some(first.body_type.clone()),
+                    body: Some(first.body.clone()),
+                    form_data: Some(first.form_data.clone()),
+                    auth: Some(first.auth.clone()),
+                    ..scripta_core::HttpRequestPatch::default()
+                };
+                match self.http.update_request(id, patch) {
+                    Ok(()) => {
+                        self.http_dirty = false;
+                        self.http_dirty_deadline = None;
+                        self.load_http_editor();
+                        let warning_count = parsed.warnings.len();
+                        let message = if parsed.requests.len() > 1 {
+                            format!(
+                                "cURL import applied the first of {} commands",
+                                parsed.requests.len()
+                            )
+                        } else if warning_count > 0 {
+                            format!(
+                                "cURL command applied with {warning_count} warning{}",
+                                if warning_count == 1 { "" } else { "s" }
+                            )
+                        } else {
+                            "cURL command applied".into()
+                        };
+                        self.status = message.clone();
+                        if warning_count > 0 || parsed.requests.len() > 1 {
+                            self.toast(ToastKind::Warning, message);
+                        } else {
+                            self.toast(ToastKind::Success, message);
+                        }
+                    }
+                    Err(error) => {
+                        self.status = format!("cURL import failed: {error}");
+                        let toast_message = self.status.clone();
+                        self.toast(ToastKind::Error, toast_message);
+                    }
+                }
+            }
+            Err(error) => {
+                let message = format!("cURL import failed: {error}");
+                self.status = message.clone();
+                self.toast(ToastKind::Error, message);
+            }
+        }
+        tx.instant();
+        true
+    }
+
     fn paste_note_image(&mut self, content: &rune::ClipboardContent, tx: &mut Tx) -> bool {
         if content.has_plain() {
             return false;
@@ -25909,6 +25987,7 @@ fn http_detail(s: &State) -> El {
                 .px(7.0)
                 .fill(MC.hover.alpha(0.35))
                 .on_edit(|s: &mut State| &mut s.http_url_edit)
+                .on_input_paste(|s: &mut State, content, tx| s.paste_curl_into_request(content, tx))
                 .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx)),
         )
         .child(

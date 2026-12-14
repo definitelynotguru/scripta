@@ -1,0 +1,6 @@
+[
+  {"t":0.1,"type":"tap","key":"space-http"},
+  {"t":0.4,"type":"tap","key":"http-url-editor"},
+  {"t":0.7,"type":"paste","text":"curl -X POST 'https://api.example.com/v1/orders?expand=items' -H 'accept: application/json' -H 'authorization: Bearer dev-token' --data-raw $'{\"amount\": 42}' --compressed"},
+  {"t":1.6,"type":"mark","name":"done"}
+]
