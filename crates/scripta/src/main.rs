@@ -2668,6 +2668,9 @@ struct State {
     http_ws_messages: Vec<HttpWsMessageView>,
     http_ws_dropped: usize,
     http_ws_environment_key: Option<String>,
+    /// upstream websocket session currency: the vault path at connect time —
+    /// the socket drops when the vault moves out from under it
+    http_ws_vault_root: Option<std::path::PathBuf>,
     http_dirty: bool,
     http_dirty_deadline: Option<f64>,
     http_search_deadline: Option<f64>,
@@ -3444,6 +3447,7 @@ impl State {
             http_ws_messages: Vec::new(),
             http_ws_dropped: 0,
             http_ws_environment_key: None,
+            http_ws_vault_root: None,
             http_dirty: false,
             http_dirty_deadline: None,
             http_search_deadline: None,
@@ -12453,6 +12457,7 @@ Current vault context:
         }
         self.http_ws_request_id = None;
         self.http_ws_environment_key = None;
+        self.http_ws_vault_root = None;
         self.http_ws_state = "closed".into();
     }
 
@@ -12518,6 +12523,7 @@ Current vault context:
                 self.http_ws_request_id = Some(id);
                 self.http_ws_environment_key =
                     Some(format!("{:?}", self.http.active_environment_id()));
+                self.http_ws_vault_root = Some(self.root.clone());
                 self.http_editor_tab = HttpEditorTab::Message;
                 self.http_ws_state = "connecting".into();
                 self.http_ws_close_code = None;
@@ -42735,7 +42741,8 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     }
     let current_http_environment_key = format!("{:?}", s.http.active_environment_id());
     if s.http_ws_connection.is_some()
-        && s.http_ws_environment_key.as_deref() != Some(current_http_environment_key.as_str())
+        && (s.http_ws_environment_key.as_deref() != Some(current_http_environment_key.as_str())
+            || s.http_ws_vault_root.as_ref() != Some(&s.root))
     {
         s.close_http_websocket();
         s.http_ws_error = Some("contextChanged".into());
