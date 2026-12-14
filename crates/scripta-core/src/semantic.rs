@@ -25,6 +25,7 @@ pub struct CorpusEntry {
 impl CorpusEntry {
     pub fn new(kind: &'static str, id: u64, title: &str, text: &str) -> Self {
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        title.hash(&mut hasher);
         text.hash(&mut hasher);
         Self {
             key: format!("{kind}:{id}"),
@@ -346,7 +347,9 @@ impl SemanticIndex {
         }
         let mut jobs: Vec<ChunkJob> = Vec::new();
         for entry in entries {
-            let chunks = chunk_text(&entry.embeddable_text());
+            // Chunks carry raw text (excerpts must read clean); upstream's
+            // `title: … | text: …` document prompt is applied at embed time.
+            let chunks = chunk_text(&entry.text);
             let multi = chunks.len() > 1;
             for (index, chunk) in chunks.into_iter().enumerate() {
                 let record_key = if multi {
@@ -372,7 +375,13 @@ impl SemanticIndex {
         let total = fresh.len();
         const BATCH: usize = 16;
         for (batch_index, batch) in fresh.chunks(BATCH).enumerate() {
-            let texts: Vec<String> = batch.iter().map(|job| job.text.clone()).collect();
+            let texts: Vec<String> = batch
+                .iter()
+                .map(|job| {
+                    let title = if job.entry.title.trim().is_empty() { "none" } else { job.entry.title.trim() };
+                    format!("title: {title} | text: {}", job.text)
+                })
+                .collect();
             let vectors = embedder.embed(&texts)?;
             for (job, vector) in batch.iter().zip(vectors) {
                 reused.insert(
