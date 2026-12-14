@@ -2396,6 +2396,7 @@ struct State {
     drawing_stroke_color: String,
     drawing_fill_color: String,
     drawing_selected_image: Option<usize>,
+    drawing_resize_corner: Option<usize>,
     drawing_editing_text_stroke: Option<usize>,
     drawing_text_edit_candidate: Option<usize>,
     drawing_move_last: Option<[f32; 2]>,
@@ -3153,6 +3154,7 @@ impl State {
             drawing_stroke_color: "#ececf1".into(),
             drawing_fill_color: "transparent".into(),
             drawing_selected_image: None,
+            drawing_resize_corner: None,
             drawing_editing_text_stroke: None,
             drawing_text_edit_candidate: None,
             drawing_move_last: None,
@@ -4934,6 +4936,24 @@ impl State {
             let toast_message = self.status.clone();
             self.toast(ToastKind::Error, toast_message);
         }
+    }
+
+
+    /// Hit-test the corner resize handles of the currently selected image, in canvas
+    /// coordinates. Returns the corner index (0=tl, 1=tr, 2=br, 3=bl) within handle reach.
+    fn drawing_hit_resize_handle(&self, canvas_x: f32, canvas_y: f32) -> Option<usize> {
+        let index = self.drawing_selected_image?;
+        let image = self.drawing_images.get(index)?;
+        let reach = 8.0 / self.drawing_zoom.max(0.01);
+        let corners = [
+            [image.x, image.y],
+            [image.x + image.width, image.y],
+            [image.x + image.width, image.y + image.height],
+            [image.x, image.y + image.height],
+        ];
+        corners.iter().position(|corner| {
+            (canvas_x - corner[0]).abs() <= reach && (canvas_y - corner[1]).abs() <= reach
+        })
     }
 
     fn paste_drawing_image(&mut self, content: &rune::ClipboardContent, tx: &mut Tx) -> bool {
@@ -9013,6 +9033,16 @@ Current vault context:
             }
             match drag.phase {
                 Phase::Down => {
+                    // upstream excalidraw: dragging a corner handle of the selected element
+                    // resizes it instead of re-selecting or moving
+                    if let Some(corner) = self.drawing_hit_resize_handle(canvas_x, canvas_y) {
+                        self.drawing_commit_text(tx);
+                        self.drawing_snapshot();
+                        self.drawing_resize_corner = Some(corner);
+                        self.drawing_move_last = Some([canvas_x, canvas_y]);
+                        tx.instant();
+                        return;
+                    }
                     let image_hit = self.drawing_hit_image(canvas_x, canvas_y);
                     let hit = if image_hit.is_some() { None } else { self.drawing_hit_stroke(canvas_x, canvas_y) };
                     self.drawing_selected_image = image_hit;
@@ -9042,6 +9072,41 @@ Current vault context:
                     tx.instant();
                 }
                 Phase::Move => {
+                    if let (Some(corner), Some(index)) =
+                        (self.drawing_resize_corner, self.drawing_selected_image)
+                    {
+                        if let Some(image) = self.drawing_images.get_mut(index) {
+                            // the opposite corner anchors; the dragged corner follows the cursor,
+                            // clamped to a minimum extent so the image never inverts or vanishes
+                            let min_extent = 8.0;
+                            let right = image.x + image.width;
+                            let bottom = image.y + image.height;
+                            match corner {
+                                0 => {
+                                    image.x = canvas_x.min(right - min_extent);
+                                    image.y = canvas_y.min(bottom - min_extent);
+                                    image.width = right - image.x;
+                                    image.height = bottom - image.y;
+                                }
+                                1 => {
+                                    image.y = canvas_y.min(bottom - min_extent);
+                                    image.width = (canvas_x - image.x).max(min_extent);
+                                    image.height = bottom - image.y;
+                                }
+                                2 => {
+                                    image.width = (canvas_x - image.x).max(min_extent);
+                                    image.height = (canvas_y - image.y).max(min_extent);
+                                }
+                                _ => {
+                                    image.x = canvas_x.min(right - min_extent);
+                                    image.width = right - image.x;
+                                    image.height = (canvas_y - image.y).max(min_extent);
+                                }
+                            }
+                            tx.instant();
+                        }
+                        return;
+                    }
                     if let (Some(index), Some(last)) =
                         (self.drawing_selected_image, self.drawing_move_last)
                     {
@@ -9094,6 +9159,7 @@ Current vault context:
                         self.drawing_undo.pop();
                     }
                     self.drawing_move_last = None;
+                    self.drawing_resize_corner = None;
                     if !moved
                         && let Some(index) = self.drawing_text_edit_candidate.take()
                         && let Some(stroke) = self.drawing_strokes.get(index)
@@ -29957,6 +30023,40 @@ fn drawings_space(s: &State) -> El {
                                 image_el = image_el.border(1.0, MC.accent);
                             }
                             canvas_area = canvas_area.child(image_el);
+                        }
+                        if s.drawing_selecting
+                            && let Some(selected_image) = s.drawing_selected_image
+                            && let Some(drawing_image) = s.drawing_images.get(selected_image)
+                        {
+                            // excalidraw's selection chrome: corner resize handles paint above
+                            // the image itself, centered on each corner
+                            let handle_size = 8.0_f32;
+                            let half = handle_size / 2.0;
+                            let display_width = (drawing_image.width * s.drawing_zoom).max(1.0);
+                            let display_height = (drawing_image.height * s.drawing_zoom).max(1.0);
+                            let base_x = drawing_image.x * s.drawing_zoom + s.drawing_pan[0];
+                            let base_y = drawing_image.y * s.drawing_zoom + s.drawing_pan[1];
+                            for (corner_index, (cx, cy)) in [
+                                (base_x, base_y),
+                                (base_x + display_width, base_y),
+                                (base_x + display_width, base_y + display_height),
+                                (base_x, base_y + display_height),
+                            ]
+                            .iter()
+                            .enumerate()
+                            {
+                                canvas_area = canvas_area.child(
+                                    col()
+                                        .key(format!(
+                                            "drawing-resize-handle-{selected_image}-{corner_index}"
+                                        ))
+                                        .size(handle_size, handle_size)
+                                        .fill(MC.list)
+                                        .border(1.0, MC.accent)
+                                        .radius(2.0)
+                                        .absolute(cx - half, cy - half),
+                                );
+                            }
                         }
                         for (stroke_index, stroke) in s.drawing_strokes.iter().enumerate() {
                             if stroke.kind != scripta_core::DrawingElementKind::Text
