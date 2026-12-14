@@ -5968,3 +5968,56 @@ fn ai_http_redaction_matches_upstream_rules() {
     scripta_core::workspace_ai::redact_ai_http_json(&mut assertion);
     assert_eq!(assertion["expected"], serde_json::json!(["[REDACTED]", "[REDACTED]"]));
 }
+
+#[test]
+fn entry_name_validation_matches_upstream_taxonomy() {
+    use scripta_core::entry_name::{
+        entry_name_conflict_message, entry_name_validation_issue, validate_entry_name_message,
+        EntryNameIssue,
+    };
+    // empty: blank, dot, dotdot, whitespace-only
+    assert_eq!(entry_name_validation_issue(""), Some(EntryNameIssue::Empty));
+    assert_eq!(entry_name_validation_issue("  "), Some(EntryNameIssue::Empty));
+    assert_eq!(entry_name_validation_issue("."), Some(EntryNameIssue::Empty));
+    assert_eq!(entry_name_validation_issue(".."), Some(EntryNameIssue::Empty));
+    // leading dot beats invalid-char ordering
+    assert_eq!(entry_name_validation_issue(".env"), Some(EntryNameIssue::LeadingDot));
+    // invalid chars dedupe in first-seen order; control chars included
+    assert_eq!(
+        entry_name_validation_issue("a#b#c?"),
+        Some(EntryNameIssue::InvalidChars(vec!['#', '?']))
+    );
+    assert_eq!(
+        entry_name_validation_issue("a\u{1}b"),
+        Some(EntryNameIssue::InvalidChars(vec!['\u{1}']))
+    );
+    // exact upstream messages
+    assert_eq!(
+        validate_entry_name_message("a#\u{1}").as_deref(),
+        Some("Name cannot contain these characters: # U+0001")
+    );
+    assert_eq!(
+        validate_entry_name_message("name.").as_deref(),
+        Some("Name cannot end with a dot.")
+    );
+    assert_eq!(
+        validate_entry_name_message("con").as_deref(),
+        Some("This name is reserved on Windows.")
+    );
+    assert_eq!(
+        validate_entry_name_message("COM1.txt").as_deref(),
+        Some("This name is reserved on Windows.")
+    );
+    assert!(validate_entry_name_message("com0").is_none());
+    assert!(validate_entry_name_message("lpt9").is_some());
+    assert!(validate_entry_name_message("normal name").is_none());
+    // conflict messages verbatim
+    assert_eq!(
+        entry_name_conflict_message("request"),
+        "A request with this name already exists in this folder."
+    );
+    assert_eq!(
+        entry_name_conflict_message("folder"),
+        "A folder with this name already exists at this level."
+    );
+}

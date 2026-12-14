@@ -1,0 +1,21 @@
+[
+  {"t":0.1,"type":"tap","key":"space-http"},
+  {"t":0.4,"type":"secondary-click","key":"http-folder-1"},
+  {"t":0.65,"type":"menu-pick","id":"rename"},
+  {"t":0.9,"type":"tap","key":"http-rename-input"},
+  {"t":1.0,"type":"key","name":"a","cmd":true},
+  {"t":1.2,"type":"paste","text":"Storefront API"},
+  {"t":1.45,"type":"key","name":"Enter"},
+  {"t":1.9,"type":"tap","key":"http-request-1"},
+  {"t":2.1,"type":"tap","key":"http-request-1"},
+  {"t":2.4,"type":"key","name":"a","cmd":true},
+  {"t":2.6,"type":"paste","text":"Catalog listing"},
+  {"t":2.85,"type":"key","name":"Enter"},
+  {"t":3.3,"type":"tap","key":"http-folder-2"},
+  {"t":3.5,"type":"tap","key":"http-folder-2"},
+  {"t":3.8,"type":"key","name":"a","cmd":true},
+  {"t":4.0,"type":"paste","text":"bad#name"},
+  {"t":4.3,"type":"key","name":"Enter"},
+  {"t":4.7,"type":"key","name":"Escape"},
+  {"t":5.0,"type":"mark","name":"done"}
+]

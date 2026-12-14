@@ -2129,6 +2129,9 @@ struct State {
     visible: Vec<Snippet>,
     http_selected: Option<Id>,
     http_selected_folder: Option<Id>,
+    http_rename_target: Option<(bool, Id)>,
+    http_rename_edit: TextEdit,
+    http_last_row_click: Option<(String, f64)>,
     http_folder_panel_open: bool,
     http_collection_config_edit: TextEdit,
     http_collection_dirty: bool,
@@ -2851,6 +2854,9 @@ impl State {
             visible: Vec::new(),
             http_selected: None,
             http_selected_folder: None,
+            http_rename_target: None,
+            http_rename_edit: TextEdit::new(""),
+            http_last_row_click: None,
             http_folder_panel_open: false,
             http_collection_config_edit: TextEdit::new(""),
             http_collection_dirty: false,
@@ -6346,6 +6352,134 @@ impl State {
         self.load_http_collection_editor();
         self.ensure_http_selection();
         self.persist_ui();
+    }
+
+    fn start_http_rename(&mut self, is_folder: bool, id: Id, tx: &mut Tx) {
+        let current_name = if is_folder {
+            self.http
+                .folders()
+                .iter()
+                .find(|folder| folder.id == id)
+                .map(|folder| folder.name.clone())
+        } else {
+            self.http.request(id).map(|request| request.name.clone())
+        };
+        let Some(name) = current_name else {
+            return;
+        };
+        self.http_rename_target = Some((is_folder, id));
+        self.http_rename_edit.replace_text(name);
+        tx.focus("http-rename-input", true);
+    }
+
+    // Upstream `validation()` in http/tree/Live.vue: entry-name validation first,
+    // then a case-insensitive sibling conflict across requests and folders.
+    fn http_rename_validation(&self) -> Option<String> {
+        let (is_folder, id) = self.http_rename_target?;
+        let text = self.http_rename_edit.text.trim();
+        if let Some(message) = scripta_core::entry_name::validate_entry_name_message(text) {
+            return Some(message);
+        }
+        let parent = if is_folder {
+            self.http
+                .folders()
+                .iter()
+                .find(|folder| folder.id == id)
+                .map(|folder| folder.parent_id)?
+        } else {
+            self.http.request(id)?.folder_id
+        };
+        let lower = text.to_lowercase();
+        let conflict = self
+            .http
+            .folders()
+            .iter()
+            .any(|folder| {
+                !(is_folder && folder.id == id)
+                    && folder.parent_id == parent
+                    && folder.name.trim().to_lowercase() == lower
+            })
+            || self.http.requests().iter().any(|request| {
+                !(!is_folder && request.id == id)
+                    && request.is_deleted == 0
+                    && request.folder_id == parent
+                    && request.name.trim().to_lowercase() == lower
+            });
+        if conflict {
+            return Some(scripta_core::entry_name::entry_name_conflict_message(
+                if is_folder { "folder" } else { "request" },
+            ));
+        }
+        None
+    }
+
+    fn submit_http_rename(&mut self) {
+        if self.http_rename_validation().is_some() {
+            return;
+        }
+        let Some((is_folder, id)) = self.http_rename_target else {
+            return;
+        };
+        let name = self.http_rename_edit.text.trim().to_string();
+        let result = if is_folder {
+            self.http
+                .update_folder(
+                    id,
+                    scripta_core::HttpFolderPatch {
+                        name: Some(name.clone()),
+                        ..scripta_core::HttpFolderPatch::default()
+                    },
+                )
+                .map(|_| ())
+        } else {
+            self.http
+                .update_request(
+                    id,
+                    HttpRequestPatch {
+                        name: Some(name.clone()),
+                        ..HttpRequestPatch::default()
+                    },
+                )
+                .map(|_| ())
+        };
+        match result {
+            Ok(()) => {
+                self.http_rename_target = None;
+                self.status = format!("Renamed to {name}");
+                if !is_folder {
+                    self.load_http_editor();
+                }
+            }
+            Err(error) => {
+                self.status = format!("Rename failed: {error}");
+                let message = self.status.clone();
+                self.toast(ToastKind::Error, message);
+            }
+        }
+    }
+
+    // Upstream `@dblclick-node="rename"`: a second press on the same row inside
+    // half a second enters rename mode (trash rows excluded).
+    fn press_http_row(&mut self, is_folder: bool, id: Id, tx: &mut Tx) {
+        let now = tx.clock();
+        let key = format!("{}{id}", if is_folder { "f" } else { "r" });
+        let dblclick = matches!(&self.http_last_row_click, Some((last, at)) if *last == key && now - at < 0.5);
+        self.http_last_row_click = Some((key, now));
+        if is_folder {
+            self.select_http_folder(Some(id));
+        } else {
+            self.select_http_request(id);
+        }
+        if dblclick {
+            let in_trash = !is_folder
+                && self
+                    .http
+                    .request(id)
+                    .is_some_and(|request| request.is_deleted == 1);
+            if !in_trash {
+                self.start_http_rename(is_folder, id, tx);
+            }
+        }
     }
 
     fn select_http_library(&mut self, mode: LibraryMode) {
@@ -23475,12 +23609,37 @@ fn http_response_headers_view(response: &HttpResponseSnapshot) -> El {
         .into()
 }
 
+fn http_rename_input(s: &State) -> El {
+    text_input(&s.http_rename_edit, type_::BODY)
+        .key("http-rename-input")
+        .label("Rename")
+        .single_line()
+        .color(MC.text)
+        .grow(1.0)
+        .h(22.0)
+        .px(4.0)
+        .fill(MC.list)
+        .radius(3.0)
+        .on_edit(|s: &mut State| &mut s.http_rename_edit)
+        .on_submit(|s: &mut State, _: &mut Tx| s.submit_http_rename())
+        .on_input_key(|s: &mut State, ev: &KeyEvent, _: &mut Tx| {
+            if ev.key == Key::Escape {
+                s.http_rename_target = None;
+                true
+            } else {
+                false
+            }
+        })
+        .into()
+}
+
 fn http_request_sidebar_row(s: &State, request: &HttpRequest, depth: f32) -> El {
     let id = request.id;
     let selected = s.http_selected == Some(id);
     let in_trash = request.is_deleted == 1;
     let is_favorite = request.is_favorites == 1;
-    row()
+    let editing = s.http_rename_target == Some((false, id));
+    let row_el: El = row()
         .key(format!("http-request-{id}"))
         .role("listitem")
         .label(format!("HTTP request {}", request.name))
@@ -23504,7 +23663,7 @@ fn http_request_sidebar_row(s: &State, request: &HttpRequest, depth: f32) -> El 
             ))
         })
         .drag_preview_label(request.name.clone())
-        .on_press(move |s: &mut State, _: &mut Tx| s.select_http_request(id))
+        .on_press(move |s: &mut State, tx: &mut Tx| s.press_http_row(false, id, tx))
         .on_secondary_press(move |s: &mut State, press, tx: &mut Tx| {
             s.select_http_request(id);
             let mut menu = PopupMenu::new()
@@ -23524,7 +23683,8 @@ fn http_request_sidebar_row(s: &State, request: &HttpRequest, depth: f32) -> El 
                 menu.item(PopupItem::new("restore", "Restore"))
                     .item(PopupItem::new("delete", "Delete Permanently"))
             } else {
-                menu.item(PopupItem::new("trash", "Move to Trash"))
+                menu.item(PopupItem::new("rename", "Rename"))
+                    .item(PopupItem::new("trash", "Move to Trash"))
             };
             tx.popup_menu(
                 menu,
@@ -23562,6 +23722,7 @@ fn http_request_sidebar_row(s: &State, request: &HttpRequest, depth: f32) -> El 
                         tx.copy(link);
                         s.status = "Request link copied".into();
                     }
+                    Some("rename") => s.start_http_rename(false, id, tx),
                     Some("duplicate") => s.duplicate_http_request(id),
                     Some("restore") => s.trash_or_restore_http_request(id, false),
                     Some("delete") => {
@@ -23584,18 +23745,44 @@ fn http_request_sidebar_row(s: &State, request: &HttpRequest, depth: f32) -> El 
                 .color(http_method_color(&http_method_label(request)))
                 .w(48.0),
         )
-        .child(
+        .child(if editing {
+            http_rename_input(s).into()
+        } else {
             text(request.name.clone())
                 .font(type_::BODY)
                 .color(if in_trash { MC.muted } else { MC.text })
                 .grow(1.0)
-                .truncate(),
-        )
+                .truncate()
+                .into()
+        })
         .child(if request.is_favorites == 1 {
             icon(&icons::STAR, 11.0).color(rgb(225, 164, 54)).into()
         } else {
             text("").font(type_::LABEL).into()
-        })
+        });
+    if editing {
+        if let Some(message) = s.http_rename_validation() {
+            return col()
+                .key(format!("http-request-{id}-rename-wrap"))
+                .w_full()
+                .child(row_el)
+                .child(
+                    row()
+                        .key(format!("http-request-{id}-rename-error"))
+                        .w_full()
+                        .pl(30.0 + depth * 14.0)
+                        .pr(6.0)
+                        .child(
+                            text(message)
+                                .font(type_::LABEL)
+                                .color(rgb(214, 81, 81))
+                                .truncate(),
+                        ),
+                )
+                .into();
+        }
+    }
+    row_el
 }
 
 fn http_folder_rows(s: &State, parent: Option<Id>, depth: f32) -> Vec<El> {
@@ -23636,7 +23823,7 @@ fn http_folder_rows(s: &State, parent: Option<Id>, depth: f32) -> Vec<El> {
                         s.move_http_request_to_folder(drag.0, Some(id));
                     },
                 )
-                .on_press(move |s: &mut State, _: &mut Tx| s.select_http_folder(Some(id)))
+                .on_press(move |s: &mut State, tx: &mut Tx| s.press_http_row(true, id, tx))
                 .on_secondary_press(move |s: &mut State, press, tx: &mut Tx| {
                     s.select_http_folder(Some(id));
                     let emojis = ["📁", "📂", "📝", "📌", "⭐", "🧠", "💡", "🚀", "🔥", "✅"];
@@ -23655,6 +23842,7 @@ fn http_folder_rows(s: &State, parent: Option<Id>, depth: f32) -> Vec<El> {
                             },
                         ))
                         .item(PopupItem::new("new-request", "New Request"))
+                        .item(PopupItem::new("rename", "Rename"))
                         .item(PopupItem::new("delete", "Delete Collection"))
                         .separator()
                         .item(PopupItem::new("browse-icon-catalog", "Set Custom Icon…"))
@@ -23670,6 +23858,7 @@ fn http_folder_rows(s: &State, parent: Option<Id>, depth: f32) -> Vec<El> {
                         move |s: &mut State, picked, tx: &mut Tx| match picked.as_deref() {
                             Some("toggle") => s.toggle_http_folder_open(id),
                             Some("new-request") => s.new_http_request(),
+                            Some("rename") => s.start_http_rename(true, id, tx),
                             Some("delete") => s.delete_http_folder(id),
                             Some("remove-custom-icon") => s.set_http_folder_icon(id, None),
                             Some("choose-icon-image") => s.choose_http_folder_icon_image(id, tx),
@@ -23715,14 +23904,35 @@ fn http_folder_rows(s: &State, parent: Option<Id>, depth: f32) -> Vec<El> {
                     13.0,
                     MC.faint,
                 ))
-                .child(
+                .child(if s.http_rename_target == Some((true, id)) {
+                    http_rename_input(s).into()
+                } else {
                     text(folder.name.clone())
                         .font(type_::BODY)
                         .color(MC.text)
                         .grow(1.0)
-                        .truncate(),
-                ),
+                        .truncate()
+                        .into()
+                }),
         );
+        if s.http_rename_target == Some((true, id)) {
+            if let Some(message) = s.http_rename_validation() {
+                rows.push(
+                    row()
+                        .key(format!("http-folder-{id}-rename-error"))
+                        .w_full()
+                        .pl(30.0 + depth * 14.0)
+                        .pr(6.0)
+                        .child(
+                            text(message)
+                                .font(type_::LABEL)
+                                .color(rgb(214, 81, 81))
+                                .truncate(),
+                        )
+                        .into(),
+                );
+            }
+        }
         if folder.is_open == 1 {
             let mut requests = s
                 .http
