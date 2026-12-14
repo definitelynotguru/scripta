@@ -69,8 +69,8 @@ same vault. Structural corrections shipped from that sweep:
 
 Documented residual divergences, all cosmetic-depth:
 
-- devtools case converter lays out input-top + labeled output rows upstream;
-  scripta renders input/output side-by-side with the same copy rows inside
+- devtools copy affordances are text buttons rather than upstream's copy icons,
+  and the per-tool subtitle descriptions under the title are absent
 - the HTTP response panel upstream uses a format dropdown (HTTP/curl/fetch/axios)
   with an "Interpolate variables" checkbox; scripta renders the formats as a row
   of text toggles. Scripta also keeps a Cookies response tab upstream does not

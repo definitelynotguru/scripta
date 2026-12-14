@@ -10561,7 +10561,7 @@ Current vault context:
     }
 
     fn run_tool(&mut self) {
-        if self.tool_selected == 17 {
+        if self.tool_selected == 16 {
             use scripta_core::json_generator::{FIELD_TYPES, generate_json_rows};
             let count = self
                 .gen_count
@@ -10627,7 +10627,7 @@ Current vault context:
             self.tool_output.text.clear();
             return;
         }
-        let output = if self.tool_selected == 16 {
+        let output = if self.tool_selected == 17 {
             let count = self
                 .tool_lorem_count
                 .text
@@ -35409,7 +35409,7 @@ fn json_generator_input_panel(s: &State) -> El {
                                         if target != start {
                                             let field = s.gen_fields.remove(start);
                                             s.gen_fields.insert(target, field);
-                                            if s.tool_selected == 17 {
+                                            if s.tool_selected == 16 {
                                                 s.run_tool();
                                             }
                                         }
@@ -35614,7 +35614,7 @@ fn tools_space(s: &State) -> El {
     }
     let tool_name = DEV_TOOLS.get(s.tool_selected).copied().unwrap_or("Tool");
     let generator = matches!(s.tool_selected, 11 | 12 | 16 | 17);
-    let inputless_generator = matches!(s.tool_selected, 11 | 12 | 16);
+    let inputless_generator = matches!(s.tool_selected, 11 | 12 | 17);
     let secret_panel: El = if s.tool_selected == 10 {
         col()
             .key("tool-secret-panel")
@@ -35684,9 +35684,8 @@ fn tools_space(s: &State) -> El {
     } else {
         col()
             .key("tool-input-panel")
-            .w(0.0)
-            .grow(1.0)
-            .h_full()
+            .w_full()
+            .h(170.0)
             .fill(MC.editor)
             .child(
                 row()
@@ -35695,7 +35694,7 @@ fn tools_space(s: &State) -> El {
                     .px(10.0)
                     .center_y()
                     .child(
-                        text(if s.tool_selected == 17 { "" } else { "INPUT" })
+                        text(if s.tool_selected == 16 { "" } else { "Input" })
                             .font(type_::SECTION)
                             .color(MC.faint),
                     ),
@@ -35747,14 +35746,14 @@ fn tools_space(s: &State) -> El {
                     );
                 }
                 fields.into()
-            } else if s.tool_selected == 17 {
+            } else if s.tool_selected == 16 {
                 json_generator_input_panel(s)
             } else {
                 let editor = text_input(&s.tool_input, type_::BODY.mono())
                     .key("tool-input")
                     .label("Developer tool input")
                     .placeholder(
-                        if s.tool_selected == 17 {
+                        if s.tool_selected == 16 {
                             "Enter schema JSON"
                         } else {
                             "Enter input"
@@ -35947,7 +35946,7 @@ fn tools_space(s: &State) -> El {
                 } else {
                     col().key("password-options-empty").w(0.0).into()
                 })
-                .child(if s.tool_selected == 16 {
+                .child(if s.tool_selected == 17 {
                     let mut options_row = row()
                         .key("lorem-options")
                         .w_full()
@@ -36060,7 +36059,7 @@ fn tools_space(s: &State) -> El {
                     col().key("tool-mode-options-empty").w(0.0).into()
                 })
                 .child(
-                    row()
+                    col()
                         .w_full()
                         .grow(1.0)
                         .min_h(0.0)
@@ -36068,7 +36067,7 @@ fn tools_space(s: &State) -> El {
                         .child(
                             col()
                                 .key("tool-output-panel")
-                                .w(0.0)
+                                .w_full()
                                 .grow(1.0)
                                 .h_full()
                                 .fill(MC.sidebar)
@@ -36078,7 +36077,7 @@ fn tools_space(s: &State) -> El {
                                         .h(34.0)
                                         .px(10.0)
                                         .center_y()
-                                        .child(text("OUTPUT").font(type_::SECTION).color(MC.faint)),
+                                        .child(text("Output").font(type_::SECTION).color(MC.faint)),
                                 )
                                 .child(if s.tool_selected == 18 {
                                     diff_output_panel(s)
@@ -36752,8 +36751,8 @@ const DEV_TOOLS: &[&str] = &[
     "URL Parser",
     "URL Encoder / Decoder",
     "Slugify",
-    "Lorem Ipsum Generator",
     "JSON Generator",
+    "Lorem Ipsum Generator",
     "JSON Diff",
 ];
 
