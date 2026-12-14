@@ -5131,6 +5131,40 @@ impl State {
     }
 
     fn drawing_hit_resize_handle(&self, canvas_x: f32, canvas_y: f32) -> Option<usize> {
+        if let Some(corner) = self.drawing_hit_image_resize_handle(canvas_x, canvas_y) {
+            return Some(corner);
+        }
+        // excalidraw resizes shape/line strokes through the same corner handles, scaling
+        // the unrotated bbox; text elements are exempt (they scale through font size)
+        let index = self.drawing_selected_stroke?;
+        let stroke = self.drawing_strokes.get(index)?;
+        if stroke.kind == scripta_core::DrawingElementKind::Text || stroke.points.len() < 2 {
+            return None;
+        }
+        let (canvas_x, canvas_y) = if stroke.angle != 0.0 {
+            let center = scripta_core::points_center(&stroke.points);
+            let rotated = scripta_core::rotate_point([canvas_x, canvas_y], center, -stroke.angle);
+            (rotated[0], rotated[1])
+        } else {
+            (canvas_x, canvas_y)
+        };
+        let min_x = stroke.points.iter().map(|point| point[0]).fold(f32::INFINITY, f32::min);
+        let max_x = stroke.points.iter().map(|point| point[0]).fold(f32::NEG_INFINITY, f32::max);
+        let min_y = stroke.points.iter().map(|point| point[1]).fold(f32::INFINITY, f32::min);
+        let max_y = stroke.points.iter().map(|point| point[1]).fold(f32::NEG_INFINITY, f32::max);
+        let reach = 8.0 / self.drawing_zoom.max(0.01);
+        let corners = [
+            [min_x, min_y],
+            [max_x, min_y],
+            [max_x, max_y],
+            [min_x, max_y],
+        ];
+        corners.iter().position(|corner| {
+            (canvas_x - corner[0]).abs() <= reach && (canvas_y - corner[1]).abs() <= reach
+        })
+    }
+
+    fn drawing_hit_image_resize_handle(&self, canvas_x: f32, canvas_y: f32) -> Option<usize> {
         let index = self.drawing_selected_image?;
         let image = self.drawing_images.get(index)?;
         // probe in the image's unrotated frame
@@ -9600,6 +9634,57 @@ Current vault context:
                                     image.width = right - image.x;
                                     image.height = (canvas_y - image.y).max(min_extent);
                                 }
+                            }
+                            tx.instant();
+                        }
+                        return;
+                    }
+                    if let (Some(corner), Some(index)) =
+                        (self.drawing_resize_corner, self.drawing_selected_stroke)
+                    {
+                        // excalidraw resizes strokes by scaling the unrotated bbox: the
+                        // opposite corner anchors, every point scales linearly toward it
+                        let (canvas_x, canvas_y) = {
+                            let stroke = &self.drawing_strokes[index];
+                            if stroke.angle != 0.0 {
+                                let center = scripta_core::points_center(&stroke.points);
+                                let rotated = scripta_core::rotate_point(
+                                    [canvas_x, canvas_y],
+                                    center,
+                                    -stroke.angle,
+                                );
+                                (rotated[0], rotated[1])
+                            } else {
+                                (canvas_x, canvas_y)
+                            }
+                        };
+                        if let Some(stroke) = self.drawing_strokes.get_mut(index) {
+                            let min_x = stroke.points.iter().map(|point| point[0]).fold(f32::INFINITY, f32::min);
+                            let max_x = stroke.points.iter().map(|point| point[0]).fold(f32::NEG_INFINITY, f32::max);
+                            let min_y = stroke.points.iter().map(|point| point[1]).fold(f32::INFINITY, f32::min);
+                            let max_y = stroke.points.iter().map(|point| point[1]).fold(f32::NEG_INFINITY, f32::max);
+                            let min_extent = 8.0_f32;
+                            let (anchor_x, anchor_y) = match corner {
+                                0 => (max_x, max_y),
+                                1 => (min_x, max_y),
+                                2 => (min_x, min_y),
+                                _ => (max_x, min_y),
+                            };
+                            let new_width = match corner {
+                                0 | 3 => (anchor_x - canvas_x).max(min_extent),
+                                _ => (canvas_x - anchor_x).max(min_extent),
+                            };
+                            let new_height = match corner {
+                                0 | 1 => (anchor_y - canvas_y).max(min_extent),
+                                _ => (canvas_y - anchor_y).max(min_extent),
+                            };
+                            let old_width = (max_x - min_x).max(0.01);
+                            let old_height = (max_y - min_y).max(0.01);
+                            let scale_x = new_width / old_width;
+                            let scale_y = new_height / old_height;
+                            for point in &mut stroke.points {
+                                point[0] = anchor_x + (point[0] - anchor_x) * scale_x;
+                                point[1] = anchor_y + (point[1] - anchor_y) * scale_y;
                             }
                             tx.instant();
                         }
