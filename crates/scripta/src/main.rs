@@ -5,7 +5,9 @@
 
 mod api;
 mod folder_icon_catalog;
+mod detached_console;
 mod picker;
+use detached_console::{append_console_entry, clear_console_entries, console_entries};
 mod mcp;
 mod http_scripts;
 mod icons;
@@ -1751,17 +1753,6 @@ fn http_script_runs_succeeded(script_runs: &[(String, http_scripts::HttpScriptEx
     })
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct HttpConsoleEntry {
-    id: u64,
-    level: String,
-    kind: String,
-    message: String,
-    details: String,
-    status: Option<u16>,
-    duration_ms: Option<u64>,
-}
-
 struct HttpExecutionInput {
     request: HttpRequest,
     cookie_scope: String,
@@ -2281,9 +2272,11 @@ struct State {
     http_runner_receiver: Option<std::sync::mpsc::Receiver<HttpRunnerResult>>,
     http_devtools_open: bool,
     http_devtools_tab: u8,
-    http_console_entries: Vec<HttpConsoleEntry>,
-    http_console_next_id: u64,
     http_console_selected: Option<u64>,
+    me: Option<rune::AppHandle<State>>,
+    detached_console_open_count: u64,
+    detached_console_filter: TextEdit,
+    detached_console_selected: Option<u64>,
     http_console_filter: TextEdit,
     http_devtools_height: f32,
     http_dock_maximized: bool,
@@ -3005,9 +2998,11 @@ impl State {
             http_runner_receiver: None,
             http_devtools_open: false,
             http_devtools_tab: 0,
-            http_console_entries: Vec::new(),
-            http_console_next_id: 1,
             http_console_selected: None,
+            me: None,
+            detached_console_open_count: 0,
+            detached_console_filter: TextEdit::new(""),
+            detached_console_selected: None,
             http_console_filter: TextEdit::new(""),
             http_devtools_height: 190.0,
             http_dock_maximized: false,
@@ -10649,21 +10644,14 @@ Current vault context:
         status: Option<u16>,
         duration_ms: Option<u64>,
     ) {
-        let id = self.http_console_next_id;
-        self.http_console_next_id += 1;
-        self.http_console_entries.push(HttpConsoleEntry {
-            id,
-            level: level.into(),
-            kind: kind.into(),
-            message: message.into(),
-            details: details.into(),
+        append_console_entry(
+            &level.into(),
+            &kind.into(),
+            message.into(),
+            details.into(),
             status,
             duration_ms,
-        });
-        if self.http_console_entries.len() > 200 {
-            let excess = self.http_console_entries.len() - 200;
-            self.http_console_entries.drain(0..excess);
-        }
+        );
     }
 
     fn record_http_console_execution(
@@ -12026,7 +12014,7 @@ log: {log}"
     }
 
     fn clear_http_console(&mut self) {
-        self.http_console_entries.clear();
+        clear_console_entries();
         self.http_console_selected = None;
         self.status = "HTTP console cleared".into();
     }
@@ -13583,7 +13571,7 @@ fn channel(v: u8) -> f32 {
     }
 }
 
-fn rgb(r: u8, g: u8, b: u8) -> Color {
+pub(crate) fn rgb(r: u8, g: u8, b: u8) -> Color {
     Color {
         r: channel(r),
         g: channel(g),
@@ -27495,9 +27483,8 @@ fn http_collection_panel(s: &State) -> El {
 
 fn http_devtools_panel(s: &State) -> El {
     let filter = s.http_console_filter.text.to_lowercase();
-    let visible = s
-        .http_console_entries
-        .iter()
+    let visible = console_entries()
+        .into_iter()
         .filter(|entry| {
             filter.is_empty()
                 || entry.message.to_lowercase().contains(&filter)
@@ -27834,6 +27821,21 @@ fn http_devtools_panel(s: &State) -> El {
                             .hover(MC.selected)
                             .on_press(|s: &mut State, _: &mut Tx| s.clear_http_console())
                             .child(text("Clear").font(type_::LABEL).color(MC.text)),
+                    )
+                    .child(
+                        row()
+                            .key("http-console-detach")
+                            .role("button")
+                            .label("Detach HTTP console into a window")
+                            .focusable(true)
+                            .h(22.0)
+                            .px(7.0)
+                            .center()
+                            .radius(4.0)
+                            .fill(MC.hover)
+                            .hover(MC.selected)
+                            .on_press(|s: &mut State, _: &mut Tx| open_detached_console(s))
+                            .child(text("Detach").font(type_::LABEL).color(MC.text)),
                     ),
             )
             .child(
@@ -39457,6 +39459,20 @@ fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         }
         return true;
     }
+    // upstream registers ctrl+alt+c on the console owner window to open the
+    // detached console
+    if ev.mods.cmd
+        && ev.mods.alt
+        && !ev.mods.shift
+        && match &ev.key {
+            Key::Command(ch) => ch.eq_ignore_ascii_case(&'c'),
+            Key::Text(text) => text.eq_ignore_ascii_case("c"),
+            _ => false,
+        }
+    {
+        open_detached_console(s);
+        return true;
+    }
     if s.command_palette_open {
         let len = s.command_palette_results().len();
         match ev.key {
@@ -39588,6 +39604,22 @@ fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             true
         }
         _ => false,
+    }
+}
+
+// upstream `spaces:http:console:detach`. Shared-window experiment: reopening
+// after close fails with a reused key on X11 — testing unique keys per open.
+fn open_detached_console(s: &mut State) {
+    if let Some(me) = &s.me {
+        s.detached_console_open_count += 1;
+        let key = format!("detached-console-{}", s.detached_console_open_count);
+        let spec = rune::SharedWindowSpec::new(
+            key,
+            "Console",
+            (1000.0, 650.0),
+            detached_console::shared_console_view,
+        );
+        me.open_shared_window(spec);
     }
 }
 
@@ -40442,6 +40474,12 @@ fn main() {
             }
             false
         });
+    let main_handle = main_app.handle();
+    let main_app = main_app.init(move || {
+        let mut state = State::open();
+        state.me = Some(main_handle);
+        state
+    });
     let main_app = if scripted {
         main_app
     } else {
