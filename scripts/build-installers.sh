@@ -91,4 +91,4 @@ echo "built $OUT/SHA256SUMS.txt"
 # the private key this step fails the build rather than shipping an
 # unsigned manifest the updater would reject.
 "$ROOT/scripts/sign-release.sh" "$OUT/SHA256SUMS.txt"
-echo "built $OUT/SHA256SUMS.txt.sig
+echo "built $OUT/SHA256SUMS.txt.sig"

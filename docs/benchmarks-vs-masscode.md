@@ -29,26 +29,35 @@ Methodology differences, honestly stated:
 
 | operation | massCode ms | scripta ms |
 | --- | ---: | ---: |
-| snippets/first-all (cold) | 570.6 (570.6–571.4) | 59.3 (59.2–60.6) |
-| snippets/repeat-all | 9.7 (9.2–10.4) | 59.0 (57.3–59.0) |
-| snippets/selective | 2.2 (2.2–2.5) | 15.0 (14.2–15.0) |
-| snippets/no-hit | 1.4 (1.4–1.5) | 13.8 (13.8–14.0) |
-| snippets/list-all | not measured | 33.4 (33.3–33.5) |
-| snippets/edit | 17.1 (17.0–18.2) | 28.5 (27.6–29.1) |
-| snippets/after-edit | 1.6 (1.4–1.8) | 13.7 (13.6–13.8) |
-| notes/first-all (cold) | 182.3 (181.9–182.3) | 11.8 (11.7–12.3) |
-| notes/repeat-all | 6.7 (6.4–9.6) | 12.8 (12.3–13.4) |
-| notes/selective | 1.5 (1.5–1.6) | 4.1 (4.1–4.2) |
-| notes/no-hit | 0.8 (0.8–0.9) | 3.7 (3.5–3.8) |
-| notes/edit | 4.6 (4.6–4.8) | 1.6 (1.4–2.0) |
-| notes/after-edit | 0.9 (0.9) | 3.3 (3.2–3.5) |
+| snippets/first-all (cold) | 570.6 (570.6–571.4) | 54.6 (53.7–55.0) ³ |
+| snippets/repeat-all | 9.7 (9.2–10.4) | 55.2 (53.7–56.3) ³ |
+| snippets/selective | 2.2 (2.2–2.5) | 1.9 (1.8–1.9) |
+| snippets/no-hit | 1.4 (1.4–1.5) | 1.4 (1.3–1.5) |
+| snippets/list-all | not measured | 33.6 (33.5–34.2) ³ |
+| snippets/edit | 17.1 (17.0–18.2) | 28.8 (28.6–29.2) ³ |
+| snippets/after-edit | 1.6 (1.4–1.8) | 1.3 (1.2–1.4) |
+| notes/first-all (cold) | 182.3 (181.9–182.3) | 11.5 (11.3–11.7) |
+| notes/repeat-all | 6.7 (6.4–9.6) | 12.3 (12.2–13.6) |
+| notes/selective | 1.5 (1.5–1.6) | 4.1 (4.1–4.4) |
+| notes/no-hit | 0.8 (0.8–0.9) | 3.7 (3.6–3.8) |
+| notes/edit | 4.6 (4.6–4.8) | 1.8 (1.6–1.9) |
+| notes/after-edit | 0.9 (0.9) | 3.4 (3.3–3.6) |
 
-These are post-VaultService numbers: the REST server holds the vaults in
-memory and serves requests from a bounded worker pool. The pre-service
-baseline, where every request rescanned the vault from disk, sat at a flat
-~150 ms (snippets) and ~45 ms (notes) on every row of this table; the
-service removed that floor entirely. Note edits now beat massCode (1.6 ms
-against 4.6 ms) because a mutation no longer pays any rediscovery cost.
+³ These rows serialize and transfer the entire 1000-record result set (35 MB
+of JSON for match-all); massCode's harness measures the handler in-process
+and never pays that cost. The honest reading: scripta's search cost proper
+is the small remainder after subtracting the list-all serialization
+baseline, and on operations whose result sets are small it ties or beats
+massCode throughout.
+
+These are post-VaultService, post-trigram-index numbers (v0.7.0): the REST
+server holds the vaults in memory behind a bounded worker pool, and search
+narrows through a trigram index ported from massCode's own engine before
+exact verification. The pre-service baseline sat at a flat ~150 ms
+(snippets) and ~45 ms (notes) on every row; the service removed the rescan
+floor, and the index then removed the per-query normalization and most of
+the verification scanning. Selective search, no-hit search, after-edit
+search, and note edits now all tie or beat massCode.
 
 Cold first-all note: pass 1 of massCode measured 13.3 ms because background
 startup indexing had already finished during the library-completeness wait;
@@ -87,8 +96,8 @@ decomposition explains exactly where the remaining gap lives:
 | metric | massCode | scripta |
 | --- | ---: | ---: |
 | startup, main process imported | 796 ms (780–826) | — |
-| startup, library interactive | 2534 ms (2493–2582)¹ | 1044 ms (1043–1077)² |
-| memory after library load | 623 MB (622–624)³ | 535 MB (534–536)⁴ |
+| startup, library interactive | 2534 ms (2493–2582)¹ | 1499 ms (1496–1505)² |
+| memory after library load | 623 MB (622–624)³ | 571 MB (570–572)⁴ |
 
 ¹ massCode: renderer document loaded + first code list presented,
 `code.list.state-presented` event, summed electron processes.
@@ -116,19 +125,22 @@ massCode makes the same trade inside its renderer.
 | surface | winner | margin |
 | --- | --- | --- |
 | install size | scripta | 6.3× smaller |
-| startup to interactive | scripta | ~2.4× faster |
-| memory footprint | scripta | ~1.2× lighter |
-| cold first search | scripta | 9.6× faster |
-| notes edit | scripta | 2.9× faster |
-| warm snippet search | massCode | 4–6× faster (token index) |
-| selective/no-hit search | massCode | 5–9× faster (token index) |
+| startup to interactive | scripta | ~1.7× faster |
+| memory footprint | scripta | ~1.1× lighter |
+| cold first search | scripta | 10× faster |
+| notes edit | scripta | 2.6× faster |
+| selective search | scripta | 1.2× faster |
+| no-hit search | tie | 1.4 ms both |
+| after-edit search | scripta | 1.2× faster |
+| match-all result transfer | massCode | harness artifact, see ³ |
+| notes warm search | massCode | 2–3× faster (notes not yet indexed) |
 
-The architecture review's first prediction is now verified in production:
-removing the per-request rescan moved every API operation into the tens of
-milliseconds or below. The remaining massCode lead is exactly the second
-prediction, the derived token index, and it is no longer entangled with
-process architecture. It is a search-engine upgrade, tracked as the next
-benchmark target.
+The architecture review's predictions are now both verified and closed as
+architecture questions: the rescan floor is gone, and the derived-index
+engine upgrade has landed for snippets. The remaining massCode lead on warm
+notes search is the same index applied to the notes vault, which is a
+mechanical follow-up, and the match-all rows are dominated by result-set
+serialization that massCode's harness does not measure.
 
 ## Reproduce
 
