@@ -11,6 +11,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use crate::drawings::DrawingsVault;
 use crate::error::{CoreError, Result};
@@ -24,17 +25,87 @@ pub struct VaultService {
     notes: Mutex<NotesVault>,
     http: Mutex<HttpVault>,
     drawings: Mutex<DrawingsVault>,
+    baseline: Mutex<HashMap<PathBuf, (u64, u64)>>,
+    last_check: Mutex<Instant>,
 }
 
 impl VaultService {
     pub fn open(root: &Path) -> Result<Self> {
-        Ok(Self {
+        // scan-repair writes during the initial scan are service writes;
+        // without the scope they would look like external edits later.
+        let scope = crate::writetrack::service_write_scope();
+        let service = Self {
             root: root.to_path_buf(),
             vault: Mutex::new(Vault::open(root)?),
             notes: Mutex::new(NotesVault::open(root)?),
             http: Mutex::new(HttpVault::open(root)?),
             drawings: Mutex::new(DrawingsVault::open(root)?),
-        })
+            baseline: Mutex::new(HashMap::new()),
+            last_check: Mutex::new(Instant::now()),
+        };
+        drop(scope);
+        *service
+            .baseline
+            .lock()
+            .map_err(|_| CoreError::InvalidInput("vault service lock poisoned".into()))? =
+            vault_tree_state(root);
+        Ok(service)
+    }
+
+    /// Reload the canonical vaults when the vault tree changed outside the
+    /// service. Throttled to one tree walk per second; the walk costs a few
+    /// milliseconds even on large vaults and runs at most once per batch of
+    /// operations. Service writes are attributed exactly and never trigger
+    /// the reload, so protocol writes do not pay a rescan.
+    pub fn check_external(&self) {
+        {
+            let Ok(mut last) = self.last_check.lock() else {
+                return;
+            };
+            if last.elapsed() < Duration::from_secs(1) {
+                return;
+            }
+            *last = Instant::now();
+        }
+        let current = vault_tree_state(&self.root);
+        let Ok(mut baseline) = self.baseline.lock() else {
+            return;
+        };
+        let mut external = false;
+        for (path, state) in &current {
+            if baseline.get(path) == Some(state) {
+                continue;
+            }
+            if !crate::writetrack::is_service_write(path, Some(*state)) {
+                external = true;
+                break;
+            }
+        }
+        if !external {
+            for path in baseline.keys() {
+                if current.contains_key(path) {
+                    continue;
+                }
+                if !crate::writetrack::is_service_write(path, None) {
+                    external = true;
+                    break;
+                }
+            }
+        }
+        if external {
+            let scope = crate::writetrack::service_write_scope();
+            if let Ok(mut vault) = self.vault.lock() {
+                let _ = vault.reload();
+            }
+            if let Ok(mut notes) = self.notes.lock() {
+                let _ = notes.reload();
+            }
+            if let Ok(mut http) = self.http.lock() {
+                let _ = http.reload();
+            }
+            drop(scope);
+        }
+        *baseline = current;
     }
 
     #[must_use]
@@ -48,6 +119,8 @@ impl VaultService {
     /// Propagates the vault error or the action's error. A poisoned lock
     /// surfaces as a storage error rather than a panic crossing the mutex.
     pub fn with_vault<T>(&self, action: impl FnOnce(&mut Vault) -> Result<T>) -> Result<T> {
+        self.check_external();
+        let _write_scope = crate::writetrack::service_write_scope();
         let mut vault = self
             .vault
             .lock()
@@ -60,6 +133,8 @@ impl VaultService {
     /// # Errors
     /// See [`VaultService::with_vault`].
     pub fn with_notes<T>(&self, action: impl FnOnce(&mut NotesVault) -> Result<T>) -> Result<T> {
+        self.check_external();
+        let _write_scope = crate::writetrack::service_write_scope();
         let mut vault = self
             .notes
             .lock()
@@ -72,6 +147,8 @@ impl VaultService {
     /// # Errors
     /// See [`VaultService::with_vault`].
     pub fn with_http<T>(&self, action: impl FnOnce(&mut HttpVault) -> Result<T>) -> Result<T> {
+        self.check_external();
+        let _write_scope = crate::writetrack::service_write_scope();
         let mut vault = self
             .http
             .lock()
@@ -84,6 +161,8 @@ impl VaultService {
     /// # Errors
     /// See [`VaultService::with_vault`].
     pub fn with_drawings<T>(&self, action: impl FnOnce(&mut DrawingsVault) -> Result<T>) -> Result<T> {
+        self.check_external();
+        let _write_scope = crate::writetrack::service_write_scope();
         let mut vault = self
             .drawings
             .lock()
@@ -135,6 +214,8 @@ impl VaultService {
     /// code; the guard form exists for consumers that hold several vaults at
     /// once. Always lock in the order snippets, notes, http, drawings.
     pub fn vault_lock(&self) -> Result<std::sync::MutexGuard<'_, Vault>> {
+        self.check_external();
+        crate::writetrack::mark_service_thread();
         self.vault
             .lock()
             .map_err(|_| CoreError::InvalidInput("vault service lock poisoned".into()))
@@ -142,6 +223,8 @@ impl VaultService {
 
     /// Lock the canonical notes vault. See [`VaultService::vault_lock`].
     pub fn notes_lock(&self) -> Result<std::sync::MutexGuard<'_, NotesVault>> {
+        self.check_external();
+        crate::writetrack::mark_service_thread();
         self.notes
             .lock()
             .map_err(|_| CoreError::InvalidInput("vault service lock poisoned".into()))
@@ -149,6 +232,8 @@ impl VaultService {
 
     /// Lock the canonical HTTP vault. See [`VaultService::vault_lock`].
     pub fn http_lock(&self) -> Result<std::sync::MutexGuard<'_, HttpVault>> {
+        self.check_external();
+        crate::writetrack::mark_service_thread();
         self.http
             .lock()
             .map_err(|_| CoreError::InvalidInput("vault service lock poisoned".into()))
@@ -156,8 +241,57 @@ impl VaultService {
 
     /// Lock the canonical drawings vault. See [`VaultService::vault_lock`].
     pub fn drawings_lock(&self) -> Result<std::sync::MutexGuard<'_, DrawingsVault>> {
+        self.check_external();
+        crate::writetrack::mark_service_thread();
         self.drawings
             .lock()
             .map_err(|_| CoreError::InvalidInput("vault service lock poisoned".into()))
     }
+}
+
+/// Snapshot the vault-relevant files under a root as (path -> mtime+size),
+/// using the same filtering rules as the desktop file watcher: metadata and
+/// content files only, hidden entries skipped except `.meta.yaml`.
+#[must_use]
+pub fn vault_tree_state(root: &Path) -> HashMap<PathBuf, (u64, u64)> {
+    let mut entries = HashMap::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(read) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in read.flatten() {
+            let path = entry.path();
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if path.is_dir() {
+                // .masscode is the vault content store itself; other hidden
+                // directories are not vault data
+                if !name.starts_with('.') || name == ".masscode" {
+                    stack.push(path);
+                }
+                continue;
+            }
+            let relevant = matches!(name.as_ref(), "meta.yaml" | ".meta.yaml")
+                || name.ends_with(".md")
+                || name.ends_with(".yaml")
+                || name.ends_with(".json")
+                || name.ends_with(".excalidraw");
+            if !relevant {
+                continue;
+            }
+            if name.starts_with('.') && name != ".meta.yaml" {
+                continue;
+            }
+            if let Ok(meta) = entry.metadata() {
+                let mtime = meta
+                    .modified()
+                    .ok()
+                    .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map_or(0, |duration| duration.as_millis() as u64);
+                entries.insert(path, (mtime, meta.len()));
+            }
+        }
+    }
+    entries
 }

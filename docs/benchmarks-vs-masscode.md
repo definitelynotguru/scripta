@@ -36,12 +36,12 @@ Methodology differences, honestly stated:
 | snippets/list-all | not measured | 33.6 (33.5–34.2) ³ |
 | snippets/edit | 17.1 (17.0–18.2) | 28.8 (28.6–29.2) ³ |
 | snippets/after-edit | 1.6 (1.4–1.8) | 1.3 (1.2–1.4) |
-| notes/first-all (cold) | 182.3 (181.9–182.3) | 11.5 (11.3–11.7) |
-| notes/repeat-all | 6.7 (6.4–9.6) | 12.3 (12.2–13.6) |
-| notes/selective | 1.5 (1.5–1.6) | 4.1 (4.1–4.4) |
-| notes/no-hit | 0.8 (0.8–0.9) | 3.7 (3.6–3.8) |
-| notes/edit | 4.6 (4.6–4.8) | 1.8 (1.6–1.9) |
-| notes/after-edit | 0.9 (0.9) | 3.4 (3.3–3.6) |
+| notes/first-all (cold) | 182.3 (181.9–182.3) | 12.6 (12.5–12.8) |
+| notes/repeat-all | 6.7 (6.4–9.6) | 13.7 (13.6–14.0) ³ |
+| notes/selective | 1.5 (1.5–1.6) | 1.3 (1.2–1.4) |
+| notes/no-hit | 0.8 (0.8–0.9) | 0.9 (0.9–1.0) |
+| notes/edit | 4.6 (4.6–4.8) | 1.7 (1.6–1.9) |
+| notes/after-edit | 0.9 (0.9) | 0.9 (0.8–0.9) |
 
 ³ These rows serialize and transfer the entire 1000-record result set (35 MB
 of JSON for match-all); massCode's harness measures the handler in-process
@@ -56,8 +56,9 @@ narrows through a trigram index ported from massCode's own engine before
 exact verification. The pre-service baseline sat at a flat ~150 ms
 (snippets) and ~45 ms (notes) on every row; the service removed the rescan
 floor, and the index then removed the per-query normalization and most of
-the verification scanning. Selective search, no-hit search, after-edit
-search, and note edits now all tie or beat massCode.
+the verification scanning. The same index covers the notes vault.
+Selective search, no-hit search, after-edit search, and note edits now
+all tie or beat massCode, in both spaces.
 
 Cold first-all note: pass 1 of massCode measured 13.3 ms because background
 startup indexing had already finished during the library-completeness wait;
@@ -128,19 +129,18 @@ massCode makes the same trade inside its renderer.
 | startup to interactive | scripta | ~1.7× faster |
 | memory footprint | scripta | ~1.1× lighter |
 | cold first search | scripta | 10× faster |
-| notes edit | scripta | 2.6× faster |
+| notes edit | scripta | 2.7× faster |
 | selective search | scripta | 1.2× faster |
 | no-hit search | tie | 1.4 ms both |
 | after-edit search | scripta | 1.2× faster |
 | match-all result transfer | massCode | harness artifact, see ³ |
-| notes warm search | massCode | 2–3× faster (notes not yet indexed) |
+| notes repeat-all | massCode | harness artifact, see ³ |
 
 The architecture review's predictions are now both verified and closed as
 architecture questions: the rescan floor is gone, and the derived-index
-engine upgrade has landed for snippets. The remaining massCode lead on warm
-notes search is the same index applied to the notes vault, which is a
-mechanical follow-up, and the match-all rows are dominated by result-set
-serialization that massCode's harness does not measure.
+engine upgrade has landed for both spaces. The remaining rows where
+massCode's numbers look better are dominated by result-set serialization
+that massCode's harness does not measure.
 
 ## Reproduce
 

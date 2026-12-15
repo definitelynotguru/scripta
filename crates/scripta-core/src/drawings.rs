@@ -298,6 +298,7 @@ impl DrawingsVault {
     pub fn delete(&self, id: &str) -> Result<()> {
         let path = self.path(id)?;
         if path.exists() {
+            crate::writetrack::record_delete(&path);
             fs::remove_file(&path).map_err(|error| CoreError::io(&path, error))?;
         }
         Ok(())

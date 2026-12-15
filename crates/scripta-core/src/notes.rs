@@ -486,6 +486,7 @@ impl NotesVault {
         self.folders.retain(|folder| !removed_ids.contains(&folder.id));
         let absolute = self.notes_root.join(root_path);
         if absolute.exists() {
+            crate::writetrack::record_delete(&absolute);
             fs::remove_dir_all(&absolute).map_err(|error| CoreError::io(&absolute, error))?;
         }
         self.persist()
@@ -764,6 +765,7 @@ impl NotesVault {
         let note = self.notes.remove(index);
         let path = self.notes_root.join(&note.path);
         if path.exists() {
+            crate::writetrack::record_delete(&path);
             fs::remove_file(&path).map_err(|error| CoreError::io(&path, error))?;
         }
         self.persist()
@@ -1404,10 +1406,7 @@ fn unique_destination(root: &Path, desired: &Path) -> PathBuf {
 }
 
 fn write_atomic(path: impl AsRef<Path>, contents: String) -> Result<()> {
-    let path = path.as_ref();
-    let temporary = path.with_extension("tmp");
-    fs::write(&temporary, contents).map_err(|error| CoreError::io(&temporary, error))?;
-    fs::rename(&temporary, path).map_err(|error| CoreError::io(path, error))
+    crate::writetrack::write_atomic(path, contents)
 }
 
 fn now_ms() -> u64 {

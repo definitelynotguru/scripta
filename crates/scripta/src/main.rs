@@ -45154,7 +45154,9 @@ fn vault_fingerprint(root: &std::path::Path) -> u64 {
             let name = entry.file_name();
             let name = name.to_string_lossy();
             if path.is_dir() {
-                if !name.starts_with('.') {
+                // .masscode is the vault content store itself; other hidden
+                // directories are not vault data
+                if !name.starts_with('.') || name == ".masscode" {
                     stack.push(path);
                 }
                 continue;

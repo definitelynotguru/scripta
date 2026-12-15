@@ -1,3 +1,4 @@
+use crate::writetrack::write_atomic;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -507,6 +508,7 @@ impl Vault {
             .retain(|folder| !removed_ids.contains(&folder.id));
         let absolute = self.code_root.join(root_path);
         if absolute.exists() {
+            crate::writetrack::record_delete(&absolute);
             fs::remove_dir_all(&absolute).map_err(|error| CoreError::io(&absolute, error))?;
         }
         self.persist()
@@ -929,6 +931,7 @@ impl Vault {
         let snippet = self.snippets.remove(index);
         let absolute = self.code_root.join(&snippet.path);
         if absolute.exists() {
+            crate::writetrack::record_delete(&absolute);
             fs::remove_file(&absolute).map_err(|error| CoreError::io(&absolute, error))?;
         }
         self.persist()
@@ -1569,40 +1572,6 @@ fn snippet_file_name(name: &str) -> String {
     } else {
         format!("{name}.md")
     }
-}
-
-fn write_atomic(path: impl AsRef<Path>, contents: String) -> Result<()> {
-    use std::io::Write;
-    use std::sync::atomic::{AtomicU64, Ordering};
-    // pid+millisecond collided for two writes inside the same millisecond; the
-    // process-local counter makes every temporary name unique.
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
-    let path = path.as_ref();
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|error| CoreError::io(parent, error))?;
-    }
-    let temporary = path.with_extension(format!(
-        "tmp-{}-{}-{}",
-        std::process::id(),
-        now_ms(),
-        COUNTER.fetch_add(1, Ordering::Relaxed)
-    ));
-    // durability: the payload is flushed to stable storage before the rename,
-    // and the directory entry is flushed after it, so a crash cannot surface a
-    // zero-length file at the final path.
-    {
-        let mut file = fs::File::create(&temporary).map_err(|error| CoreError::io(&temporary, error))?;
-        file.write_all(contents.as_bytes())
-            .map_err(|error| CoreError::io(&temporary, error))?;
-        file.sync_all().map_err(|error| CoreError::io(&temporary, error))?;
-    }
-    fs::rename(&temporary, path).map_err(|error| CoreError::io(path, error))?;
-    if let Some(parent) = path.parent()
-        && let Ok(directory) = fs::File::open(parent)
-    {
-        let _ = directory.sync_all();
-    }
-    Ok(())
 }
 
 fn replace_path_prefix(path: &Path, old_prefix: &Path, new_prefix: &Path) -> PathBuf {

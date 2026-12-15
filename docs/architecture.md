@@ -32,6 +32,17 @@ placement, id allocation, or atomic writes.
 (4,083 lines) is the REST server, `mcp.rs` (2,647 lines) the MCP interface,
 `http_scripts.rs` the JavaScript scripting runtime glue.
 
+Change detection is write-attributed. Every engine write travels through one
+durable atomic-write helper, which stat-records what it wrote and tags
+whether the write happened inside a vault-service operation
+(`writetrack.rs`). The service walks the vault tree at most once a second
+and diffs against its baseline: changes explained by its own writes are
+ignored (memory is already correct, so rescanning would be pure waste),
+anything else, external editors or desktop-UI writes, forces an in-place
+reload. The tree walk descends into `.masscode/`, the hidden directory that
+holds the actual snippet and note content; before this was fixed, content
+edits were invisible to change detection everywhere.
+
 ## Known structural problems
 
 These are confirmed by source inspection and tracked as remediation work.

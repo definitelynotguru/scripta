@@ -2146,6 +2146,7 @@ impl HttpVault {
         }
         let top = self.http_root.join(self.folder_path(Some(id)));
         if top.exists() {
+            crate::writetrack::record_delete(&top);
             fs::remove_dir_all(&top).map_err(|error| CoreError::io(&top, error))?;
         }
         self.folders
@@ -2317,6 +2318,7 @@ impl HttpVault {
         let request = self.requests.remove(index);
         let path = self.http_root.join(&request.path);
         if path.exists() {
+            crate::writetrack::record_delete(&path);
             fs::remove_file(&path).map_err(|error| CoreError::io(&path, error))?;
         }
         self.persist()
@@ -2558,6 +2560,7 @@ impl HttpVault {
     pub fn clear_history(&mut self) -> Result<()> {
         let root = self.http_root.join(HISTORY_DIR);
         if root.exists() {
+            crate::writetrack::record_delete(&root);
             fs::remove_dir_all(&root).map_err(|error| CoreError::io(&root, error))?;
         }
         Ok(())
@@ -3904,10 +3907,7 @@ fn validate_name(name: &str, kind: &str) -> Result<String> {
 }
 
 fn write_atomic(path: impl AsRef<Path>, contents: String) -> Result<()> {
-    let path = path.as_ref();
-    let temporary = path.with_extension("tmp");
-    fs::write(&temporary, contents).map_err(|error| CoreError::io(&temporary, error))?;
-    fs::rename(&temporary, path).map_err(|error| CoreError::io(path, error))
+    crate::writetrack::write_atomic(path, contents)
 }
 
 fn now_ms() -> u64 {

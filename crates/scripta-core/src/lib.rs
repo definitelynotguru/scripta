@@ -8,6 +8,7 @@
 
 pub mod move_vault;
 pub mod vault_service;
+pub mod writetrack;
 pub mod community_themes;
 pub mod curl_import;
 pub mod currency;
