@@ -150,11 +150,23 @@ regression batch green before the next begins.
   before committing measured 15-32 ms over the 63 MB corpus, acceptable
   for user-paced mutations; Arc-per-entry structural sharing is the
   documented upgrade path if mutation rates outgrow it.
-- Step 2 (desktop migration) and step 3 (domain-operation extraction)
-  remain. The REST/MCP deduplication that matters most already happened
-  with step 1: one vault lifecycle, one engine, one durability path.
-  What remains duplicated is parameter mapping and wire shaping for two
-  genuinely different protocol formats.
+- Step 2 (desktop migration) is underway: the snippet space is fully
+  migrated (commit 7586f5f) — the desktop no longer owns a private
+  `Vault`; reads come from per-frame copy-on-read snapshots and writes
+  funnel through the service. Notes and HTTP spaces migrate next with
+  the same pattern. Step 3 (domain-operation extraction) remains. The
+  REST/MCP deduplication that matters most already happened with step 1:
+  one vault lifecycle, one engine, one durability path. What remains
+  duplicated is parameter mapping and wire shaping for two genuinely
+  different protocol formats.
+
+  Invariant the migration relies on: a write through the service bumps
+  the write epoch, so the next snapshot publication rebuilds. Code that
+  writes and then reads snapshot state within the same tick must refresh
+  snapshots in between (`refresh_snapshots`, or the `refresh_visible` /
+  `refresh_after_vault_mutation` funnels that already call it); per-frame
+  refreshing in `poll` alone leaves one frame of staleness. The demo
+  seeding path is the canonical example.
 
 1. Introduce `VaultService` with snapshot reads and serialized writes.
    Migrate the REST/MCP server first — small, bounded surface, immediate

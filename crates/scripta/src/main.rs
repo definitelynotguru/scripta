@@ -92,7 +92,7 @@ fn note_export_diagram_previews<'a>(
     previews
 }
 
-fn note_folder_scope_ids(notes: &NotesVault, root: Id) -> Vec<Id> {
+fn note_folder_scope_ids(notes: &scripta_core::NotesSnapshot, root: Id) -> Vec<Id> {
     let mut scope = vec![root];
     let mut index = 0;
     while index < scope.len() && scope.len() < 512 {
@@ -2447,8 +2447,6 @@ struct GenFieldRow {
 struct State {
     api_root: std::sync::Arc<std::sync::RwLock<PathBuf>>,
     root: PathBuf,
-    notes: NotesVault,
-    http: HttpVault,
     vault_snap: Arc<scripta_core::VaultSnapshot>,
     notes_snap: Arc<scripta_core::NotesSnapshot>,
     http_snap: Arc<scripta_core::HttpSnapshot>,
@@ -3152,18 +3150,6 @@ impl State {
     fn open() -> Self {
         let (write_sender, write_receiver) = std::sync::mpsc::channel::<AiWriteRequest>();
         let root = default_vault_root();
-        let notes = NotesVault::open(&root).unwrap_or_else(|error| {
-            panic!(
-                "could not open Notes Markdown space at {}: {error}",
-                root.display()
-            )
-        });
-        let mut http = HttpVault::open(&root).unwrap_or_else(|error| {
-            panic!(
-                "could not open HTTP Markdown space at {}: {error}",
-                root.display()
-            )
-        });
         let math = scripta_core::MathNotebook::open(&root).unwrap_or_else(|error| {
             panic!(
                 "could not open Math notebook space at {}: {error}",
@@ -3180,7 +3166,6 @@ impl State {
         let preferences = scripta_core::PreferencesStore::open_default()
             .unwrap_or_else(|error| panic!("could not open Scripta preferences: {error}"));
         let preference_snapshot = preferences.preferences().clone();
-        http.set_history_limit(preference_snapshot.http_history_limit);
         let api_integration = Arc::new(Mutex::new(api::ApiIntegrationConfig {
             enabled: preference_snapshot.api_integrations_enabled,
             token_hash: preference_snapshot.api_integrations_token_hash.clone(),
@@ -3212,8 +3197,6 @@ impl State {
         let mut state = Self {
             api_root,
             root,
-            notes,
-            http,
             vault_snap: Arc::new(scripta_core::VaultSnapshot {
                 folders: Vec::new(),
                 snippets: Vec::new(),
@@ -3744,6 +3727,16 @@ impl State {
             order: persisted.order.unwrap_or(ContentSortOrder::Desc),
             status: "Ready".into(),
         };
+        {
+            let history_limit = state
+                .preferences
+                .preferences()
+                .http_history_limit;
+            let _ = state.service().with_http(|v| {
+                v.set_history_limit(history_limit);
+                Ok(())
+            });
+        }
         if let Some(space) = persisted.active_space {
             state.active_space = space;
         }
@@ -3813,21 +3806,21 @@ impl State {
         state.note_order = persisted.note_order.unwrap_or(ContentSortOrder::Desc);
         state.selected_note_folder = persisted
             .selected_note_folder
-            .filter(|id| state.notes.folders().iter().any(|folder| folder.id == *id));
+            .filter(|id| state.notes_snap.folders().iter().any(|folder| folder.id == *id));
         state.selected_note_tag = persisted
             .selected_note_tag
-            .filter(|id| state.notes.tags().iter().any(|tag| tag.id == *id));
+            .filter(|id| state.notes_snap.tags().iter().any(|tag| tag.id == *id));
         state.selected_note = persisted
             .selected_note
-            .filter(|id| state.notes.notes().iter().any(|note| note.id == *id));
+            .filter(|id| state.notes_snap.notes().iter().any(|note| note.id == *id));
         state.selected_note_ids = state.selected_note.into_iter().collect();
         state.last_selected_note_id = state.selected_note;
         state.http_selected_folder = persisted
             .selected_http_folder
-            .filter(|id| state.http.folders().iter().any(|folder| folder.id == *id));
+            .filter(|id| state.http_snap.folders().iter().any(|folder| folder.id == *id));
         state.http_selected = persisted.selected_http_request.filter(|id| {
             state
-                .http
+                .http_snap
                 .requests()
                 .iter()
                 .any(|request| request.id == *id)
@@ -4194,7 +4187,7 @@ impl State {
             return;
         }
         if let Some(note_id) = param("noteId").and_then(|value| value.parse::<Id>().ok()) {
-            if self.notes.note(note_id).is_some() {
+            if self.notes_snap.note(note_id).is_some() {
                 self.select_space(Space::Notes);
                 self.note_library_mode = NoteLibraryMode::All;
                 self.note_query.replace_text(String::new());
@@ -4207,7 +4200,7 @@ impl State {
         }
         if let Some(request_id) = param("httpRequestId").and_then(|value| value.parse::<Id>().ok())
         {
-            if self.http.request(request_id).is_some() {
+            if self.http_snap.request(request_id).is_some() {
                 self.select_space(Space::Http);
                 self.http_library_mode = LibraryMode::All;
                 self.select_http_request(request_id);
@@ -4231,12 +4224,12 @@ impl State {
             self.http_selected_folder
         } else {
             self.http_selected
-                .and_then(|id| self.http.request(id))
+                .and_then(|id| self.http_snap.request(id))
                 .and_then(|request| request.folder_id)
         };
-        if let Ok(Some(resolution)) = self.http.resolve_collection(folder_context) {
+        if let Ok(Some(resolution)) = self.service().with_http(|v| v.resolve_collection(folder_context)) {
             for scope in &resolution.scopes {
-                let folder = self.http.folders().iter().find(|folder| folder.id == scope.id);
+                let folder = self.http_snap.folders().iter().find(|folder| folder.id == scope.id);
                 let Some(folder) = folder else { continue };
                 let values = scope
                     .config
@@ -4262,8 +4255,8 @@ impl State {
                 });
             }
         }
-        if let Some(active_id) = self.http.active_environment_id() {
-            if let Some(environment) = self.http.environments().iter().find(|env| env.id == active_id) {
+        if let Some(active_id) = self.http_snap.active_environment_id() {
+            if let Some(environment) = self.http_snap.environments().iter().find(|env| env.id == active_id) {
                 let values = environment
                     .variables
                     .iter()
@@ -4290,7 +4283,7 @@ impl State {
             folder_id: None,
             // upstream masks every session value in the inspector
             values: self
-                .http
+                .http_snap
                 .session_variables()
                 .keys()
                 .map(|key| (key.clone(), "••••••".to_string()))
@@ -4434,7 +4427,7 @@ impl State {
                 }
             }
             NavEntry::Note(id) => {
-                if self.notes.note(*id).is_some() {
+                if self.notes_snap.note(*id).is_some() {
                     self.select_space(Space::Notes);
                     self.select_note(*id);
                 }
@@ -4448,13 +4441,13 @@ impl State {
                 self.notes_view = NotesView::Graph;
             }
             NavEntry::HttpRequest(id) => {
-                if self.http.request(*id).is_some() {
+                if self.http_snap.request(*id).is_some() {
                     self.select_space(Space::Http);
                     self.select_http_request(*id);
                 }
             }
             NavEntry::HttpFolder(id) => {
-                if self.http.folders().iter().any(|folder| folder.id == *id) {
+                if self.http_snap.folders().iter().any(|folder| folder.id == *id) {
                     self.select_space(Space::Http);
                     self.select_http_folder(Some(*id));
                 }
@@ -4533,6 +4526,7 @@ impl State {
     }
 
     fn refresh_note_visible(&mut self) {
+        self.refresh_snapshots();
         let search = self.note_query.text.trim().to_string();
         let mut query = NoteQuery {
             search: (!search.is_empty()).then_some(search),
@@ -4574,7 +4568,7 @@ impl State {
                 }
             }
         }
-        self.note_visible = self.notes.search(&query);
+        self.note_visible = self.service().with_notes(|v| Ok(v.search(&query))).unwrap_or_default();
         self.selected_note_ids
             .retain(|id| self.note_visible.iter().any(|note| note.id == *id));
         if self
@@ -4626,7 +4620,7 @@ impl State {
     }
 
     fn selected_note_obj(&self) -> Option<&Note> {
-        self.selected_note.and_then(|id| self.notes.note(id))
+        self.selected_note.and_then(|id| self.notes_snap.note(id))
     }
 
     fn load_note_editor(&mut self) {
@@ -4877,7 +4871,7 @@ impl State {
     }
 
     fn visible_note_folder_ids(&self) -> Vec<Id> {
-        fn walk(notes: &scripta_core::NotesVault, parent: Option<Id>, out: &mut Vec<Id>) {
+        fn walk(notes: &scripta_core::NotesSnapshot, parent: Option<Id>, out: &mut Vec<Id>) {
             let mut folders = notes
                 .folders()
                 .iter()
@@ -4892,7 +4886,7 @@ impl State {
             }
         }
         let mut out = Vec::new();
-        walk(&self.notes, None, &mut out);
+        walk(&self.notes_snap, None, &mut out);
         out
     }
 
@@ -4904,13 +4898,13 @@ impl State {
     }
 
     fn note_backlink_linkers(&self) -> Vec<NoteBacklinkLinker> {
-        self.notes
+        self.notes_snap
             .notes()
             .iter()
             .filter(|note| note.is_deleted == 0)
             .map(|note| NoteBacklinkLinker {
                 id: note.id,
-                folder_path: note_folder_path(&self.notes, note.folder_id),
+                folder_path: note_folder_path(&self.notes_snap, note.folder_id),
                 content: note.content.clone(),
             })
             .collect()
@@ -4919,13 +4913,13 @@ impl State {
     fn persist_backlink_rewrites(&mut self, rewrites: BTreeMap<Id, String>) -> usize {
         let mut count = 0;
         for (id, content) in rewrites {
-            match self.notes.update_note(
+            match self.service().with_notes(|v| v.update_note(
                 id,
                 NotePatch {
                     content: Some(content),
                     ..NotePatch::default()
                 },
-            ) {
+            )) {
                 Ok(()) => count += 1,
                 Err(error) => {
                     self.status = format!("Backlink rewrite failed for note {id}: {error}");
@@ -4946,7 +4940,7 @@ impl State {
     ) -> scripta_core::Result<Id> {
         let pre_items = self.backlink_lookup_items();
         let pre_linkers = self.note_backlink_linkers();
-        let id = self.notes.create_note(name, folder_id, tag_id)?;
+        let id = self.service().with_notes(|v| v.create_note(name, folder_id, tag_id))?;
         let post_items = self.backlink_lookup_items();
         let rewrites =
             promote_bare_backlinks_after_note_create(&pre_items, &post_items, &pre_linkers, id);
@@ -4955,8 +4949,8 @@ impl State {
     }
 
     fn update_note_with_backlinks(&mut self, id: Id, patch: NotePatch) -> scripta_core::Result<()> {
-        let Some(current) = self.notes.note(id).cloned() else {
-            return self.notes.update_note(id, patch);
+        let Some(current) = self.notes_snap.note(id).cloned() else {
+            return self.service().with_notes(|v| v.update_note(id, patch));
         };
         let name_changed = patch.name.as_deref().is_some_and(|name| {
             normalize_internal_link_lookup_key(name)
@@ -4966,18 +4960,18 @@ impl State {
             .folder_id
             .is_some_and(|folder_id| folder_id != current.folder_id);
         if !name_changed && !folder_changed {
-            return self.notes.update_note(id, patch);
+            return self.service().with_notes(|v| v.update_note(id, patch));
         }
         let pre_items = self.backlink_lookup_items();
         let pre_linkers = self.note_backlink_linkers();
         let previous_name = current.name.clone();
-        let previous_folder_path = note_folder_path(&self.notes, current.folder_id);
-        self.notes.update_note(id, patch)?;
-        let Some(updated) = self.notes.note(id).cloned() else {
+        let previous_folder_path = note_folder_path(&self.notes_snap, current.folder_id);
+        self.service().with_notes(|v| v.update_note(id, patch))?;
+        let Some(updated) = self.notes_snap.note(id).cloned() else {
             return Ok(());
         };
         let post_items = self.backlink_lookup_items();
-        let next_folder_path = note_folder_path(&self.notes, updated.folder_id);
+        let next_folder_path = note_folder_path(&self.notes_snap, updated.folder_id);
         let rewrites = rewrite_backlinks_after_note_update(
             &pre_items,
             &post_items,
@@ -4998,13 +4992,13 @@ impl State {
         patch: FolderPatch,
     ) -> scripta_core::Result<()> {
         let Some(current) = self
-            .notes
+            .notes_snap
             .folders()
             .iter()
             .find(|folder| folder.id == id)
             .cloned()
         else {
-            return self.notes.update_folder(id, patch);
+            return self.service().with_notes(|v| v.update_folder(id, patch));
         };
         let structural = patch
             .name
@@ -5014,11 +5008,11 @@ impl State {
                 .parent_id
                 .is_some_and(|parent_id| parent_id != current.parent_id);
         if !structural {
-            return self.notes.update_folder(id, patch);
+            return self.service().with_notes(|v| v.update_folder(id, patch));
         }
         let pre_items = self.backlink_lookup_items();
         let pre_linkers = self.note_backlink_linkers();
-        self.notes.update_folder(id, patch)?;
+        self.service().with_notes(|v| v.update_folder(id, patch))?;
         let post_items = self.backlink_lookup_items();
         let rewrites = rewrite_backlinks_after_folder_update(&pre_items, &post_items, &pre_linkers);
         self.persist_backlink_rewrites(rewrites);
@@ -5048,7 +5042,7 @@ impl State {
         position: FolderDropPosition,
     ) {
         let Some(target) = self
-            .notes
+            .notes_snap
             .folders()
             .iter()
             .find(|folder| folder.id == target_id)
@@ -5100,7 +5094,7 @@ impl State {
             let mut stack = vec![root];
             while let Some(current) = stack.pop() {
                 for child in self
-                    .notes
+                    .notes_snap
                     .folders()
                     .iter()
                     .filter(|folder| folder.parent_id == Some(current))
@@ -5123,7 +5117,7 @@ impl State {
             FolderDropPosition::Before | FolderDropPosition::After => target.parent_id,
         };
         let mut ordered = self
-            .notes
+            .notes_snap
             .folders()
             .iter()
             .filter(|folder| folder.parent_id == destination_parent && !moving.contains(&folder.id))
@@ -5147,7 +5141,7 @@ impl State {
         for (offset, id) in moving.iter().enumerate() {
             ordered.insert(
                 (insert_at + offset).min(ordered.len()),
-                self.notes
+                self.notes_snap
                     .folders()
                     .iter()
                     .find(|folder| folder.id == *id)
@@ -5211,7 +5205,7 @@ impl State {
     }
 
     fn delete_note_folder(&mut self, id: Id) {
-        match self.notes.delete_folder(id) {
+        match self.service().with_notes(|v| v.delete_folder(id)) {
             Ok(()) => {
                 if self.selected_note_folder == Some(id) {
                     self.selected_note_folder = None;
@@ -5230,7 +5224,7 @@ impl State {
     fn set_note_folder_icon(&mut self, id: Id, icon: Option<String>) {
         // upstream removes the stored image when a custom icon is replaced or cleared
         if let Some(folder) = self
-            .notes
+            .notes_snap
             .folders()
             .iter()
             .find(|folder| folder.id == id)
@@ -5240,7 +5234,7 @@ impl State {
             && icon.as_deref() != Some(previous)
         {
             scripta_core::folder_icons::remove_custom_folder_icon(
-                &self.notes.notes_root().join(&folder.path),
+                &self.service().with_notes(|v| Ok(v.notes_root().to_path_buf())).unwrap_or_default().join(&folder.path),
             );
         }
         match self.update_note_folder_with_backlinks(
@@ -5284,7 +5278,7 @@ impl State {
 
     fn set_http_folder_icon(&mut self, id: Id, icon: Option<String>) {
         let previous = self
-            .http
+            .http_snap
             .folders()
             .iter()
             .find(|folder| folder.id == id)
@@ -5293,15 +5287,15 @@ impl State {
             && scripta_core::folder_icons::is_custom_value(previous)
             && icon.as_deref() != Some(previous)
         {
-            scripta_core::folder_icons::remove_custom_folder_icon(&self.http.folder_dir(id));
+            scripta_core::folder_icons::remove_custom_folder_icon(&self.service().with_http(|v| Ok(v.folder_dir(id))).unwrap_or_default());
         }
-        match self.http.update_folder(
+        match self.service().with_http(|v| v.update_folder(
             id,
             scripta_core::HttpFolderPatch {
                 icon: Some(icon),
                 ..scripta_core::HttpFolderPatch::default()
             },
-        ) {
+        )) {
             Ok(()) => self.status = "Collection icon updated".into(),
             Err(error) => self.status = format!("Collection icon update failed: {error}"),
         }
@@ -5338,7 +5332,7 @@ impl State {
                     }
                 };
                 match scripta_core::folder_icons::write_custom_folder_icon(
-                    &s.http.folder_dir(id),
+                    &s.service().with_http(|v| Ok(v.folder_dir(id))).unwrap_or_default(),
                     &bytes,
                 ) {
                     Ok(value) => s.set_http_folder_icon(id, Some(value)),
@@ -5498,7 +5492,7 @@ impl State {
                     }
                 };
                 let Some(folder) = s
-                    .notes
+                    .notes_snap
                     .folders()
                     .iter()
                     .find(|folder| folder.id == id)
@@ -5506,7 +5500,7 @@ impl State {
                 else {
                     return;
                 };
-                let dir = s.notes.notes_root().join(&folder.path);
+                let dir = s.service().with_notes(|v| Ok(v.notes_root().to_path_buf())).unwrap_or_default().join(&folder.path);
                 match scripta_core::folder_icons::write_custom_folder_icon(&dir, &bytes) {
                     Ok(value) => s.set_note_folder_icon(id, Some(value)),
                     Err(error) => s.status = format!("Folder icon write failed: {error}"),
@@ -5526,7 +5520,7 @@ impl State {
     }
 
     fn remove_note_tag(&mut self, note_id: Id, tag_id: Id) {
-        let Some(note) = self.notes.note(note_id).cloned() else {
+        let Some(note) = self.notes_snap.note(note_id).cloned() else {
             return;
         };
         let tags = note.tags.into_iter().filter(|id| *id != tag_id).collect();
@@ -5550,10 +5544,10 @@ impl State {
         if query.is_empty() {
             return Vec::new();
         }
-        let Some(note) = self.notes.note(note_id) else {
+        let Some(note) = self.notes_snap.note(note_id) else {
             return Vec::new();
         };
-        self.notes
+        self.notes_snap
             .tags()
             .iter()
             .filter(|tag| !note.tags.contains(&tag.id))
@@ -5578,7 +5572,7 @@ impl State {
     }
 
     fn add_tag_to_note(&mut self, note_id: Id, tag_id: Id) {
-        let Some(note) = self.notes.note(note_id).cloned() else {
+        let Some(note) = self.notes_snap.note(note_id).cloned() else {
             return;
         };
         if note.tags.contains(&tag_id) {
@@ -5631,7 +5625,7 @@ impl State {
         if !self.note_tag_edit.text.is_empty() {
             return false;
         }
-        let Some(note) = self.notes.note(note_id).cloned() else {
+        let Some(note) = self.notes_snap.note(note_id).cloned() else {
             return false;
         };
         if note.tags.is_empty() {
@@ -5661,14 +5655,14 @@ impl State {
             return;
         }
         let existing = self
-            .notes
+            .notes_snap
             .tags()
             .iter()
             .find(|tag| tag.name.eq_ignore_ascii_case(&name))
             .map(|tag| tag.id);
         let tag_id = match existing {
             Some(id) => id,
-            None => match self.notes.create_tag(&name) {
+            None => match self.service().with_notes(|v| v.create_tag(&name)) {
                 Ok(id) => id,
                 Err(error) => {
                     self.status = format!("Create note tag failed: {error}");
@@ -5899,7 +5893,7 @@ impl State {
                     auth: Some(first.auth.clone()),
                     ..scripta_core::HttpRequestPatch::default()
                 };
-                match self.http.update_request(id, patch) {
+                match self.service().with_http(|v| v.update_request(id, patch)) {
                     Ok(()) => {
                         self.http_dirty = false;
                         self.http_dirty_deadline = None;
@@ -5952,7 +5946,7 @@ impl State {
         if self.selected_note.is_none() {
             return false;
         }
-        match write_notes_asset_png(self.notes.notes_root(), image.png()) {
+        match write_notes_asset_png(&self.service().with_notes(|v| Ok(v.notes_root().to_path_buf())).unwrap_or_default(), image.png()) {
             Ok(url) => {
                 self.note_editor.insert(&format!("![image]({url})"));
                 self.mark_note_dirty(tx);
@@ -6151,7 +6145,7 @@ impl State {
 
     fn cleanup_completed_tasks(&mut self) {
         let entries = self
-            .notes
+            .notes_snap
             .notes()
             .iter()
             .filter(|note| {
@@ -6169,7 +6163,7 @@ impl State {
                 undone: false,
             })
             .collect::<Vec<_>>();
-        match self.notes.cleanup_completed_tasks() {
+        match self.service().with_notes(|v| v.cleanup_completed_tasks()) {
             Ok(count) => {
                 self.task_cleanup_receipt = entries;
                 let now = app_now_ms();
@@ -6203,7 +6197,7 @@ impl State {
             return false;
         }
         let mut cleanup_failed = None;
-        let count = match self.notes.cleanup_completed_tasks() {
+        let count = match self.service().with_notes(|v| v.cleanup_completed_tasks()) {
             Ok(count) => count,
             Err(error) => {
                 cleanup_failed = Some(error);
@@ -6250,16 +6244,16 @@ impl State {
             if entry.undone {
                 continue;
             }
-            let valid = self.notes.note(entry.id).is_some_and(|note| {
+            let valid = self.notes_snap.note(entry.id).is_some_and(|note| {
                 note.is_deleted == 1
                     && note.folder_id.is_none()
                     && entry.folder_id.is_none_or(|folder| {
-                        self.notes
+                        self.notes_snap
                             .folders()
                             .iter()
                             .any(|candidate| candidate.id == folder)
                     })
-                    && !self.notes.notes().iter().any(|other| {
+                    && !self.notes_snap.notes().iter().any(|other| {
                         other.id != entry.id
                             && other.is_deleted == 0
                             && other.folder_id == entry.folder_id
@@ -6270,7 +6264,7 @@ impl State {
                 conflicts += 1;
                 continue;
             }
-            let result = self.notes.restore_note(entry.id).and_then(|()| {
+            let result = self.service().with_notes(|v| v.restore_note(entry.id)).and_then(|()| {
                 if let Some(folder) = entry.folder_id {
                     self.update_note_with_backlinks(
                         entry.id,
@@ -6306,13 +6300,13 @@ impl State {
     }
 
     fn empty_note_trash(&mut self) {
-        match self.notes.empty_trash() {
+        match self.service().with_notes(|v| v.empty_trash()) {
             Ok(count) => {
                 self.selected_note_ids
-                    .retain(|id| self.notes.note(*id).is_some());
+                    .retain(|id| self.notes_snap.note(*id).is_some());
                 if self
                     .selected_note
-                    .is_some_and(|id| self.notes.note(id).is_none())
+                    .is_some_and(|id| self.notes_snap.note(id).is_none())
                 {
                     self.selected_note = None;
                 }
@@ -6354,9 +6348,9 @@ impl State {
         let mut failed = None;
         for id in ids {
             let result = if trash {
-                self.notes.trash_note(*id)
+                self.service().with_notes(|v| v.trash_note(*id))
             } else {
-                self.notes.restore_note(*id)
+                self.service().with_notes(|v| v.restore_note(*id))
             };
             if let Err(error) = result {
                 failed = Some(error);
@@ -6383,7 +6377,7 @@ impl State {
     fn delete_notes_permanently(&mut self, ids: &[Id]) {
         let mut failed = None;
         for id in ids {
-            if let Err(error) = self.notes.delete_note_permanently(*id) {
+            if let Err(error) = self.service().with_notes(|v| v.delete_note_permanently(*id)) {
                 failed = Some(error);
                 break;
             }
@@ -6406,11 +6400,11 @@ impl State {
     }
 
     fn duplicate_note(&mut self, id: Id) {
-        let Some(note) = self.notes.note(id).cloned() else {
+        let Some(note) = self.notes_snap.note(id).cloned() else {
             return;
         };
         let mut name = format!("{} copy", note.name);
-        while self.notes.notes().iter().any(|candidate| {
+        while self.notes_snap.notes().iter().any(|candidate| {
             candidate.folder_id == note.folder_id && candidate.name.eq_ignore_ascii_case(&name)
         }) {
             name.push_str(" copy");
@@ -6443,7 +6437,7 @@ impl State {
     }
 
     fn sync_note_properties_editor(&mut self, id: Id) {
-        if let Some(note) = self.notes.note(id) {
+        if let Some(note) = self.notes_snap.note(id) {
             let properties = if note.properties.is_empty() {
                 String::new()
             } else {
@@ -6454,7 +6448,7 @@ impl State {
     }
 
     fn update_note_task_property(&mut self, id: Id, key: &str, value: Option<&str>) {
-        let Some(note) = self.notes.note(id).cloned() else {
+        let Some(note) = self.notes_snap.note(id).cloned() else {
             return;
         };
         let mut properties = note.properties;
@@ -6485,7 +6479,7 @@ impl State {
 
     fn toggle_note_task_done(&mut self, id: Id) {
         let done = self
-            .notes
+            .notes_snap
             .note(id)
             .and_then(|note| note.properties.get("status"))
             .and_then(|value| value.as_str())
@@ -6503,7 +6497,7 @@ impl State {
 
     fn open_note_due_calendar(&mut self, id: Id) {
         let due = self
-            .notes
+            .notes_snap
             .note(id)
             .and_then(|note| note.properties.get("due"))
             .and_then(|value| value.as_str())
@@ -6539,7 +6533,7 @@ impl State {
     }
 
     fn convert_note_task(&mut self, id: Id, task: bool) {
-        let Some(note) = self.notes.note(id).cloned() else {
+        let Some(note) = self.notes_snap.note(id).cloned() else {
             return;
         };
         let mut properties = note.properties;
@@ -6571,7 +6565,7 @@ impl State {
     }
 
     fn reveal_note_in_file_manager(&mut self, id: Id) {
-        let Some(path) = self.notes.note_absolute_path(id) else {
+        let Ok(Some(path)) = self.service().with_notes(|v| Ok(v.note_absolute_path(id))) else {
             return;
         };
         let result = if cfg!(target_os = "macos") {
@@ -6594,7 +6588,7 @@ impl State {
 
     fn reveal_note_folder_in_file_manager(&mut self, id: Id) {
         let Some(folder) = self
-            .notes
+            .notes_snap
             .folders()
             .iter()
             .find(|folder| folder.id == id)
@@ -6602,7 +6596,7 @@ impl State {
         else {
             return;
         };
-        let path = self.notes.notes_root().join(folder.path);
+        let path = self.service().with_notes(|v| Ok(v.notes_root().to_path_buf())).unwrap_or_default().join(folder.path);
         let result = if cfg!(target_os = "macos") {
             Command::new("open").arg("-R").arg(&path).status()
         } else if cfg!(target_os = "windows") {
@@ -6626,23 +6620,33 @@ impl State {
                 return;
             }
         }
-        let Some(note) = self.notes.note(id).cloned() else {
+        let Some(note) = self.notes_snap.note(id).cloned() else {
             return;
         };
         let diagrams = note_export_diagram_previews(std::iter::once(note.content.as_str()));
-        let warnings = scripta_core::note_export_warnings(
-            &note.content,
-            &self.notes,
-            Some(&self.drawings),
-            Some(&diagrams),
-        );
-        let html = scripta_core::note_html_document_with_previews(
-            &note.name,
-            &note.content,
-            &self.notes,
-            Some(&self.drawings),
-            Some(&diagrams),
-        );
+        let warnings = self
+            .service()
+            .with_notes(|v| {
+                Ok(scripta_core::note_export_warnings(
+                    &note.content,
+                    v,
+                    Some(&self.drawings),
+                    Some(&diagrams),
+                ))
+            })
+            .unwrap_or_default();
+        let html = self
+            .service()
+            .with_notes(|v| {
+                Ok(scripta_core::note_html_document_with_previews(
+                    &note.name,
+                    &note.content,
+                    v,
+                    Some(&self.drawings),
+                    Some(&diagrams),
+                ))
+            })
+            .unwrap_or_default();
         let safe_name = note
             .name
             .chars()
@@ -6706,7 +6710,7 @@ impl State {
 
     fn ensure_planned_http_collection(&mut self) -> scripta_core::Result<Id> {
         if let Some(id) = self
-            .http
+            .http_snap
             .folders()
             .iter()
             .find(|folder| folder.parent_id.is_none() && folder.name == "Inbox")
@@ -6714,7 +6718,7 @@ impl State {
         {
             return Ok(id);
         }
-        self.http.create_folder("Inbox", None)
+        self.service().with_http(|v| v.create_folder("Inbox", None))
     }
 
     fn unique_inbox_name(
@@ -6731,7 +6735,7 @@ impl State {
         };
         let names = match kind {
             InternalLinkTargetKind::Note => self
-                .notes
+                .notes_snap
                 .notes()
                 .iter()
                 .filter(|note| note.is_deleted == 0 && note.folder_id.is_none())
@@ -6745,7 +6749,7 @@ impl State {
                 .map(|snippet| snippet.name.clone())
                 .collect::<Vec<_>>(),
             InternalLinkTargetKind::HttpRequest => self
-                .http
+                .http_snap
                 .requests()
                 .iter()
                 .filter(|request| request.is_deleted == 0 && request.folder_id == http_folder_id)
@@ -6831,7 +6835,7 @@ impl State {
         if self.note_dirty {
             self.save_note_current();
         }
-        let Some(source) = self.notes.note(source_id).cloned() else {
+        let Some(source) = self.notes_snap.note(source_id).cloned() else {
             self.status = "Planned link source is missing".into();
             return;
         };
@@ -6895,7 +6899,7 @@ impl State {
                     Ok(id)
                 })
             }
-            InternalLinkTargetKind::HttpRequest => self.http.create_request(&name, http_folder_id),
+            InternalLinkTargetKind::HttpRequest => self.service().with_http(|v| v.create_request(&name, http_folder_id)),
         };
         let id = match created {
             Ok(id) => id,
@@ -6987,7 +6991,7 @@ impl State {
     }
 
     fn selected_http_request(&self) -> Option<&HttpRequest> {
-        self.http_selected.and_then(|id| self.http.request(id))
+        self.http_selected.and_then(|id| self.http_snap.request(id))
     }
 
     fn http_request_matches(&self, request: &HttpRequest) -> bool {
@@ -7024,7 +7028,7 @@ impl State {
     }
 
     fn first_http_request(&self) -> Option<Id> {
-        self.http
+        self.http_snap
             .requests()
             .iter()
             .find(|request| self.http_request_matches(request))
@@ -7033,7 +7037,7 @@ impl State {
 
     fn ensure_http_selection(&mut self) {
         if self.http_selected.is_none_or(|id| {
-            self.http
+            self.http_snap
                 .request(id)
                 .is_none_or(|request| !self.http_request_matches(request))
         }) {
@@ -7045,7 +7049,7 @@ impl State {
     fn load_http_editor(&mut self) {
         if self.http_selected.is_none() {
             self.http_selected = self
-                .http
+                .http_snap
                 .requests()
                 .iter()
                 .find(|request| request.is_deleted == 0)
@@ -7338,13 +7342,13 @@ impl State {
 
     fn start_http_rename(&mut self, is_folder: bool, id: Id, tx: &mut Tx) {
         let current_name = if is_folder {
-            self.http
+            self.http_snap
                 .folders()
                 .iter()
                 .find(|folder| folder.id == id)
                 .map(|folder| folder.name.clone())
         } else {
-            self.http.request(id).map(|request| request.name.clone())
+            self.http_snap.request(id).map(|request| request.name.clone())
         };
         let Some(name) = current_name else {
             return;
@@ -7363,20 +7367,20 @@ impl State {
             return Some(message);
         }
         let parent = if is_folder {
-            self.http
+            self.http_snap
                 .folders()
                 .iter()
                 .find(|folder| folder.id == id)
                 .map(|folder| folder.parent_id)?
         } else {
-            self.http.request(id)?.folder_id
+            self.http_snap.request(id)?.folder_id
         };
         let lower = text.to_lowercase();
-        let conflict = self.http.folders().iter().any(|folder| {
+        let conflict = self.http_snap.folders().iter().any(|folder| {
             !(is_folder && folder.id == id)
                 && folder.parent_id == parent
                 && folder.name.trim().to_lowercase() == lower
-        }) || self.http.requests().iter().any(|request| {
+        }) || self.http_snap.requests().iter().any(|request| {
             !(!is_folder && request.id == id)
                 && request.is_deleted == 0
                 && request.folder_id == parent
@@ -7399,24 +7403,22 @@ impl State {
         };
         let name = self.http_rename_edit.text.trim().to_string();
         let result = if is_folder {
-            self.http
-                .update_folder(
+            self.service().with_http(|v| v.update_folder(
                     id,
                     scripta_core::HttpFolderPatch {
                         name: Some(name.clone()),
                         ..scripta_core::HttpFolderPatch::default()
                     },
-                )
+                ))
                 .map(|_| ())
         } else {
-            self.http
-                .update_request(
+            self.service().with_http(|v| v.update_request(
                     id,
                     HttpRequestPatch {
                         name: Some(name.clone()),
                         ..HttpRequestPatch::default()
                     },
-                )
+                ))
                 .map(|_| ())
         };
         match result {
@@ -7451,7 +7453,7 @@ impl State {
         if dblclick {
             let in_trash = !is_folder
                 && self
-                    .http
+                    .http_snap
                     .request(id)
                     .is_some_and(|request| request.is_deleted == 1);
             if !in_trash {
@@ -7479,7 +7481,7 @@ impl State {
         // draft of the folder's collection config; scripta reuses the request
         // editing scratch vectors since the two editors never show at once
         let folder = self.http_selected_folder.and_then(|id| {
-            self.http
+            self.http_snap
                 .folders()
                 .iter()
                 .find(|folder| folder.id == id)
@@ -7652,7 +7654,7 @@ impl State {
         // preserve unknown yaml keys (postResponseOrder, version, transport) by
         // editing the existing config mapping in place, upstream's update semantics
         let existing = self
-            .http
+            .http_snap
             .folders()
             .iter()
             .find(|folder| folder.id == id)
@@ -7712,13 +7714,13 @@ impl State {
         );
         mapping.insert(serde_yaml::Value::String("runtime".into()), runtime);
         let value = serde_yaml::Value::Mapping(mapping);
-        match self.http.update_folder(
+        match self.service().with_http(|v| v.update_folder(
             id,
             scripta_core::HttpFolderPatch {
                 collection_config: Some(Some(value)),
                 ..scripta_core::HttpFolderPatch::default()
             },
-        ) {
+        )) {
             Ok(()) => {
                 self.http_collection_dirty = false;
                 self.http_collection_dirty_deadline = None;
@@ -8120,7 +8122,7 @@ impl State {
         request: &HttpRequest,
     ) -> Vec<(String, Id, u64, (String, String))> {
         let mut subjects = Vec::new();
-        if let Ok(Some(collection)) = self.http.resolve_collection(request.folder_id) {
+        if let Ok(Some(collection)) = self.service().with_http(|v| v.resolve_collection(request.folder_id)) {
             for scope in collection.scopes {
                 if let Some(config) = scope.config {
                     let scripts = scripta_core::read_http_runtime_scripts(config.runtime.as_ref());
@@ -8220,7 +8222,7 @@ impl State {
     }
 
     fn http_collection_scripts(&self, id: Id) -> Option<(u64, (String, String))> {
-        let folder = self.http.folders().iter().find(|folder| folder.id == id)?;
+        let folder = self.http_snap.folders().iter().find(|folder| folder.id == id)?;
         let config = folder.collection_config.as_ref()?;
         Some((
             folder.created_at,
@@ -8290,8 +8292,7 @@ impl State {
             let toast_message = self.status.clone();
             self.toast(ToastKind::Error, toast_message);
         }
-        self.http
-            .set_history_limit(self.preferences.preferences().http_history_limit);
+        self.service().with_http(|v| Ok(v.set_history_limit(self.preferences.preferences().http_history_limit)));
     }
 
     fn sync_note_editor_blocks(&mut self) {
@@ -8548,7 +8549,7 @@ impl State {
                 &text,
             ));
         }
-        for note in self.notes.notes() {
+        for note in self.notes_snap.notes() {
             if note.is_deleted != 0 {
                 continue;
             }
@@ -8557,7 +8558,7 @@ impl State {
                 "note", note.id, &note.name, &text,
             ));
         }
-        for request in self.http.requests() {
+        for request in self.http_snap.requests() {
             let text = format!(
                 "{} {} {}",
                 request.method,
@@ -8814,7 +8815,7 @@ impl State {
             })
             .collect();
         let notes: Vec<serde_json::Value> = self
-            .notes
+            .notes_snap
             .notes()
             .iter()
             .filter(|note| note.is_deleted == 0)
@@ -8827,7 +8828,7 @@ impl State {
             })
             .collect();
         let http: Vec<serde_json::Value> = self
-            .http
+            .http_snap
             .requests()
             .iter()
             .map(|request| {
@@ -9380,8 +9381,8 @@ Current vault context:
     fn apply_vault_doctor(&mut self) {
         let report = scripta_core::apply_vault_doctor(&self.root);
         let _ = self.service().with_vault(|v| v.reload().map(|_| ()));
-        let _ = self.notes.reload();
-        let _ = self.http.reload();
+        let _ = self.service().with_notes(|v| v.reload());
+        let _ = self.service().with_http(|v| v.reload());
         if let Ok(math) = scripta_core::MathNotebook::open(&self.root) {
             self.math = math;
             self.load_math_editor();
@@ -9403,8 +9404,8 @@ Current vault context:
         let report =
             scripta_core::apply_vault_doctor_duplicate_decision(&self.root, &group_id, &keep_path);
         let _ = self.service().with_vault(|v| v.reload().map(|_| ()));
-        let _ = self.notes.reload();
-        let _ = self.http.reload();
+        let _ = self.service().with_notes(|v| v.reload());
+        let _ = self.service().with_http(|v| v.reload());
         self.refresh_visible();
         self.refresh_note_visible();
         self.status = format!("Kept {keep_path}; duplicate ids were reassigned");
@@ -9600,12 +9601,6 @@ Current vault context:
         // then republish snapshots from the rebuilt service.
         scripta_core::vault_service::evict_vault_service(&root);
         self.refresh_snapshots();
-        if let Ok(notes) = NotesVault::open(&root) {
-            self.notes = notes;
-        }
-        if let Ok(http) = scripta_core::HttpVault::open(&root) {
-            self.http = http;
-        }
         if let Ok(math) = scripta_core::MathNotebook::open(&root) {
             self.math = math;
         }
@@ -11151,11 +11146,11 @@ Current vault context:
             .parsed
             .clone()
             .unwrap_or_else(|| scripta_core::parse_obsidian_markdown_files(&dialog.files));
-        match scripta_core::apply_obsidian_import_result(&mut self.notes, parsed) {
+        match self.service().with_notes(|v| scripta_core::apply_obsidian_import_result(v, parsed)) {
             Ok(summary) => {
                 if let Some(note) = summary.first_note {
                     self.selected_note_folder =
-                        self.notes.note(note).and_then(|note| note.folder_id);
+                        self.notes_snap.note(note).and_then(|note| note.folder_id);
                     self.note_library_mode = NoteLibraryMode::All;
                     self.refresh_note_visible();
                     self.select_note(note);
@@ -11230,7 +11225,7 @@ Current vault context:
         let Some(dialog) = self.http_import_dialog.take() else {
             return;
         };
-        match scripta_core::apply_http_import_files(&mut self.http, &dialog.files) {
+        match self.service().with_http(|v| scripta_core::apply_http_import_files(v, &dialog.files)) {
             Ok(summary) => {
                 if let Some(root) = summary.root_folder {
                     self.http_selected_folder = Some(root);
@@ -11273,7 +11268,7 @@ Current vault context:
             return Err("collection folders contain a cycle");
         }
         let mut direct = self
-            .http
+            .http_snap
             .requests()
             .iter()
             .filter(|request| {
@@ -11291,7 +11286,7 @@ Current vault context:
             output.push(request);
         }
         let mut children = self
-            .http
+            .http_snap
             .folders()
             .iter()
             .filter(|folder| folder.parent_id == Some(folder_id))
@@ -11319,7 +11314,7 @@ Current vault context:
         let mut current = folder_id;
         for _ in 0..64 {
             let Some(id) = current else { break };
-            let Some(folder) = self.http.folders().iter().find(|folder| folder.id == id) else {
+            let Some(folder) = self.http_snap.folders().iter().find(|folder| folder.id == id) else {
                 break;
             };
             parts.push(folder.name.clone());
@@ -11343,7 +11338,7 @@ Current vault context:
                 self.http_runner_prepared_folder = Some(folder_id);
                 self.http_runner_prepared = requests;
                 self.http_runner_context =
-                    Some((self.root.clone(), self.http.active_environment_id()));
+                    Some((self.root.clone(), self.http_snap.active_environment_id()));
                 self.http_runner_total = count;
                 self.http_runner_results.clear();
                 self.status = format!("Collection run ready: {count} requests");
@@ -11405,7 +11400,7 @@ Current vault context:
             .http_runner_context
             .as_ref()
             .is_some_and(|(root, environment)| {
-                *root == self.root && *environment == self.http.active_environment_id()
+                *root == self.root && *environment == self.http_snap.active_environment_id()
             });
         if !context_current {
             self.status = "Collection run context changed — prepare the run again".into();
@@ -11418,17 +11413,17 @@ Current vault context:
         }
         let prepared_requests = self.http_runner_prepared.clone();
         let mut environment = self
-            .http
+            .http_snap
             .environments()
             .iter()
-            .find(|environment| Some(environment.id) == self.http.active_environment_id())
+            .find(|environment| Some(environment.id) == self.http_snap.active_environment_id())
             .map(|environment| environment.variables.clone())
             .unwrap_or_default();
         for (key, value) in self
-            .http
+            .http_snap
             .active_environment_id()
             .and_then(|id| {
-                self.http
+                self.http_snap
                     .environments()
                     .iter()
                     .find(|environment| environment.id == id)
@@ -11443,8 +11438,7 @@ Current vault context:
         let mut jobs = Vec::new();
         for request in prepared_requests {
             let collection = self
-                .http
-                .resolve_collection(request.folder_id)
+                .service().with_http(|v| v.resolve_collection(request.folder_id))
                 .ok()
                 .flatten();
             let config = collection
@@ -11543,8 +11537,8 @@ Current vault context:
     }
 
     fn load_http_environment_editor(&mut self) {
-        let environment = self.http.active_environment_id().and_then(|id| {
-            self.http
+        let environment = self.http_snap.active_environment_id().and_then(|id| {
+            self.http_snap
                 .environments()
                 .iter()
                 .find(|environment| environment.id == id)
@@ -11589,11 +11583,11 @@ Current vault context:
 
     fn http_secret_entry(&self, key: &str) -> std::result::Result<keyring::Entry, String> {
         let id = self
-            .http
+            .http_snap
             .active_environment_id()
             .ok_or_else(|| "no active environment".to_string())?;
         let environment = self
-            .http
+            .http_snap
             .environments()
             .iter()
             .find(|environment| environment.id == id)
@@ -11633,7 +11627,7 @@ Current vault context:
     }
 
     fn write_http_environment_editor(&mut self) {
-        let Some(id) = self.http.active_environment_id() else {
+        let Some(id) = self.http_snap.active_environment_id() else {
             return;
         };
         let mut variables = BTreeMap::new();
@@ -11669,7 +11663,7 @@ Current vault context:
         }
         let name = self.http_env_name_edit.text.trim();
         let name = (!name.is_empty()).then(|| name.to_string());
-        if let Err(error) = self.http.update_environment(id, name, Some(variables)) {
+        if let Err(error) = self.service().with_http(|v| v.update_environment(id, name, Some(variables))) {
             self.status = format!("Environment save failed: {error}");
             let toast_message = self.status.clone();
             self.toast(ToastKind::Error, toast_message);
@@ -11709,7 +11703,7 @@ Current vault context:
     }
 
     fn toggle_http_environment_secret(&mut self, index: usize) {
-        let Some(id) = self.http.active_environment_id() else {
+        let Some(id) = self.http_snap.active_environment_id() else {
             return;
         };
         let key = self
@@ -11745,7 +11739,7 @@ Current vault context:
         } else {
             self.delete_http_secret(&key);
         }
-        match self.http.set_environment_secret_key(id, &key, !secret) {
+        match self.service().with_http(|v| v.set_environment_secret_key(id, &key, !secret)) {
             Ok(()) => {
                 self.load_http_environment_editor();
                 self.status = if secret {
@@ -11789,7 +11783,7 @@ Current vault context:
         if self.http_selected != Some(request_id) {
             return;
         }
-        match self.http.history_full_snapshot(&entry) {
+        match self.service().with_http(|v| v.history_full_snapshot(&entry)) {
             Ok(snapshot) => {
                 self.http_history_dialog_request_tab = false;
                 self.http_history_dialog_edit
@@ -11809,7 +11803,7 @@ Current vault context:
     }
 
     fn delete_http_environment(&mut self, id: Id) {
-        match self.http.delete_environment(id) {
+        match self.service().with_http(|v| v.delete_environment(id)) {
             Ok(()) => {
                 self.load_http_environment_editor();
                 self.status = "Environment deleted".into();
@@ -11820,11 +11814,10 @@ Current vault context:
 
     fn create_http_environment(&mut self) {
         match self
-            .http
-            .create_environment("New environment", BTreeMap::new())
+            .service().with_http(|v| v.create_environment("New environment", BTreeMap::new()))
         {
             Ok(id) => {
-                let _ = self.http.select_environment(Some(id));
+                let _ = self.service().with_http(|v| v.select_environment(Some(id)));
                 self.load_http_environment_editor();
                 self.status = "Environment created".into();
             }
@@ -12135,7 +12128,7 @@ Current vault context:
             }
         };
         let current_runtime = self
-            .http
+            .http_snap
             .request(id)
             .and_then(|request| request.runtime.clone());
         let runtime_with_transport =
@@ -12156,7 +12149,7 @@ Current vault context:
             &extractions,
             &assertions,
         );
-        match self.http.update_request(
+        match self.service().with_http(|v| v.update_request(
             id,
             HttpRequestPatch {
                 name: Some(self.http_name_edit.text.trim().to_string()),
@@ -12199,12 +12192,12 @@ Current vault context:
                 description: Some(self.http_description_edit.text.clone()),
                 ..HttpRequestPatch::default()
             },
-        ) {
+        )) {
             Ok(()) => {
                 self.http_dirty = false;
                 self.http_dirty_deadline = None;
                 self.http_script_trusted = self
-                    .http
+                    .http_snap
                     .request(id)
                     .is_some_and(|request| self.http_scripts_are_trusted(request));
                 self.status = "Request saved".into();
@@ -12215,7 +12208,7 @@ Current vault context:
 
     fn toggle_http_folder_open(&mut self, id: Id) {
         let Some(folder) = self
-            .http
+            .http_snap
             .folders()
             .iter()
             .find(|folder| folder.id == id)
@@ -12223,13 +12216,13 @@ Current vault context:
         else {
             return;
         };
-        if let Err(error) = self.http.update_folder(
+        if let Err(error) = self.service().with_http(|v| v.update_folder(
             id,
             scripta_core::HttpFolderPatch {
                 is_open: Some(u8::from(folder.is_open == 0)),
                 ..scripta_core::HttpFolderPatch::default()
             },
-        ) {
+        )) {
             self.status = format!("Collection update failed: {error}");
             let toast_message = self.status.clone();
             self.toast(ToastKind::Error, toast_message);
@@ -12237,7 +12230,7 @@ Current vault context:
     }
 
     fn duplicate_http_request(&mut self, id: Id) {
-        match self.http.duplicate_request(id) {
+        match self.service().with_http(|v| v.duplicate_request(id)) {
             Ok(copy) => {
                 self.select_http_request(copy);
                 self.status = "Request duplicated".into();
@@ -12247,7 +12240,7 @@ Current vault context:
     }
 
     fn delete_http_folder(&mut self, id: Id) {
-        match self.http.delete_folder(id) {
+        match self.service().with_http(|v| v.delete_folder(id)) {
             Ok(()) => {
                 if self.http_selected_folder == Some(id) {
                     self.http_selected_folder = None;
@@ -12260,10 +12253,10 @@ Current vault context:
     }
 
     fn reveal_http_request_in_file_manager(&mut self, id: Id) {
-        let Some(request) = self.http.request(id) else {
+        let Some(request) = self.http_snap.request(id) else {
             return;
         };
-        let path = self.http.http_root().join(&request.path);
+        let path = self.service().with_http(|v| Ok(v.http_root().to_path_buf())).unwrap_or_default().join(&request.path);
         let result = if cfg!(target_os = "macos") {
             Command::new("open").arg("-R").arg(&path).status()
         } else if cfg!(target_os = "windows") {
@@ -12281,13 +12274,13 @@ Current vault context:
     }
 
     fn move_http_request_to_folder(&mut self, id: Id, folder_id: Option<Id>) {
-        if let Err(error) = self.http.update_request(
+        if let Err(error) = self.service().with_http(|v| v.update_request(
             id,
             scripta_core::HttpRequestPatch {
                 folder_id: Some(folder_id),
                 ..scripta_core::HttpRequestPatch::default()
             },
-        ) {
+        )) {
             self.status = format!("Move request failed: {error}");
             let toast_message = self.status.clone();
             self.toast(ToastKind::Error, toast_message);
@@ -12296,8 +12289,7 @@ Current vault context:
 
     fn new_http_request(&mut self) {
         match self
-            .http
-            .create_request("New request", self.http_selected_folder)
+            .service().with_http(|v| v.create_request("New request", self.http_selected_folder))
         {
             Ok(id) => {
                 self.select_http_request(id);
@@ -12310,17 +12302,16 @@ Current vault context:
 
     fn new_http_request_with_url(&mut self, url: String) {
         match self
-            .http
-            .create_request("New request", self.http_selected_folder)
+            .service().with_http(|v| v.create_request("New request", self.http_selected_folder))
         {
             Ok(id) => {
-                let result = self.http.update_request(
+                let result = self.service().with_http(|v| v.update_request(
                     id,
                     HttpRequestPatch {
                         url: Some(url.clone()),
                         ..HttpRequestPatch::default()
                     },
-                );
+                ));
                 match result {
                     Ok(()) => {
                         self.select_http_request(id);
@@ -12335,11 +12326,10 @@ Current vault context:
 
     fn new_http_websocket_request(&mut self) {
         match self
-            .http
-            .create_request("New WebSocket", self.http_selected_folder)
+            .service().with_http(|v| v.create_request("New WebSocket", self.http_selected_folder))
         {
             Ok(id) => {
-                let result = self.http.update_request(
+                let result = self.service().with_http(|v| v.update_request(
                     id,
                     HttpRequestPatch {
                         method: Some("GET".into()),
@@ -12347,7 +12337,7 @@ Current vault context:
                         url: Some("ws://".into()),
                         ..HttpRequestPatch::default()
                     },
-                );
+                ));
                 match result {
                     Ok(()) => {
                         self.select_http_request(id);
@@ -12378,14 +12368,14 @@ Current vault context:
                 (METHODS[index + 1].to_string(), None)
             }
         };
-        if let Err(error) = self.http.update_request(
+        if let Err(error) = self.service().with_http(|v| v.update_request(
             request.id,
             HttpRequestPatch {
                 method: Some(method),
                 protocol: Some(protocol),
                 ..HttpRequestPatch::default()
             },
-        ) {
+        )) {
             self.status = format!("Method update failed: {error}");
             let toast_message = self.status.clone();
             self.toast(ToastKind::Error, toast_message);
@@ -12393,16 +12383,16 @@ Current vault context:
     }
 
     fn toggle_http_favorite(&mut self, id: Id) {
-        let Some(request) = self.http.request(id).cloned() else {
+        let Some(request) = self.http_snap.request(id).cloned() else {
             return;
         };
-        if let Err(error) = self.http.update_request(
+        if let Err(error) = self.service().with_http(|v| v.update_request(
             id,
             HttpRequestPatch {
                 is_favorites: Some(u8::from(request.is_favorites == 0)),
                 ..HttpRequestPatch::default()
             },
-        ) {
+        )) {
             self.status = format!("Favorite failed: {error}");
             let toast_message = self.status.clone();
             self.toast(ToastKind::Error, toast_message);
@@ -12410,13 +12400,13 @@ Current vault context:
     }
 
     fn trash_or_restore_http_request(&mut self, id: Id, trash: bool) {
-        if let Err(error) = self.http.update_request(
+        if let Err(error) = self.service().with_http(|v| v.update_request(
             id,
             HttpRequestPatch {
                 is_deleted: Some(u8::from(trash)),
                 ..HttpRequestPatch::default()
             },
-        ) {
+        )) {
             self.status = format!("Request move failed: {error}");
             let toast_message = self.status.clone();
             self.toast(ToastKind::Error, toast_message);
@@ -12427,8 +12417,8 @@ Current vault context:
 
     fn http_preview_source(&self) -> Option<(HttpRequest, BTreeMap<String, String>)> {
         let id = self.http_selected?;
-        let request = self.http.request(id)?.clone();
-        let collection = self.http.resolve_collection(request.folder_id).ok()?;
+        let request = self.http_snap.request(id)?.clone();
+        let collection = self.service().with_http(|v| v.resolve_collection(request.folder_id)).ok()?;
         let collection_config = collection
             .as_ref()
             .and_then(|collection| collection.config.clone());
@@ -12442,8 +12432,8 @@ Current vault context:
     }
 
     fn active_http_execution_variables(&self) -> BTreeMap<String, String> {
-        let active = self.http.active_environment_id().and_then(|id| {
-            self.http
+        let active = self.http_snap.active_environment_id().and_then(|id| {
+            self.http_snap
                 .environments()
                 .iter()
                 .find(|environment| environment.id == id)
@@ -12458,16 +12448,16 @@ Current vault context:
                 }
             }
         }
-        variables.extend(self.http.session_variables().clone());
+        variables.extend(self.http_snap.session_variables().clone());
         variables
     }
 
     fn active_http_secret_values(&self) -> Vec<String> {
         let mut values = self
-            .http
+            .http_snap
             .active_environment_id()
             .and_then(|id| {
-                self.http
+                self.http_snap
                     .environments()
                     .iter()
                     .find(|environment| environment.id == id)
@@ -12480,7 +12470,7 @@ Current vault context:
                     .collect::<Vec<_>>()
             })
             .unwrap_or_default();
-        values.extend(self.http.session_variables().values().cloned());
+        values.extend(self.http_snap.session_variables().values().cloned());
         values.retain(|value| !value.is_empty());
         values.sort_by_key(|value| std::cmp::Reverse(value.len()));
         values.dedup();
@@ -12488,8 +12478,8 @@ Current vault context:
     }
 
     fn active_http_preview_variables(&self) -> BTreeMap<String, String> {
-        let active = self.http.active_environment_id().and_then(|id| {
-            self.http
+        let active = self.http_snap.active_environment_id().and_then(|id| {
+            self.http_snap
                 .environments()
                 .iter()
                 .find(|environment| environment.id == id)
@@ -12502,7 +12492,7 @@ Current vault context:
                 variables.insert(key.clone(), "••••••".into());
             }
         }
-        for key in self.http.session_variables().keys() {
+        for key in self.http_snap.session_variables().keys() {
             variables.insert(key.clone(), "••••••".into());
         }
         variables
@@ -12579,12 +12569,11 @@ Current vault context:
         let Some(id) = self.http_selected else {
             return Err("Select a WebSocket request".into());
         };
-        let Some(request) = self.http.request(id).cloned() else {
+        let Some(request) = self.http_snap.request(id).cloned() else {
             return Err("Select a WebSocket request".into());
         };
         let collection = self
-            .http
-            .resolve_collection(request.folder_id)
+            .service().with_http(|v| v.resolve_collection(request.folder_id))
             .map_err(|error| format!("Collection resolution failed: {error}"))?;
         let collection_config = collection
             .as_ref()
@@ -12627,7 +12616,7 @@ Current vault context:
                 ));
                 self.http_ws_request_id = Some(id);
                 self.http_ws_environment_key =
-                    Some(format!("{:?}", self.http.active_environment_id()));
+                    Some(format!("{:?}", self.http_snap.active_environment_id()));
                 self.http_ws_vault_root = Some(self.root.clone());
                 self.http_editor_tab = HttpEditorTab::Message;
                 self.http_ws_state = "connecting".into();
@@ -13168,14 +13157,14 @@ log: {log}"
                 })
             }
             CommandPaletteTarget::Note(id) => {
-                self.notes.note(*id).map(|note| CommandPaletteResult {
+                self.notes_snap.note(*id).map(|note| CommandPaletteResult {
                     title: note.name.clone(),
                     subtitle: "Notes".into(),
                     target: target.clone(),
                 })
             }
             CommandPaletteTarget::HttpRequest(id) => {
-                self.http.request(*id).map(|request| CommandPaletteResult {
+                self.http_snap.request(*id).map(|request| CommandPaletteResult {
                     title: request.name.clone(),
                     subtitle: format!("{} · HTTP client", request.method),
                     target: target.clone(),
@@ -13437,7 +13426,7 @@ log: {log}"
                 .iter()
                 .map(|tag| (Space::Code, tag.id, tag.name.to_lowercase()))
                 .chain(
-                    self.notes
+                    self.notes_snap
                         .tags()
                         .iter()
                         .map(|tag| (Space::Notes, tag.id, tag.name.to_lowercase())),
@@ -13455,7 +13444,7 @@ log: {log}"
                         folder.path.display().to_string().to_lowercase(),
                     )
                 })
-                .chain(self.notes.folders().iter().map(|folder| {
+                .chain(self.notes_snap.folders().iter().map(|folder| {
                     (
                         Space::Notes,
                         folder.id,
@@ -13464,12 +13453,12 @@ log: {log}"
                     )
                 }))
                 .collect::<Vec<_>>();
-            folder_options.extend(self.http.folders().iter().map(|folder| {
+            folder_options.extend(self.http_snap.folders().iter().map(|folder| {
                 (
                     Space::Http,
                     folder.id,
                     folder.name.to_lowercase(),
-                    http_palette_folder_path(self.http.folders(), folder).to_lowercase(),
+                    http_palette_folder_path(self.http_snap.folders(), folder).to_lowercase(),
                 )
             }));
             let mut query_words = Vec::new();
@@ -13612,7 +13601,7 @@ log: {log}"
             }
         }
         if self.active_space == Space::Http
-            && let Some(request) = self.http_selected.and_then(|id| self.http.request(id))
+            && let Some(request) = self.http_selected.and_then(|id| self.http_snap.request(id))
             && request.protocol.as_deref() != Some("websocket")
         {
             if let Some(result) = self
@@ -13661,7 +13650,7 @@ log: {log}"
                 &mut scored,
             );
         }
-        for note in self.notes.notes().iter().filter(|note| {
+        for note in self.notes_snap.notes().iter().filter(|note| {
             note.is_deleted == 0
                 && !command_mode
                 && scope_space.is_none_or(|space| space == Space::Notes)
@@ -13679,7 +13668,7 @@ log: {log}"
                 &mut scored,
             );
         }
-        for request in self.http.requests().iter().filter(|request| {
+        for request in self.http_snap.requests().iter().filter(|request| {
             request.is_deleted == 0
                 && !command_mode
                 && scope_space.is_none_or(|space| space == Space::Http)
@@ -13946,7 +13935,7 @@ log: {log}"
             }
             CommandPaletteTarget::NewHttpRequestWithTitle(title) => {
                 self.select_space(Space::Http);
-                match self.http.create_request(&title, self.http_selected_folder) {
+                match self.service().with_http(|v| v.create_request(&title, self.http_selected_folder)) {
                     Ok(id) => {
                         self.select_http_request(id);
                         self.status = format!("Created {title}");
@@ -13961,8 +13950,7 @@ log: {log}"
             CommandPaletteTarget::NewHttpCollection => {
                 self.select_space(Space::Http);
                 match self
-                    .http
-                    .create_folder("New collection", self.http_selected_folder)
+                    .service().with_http(|v| v.create_folder("New collection", self.http_selected_folder))
                 {
                     Ok(id) => self.select_http_folder(Some(id)),
                     Err(error) => self.status = format!("Create collection failed: {error}"),
@@ -13983,11 +13971,11 @@ log: {log}"
             }
             CommandPaletteTarget::OpenHttpEnvironments => {
                 self.select_space(Space::Http);
-                if self.http.active_environment_id().is_none()
-                    && let Some(environment) = self.http.environments().first()
+                if self.http_snap.active_environment_id().is_none()
+                    && let Some(environment) = self.http_snap.environments().first()
                 {
                     let id = environment.id;
-                    if let Err(error) = self.http.select_environment(Some(id)) {
+                    if let Err(error) = self.service().with_http(|v| v.select_environment(Some(id))) {
                         self.status = format!("Environment select failed: {error}");
                         let toast_message = self.status.clone();
                         self.toast(ToastKind::Error, toast_message);
@@ -14011,7 +13999,7 @@ log: {log}"
             CommandPaletteTarget::NewHttpFolder => {
                 self.select_space(Space::Http);
                 let parent = self.http_selected_folder;
-                match self.http.create_folder("New folder", parent) {
+                match self.service().with_http(|v| v.create_folder("New folder", parent)) {
                     Ok(id) => {
                         self.select_http_folder(Some(id));
                         self.status = "Created folder".into();
@@ -14195,10 +14183,10 @@ log: {log}"
             self.status = "Request already in flight".into();
             return;
         }
-        let Some(request) = self.http.request(id).cloned() else {
+        let Some(request) = self.http_snap.request(id).cloned() else {
             return;
         };
-        let collection = match self.http.resolve_collection(request.folder_id) {
+        let collection = match self.service().with_http(|v| v.resolve_collection(request.folder_id)) {
             Ok(collection) => collection,
             Err(error) => {
                 self.status = format!("Collection resolution failed: {error}");
@@ -14235,14 +14223,14 @@ log: {log}"
         let mut variables = collection_variables.clone();
         variables.extend(self.active_http_execution_variables());
         let mut environment = self
-            .http
+            .http_snap
             .environments()
             .iter()
-            .find(|environment| Some(environment.id) == self.http.active_environment_id())
+            .find(|environment| Some(environment.id) == self.http_snap.active_environment_id())
             .map(|environment| environment.variables.clone())
             .unwrap_or_default();
-        if let Some(active) = self.http.active_environment_id().and_then(|id| {
-            self.http
+        if let Some(active) = self.http_snap.active_environment_id().and_then(|id| {
+            self.http_snap
                 .environments()
                 .iter()
                 .find(|environment| environment.id == id)
@@ -15524,7 +15512,7 @@ log: {log}"
             ConfirmAction::DeleteNotes(ids) => {
                 let title = if ids.len() == 1 {
                     let name = self
-                        .notes
+                        .notes_snap
                         .note(ids[0])
                         .map_or_else(|| "note".into(), |note| note.name.clone());
                     format!("Are you sure you want to permanently delete \"{name}\"?")
@@ -15538,7 +15526,7 @@ log: {log}"
             }
             ConfirmAction::DeleteNoteFolder(id) => {
                 let name = self
-                    .notes
+                    .notes_snap
                     .folders()
                     .iter()
                     .find(|folder| folder.id == *id)
@@ -15558,7 +15546,7 @@ log: {log}"
             ),
             ConfirmAction::DeleteHttpEnvironment(id) => {
                 let name = self
-                    .http
+                    .http_snap
                     .environments()
                     .iter()
                     .find(|environment| environment.id == *id)
@@ -19765,7 +19753,7 @@ fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32)
     let has_custom_icon = icon_value.is_some();
     let menu_icon = icon_value.clone().unwrap_or_default();
     let has_children = s
-        .notes
+        .notes_snap
         .folders()
         .iter()
         .any(|candidate| candidate.parent_id == Some(id));
@@ -19795,7 +19783,7 @@ fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32)
 
     let icon_el: El = folder_icon_el(
         s.image_cache.as_ref(),
-        &s.notes.notes_root().join(&folder.path),
+        &s.service().with_notes(|v| Ok(v.notes_root().to_path_buf())).unwrap_or_default().join(&folder.path),
         icon_value.as_deref(),
         15.0,
         if selected { MC.accent } else { MC.muted },
@@ -19903,7 +19891,7 @@ fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32)
         .on_press(move |s: &mut State, tx: &mut Tx| s.select_note_folder_click(id, tx))
         .on_double_press(move |s: &mut State, tx: &mut Tx| {
             if let Some(folder) = s
-                .notes
+                .notes_snap
                 .folders()
                 .iter()
                 .find(|folder| folder.id == id)
@@ -19948,11 +19936,11 @@ fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32)
                 menu,
                 press,
                 move |s: &mut State, picked, tx: &mut Tx| match picked.as_deref() {
-                    Some("new-folder") => match s.notes.create_folder("New Folder", Some(id)) {
+                    Some("new-folder") => match s.service().with_notes(|v| v.create_folder("New Folder", Some(id))) {
                         Ok(child) => {
                             s.select_note_folder(child);
                             if let Some(folder) = s
-                                .notes
+                                .notes_snap
                                 .folders()
                                 .iter()
                                 .find(|folder| folder.id == child)
@@ -19968,7 +19956,7 @@ fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32)
                     },
                     Some("rename") => {
                         if let Some(folder) = s
-                            .notes
+                            .notes_snap
                             .folders()
                             .iter()
                             .find(|folder| folder.id == id)
@@ -19993,9 +19981,9 @@ fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32)
                         tx.open_folder(options, move |s: &mut State, result, _tx: &mut Tx| {
                             match result {
                                 Ok(Some(parent)) => {
-                                    let scope_ids = note_folder_scope_ids(&s.notes, id);
+                                    let scope_ids = note_folder_scope_ids(&s.notes_snap, id);
                                     let diagrams = note_export_diagram_previews(
-                                        s.notes
+                                        s.notes_snap
                                             .notes()
                                             .iter()
                                             .filter(|note| {
@@ -20006,13 +19994,18 @@ fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32)
                                             })
                                             .map(|note| note.content.as_str()),
                                     );
-                                    match export_notes_folder_site_with_previews(
-                                        &s.notes,
-                                        id,
-                                        &parent,
-                                        Some(&s.drawings),
-                                        Some(&diagrams),
-                                    ) {
+                                    match s
+                                        .service()
+                                        .with_notes(|v| {
+                                            export_notes_folder_site_with_previews(
+                                                v,
+                                                id,
+                                                &parent,
+                                                Some(&s.drawings),
+                                                Some(&diagrams),
+                                            )
+                                        })
+                                    {
                                         Ok(export) => {
                                             s.status = format!(
                                                 "Exported {} notes to {}",
@@ -20062,19 +20055,19 @@ fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32)
                         .center()
                         .on_press(move |s: &mut State, _: &mut Tx| {
                             let next = u8::from(
-                                s.notes
+                                s.notes_snap
                                     .folders()
                                     .iter()
                                     .find(|folder| folder.id == id)
                                     .is_some_and(|folder| folder.is_open == 0),
                             );
-                            if let Err(error) = s.notes.update_folder(
+                            if let Err(error) = s.service().with_notes(|v| v.update_folder(
                                 id,
                                 FolderPatch {
                                     is_open: Some(next),
                                     ..FolderPatch::default()
                                 },
-                            ) {
+                            )) {
                                 s.status = format!("Folder expansion failed: {error}");
                                 let toast_message = s.status.clone();
                                 s.toast(ToastKind::Error, toast_message);
@@ -20093,7 +20086,7 @@ fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32)
 
 fn note_folder_rows(s: &State, parent: Option<Id>, depth: f32) -> Vec<El> {
     let mut folders = s
-        .notes
+        .notes_snap
         .folders()
         .iter()
         .filter(|folder| folder.parent_id == parent)
@@ -20125,7 +20118,7 @@ fn notes_sidebar(s: &State) -> El {
         folders = folders.child(row_el);
     }
     let mut tags = col().key("note-tag-rows").w_full().gap(1.0);
-    for tag in s.notes.tags() {
+    for tag in s.notes_snap.tags() {
         let id = tag.id;
         tags = tags.child(sidebar_row(
             format!("note-tag-{id}"),
@@ -20221,10 +20214,10 @@ fn notes_sidebar(s: &State) -> El {
                                     "add-note-folder".into(),
                                     &icons::PLUS,
                                     "New folder",
-                                    |s: &mut State, _: &mut Tx| match s.notes.create_folder(
+                                    |s: &mut State, _: &mut Tx| match s.service().with_notes(|v| v.create_folder(
                                         &tr(s, "ui.folder.untitled"),
                                         s.selected_note_folder,
-                                    ) {
+                                    )) {
                                         Ok(id) => {
                                             s.selected_note_folder = Some(id);
                                             s.status = "Folder created".into();
@@ -20345,7 +20338,7 @@ fn note_row(s: &State, note: &Note) -> El {
     let folder_name = note
         .folder_id
         .and_then(|folder_id| {
-            s.notes
+            s.notes_snap
                 .folders()
                 .iter()
                 .find(|folder| folder.id == folder_id)
@@ -20477,7 +20470,7 @@ fn note_row(s: &State, note: &Note) -> El {
                     Some("favorite") => {
                         let ids = s.note_action_target_ids(id);
                         let favorite = !ids.iter().all(|target| {
-                            s.notes
+                            s.notes_snap
                                 .note(*target)
                                 .is_some_and(|note| note.is_favorites == 1)
                         });
@@ -20544,7 +20537,7 @@ fn note_row(s: &State, note: &Note) -> El {
 /// library filter label inside library filters, generic "Search notes" otherwise.
 fn notes_search_placeholder(s: &State) -> String {
     if let Some(folder_id) = s.selected_note_folder {
-        if let Some(folder) = s.notes.folders().iter().find(|folder| folder.id == folder_id) {
+        if let Some(folder) = s.notes_snap.folders().iter().find(|folder| folder.id == folder_id) {
             return format!("Search in {}", folder.name);
         }
     }
@@ -20768,39 +20761,39 @@ fn note_link_items(s: &State, query: &str) -> Vec<NoteLinkPickerItem> {
         });
     }
     for request in s
-        .http
+        .http_snap
         .requests()
         .iter()
         .filter(|request| request.is_deleted == 0 && matches(&request.name))
     {
         let location = request
             .folder_id
-            .and_then(|id| s.http.folders().iter().find(|folder| folder.id == id))
+            .and_then(|id| s.http_snap.folders().iter().find(|folder| folder.id == id))
             .map_or("HTTP".into(), |folder| folder.name.clone());
         items.push(NoteLinkPickerItem {
             kind: NoteLinkItemKind::HttpRequest,
             id: Some(request.id),
             name: request.name.clone(),
             location,
-            folder_path: http_folder_path(&s.http, request.folder_id),
+            folder_path: http_folder_path(&s.http_snap, request.folder_id),
         });
     }
     for note in s
-        .notes
+        .notes_snap
         .notes()
         .iter()
         .filter(|note| note.is_deleted == 0 && matches(&note.name))
     {
         let location = note
             .folder_id
-            .and_then(|id| s.notes.folders().iter().find(|folder| folder.id == id))
+            .and_then(|id| s.notes_snap.folders().iter().find(|folder| folder.id == id))
             .map_or("Inbox".into(), |folder| folder.name.clone());
         items.push(NoteLinkPickerItem {
             kind: NoteLinkItemKind::Note,
             id: Some(note.id),
             name: note.name.clone(),
             location,
-            folder_path: note_folder_path(&s.notes, note.folder_id),
+            folder_path: note_folder_path(&s.notes_snap, note.folder_id),
         });
     }
     items.truncate(18);
@@ -20930,7 +20923,7 @@ fn decode_note_link_text(value: &str) -> String {
     String::from_utf8(decoded).unwrap_or_else(|_| value.into())
 }
 
-fn note_folder_path(notes: &NotesVault, folder_id: Option<Id>) -> String {
+fn note_folder_path(notes: &scripta_core::NotesSnapshot, folder_id: Option<Id>) -> String {
     let mut parts = Vec::new();
     let mut current = folder_id;
     for _ in 0..32 {
@@ -20945,7 +20938,7 @@ fn note_folder_path(notes: &NotesVault, folder_id: Option<Id>) -> String {
     parts.join("/")
 }
 
-fn http_folder_path(http: &scripta_core::HttpVault, folder_id: Option<Id>) -> String {
+fn http_folder_path(http: &scripta_core::HttpSnapshot, folder_id: Option<Id>) -> String {
     let mut parts = Vec::new();
     let mut current = folder_id;
     for _ in 0..32 {
@@ -20991,7 +20984,7 @@ fn internal_link_lookup_items(s: &State) -> Vec<InternalLinkLookupItem> {
         });
     }
     for request in s
-        .http
+        .http_snap
         .requests()
         .iter()
         .filter(|request| request.is_deleted == 0)
@@ -21000,15 +20993,15 @@ fn internal_link_lookup_items(s: &State) -> Vec<InternalLinkLookupItem> {
             id: request.id,
             kind: InternalLinkTargetKind::HttpRequest,
             name: request.name.clone(),
-            folder_path: http_folder_path(&s.http, request.folder_id),
+            folder_path: http_folder_path(&s.http_snap, request.folder_id),
         });
     }
-    for note in s.notes.notes().iter().filter(|note| note.is_deleted == 0) {
+    for note in s.notes_snap.notes().iter().filter(|note| note.is_deleted == 0) {
         items.push(InternalLinkLookupItem {
             id: note.id,
             kind: InternalLinkTargetKind::Note,
             name: note.name.clone(),
-            folder_path: note_folder_path(&s.notes, note.folder_id),
+            folder_path: note_folder_path(&s.notes_snap, note.folder_id),
         });
     }
     items
@@ -21068,7 +21061,7 @@ fn note_link_transform(s: &State) -> (InputTransform, String) {
     let items = internal_link_lookup_items(s);
     let linker_folder_path = s
         .selected_note_obj()
-        .map(|note| note_folder_path(&s.notes, note.folder_id))
+        .map(|note| note_folder_path(&s.notes_snap, note.folder_id))
         .unwrap_or_default();
     let item_count = items.len();
     let key = format!("links:{item_count}");
@@ -21105,7 +21098,7 @@ fn note_link_transform(s: &State) -> (InputTransform, String) {
     (transform, key)
 }
 
-fn note_link_targets(content: &str, notes: &NotesVault) -> Vec<Id> {
+fn note_link_targets(content: &str, notes: &scripta_core::NotesSnapshot) -> Vec<Id> {
     static MARKDOWN_NOTE_LINK: LazyLock<regex::Regex> = LazyLock::new(|| {
         regex::Regex::new(r"masscode-note:(\d+)").expect("note markdown link regex")
     });
@@ -21163,7 +21156,7 @@ struct NoteOutgoingLink {
 
 fn outgoing_internal_links(s: &State, note: &Note, content: &str) -> Vec<NoteOutgoingLink> {
     let items = internal_link_lookup_items(s);
-    let linker_folder_path = note_folder_path(&s.notes, note.folder_id);
+    let linker_folder_path = note_folder_path(&s.notes_snap, note.folder_id);
     let mut rows: Vec<NoteOutgoingLink> = Vec::new();
     for link in find_internal_links(content) {
         let mut row = if let Some(kind_name) = link
@@ -22725,7 +22718,7 @@ struct NotesGraphNode {
 
 fn notes_graph_data(s: &State) -> (Vec<NotesGraphNode>, Vec<(Id, Id)>) {
     let nodes = s
-        .notes
+        .notes_snap
         .notes()
         .iter()
         .filter(|note| note.is_deleted == 0)
@@ -22736,8 +22729,8 @@ fn notes_graph_data(s: &State) -> (Vec<NotesGraphNode>, Vec<(Id, Id)>) {
         .collect::<Vec<_>>();
     let ids = nodes.iter().map(|node| node.id).collect::<Vec<_>>();
     let mut edges = Vec::new();
-    for note in s.notes.notes().iter().filter(|note| note.is_deleted == 0) {
-        for target in note_link_targets(&note.content, &s.notes) {
+    for note in s.notes_snap.notes().iter().filter(|note| note.is_deleted == 0) {
+        for target in note_link_targets(&note.content, &s.notes_snap) {
             if target != note.id && ids.contains(&target) {
                 let edge = (note.id, target);
                 if !edges.contains(&edge) {
@@ -23416,7 +23409,7 @@ fn notes_activity_shape(s: &State) -> Shape {
     let monday_offset = today.weekday().num_days_from_monday() as i64;
     let start = today - chrono::Duration::days(52 * 7 + monday_offset);
     let mut counts = [0_u32; 371];
-    for note in s.notes.notes().iter().filter(|note| note.is_deleted == 0) {
+    for note in s.notes_snap.notes().iter().filter(|note| note.is_deleted == 0) {
         let Some(date) = Local
             .timestamp_millis_opt(note.updated_at as i64)
             .single()
@@ -23517,7 +23510,7 @@ fn notes_dashboard(s: &State) -> El {
     let show_recent = preferences.notes_dashboard_recent;
     let show_top_linked = preferences.notes_dashboard_top_linked;
     let active_notes = s
-        .notes
+        .notes_snap
         .notes()
         .iter()
         .filter(|note| note.is_deleted == 0)
@@ -23577,10 +23570,10 @@ fn notes_dashboard(s: &State) -> El {
             .h(74.0)
             .child(notes_stat(
                 "folders",
-                s.notes.folders().len().to_string(),
+                s.notes_snap.folders().len().to_string(),
                 false,
             ))
-            .child(notes_stat("tags", s.notes.tags().len().to_string(), false))
+            .child(notes_stat("tags", s.notes_snap.tags().len().to_string(), false))
             .child(notes_stat("updated today", updated_today.to_string(), true)),
     );
 
@@ -23588,7 +23581,7 @@ fn notes_dashboard(s: &State) -> El {
     for note in recent {
         let folder = note
             .folder_id
-            .and_then(|id| s.notes.folders().iter().find(|folder| folder.id == id))
+            .and_then(|id| s.notes_snap.folders().iter().find(|folder| folder.id == id))
             .map_or("Inbox", |folder| folder.name.as_str());
         recent_rows = recent_rows.child(notes_dashboard_note_row(
             note,
@@ -24017,7 +24010,7 @@ fn note_link_hover_content(s: &State, url: &str) -> Option<(String, String, &'st
         .strip_prefix("masscode-note:")
         .and_then(|id| id.parse::<Id>().ok())
     {
-        let note = s.notes.note(id)?;
+        let note = s.notes_snap.note(id)?;
         return Some((note.name.clone(), plain_excerpt(&note.content, 700), "Note"));
     }
     if let Some(id) = url
@@ -24039,7 +24032,7 @@ fn note_link_hover_content(s: &State, url: &str) -> Option<(String, String, &'st
         .strip_prefix("masscode-http:")
         .and_then(|id| id.parse::<Id>().ok())
     {
-        let request = s.http.request(id)?;
+        let request = s.http_snap.request(id)?;
         let body = [
             format!("{} {}", request.method, request.url),
             request.description.trim().to_string(),
@@ -24718,7 +24711,7 @@ fn note_detail(s: &State) -> El {
                     let items = internal_link_lookup_items(s);
                     let linker_folder_path = s
                         .selected_note_obj()
-                        .map(|note| note_folder_path(&s.notes, note.folder_id))
+                        .map(|note| note_folder_path(&s.notes_snap, note.folder_id))
                         .unwrap_or_default();
                     let replacement =
                         internal_link_markdown_replacement(&link, &items, &linker_folder_path);
@@ -24784,9 +24777,13 @@ fn note_detail(s: &State) -> El {
                 markdown_live_preview_projection(&s.note_editor.text, caret);
             let blocks = markdown_live_blocks(&s.note_editor.text, caret);
             let note_image_context = s.selected_note_obj().and_then(|note| {
-                s.notes
-                    .note_absolute_path(note.id)
-                    .map(|path| (s.notes.notes_root().to_path_buf(), path))
+                s.service()
+                    .with_notes(|v| {
+                        Ok(v.note_absolute_path(note.id)
+                            .map(|path| (v.notes_root().to_path_buf(), path)))
+                    })
+                    .ok()
+                    .flatten()
             });
             let mut line_widgets = Vec::new();
             for (index, block) in blocks.iter().enumerate() {
@@ -24873,9 +24870,13 @@ fn note_detail(s: &State) -> El {
         let markdown_width = (s.note_preview_width - 36.0).clamp(120.0, 680.0);
         let markdown_style = MarkdownStyle::from_kit(&KIT).diagram_max_width(markdown_width);
         let preview_image_context = s.selected_note_obj().and_then(|note| {
-            s.notes
-                .note_absolute_path(note.id)
-                .map(|path| (s.notes.notes_root().to_path_buf(), path))
+            s.service()
+                .with_notes(|v| {
+                    Ok(v.note_absolute_path(note.id)
+                        .map(|path| (v.notes_root().to_path_buf(), path)))
+                })
+                .ok()
+                .flatten()
         });
         let preview_image_cache = s.image_cache.clone();
         let preview_drawings = s.drawings.clone();
@@ -25047,7 +25048,7 @@ fn note_detail(s: &State) -> El {
         .center_y()
         .gap(7.0);
     for (tag_index, tag_id) in note.tags.iter().enumerate() {
-        let Some(tag) = s.notes.tags().iter().find(|tag| tag.id == *tag_id) else {
+        let Some(tag) = s.notes_snap.tags().iter().find(|tag| tag.id == *tag_id) else {
             continue;
         };
         let tag_id = *tag_id;
@@ -26040,7 +26041,7 @@ fn http_request_sidebar_row(s: &State, request: &HttpRequest, depth: f32) -> El 
                     Some("favorite") => s.toggle_http_favorite(id),
                     Some("reveal") => s.reveal_http_request_in_file_manager(id),
                     Some("copy-request") => {
-                        if let Some(request) = s.http.request(id) {
+                        if let Some(request) = s.http_snap.request(id) {
                             let variables = s.active_http_preview_variables();
                             let url =
                                 scripta_core::interpolate_http_variables(&request.url, &variables);
@@ -26073,7 +26074,7 @@ fn http_request_sidebar_row(s: &State, request: &HttpRequest, depth: f32) -> El 
                     Some("duplicate") => s.duplicate_http_request(id),
                     Some("restore") => s.trash_or_restore_http_request(id, false),
                     Some("delete") => {
-                        if let Err(error) = s.http.delete_request_permanently(id) {
+                        if let Err(error) = s.service().with_http(|v| v.delete_request_permanently(id)) {
                             s.status = format!("Delete failed: {error}");
                             let toast_message = s.status.clone();
                             s.toast(ToastKind::Error, toast_message);
@@ -26140,7 +26141,7 @@ fn http_request_sidebar_row(s: &State, request: &HttpRequest, depth: f32) -> El 
 
 fn http_folder_rows(s: &State, parent: Option<Id>, depth: f32) -> Vec<El> {
     let mut folders = s
-        .http
+        .http_snap
         .folders()
         .iter()
         .filter(|folder| folder.parent_id == parent)
@@ -26252,7 +26253,7 @@ fn http_folder_rows(s: &State, parent: Option<Id>, depth: f32) -> Vec<El> {
                 )
                 .child(folder_icon_el(
                     s.image_cache.as_ref(),
-                    &s.http.folder_dir(id),
+                    &s.service().with_http(|v| Ok(v.folder_dir(id))).unwrap_or_default(),
                     folder_icon_value.as_deref(),
                     13.0,
                     MC.faint,
@@ -26288,7 +26289,7 @@ fn http_folder_rows(s: &State, parent: Option<Id>, depth: f32) -> Vec<El> {
         }
         if folder.is_open == 1 {
             let mut requests = s
-                .http
+                .http_snap
                 .requests()
                 .iter()
                 .filter(|request| {
@@ -26322,7 +26323,7 @@ fn http_sidebar(s: &State) -> El {
         collection_rows = collection_rows.child(row_el);
     }
     let mut unfiled = s
-        .http
+        .http_snap
         .requests()
         .iter()
         .filter(|request| {
@@ -26350,7 +26351,7 @@ fn http_sidebar(s: &State) -> El {
     let mut environment_rows = col().key("http-environment-rows").w_full().gap(1.0);
     {
         // upstream always lists a "No environment" row above the environments
-        let active = s.http.active_environment_id().is_none();
+        let active = s.http_snap.active_environment_id().is_none();
         environment_rows = environment_rows.child(
             row()
                 .key("http-environment-none")
@@ -26370,7 +26371,7 @@ fn http_sidebar(s: &State) -> El {
                 })
                 .hover(MC.hover)
                 .on_press(|s: &mut State, _: &mut Tx| {
-                    if let Err(error) = s.http.select_environment(None) {
+                    if let Err(error) = s.service().with_http(|v| v.select_environment(None)) {
                         s.status = format!("Environment failed: {error}");
                     } else {
                         s.load_http_environment_editor();
@@ -26385,7 +26386,7 @@ fn http_sidebar(s: &State) -> El {
                 ),
         );
     }
-    if s.http.environments().is_empty() {
+    if s.http_snap.environments().is_empty() {
         environment_rows = environment_rows.child(
             text("No environments yet")
                 .font(type_::LABEL)
@@ -26394,9 +26395,9 @@ fn http_sidebar(s: &State) -> El {
                 .h(20.0),
         );
     }
-    for environment in s.http.environments() {
+    for environment in s.http_snap.environments() {
         let id = environment.id;
-        let active = s.http.active_environment_id() == Some(id);
+        let active = s.http_snap.active_environment_id() == Some(id);
         environment_rows = environment_rows.child(
             row()
                 .key(format!("http-environment-{id}"))
@@ -26416,7 +26417,7 @@ fn http_sidebar(s: &State) -> El {
                 })
                 .hover(MC.hover)
                 .on_press(move |s: &mut State, _: &mut Tx| {
-                    if let Err(error) = s.http.select_environment(Some(id)) {
+                    if let Err(error) = s.service().with_http(|v| v.select_environment(Some(id))) {
                         s.status = format!("Environment failed: {error}");
                         let toast_message = s.status.clone();
                         s.toast(ToastKind::Error, toast_message);
@@ -26532,10 +26533,10 @@ fn http_sidebar(s: &State) -> El {
                             tx.popup_menu(menu, rune::PointerPress { x, y: 30.0 }, |s: &mut State, picked, _: &mut Tx| {
                                 match picked.as_deref() {
                                     Some("new-collection") => {
-                                        match s.http.create_folder(
+                                        match s.service().with_http(|v| v.create_folder(
                                             "New collection",
                                             s.http_selected_folder,
-                                        ) {
+                                        )) {
                                             Ok(id) => s.select_http_folder(Some(id)),
                                             Err(error) => {
                                                 s.status =
@@ -26619,7 +26620,7 @@ fn http_sidebar(s: &State) -> El {
             let mut trash_rows = col().key("http-trash-rows").w_full().gap(1.0);
             if s.http_trash_open {
                 let mut deleted = s
-                    .http
+                    .http_snap
                     .requests()
                     .iter()
                     .filter(|request| request.is_deleted == 1)
@@ -27663,14 +27664,14 @@ fn http_detail(s: &State) -> El {
                                 return;
                             };
                             if let Some(request) = s.selected_http_request().cloned() {
-                                if let Err(error) = s.http.update_request(
+                                if let Err(error) = s.service().with_http(|v| v.update_request(
                                     request.id,
                                     HttpRequestPatch {
                                         method: Some(method),
                                         protocol: Some(None),
                                         ..HttpRequestPatch::default()
                                     },
-                                ) {
+                                )) {
                                     let toast_message = format!("Method update failed: {error}");
                                     s.status = toast_message.clone();
                                     s.toast(ToastKind::Error, toast_message);
@@ -28106,8 +28107,8 @@ fn http_detail(s: &State) -> El {
         }
         HttpEditorTab::Auth => http_auth_editor_panel(s),
         HttpEditorTab::Variables => {
-            let active = s.http.active_environment_id().and_then(|id| {
-                s.http
+            let active = s.http_snap.active_environment_id().and_then(|id| {
+                s.http_snap
                     .environments()
                     .iter()
                     .find(|environment| environment.id == id)
@@ -28324,7 +28325,7 @@ fn http_detail(s: &State) -> El {
                                 .color(MC.muted),
                         ),
                 );
-                for (key, value) in s.http.session_variables() {
+                for (key, value) in s.http_snap.session_variables() {
                     rows = rows.child(
                         row()
                             .key(format!("http-session-variable-{key}"))
@@ -28889,7 +28890,7 @@ fn http_detail(s: &State) -> El {
 
     let history_count = s
         .http_selected
-        .map_or(0, |selected| s.http.history_entries(selected).len());
+        .map_or(0, |selected| s.service().with_http(|v| Ok(v.history_entries(selected))).unwrap_or_default().len());
     let mut response_tabs = row()
         .key("http-response-tabs")
         .h(30.0)
@@ -29711,7 +29712,7 @@ fn http_detail(s: &State) -> El {
         }
         HttpResponseTab::History => {
             let mut rows = col().key("http-history-rows").w_full().gap(1.0);
-            let entries = s.http.history_entries(id);
+            let entries = s.service().with_http(|v| Ok(v.history_entries(id))).unwrap_or_default();
             if entries.is_empty() {
                 rows = rows.child(
                     row()
@@ -29861,7 +29862,7 @@ fn http_collection_tab_strip(s: &State) -> El {
     // extractions, and assertions carry their entry counts
     let config = s
         .http_selected_folder
-        .and_then(|id| s.http.folders().iter().find(|folder| folder.id == id))
+        .and_then(|id| s.http_snap.folders().iter().find(|folder| folder.id == id))
         .and_then(|folder| folder.collection_config.clone())
         .and_then(|value| serde_yaml::from_value::<scripta_core::HttpCollectionConfig>(value).ok());
     let _ = config;
@@ -30020,7 +30021,7 @@ fn http_collection_panel(s: &State) -> El {
         return col().key("http-collection-empty").into();
     };
     let folder = s
-        .http
+        .http_snap
         .folders()
         .iter()
         .find(|folder| folder.id == folder_id);
@@ -30033,7 +30034,7 @@ fn http_collection_panel(s: &State) -> El {
         let parent = folder_ids[cursor];
         cursor += 1;
         folder_ids.extend(
-            s.http
+            s.http_snap
                 .folders()
                 .iter()
                 .filter(|folder| folder.parent_id == Some(parent))
@@ -30041,7 +30042,7 @@ fn http_collection_panel(s: &State) -> El {
         );
     }
     let request_count = s
-        .http
+        .http_snap
         .requests()
         .iter()
         .filter(|request| {
@@ -30050,7 +30051,7 @@ fn http_collection_panel(s: &State) -> El {
         .count();
     let folder_count = folder_ids.len().saturating_sub(1);
     let method_counts = s
-        .http
+        .http_snap
         .requests()
         .iter()
         .filter(|request| {
@@ -42078,21 +42079,18 @@ fn seed_snippet(
 }
 
 fn seed_notes_demo(s: &mut State) {
-    if !s.notes.notes().is_empty() {
+    if !s.notes_snap.notes().is_empty() {
         return;
     }
     let development = s
-        .notes
-        .create_folder("Development", None)
+        .service().with_notes(|v| v.create_folder("Development", None))
         .expect("demo notes folder");
-    s.notes
-        .create_folder("Architecture", None)
+    s.service().with_notes(|v| v.create_folder("Architecture", None))
         .expect("demo notes folder");
-    let devops = s.notes.create_tag("devops").expect("demo notes tag");
-    let reference = s.notes.create_tag("reference").expect("demo notes tag");
+    let devops = s.service().with_notes(|v| v.create_tag("devops")).expect("demo notes tag");
+    let reference = s.service().with_notes(|v| v.create_tag("reference")).expect("demo notes tag");
     let rollout = s
-        .notes
-        .create_note("Release Rollout Matrix", Some(development), None)
+        .service().with_notes(|v| v.create_note("Release Rollout Matrix", Some(development), None))
         .expect("demo note");
     let content = r#"# Release Rollout Matrix
 
@@ -42129,8 +42127,7 @@ References: [massCode documentation](https://example.com/masscode-docs) and the 
 
 ![release sketch](masscode://drawing/Sketch)
 "#;
-    s.notes
-        .update_note(
+    s.service().with_notes(|v| v.update_note(
             rollout,
             NotePatch {
                 description: Some(Some("Operational release checklist".into())),
@@ -42138,7 +42135,7 @@ References: [massCode documentation](https://example.com/masscode-docs) and the 
                 tags: Some(vec![devops, reference]),
                 ..NotePatch::default()
             },
-        )
+        ))
         .expect("demo note content");
     for (name, body) in [
         (
@@ -42175,17 +42172,15 @@ References: [massCode documentation](https://example.com/masscode-docs) and the 
         ),
     ] {
         let id = s
-            .notes
-            .create_note(name, Some(development), None)
+            .service().with_notes(|v| v.create_note(name, Some(development), None))
             .expect("demo note");
-        s.notes
-            .update_note(
+        s.service().with_notes(|v| v.update_note(
                 id,
                 NotePatch {
                     content: Some(body.into()),
                     ..NotePatch::default()
                 },
-            )
+            ))
             .expect("demo note body");
     }
     s.selected_note_folder = Some(development);
@@ -42196,19 +42191,16 @@ References: [massCode documentation](https://example.com/masscode-docs) and the 
 }
 
 fn seed_http_demo(s: &mut State) {
-    if !s.http.requests().is_empty() {
+    if !s.http_snap.requests().is_empty() {
         return;
     }
     let store = s
-        .http
-        .create_folder("E-commerce store", None)
+        .service().with_http(|v| v.create_folder("E-commerce store", None))
         .expect("demo HTTP collection");
     let marketing = s
-        .http
-        .create_folder("Marketing site", None)
+        .service().with_http(|v| v.create_folder("Marketing site", None))
         .expect("demo HTTP collection");
-    s.http
-        .create_folder("Internal admin", None)
+    s.service().with_http(|v| v.create_folder("Internal admin", None))
         .expect("demo HTTP collection");
     let mut variables = std::collections::BTreeMap::new();
     variables.insert(
@@ -42221,8 +42213,7 @@ fn seed_http_demo(s: &mut State) {
         std::env::var("MASSCODE_DEMO_WS_BASE")
             .unwrap_or_else(|_| "wss://echo.websocket.org".into()),
     );
-    s.http
-        .create_environment("Demo API", variables)
+    s.service().with_http(|v| v.create_environment("Demo API", variables))
         .expect("demo HTTP environment");
     s.load_http_environment_editor();
     for (folder, name, method, url, body, description) in [
@@ -42257,11 +42248,9 @@ fn seed_http_demo(s: &mut State) {
         ),
     ] {
         let id = s
-            .http
-            .create_request(name, Some(folder))
+            .service().with_http(|v| v.create_request(name, Some(folder)))
             .expect("demo HTTP request");
-        s.http
-            .update_request(
+        s.service().with_http(|v| v.update_request(
                 id,
                 HttpRequestPatch {
                     method: Some(method.into()),
@@ -42291,7 +42280,7 @@ fn seed_http_demo(s: &mut State) {
                     description: Some(description.into()),
                     ..HttpRequestPatch::default()
                 },
-            )
+            ))
             .expect("demo HTTP request patch");
         if name == "Products list" {
             // a seeded assertion keeps the demo's Assertions tab non-empty, matching
@@ -42300,24 +42289,22 @@ fn seed_http_demo(s: &mut State) {
                 "assertions:\n  - name: status ok\n    source: status\n    operator: eq\n    expected: 200\n",
             );
             if let Ok(runtime) = runtime {
-                let _ = s.http.update_request(
+                let _ = s.service().with_http(|v| v.update_request(
                     id,
                     HttpRequestPatch {
                         runtime: Some(Some(runtime)),
                         ..HttpRequestPatch::default()
                     },
-                );
+                ));
             }
             s.http_selected = Some(id);
             s.load_http_editor();
         }
     }
     let socket = s
-        .http
-        .create_request("Store events", Some(store))
+        .service().with_http(|v| v.create_request("Store events", Some(store)))
         .expect("demo websocket request");
-    s.http
-        .update_request(
+    s.service().with_http(|v| v.update_request(
             socket,
             HttpRequestPatch {
                 protocol: Some(Some("websocket".into())),
@@ -42332,12 +42319,12 @@ fn seed_http_demo(s: &mut State) {
                 description: Some("Realtime store event stream.".into()),
                 ..HttpRequestPatch::default()
             },
-        )
+        ))
         .expect("demo websocket request patch");
     // Deterministic history entry so the history dialog has content on first
     // open: written directly because record_history stamps time-based ids.
-    if let Some(first) = s.http.requests().first().map(|request| request.id) {
-        let directory = s.http.http_root().join(".history").join(first.to_string());
+    if let Some(first) = s.http_snap.requests().first().map(|request| request.id) {
+        let directory = s.service().with_http(|v| Ok(v.http_root().to_path_buf())).unwrap_or_default().join(".history").join(first.to_string());
         if std::fs::create_dir_all(&directory).is_ok() {
             let record = serde_yaml::to_string(&vec![scripta_core::HttpHistoryRecord {
                 id: 1796991866858,
@@ -42805,11 +42792,11 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
                     s.refresh_visible();
                     reloaded = true;
                 }
-                if s.notes.reload().is_ok() {
+                if s.service().with_notes(|v| v.reload()).is_ok() {
                     s.refresh_note_visible();
                     reloaded = true;
                 }
-                if s.http.reload().is_ok() {
+                if s.service().with_http(|v| v.reload()).is_ok() {
                     reloaded = true;
                 }
                 if reloaded {
@@ -43291,7 +43278,7 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         s.ensure_http_selection();
         return true;
     }
-    let current_http_environment_key = format!("{:?}", s.http.active_environment_id());
+    let current_http_environment_key = format!("{:?}", s.http_snap.active_environment_id());
     if s.http_ws_connection.is_some()
         && (s.http_ws_environment_key.as_deref() != Some(current_http_environment_key.as_str())
             || s.http_ws_vault_root.as_ref() != Some(&s.root))
@@ -43424,12 +43411,12 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         let mut history_response = response.clone();
         State::redact_http_response_snapshot(&mut history_response, &secret_values);
         let error = response.error.clone();
-        if let Err(history_error) = s.http.record_history(
+        if let Err(history_error) = s.service().with_http(|v| v.record_history(
             &history_request,
             &history_response,
             duration_ms,
             error.clone(),
-        ) {
+        )) {
             s.status = format!("History write failed: {history_error}");
             let toast_message = s.status.clone();
             s.toast(ToastKind::Error, toast_message);
@@ -43442,12 +43429,12 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         }
         if http_script_runs_succeeded(&script_runs) {
             let extracted = evaluation.values.clone();
-            s.http.commit_session_values(extracted);
+            s.service().with_http(|v| Ok(v.commit_session_values(extracted)));
             let mut writes = BTreeMap::new();
             for (_, execution) in &script_runs {
                 writes.extend(execution.variables.clone());
             }
-            s.http.commit_session_write_values(writes);
+            s.service().with_http(|v| Ok(v.commit_session_write_values(writes)));
         }
         s.record_http_console_execution(&request, &response, &final_url, duration_ms, &script_runs);
         s.http_script_results = script_runs;
@@ -43477,7 +43464,7 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         && let Some((root, environment)) = &s.http_runner_context
     {
         let context_current =
-            *root == s.root && *environment == s.http.active_environment_id();
+            *root == s.root && *environment == s.http_snap.active_environment_id();
         if !context_current && let Some(cancel) = &s.http_runner_cancel {
             cancel.store(true, Ordering::Relaxed);
         }
@@ -43509,12 +43496,12 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             history_request.url = history_url;
             let mut history_response = result.response.clone();
             State::redact_http_response_snapshot(&mut history_response, &secret_values);
-            if let Err(error) = s.http.record_history(
+            if let Err(error) = s.service().with_http(|v| v.record_history(
                 &history_request,
                 &history_response,
                 result.duration_ms,
                 result.response.error.clone(),
-            ) {
+            )) {
                 s.status = format!("Runner history write failed: {error}");
                 let toast_message = s.status.clone();
                 s.toast(ToastKind::Error, toast_message);
@@ -43527,13 +43514,12 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
                 &result.script_runs,
             );
             if http_script_runs_succeeded(&result.script_runs) {
-                s.http
-                    .commit_session_values(result.evaluation.values.clone());
+                s.service().with_http(|v| Ok(v.commit_session_values(result.evaluation.values.clone())));
                 let mut writes = BTreeMap::new();
                 for (_, execution) in &result.script_runs {
                     writes.extend(execution.variables.clone());
                 }
-                s.http.commit_session_write_values(writes);
+                s.service().with_http(|v| Ok(v.commit_session_write_values(writes)));
             }
             s.http_runner_results.push(result);
         }
