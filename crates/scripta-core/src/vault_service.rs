@@ -150,11 +150,21 @@ impl VaultService {
     /// operations. Service writes are attributed exactly and never trigger
     /// the reload, so protocol writes do not pay a rescan.
     pub fn check_external(&self) {
+        // non-service writes (desktop-UI mutations today) must converge before
+        // the service's next operation, not at the next throttled walk: the
+        // throttle exists for external editors, not for writes happening inside
+        // this same process.
+        let force = {
+            match self.last_check.lock() {
+                Ok(last) => crate::writetrack::external_write_since(&self.root, *last),
+                Err(_) => false,
+            }
+        };
         {
             let Ok(mut last) = self.last_check.lock() else {
                 return;
             };
-            if last.elapsed() < Duration::from_secs(1) {
+            if !force && last.elapsed() < Duration::from_secs(1) {
                 return;
             }
             *last = Instant::now();

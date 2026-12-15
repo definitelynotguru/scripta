@@ -77,6 +77,41 @@ enum WriteRecord {
     Deleted { by_service: bool },
 }
 
+/// Recent writes that did NOT go through any service operation. The vault
+/// service watches this list to converge before its next operation rather
+/// than at the next throttled tree walk: a protocol write issued between a
+/// desktop-UI write and the once-a-second walk would otherwise build on
+/// stale memory and clobber the UI's write at the file level.
+static EXTERNAL_WRITES: OnceLock<Mutex<Vec<(PathBuf, Instant)>>> = OnceLock::new();
+
+fn external_writes() -> &'static Mutex<Vec<(PathBuf, Instant)>> {
+    EXTERNAL_WRITES.get_or_init(|| Mutex::new(Vec::new()))
+}
+
+fn note_external_write(path: &Path) {
+    if in_service() {
+        return;
+    }
+    if let Ok(mut writes) = external_writes().lock() {
+        if writes.len() > 4096 {
+            let cutoff = Instant::now() - Duration::from_secs(30);
+            writes.retain(|(_, at)| *at > cutoff);
+        }
+        writes.push((path.to_path_buf(), Instant::now()));
+    }
+}
+
+/// True when a non-service write landed under `root` since `since`.
+#[must_use]
+pub fn external_write_since(root: &Path, since: Instant) -> bool {
+    let Ok(writes) = external_writes().lock() else {
+        return false;
+    };
+    writes
+        .iter()
+        .any(|(path, at)| *at >= since && path.starts_with(root))
+}
+
 fn registry() -> &'static Mutex<HashMap<PathBuf, (WriteRecord, Instant)>> {
     static REGISTRY: OnceLock<Mutex<HashMap<PathBuf, (WriteRecord, Instant)>>> = OnceLock::new();
     REGISTRY.get_or_init(|| Mutex::new(HashMap::new()))
@@ -108,6 +143,7 @@ fn insert(path: &Path, record: WriteRecord) {
 /// stat reflects the final committed state.
 pub fn record_write(path: &Path) {
     note_service_write();
+    note_external_write(path);
     let Ok(meta) = std::fs::metadata(path) else {
         return;
     };
@@ -124,6 +160,7 @@ pub fn record_write(path: &Path) {
 /// Record a file or directory the engine just deleted.
 pub fn record_delete(path: &Path) {
     note_service_write();
+    note_external_write(path);
     insert(path, WriteRecord::Deleted { by_service: in_service() });
 }
 

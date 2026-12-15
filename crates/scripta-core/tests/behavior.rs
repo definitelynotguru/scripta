@@ -7282,3 +7282,31 @@ fn notes_and_http_snapshots_publish() {
     let again = service.notes_snapshot();
     assert!(Arc::ptr_eq(&notes_snap, &again));
 }
+
+#[test]
+fn service_converges_immediately_after_non_service_writes() {
+    let temp = tempfile::tempdir().unwrap();
+    seed_service_vault(&temp);
+    let service = scripta_core::vault_service::shared_vault_service(temp.path()).unwrap();
+    // a non-service vault instance writes, mimicking the desktop UI. The
+    // service must observe it on the very next operation, far inside the
+    // one-second tree-walk throttle window — otherwise a protocol write in
+    // that window would build on stale memory and clobber the UI write.
+    let mut ui_vault = Vault::open(temp.path()).unwrap();
+    let id = ui_vault.snippets()[0].id;
+    ui_vault
+        .update_snippet(
+            id,
+            SnippetPatch {
+                name: Some("immediate convergence".into()),
+                ..SnippetPatch::default()
+            },
+        )
+        .unwrap();
+    drop(ui_vault);
+    // no sleep: the next service access must already see it
+    let name = service
+        .with_vault(|vault| Ok(vault.snippets()[0].name.clone()))
+        .unwrap();
+    assert_eq!(name, "immediate convergence");
+}
