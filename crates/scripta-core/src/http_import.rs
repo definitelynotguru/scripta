@@ -730,9 +730,43 @@ fn parse_body(
     }
 }
 
+/// upstream `normalizeImportName` verbatim: invalid/control chars become `-`,
+/// leading dots and trailing dots/spaces are stripped, empty falls back, and
+/// Windows reserved names gain an ` item` suffix.
+fn normalize_import_name(value: &str, fallback: &str) -> String {
+    let mut name: String = value
+        .trim()
+        .chars()
+        .map(|char| {
+            if matches!(char, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*')
+                || (char as u32) <= 0x1F
+            {
+                '-'
+            } else {
+                char
+            }
+        })
+        .collect();
+    while name.starts_with('.') {
+        name = name.trim_start_matches('.').to_string();
+    }
+    while name.ends_with('.') || name.ends_with(' ') {
+        name = name.trim_end_matches(['.', ' ']).to_string();
+    }
+    let name = name.trim().to_string();
+    if name.is_empty() || name == "." || name == ".." {
+        return fallback.to_string();
+    }
+    if crate::entry_name::is_windows_reserved(&name) {
+        return format!("{name} item");
+    }
+    name
+}
+
 fn unique_folder_name(vault: &HttpVault, parent: Option<Id>, base: &str) -> String {
-    let mut name = base.to_string();
-    for suffix in 2.. {
+    let base = normalize_import_name(base, "Imported");
+    let mut name = base.clone();
+    for suffix in 1.. {
         if !vault
             .folders()
             .iter()
@@ -740,14 +774,15 @@ fn unique_folder_name(vault: &HttpVault, parent: Option<Id>, base: &str) -> Stri
         {
             return name;
         }
-        name = format!("{base} ({suffix})");
+        name = format!("{base} {suffix}");
     }
     unreachable!()
 }
 
 fn unique_request_name(vault: &HttpVault, parent: Option<Id>, base: &str) -> String {
-    let mut name = base.to_string();
-    for suffix in 2.. {
+    let base = normalize_import_name(base, "Imported request");
+    let mut name = base.clone();
+    for suffix in 1.. {
         if !vault
             .requests()
             .iter()
@@ -755,7 +790,7 @@ fn unique_request_name(vault: &HttpVault, parent: Option<Id>, base: &str) -> Str
         {
             return name;
         }
-        name = format!("{base} ({suffix})");
+        name = format!("{base} {suffix}");
     }
     unreachable!()
 }

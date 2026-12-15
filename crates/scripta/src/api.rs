@@ -1037,8 +1037,9 @@ fn unique_http_child_name(
     base: &str,
     folder: bool,
 ) -> String {
+    // upstream `withSuffix`: plain name first, then `name 1`, `name 2`, ...
     let mut name = base.to_string();
-    let mut suffix = 2u32;
+    let mut suffix = 1u32;
     loop {
         let conflict = if folder {
             vault.folders().iter().any(|item| {
@@ -1194,11 +1195,17 @@ fn apply_http_import_api(
                 .iter()
                 .find(|environment| environment.id == *environment_id)
             {
-                if real
-                    .create_environment(&environment.name, environment.variables.clone())
-                    .is_ok()
-                {
-                    environments_created += 1;
+                // upstream createUniqueEnvironment: `name 1`-style dedupe on conflict
+                let mut candidate = environment.name.clone();
+                for suffix in 1..=10_000u32 {
+                    if real
+                        .create_environment(&candidate, environment.variables.clone())
+                        .is_ok()
+                    {
+                        environments_created += 1;
+                        break;
+                    }
+                    candidate = format!("{} {suffix}", environment.name);
                 }
             }
         }
