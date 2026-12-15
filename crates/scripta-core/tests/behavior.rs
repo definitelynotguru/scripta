@@ -6089,6 +6089,18 @@ mod semantic_scoring_support {
         )
     }
 
+    #[allow(clippy::type_complexity)]
+    fn borrowed(
+        records: &[(String, String, u64, String, String, Vec<f32>)],
+    ) -> Vec<(&str, &str, u64, &str, &str, &[f32])> {
+        records
+            .iter()
+            .map(|(key, kind, id, title, text, vector)| {
+                (key.as_str(), kind.as_str(), *id, title.as_str(), text.as_str(), vector.as_slice())
+            })
+            .collect()
+    }
+
     #[test]
     fn noise_gate_scales_with_index_size() {
         let options = ScoringOptions::default();
@@ -6127,7 +6139,7 @@ mod semantic_scoring_support {
         }
         let query = vector(dim, 63, 1.0);
         let hits = rank_scored(
-            &records,
+            &borrowed(&records),
             &query,
             "unrelated noise terms",
             false,
@@ -6165,7 +6177,7 @@ mod semantic_scoring_support {
             target_vector,
         ));
         let query = vector(dim, 63, 1.0);
-        let hits = rank_scored(&records, &query, "", false, 20, &ScoringOptions::default());
+        let hits = rank_scored(&borrowed(&records), &query, "", false, 20, &ScoringOptions::default());
         assert!(!hits.is_empty(), "expected hits");
         assert_eq!(
             hits[0].title,
@@ -6186,7 +6198,7 @@ mod semantic_scoring_support {
         )];
         let query = vector(8, 1, 1.0); // orthogonal: zero meaning
         let hits = rank_scored(
-            &records,
+            &borrowed(&records),
             &query,
             "retry backoff",
             false,

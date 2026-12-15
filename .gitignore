@@ -1,3 +1,4 @@
 target/
 *.log
 dist/
+scripts/__pycache__/

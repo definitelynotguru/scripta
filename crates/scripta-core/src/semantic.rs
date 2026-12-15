@@ -494,24 +494,26 @@ impl SemanticIndex {
         query_text: &str,
         limit: usize,
     ) -> Vec<(String, String, u64, String, f32, String)> {
+        // borrow, never clone: at 2000+ documents the owned-tuple preparation
+        // copied every vector and body before scoring (measured in benchmarks)
         let records: Vec<_> = self
             .records
             .iter()
             .map(|record| {
                 (
-                    record.key.clone(),
-                    record.kind.clone(),
+                    record.key.as_str(),
+                    record.kind.as_str(),
                     record.id,
-                    record.title.clone(),
-                    record.text.clone(),
-                    record.vector.clone(),
+                    record.title.as_str(),
+                    record.text.as_str(),
+                    record.vector.as_slice(),
                 )
             })
             .collect();
         let scored = rank_scored(&records, query, query_text, false, limit * 4 + 8, &ScoringOptions::default());
         let texts: HashMap<&str, &str> = records
             .iter()
-            .map(|(key, _, _, _, text, _)| (key.as_str(), text.as_str()))
+            .map(|(key, _, _, _, text, _)| (*key, *text))
             .collect();
         // Collapse multi-chunk records: one hit per document, best chunk wins.
         let mut seen = std::collections::HashSet::new();
@@ -676,7 +678,7 @@ pub fn meaning_gate(scale_size: usize, options: &ScoringOptions) -> f32 {
 /// pin records, and weak meaning-only hits collapse to the tail unless the
 /// best one clearly separates from the runner-up.
 pub fn rank_scored(
-    records: &[(String, String, u64, String, String, Vec<f32>)],
+    records: &[(&str, &str, u64, &str, &str, &[f32])],
     query_vector: &[f32],
     query_text: &str,
     lookup: bool,
@@ -725,10 +727,10 @@ pub fn rank_scored(
         if !meaning_hit && !words_hit && name_score <= 0.0 {
             if z >= options.z_gate {
                 hits.push(ScoredHit {
-                    key: key.clone(),
-                    kind: kind.clone(),
+                    key: (*key).to_string(),
+                    kind: (*kind).to_string(),
                     id: *id,
-                    title: title.clone(),
+                    title: (*title).to_string(),
                     score: meaning_weight * z,
                     z,
                     coverage,
@@ -740,10 +742,10 @@ pub fn rank_scored(
             continue;
         }
         hits.push(ScoredHit {
-            key: key.clone(),
-            kind: kind.clone(),
+            key: (*key).to_string(),
+            kind: (*kind).to_string(),
             id: *id,
-            title: title.clone(),
+            title: (*title).to_string(),
             score: if meaning_hit { meaning_weight * z } else { 0.0 }
                 + word_weight * coverage.powf(options.power)
                 + options.name_weight * name_score,
