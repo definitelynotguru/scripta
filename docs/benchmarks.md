@@ -38,7 +38,7 @@ code-shaped text.
 | content search, no match | 100 snippets | 0.20 ms |
 | content search, matching term | 1000 snippets | 3.5 ms |
 | content search, no match | 1000 snippets | 2.2 ms |
-| semantic rank, 2000 documents | in-memory index | 18.9 ms |
+| semantic rank, 2000 documents | in-memory index | 4.8 ms (18.9 ms before borrowed ranking) |
 
 Vault scanning scales linearly at roughly 50 µs per snippet (one markdown file
 read plus parse per snippet). Search now scales linearly at roughly 3 µs per
