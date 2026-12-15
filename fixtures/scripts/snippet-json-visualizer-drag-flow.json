@@ -1,0 +1,9 @@
+[
+  {"t":0.1,"type":"tap","key":"folder-1"},
+  {"t":0.4,"type":"tap","key":"snippet-card-17"},
+  {"t":0.75,"type":"tap","key":"toggle-json-visualizer"},
+  {"t":1.1,"type":"tap","key":"json-visualizer-lock"},
+  {"t":1.4,"type":"drag","key":"json-visualizer-node-1","dx":110,"dy":70,"dur":0.3},
+  {"t":2.2,"type":"drag","key":"json-visualizer-node-1","dx":15,"dy":10,"dur":0.2},
+  {"t":2.8,"type":"mark","name":"done"}
+]

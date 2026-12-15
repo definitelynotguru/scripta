@@ -2898,6 +2898,13 @@ struct State {
     json_visualizer_zoom: f32,
     json_visualizer_pan: [f32; 2],
     json_visualizer_pan_start: [f32; 2],
+    /// upstream parity: vue-flow starts non-interactive (`setInteractive(false)`);
+    /// the lock toggle enables node dragging.
+    json_visualizer_interactive: bool,
+    /// user-dragged node world positions keyed by graph node index; applied over
+    /// the tree layout exactly like vue-flow's freeform node positions.
+    json_node_positions: std::collections::HashMap<usize, [f32; 2]>,
+    json_drag_node: Option<(usize, [f32; 2], bool)>,
     json_node_dialog: Option<String>,
     json_node_dialog_edit: TextEdit,
     code_image_open: bool,
@@ -3698,6 +3705,9 @@ impl State {
             json_visualizer_zoom: 1.0,
             json_visualizer_pan: [0.0, 0.0],
             json_visualizer_pan_start: [0.0, 0.0],
+            json_visualizer_interactive: false,
+            json_node_positions: std::collections::HashMap::new(),
+            json_drag_node: None,
             json_node_dialog: None,
             json_node_dialog_edit: TextEdit::new(""),
             code_image_open: false,
@@ -18155,13 +18165,19 @@ fn export_code_preview_html(s: &mut State, tx: &mut Tx) {
     let Some(snippet) = s.selected().cloned() else {
         return;
     };
-    let html = compose_code_preview_html(
+    let raw_html = compose_code_preview_html(
         &snippet,
         &s.editor.text,
         s.selected_fragment,
         s.code_preview_dark,
         true,
     );
+    // upstream parity: the export formats the composed document through
+    // prettier's `html` parser, falling back to the unformatted output on error.
+    let html = match scripta_core::format_code(&raw_html, "html") {
+        scripta_core::FormatOutcome::Formatted(formatted) => formatted,
+        _ => raw_html,
+    };
     let safe_name = snippet
         .name
         .chars()
@@ -18669,6 +18685,8 @@ fn editor_header(s: &State, snippet: &Snippet) -> El {
                                 }
                                 s.json_visualizer_pan = [0.0, 0.0];
                                 s.json_visualizer_zoom = 1.0;
+                                s.json_node_positions.clear();
+                                s.json_drag_node = None;
                             },
                         )
                     } else {
@@ -19095,6 +19113,12 @@ fn json_graph_node_card(node: &JsonGraphNode, index: usize, zoom: f32, pan: [f32
     let (rows, truncated) = json_node_rows(&node.value);
     let copy_value = node.value.clone();
     let copy_label = node.label.clone();
+    let node_x = node.x;
+    let node_y = node.y;
+    // upstream parity: the same gesture inspects (click without movement) and drags
+    // (with movement, once the lock toggle enables interaction), discriminated by a
+    // moved flag exactly like the notes graph node-hit rows — vue-flow suppresses the
+    // node click once the pointer travels.
     let mut card = col()
         .key(format!("json-visualizer-node-{index}"))
         .role("button")
@@ -19109,13 +19133,47 @@ fn json_graph_node_card(node: &JsonGraphNode, index: usize, zoom: f32, pan: [f32
         .radius(7.0)
         .fill(MC.list)
         .border(1.5, accent)
-        .on_press(move |s: &mut State, _: &mut Tx| {
-            match serde_json::to_string_pretty(&copy_value) {
-                Ok(json) => {
-                    s.json_node_dialog_edit.replace_text(json);
-                    s.json_node_dialog = Some(copy_label.clone());
+        .on_drag(move |s: &mut State, drag: &mut Drag, tx: &mut Tx| {
+            match drag.phase {
+                Phase::Down => {
+                    let start = s
+                        .json_node_positions
+                        .get(&index)
+                        .copied()
+                        .unwrap_or([node_x, node_y]);
+                    s.json_drag_node = Some((index, start, false));
                 }
-                Err(error) => s.status = format!("JSON node inspect failed: {error}"),
+                Phase::Move => {
+                    if s.json_visualizer_interactive
+                        && let Some((drag_index, start, _)) = s.json_drag_node
+                        && drag_index == index
+                    {
+                        let zoom = s.json_visualizer_zoom;
+                        s.json_node_positions.insert(
+                            index,
+                            [start[0] + drag.dx / zoom, start[1] + drag.dy / zoom],
+                        );
+                        s.json_drag_node = Some((index, start, true));
+                        tx.instant();
+                    }
+                }
+                Phase::Up => {
+                    let moved = s
+                        .json_drag_node
+                        .is_some_and(|(drag_index, _, moved)| drag_index == index && moved);
+                    s.json_drag_node = None;
+                    if !moved {
+                        match serde_json::to_string_pretty(&copy_value) {
+                            Ok(json) => {
+                                s.json_node_dialog_edit.replace_text(json);
+                                s.json_node_dialog = Some(copy_label.clone());
+                            }
+                            Err(error) => {
+                                s.status = format!("JSON node inspect failed: {error}")
+                            }
+                        }
+                    }
+                }
             }
         })
         .child(
@@ -19181,6 +19239,12 @@ fn json_visualizer_view(s: &State) -> El {
         Ok(value) => {
             let (mut nodes, edges) = json_graph_nodes(&value);
             layout_json_graph(&mut nodes);
+            for (index, node) in nodes.iter_mut().enumerate() {
+                if let Some(position) = s.json_node_positions.get(&index) {
+                    node.x = position[0];
+                    node.y = position[1];
+                }
+            }
             if nodes.is_empty() {
                 content = content.center().child(
                     text("Primitive JSON values do not create graph nodes")
@@ -19248,6 +19312,16 @@ fn json_visualizer_view(s: &State) -> El {
                         s.json_visualizer_pan,
                     ));
                 }
+                let lock_icon = if s.json_visualizer_interactive {
+                    &icons::LOCK_OPEN
+                } else {
+                    &icons::LOCK
+                };
+                let help_text = if s.json_visualizer_interactive {
+                    "Drag nodes to rearrange · drag background to pan · wheel to zoom"
+                } else {
+                    "Drag to pan · wheel to zoom · click a node to inspect its JSON"
+                };
                 content = content.child(surface).child(
                     row()
                         .key("json-visualizer-help")
@@ -19256,8 +19330,22 @@ fn json_visualizer_view(s: &State) -> El {
                         .py(4.0)
                         .radius(4.0)
                         .fill(MC.editor.alpha(0.9))
+                        .center_y()
+                        .gap(6.0)
+                        .child(small_icon_button(
+                            "json-visualizer-lock".into(),
+                            lock_icon,
+                            if s.json_visualizer_interactive {
+                                "Lock node positions"
+                            } else {
+                                "Unlock to drag nodes"
+                            },
+                            |s: &mut State, _: &mut Tx| {
+                                s.json_visualizer_interactive = !s.json_visualizer_interactive;
+                            },
+                        ))
                         .child(
-                            text("Drag to pan · wheel to zoom · click a node to inspect its JSON")
+                            text(help_text)
                                 .font(type_::LABEL)
                                 .color(MC.muted),
                         ),
