@@ -4078,7 +4078,7 @@ pub fn start_api_server(
                             Ok(())
                         });
                         let _ = service.with_notes(|notes| {
-                            notes.warm_search_index();
+                            let _ = notes.warm_search_index();
                             Ok(())
                         });
                     }

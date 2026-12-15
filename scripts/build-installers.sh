@@ -39,6 +39,12 @@ chmod +x "$APPDIR/AppRun"
 APPIMAGETOOL_VERSION="1.9.1"
 APPIMAGETOOL_SHA256="ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0"
 APPIMAGETOOL="$OUT/appimagetool"
+# verify even a cached copy: a tool downloaded before the pin existed (or
+# tampered with since) must not slip through the x-bit check
+if [ -x "$APPIMAGETOOL" ] && [ "$(sha256sum "$APPIMAGETOOL" | cut -d' ' -f1)" != "$APPIMAGETOOL_SHA256" ]; then
+  echo "cached appimagetool fails the pinned checksum; re-downloading"
+  rm -f "$APPIMAGETOOL"
+fi
 if [ ! -x "$APPIMAGETOOL" ]; then
   echo "downloading appimagetool ${APPIMAGETOOL_VERSION}..."
   curl -fsSL -o "$APPIMAGETOOL" \
@@ -57,7 +63,25 @@ if "$APPIMAGETOOL" --appimage-extract-and-run --version >/dev/null 2>&1; then
 else
   RUNNER=("$APPIMAGETOOL")
 fi
-ARCH=x86_64 "${RUNNER[@]}" "$APPDIR" "$OUT/Scripta-${VERSION}-x86_64.AppImage"
+# appimagetool normally downloads the type2 runtime from a rolling
+# continuous release at build time; pin those bytes as well
+RUNTIME_SHA256="617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46"
+RUNTIME="$OUT/runtime-x86_64"
+if [ -f "$RUNTIME" ] && [ "$(sha256sum "$RUNTIME" | cut -d' ' -f1)" != "$RUNTIME_SHA256" ]; then
+  rm -f "$RUNTIME"
+fi
+if [ ! -f "$RUNTIME" ]; then
+  echo "downloading pinned type2 runtime..."
+  curl -fsSL -o "$RUNTIME" \
+    "https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64"
+  actual="$(sha256sum "$RUNTIME" | cut -d' ' -f1)"
+  if [ "$actual" != "$RUNTIME_SHA256" ]; then
+    echo "type2 runtime checksum mismatch: got $actual" >&2
+    rm -f "$RUNTIME"
+    exit 1
+  fi
+fi
+ARCH=x86_64 "${RUNNER[@]}" --runtime-file "$RUNTIME" "$APPDIR" "$OUT/Scripta-${VERSION}-x86_64.AppImage"
 echo "built $OUT/Scripta-${VERSION}-x86_64.AppImage"
 
 # --- .deb -----------------------------------------------------------------
