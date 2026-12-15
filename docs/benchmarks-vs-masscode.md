@@ -1,9 +1,10 @@
 # Scripta vs massCode benchmarks
 
-Head-to-head measurement of scripta 0.6.0+ (commit `3793248`) against massCode
-6.4.0, both driving the same vault bytes. Measured 2026-12-15 on this machine
-(Linux x86_64, Xeon Platinum 8259CL, 8 logical CPUs). Every number is the
-median of 3 fresh process passes; ranges in parentheses.
+Head-to-head measurement of scripta 0.6.0+ (commit `18e6c8a`, with the shared
+VaultService) against massCode 6.4.0, both driving the same vault bytes.
+Measured 2026-12-15 on this machine (Linux x86_64, Xeon Platinum 8259CL,
+8 logical CPUs). Every number is the median of 3 fresh process passes;
+ranges in parentheses.
 
 ## Corpus and method
 
@@ -28,24 +29,32 @@ Methodology differences, honestly stated:
 
 | operation | massCode ms | scripta ms |
 | --- | ---: | ---: |
-| snippets/first-all (cold) | 570.6 (570.6–571.4) | 150.0 (149.0–159.7) |
-| snippets/repeat-all | 9.7 (9.2–10.4) | 150.7 (150.3–155.9) |
-| snippets/selective | 2.2 (2.2–2.5) | 129.8 (129.8–130.3) |
-| snippets/no-hit | 1.4 (1.4–1.5) | 129.1 (129.0–131.1) |
-| snippets/list-all | not measured | 148.0 (147.3–149.0) |
-| snippets/edit | 17.1 (17.0–18.2) | 140.9 (140.9–141.3) |
-| snippets/after-edit | 1.6 (1.4–1.8) | 130.1 (128.9–130.9) |
-| notes/first-all (cold) | 182.3 (181.9–182.3) | 45.0 (44.5–45.9) |
-| notes/repeat-all | 6.7 (6.4–9.6) | 45.0 (44.6–45.4) |
-| notes/selective | 1.5 (1.5–1.6) | 36.8 (35.9–37.2) |
-| notes/no-hit | 0.8 (0.8–0.9) | 36.0 (35.1–36.2) |
-| notes/edit | 4.6 (4.6–4.8) | 33.8 (33.7–34.6) |
-| notes/after-edit | 0.9 (0.9) | 36.3 (35.7–37.5) |
+| snippets/first-all (cold) | 570.6 (570.6–571.4) | 59.3 (59.2–60.6) |
+| snippets/repeat-all | 9.7 (9.2–10.4) | 59.0 (57.3–59.0) |
+| snippets/selective | 2.2 (2.2–2.5) | 15.0 (14.2–15.0) |
+| snippets/no-hit | 1.4 (1.4–1.5) | 13.8 (13.8–14.0) |
+| snippets/list-all | not measured | 33.4 (33.3–33.5) |
+| snippets/edit | 17.1 (17.0–18.2) | 28.5 (27.6–29.1) |
+| snippets/after-edit | 1.6 (1.4–1.8) | 13.7 (13.6–13.8) |
+| notes/first-all (cold) | 182.3 (181.9–182.3) | 11.8 (11.7–12.3) |
+| notes/repeat-all | 6.7 (6.4–9.6) | 12.8 (12.3–13.4) |
+| notes/selective | 1.5 (1.5–1.6) | 4.1 (4.1–4.2) |
+| notes/no-hit | 0.8 (0.8–0.9) | 3.7 (3.5–3.8) |
+| notes/edit | 4.6 (4.6–4.8) | 1.6 (1.4–2.0) |
+| notes/after-edit | 0.9 (0.9) | 3.3 (3.2–3.5) |
+
+These are post-VaultService numbers: the REST server holds the vaults in
+memory and serves requests from a bounded worker pool. The pre-service
+baseline, where every request rescanned the vault from disk, sat at a flat
+~150 ms (snippets) and ~45 ms (notes) on every row of this table; the
+service removed that floor entirely. Note edits now beat massCode (1.6 ms
+against 4.6 ms) because a mutation no longer pays any rediscovery cost.
 
 Cold first-all note: pass 1 of massCode measured 13.3 ms because background
 startup indexing had already finished during the library-completeness wait;
-passes 2 and 3 show the true cold cost. Scripta has no distinct cold cost:
-it pays the full scan upfront at startup and again inside every request.
+passes 2 and 3 show the true cold cost. Scripta scans the vault once in a
+background thread at startup, so its first measured operation is already
+warm; the scan cost lives inside the startup figure below.
 
 ## Where the time goes
 
@@ -60,34 +69,39 @@ rescan, not the search engine. Measured decomposition on this corpus
 | in-memory search, no-hit | 12.8 ms |
 
 massCode pays hydration+indexing once (570 ms cold) and then searches a
-prepared token index. Scripta pays the scan every request. Two conclusions
-fall out:
+prepared token index. Scripta now also pays the scan once, at startup, and
+its remaining per-operation cost is the in-memory engine work. The
+decomposition explains exactly where the remaining gap lives:
 
-1. **The shared vault service (wave 4) is worth 10–30× on every API
-   operation.** Removing the rescan floor puts scripta's API latency at the
-   in-memory cost, tens of milliseconds instead of hundreds.
-2. **massCode's token index genuinely beats substring scanning on large
-   bodies.** Even in-memory, scripta's normalization-per-query costs 39 ms
-   match-all and 12.8 ms no-hit against massCode's indexed 9.7/1.4 ms on
-   this 32 KB-body corpus. After the service lands, a derived search index
-   is the next engine upgrade (the same conclusion the architecture review
-   reached for semantic vectors).
+- scripta's match-all search on 32 KB bodies costs 39 ms of raw substring
+  scanning against massCode's indexed 9.7 ms. **massCode's token index
+  genuinely beats substring scanning on large bodies.** A derived search
+  index is the next engine upgrade (the same conclusion the architecture
+  review reached for semantic vectors).
+- On selective and no-hit queries the gap narrows because both engines
+  mostly scan candidate metadata, and on note edits scripta is ahead:
+  its write path has no index-maintenance cost.
 
 ## Startup and memory (3000-record library)
 
 | metric | massCode | scripta |
 | --- | ---: | ---: |
 | startup, main process imported | 796 ms (780–826) | — |
-| startup, library interactive | 2534 ms (2493–2582)¹ | 770 ms (766–780)² |
-| memory after library load | 623 MB (622–624)³ | 399 MB (398–399)⁴ |
+| startup, library interactive | 2534 ms (2493–2582)¹ | 1044 ms (1043–1077)² |
+| memory after library load | 623 MB (622–624)³ | 535 MB (534–536)⁴ |
 
 ¹ massCode: renderer document loaded + first code list presented,
 `code.list.state-presented` event, summed electron processes.
 ² scripta: process launch to API answering with the vault fully scanned.
 Not the same measurement point as state-presented; the UI first frame is
-concurrent. Treat as approximate.
+concurrent. Treat as approximate. The post-service figure includes the
+one-time full-vault scan the warmup thread performs before the API can
+answer truthfully; the pre-service 770 ms figure answered before any scan.
 ³ Electron main 285 + renderer 207 + GPU 64 + utility 67 MB.
-⁴ Single process.
+⁴ Single process. The post-service figure is higher than the pre-service
+399 MB because the service now keeps the full vault resident in memory:
+that is the deliberate trade that removed the 150 ms per-request rescan.
+massCode makes the same trade inside its renderer.
 
 ## Install size
 
@@ -102,17 +116,19 @@ concurrent. Treat as approximate.
 | surface | winner | margin |
 | --- | --- | --- |
 | install size | scripta | 6.3× smaller |
-| startup to interactive | scripta | ~3× faster |
-| memory footprint | scripta | ~1.6× lighter |
-| warm API search | massCode | 10–90× faster (indexed, no rescan) |
-| cold first search | scripta | 3.8× faster (scan beats hydrate+index once) |
-| edit propagation | massCode | 4–12× faster |
+| startup to interactive | scripta | ~2.4× faster |
+| memory footprint | scripta | ~1.2× lighter |
+| cold first search | scripta | 9.6× faster |
+| notes edit | scripta | 2.9× faster |
+| warm snippet search | massCode | 4–6× faster (token index) |
+| selective/no-hit search | massCode | 5–9× faster (token index) |
 
-The benchmark quantifies exactly what the architecture review predicted:
-scripta's engine is competitive or better at scan/startup/memory, and its
-entire API latency problem is the per-request rescan architecture. Wave 4's
-shared vault service is the fix, and these numbers are the baseline it will
-be measured against.
+The architecture review's first prediction is now verified in production:
+removing the per-request rescan moved every API operation into the tens of
+milliseconds or below. The remaining massCode lead is exactly the second
+prediction, the derived token index, and it is no longer entangled with
+process architecture. It is a search-engine upgrade, tracked as the next
+benchmark target.
 
 ## Reproduce
 
