@@ -990,13 +990,21 @@ impl Vault {
                     && query
                         .is_inbox
                         .is_none_or(|inbox| snippet.folder_id.is_none() == inbox)
-                    && terms.iter().all(|term| {
-                        if query.search_name_only {
-                            normalized(&snippet.name).contains(term)
+                    && {
+                        // build the normalized haystack once per snippet per query
+                        // rather than once per search term, and not at all for
+                        // unfiltered listing.
+                        if terms.is_empty() {
+                            true
                         } else {
-                            snippet_haystack(snippet).contains(term)
+                            let haystack = if query.search_name_only {
+                                normalized(&snippet.name)
+                            } else {
+                                snippet_haystack(snippet)
+                            };
+                            terms.iter().all(|term| haystack.contains(term))
                         }
-                    })
+                    }
             })
             .cloned()
             .collect::<Vec<_>>();
@@ -1550,6 +1558,12 @@ fn unique_destination(code_root: &Path, desired: &Path) -> PathBuf {
 }
 
 fn normalized(value: &str) -> String {
+    // fast path: pure-ASCII input decomposes to itself under NFD and carries no
+    // combining marks, so normalization is exactly lowercasing. This is the
+    // common case for snippet content and dominates search cost otherwise.
+    if value.is_ascii() {
+        return value.to_lowercase();
+    }
     value
         .nfd()
         .filter(|ch| !('\u{0300}'..='\u{036f}').contains(ch))
