@@ -1,118 +1,152 @@
 # Architecture
 
-## Shape
+This document describes the application as it exists today and the target
+structure the codebase is migrating toward. Sections marked "target" are not
+yet implemented; everything else is measured from the current source.
+
+## Current shape
 
 ```text
 scripta/
   crates/
-    scripta-core/   domain records + Markdown Vault engine
-    scripta/    Rune desktop application shell
-  fixtures/
-    demo-vault/      generated massCode-compatible vault fixture
+    scripta-core/   domain engine, 49 modules
+    scripta/        Rune desktop shell, REST/MCP server, integrations
+  scripts/
+    batch-verify.py strict UI regression harness
+    bench-api.py    REST/MCP latency benchmark
   docs/
-    assets/          deterministic scene snapshot + accessibility tree
+    benchmarks.md   measured performance baselines
+    parity-matrix.md feature-by-feature massCode parity state
 ```
 
-`scripta-core` is the deep module. Its public interface exposes domain operations (`create_snippet`, `update_fragment`, `trash_snippet`, `search`, `reload`) while hiding frontmatter, file placement, id allocation, state reconciliation, validation, and atomic writes.
+`scripta-core` holds the domain engine: the snippet vault (`vault.rs`,
+1,615 lines), notes (`notes.rs`), the HTTP workspace (`http.rs`, 4,595
+lines), drawings, math notebooks, semantic search, the AI provider layer,
+import/export, and the crash-safe vault relocation engine
+(`move_vault.rs`). Its public surface is domain operations: callers ask for
+`create_snippet` or `trash_note` and never touch frontmatter, file
+placement, id allocation, or atomic writes.
 
-`scripta` is intentionally thin. Rune handlers mutate `State` directly; `State` owns one `Vault` plus the visible query result, selection, search `TextEdit`, editor `TextEdit`, dirty flag, and status. There is no Electron-style renderer/main IPC split because Rune applications are single-process native Rust applications.
+`scripta` is the desktop shell. `main.rs` is 45,235 lines and holds the
+`State` struct, every Rune view, and the wiring for every feature. `api.rs`
+(4,083 lines) is the REST server, `mcp.rs` (2,647 lines) the MCP interface,
+`http_scripts.rs` the JavaScript scripting runtime glue.
 
-## Storage contract
+## Known structural problems
 
-The vault root contains massCode spaces. The implemented `code` space is:
+These are confirmed by source inspection and tracked as remediation work.
 
-```text
-<vault>/
-  code/
-    Rust/
-      .meta.yaml
-      HTTP client.md
-    .masscode/
-      state.json
-      inbox/
-        SQL index audit.md
-      trash/
+1. **The `State` struct is a god object.** Vault data, HTTP workspace
+   editors, AI conversations, semantic search state, drawing controls,
+   networking channels, and unrelated UI state live in one struct. Features
+   couple accidentally because everything can reach everything.
+2. **Vault instances are opened per consumer.** The desktop keeps its own
+   `Vault`, `NotesVault`, `HttpVault`, and `DrawingsVault`. The REST server
+   opens a fresh instance from disk on every request, which costs a measured
+   13–14 ms floor per read (see `docs/benchmarks.md`) and means concurrent
+   writers exist in one process. Atomic renames prevent torn files and
+   revision checks protect the main write paths, but the design does not
+   serialize mutations across consumers.
+3. **REST and MCP duplicate domain logic.** Roughly 6,700 lines across
+   `api.rs` and `mcp.rs` re-implement serialization, validation, revision
+   handling, and error mapping per protocol. A behavior fix in one can leave
+   the other stale.
+4. **API requests process serially on one thread.** A slow HTTP execution
+   delays unrelated operations.
+
+## Target shape
+
+### Feature states replace the god object
+
+```rust
+struct State {
+    vault: VaultState,
+    snippets: SnippetState,
+    notes: NotesState,
+    http: HttpWorkspaceState,
+    ai: AssistantState,
+    search: SearchState,
+    drawings: DrawingState,
+    math: MathState,
+    settings: SettingsState,
+    services: AppServices,
+}
 ```
 
-Compatibility invariants implemented now:
+Each feature state owns its data and transitions. Features become
+independently testable and stop reaching across each other. The two-crate
+split stays; modularity comes from internal boundaries, not new crates.
 
-- snippets are plain `.md` files;
-- folder hierarchy is real filesystem hierarchy;
-- snippet frontmatter carries `contents`, `createdAt`, `description`, `folderId`, `id`, `isDeleted`, `isFavorites`, `name`, `tags`, and `updatedAt`;
-- fragment bodies use `## Fragment: <label>` plus fenced code;
-- fences grow when content contains backtick runs;
-- folder metadata lives in `.meta.yaml`;
-- hidden metadata lives in `code/.masscode`;
-- untrashed folderless snippets live in `.masscode/inbox` and trashed snippets in `.masscode/trash`;
-- `state.json` is version 3 shaped and tracks counters, tags, folder path ids, folder UI state, and snippet index entries;
-- massCode filename validation rejects empty names, dot names, leading dots, trailing dots/spaces, forbidden characters, and reserved Windows device names;
-- file writes go through a temporary file plus rename;
-- scanning backfills missing snippet ids and preserves existing frontmatter ids.
+### One vault service owns the vaults
 
-## Data flow
+A `VaultService` in `scripta-core` owns the canonical `Vault`,
+`NotesVault`, `HttpVault`, and `DrawingsVault` instances for the process.
+Every consumer — desktop UI, REST, MCP, AI assistant — operates on the same
+instances.
 
-### Open or reload
+The borrow problem drives the design. Read methods like
+`snippet(id) -> Option<&Snippet>` cannot return references across a mutex,
+so a naive `Arc<Mutex<Vault>>` forces every read into a closure. The service
+instead uses copy-on-read snapshots:
 
-1. Read `.masscode/state.json` when present.
-2. Scan real folders and folder metadata, preserving stable ids.
-3. Scan Markdown files, parse frontmatter/body, derive inbox/folder/trash state from path, and allocate ids only when missing.
-4. Reconcile counters to at least the maximum discovered ids.
-5. Persist the normalized state index.
+- Readers clone an `Arc<VaultSnapshot>` (one atomic increment) and read
+  freely for as long as they hold it. No locks during rendering.
+- Writers hold a mutation mutex, apply the domain operation to the live
+  vault, and publish a fresh snapshot. Mutations are user-paced, so the
+  copy cost (low single-digit milliseconds at 1,000 snippets) is invisible.
+- External edits on disk fold in through the existing fingerprint watcher:
+  the service reloads and republishes, and every consumer converges on the
+  same state.
+- Relocation is a service operation: move, swap root, reopen, republish.
+  The server cannot diverge from the desktop because there is nothing to
+  diverge from — one owner exists. (Until the service lands, the server
+  resolves the shared root per request, which already prevents the
+  split-brain but not the extra scans.)
 
-This makes external edits part of the supported model instead of a cache invalidation accident.
+### Domain operations below the protocols
 
-### Edit in the UI
+REST and MCP become thin protocol adapters over shared domain operations
+exposed by the service. Validation, revision checks, serialization, and
+error taxonomy live once in the operation layer. Protocol modules keep only
+what the protocols genuinely differ on: wire formats, status codes, and the
+MCP tool schema.
 
-1. Typing updates the editor `TextEdit` immediately and marks the fragment dirty.
-2. `Ctrl/Cmd+S` or selecting another snippet/fragment saves through `Vault::update_fragment`.
-3. The vault serializes frontmatter and body, atomically replaces the backing Markdown file, updates in-memory records, and persists `state.json`.
-4. The visible list refreshes from the public `Vault::search` interface.
+### Bounded concurrency, serialized writes
 
-The current slice uses explicit saves. Debounced/background autosave is a deliberate next step; it needs a dirty-generation protocol so stale worker writes cannot overwrite newer edits.
+The request loop becomes a bounded worker pool. Reads parallelize against
+snapshots. All vault mutations funnel through the service's single mutation
+mutex regardless of which worker received the request, so write ordering is
+total and snapshots never fork.
 
-### Render
+## Migration sequence
 
-- `virtual_rows` renders only visible snippet rows.
-- Rune design tokens provide color, spacing, radius, and typography.
-- `--scene demo` seeds a deterministic small vault only when the chosen vault is empty.
-- `--snap` writes a PNG and `--tree` writes the accessibility/element tree without requiring a display server.
+Each step must compile, pass the core test suite, and keep the strict UI
+regression batch green before the next begins.
 
-## Why this boundary
+1. Introduce `VaultService` with snapshot reads and serialized writes.
+   Migrate the REST/MCP server first — small, bounded surface, immediate
+   removal of the per-request rescan floor. `docs/benchmarks.md` verifies
+   the win.
+2. Migrate desktop vault access to the service. This is the large step:
+   roughly 150 call sites move from direct instance access to snapshot
+   reads. Feature states are extracted as they are touched, starting with
+   the ones the review named.
+3. Extract the shared domain-operation layer and delete the duplicated
+   REST/MCP logic onto it.
+4. Replace the single-threaded request loop with bounded concurrency.
+5. Decompose `main.rs` into cohesive view modules along feature-state
+   lines, then `api.rs`, `mcp.rs`, and `http.rs` equivalently.
 
-The migration research points to replacing the part where the old platform violates the product promise. For massCode, user data is already local-first Markdown; that contract is good and must survive. Electron/Vue is the replaceable implementation substrate. Therefore the first deep rewrite component is not “all UI screens”; it is the vault seam plus one complete editing workflow that proves the seam can support the app.
+## Verification contract
 
-## Verification seams
-
-- Parser fixtures preserve massCode frontmatter and fragments.
-- Public `Vault` behavior tests cover write/reload, search normalization/filtering, inbox filtering, trash/restore, and external edits.
-- Headless Rune snapshots prove the app scene composes and exports accessibility structure on CI-like machines.
-- Fixture vault files can be inspected directly because the storage format is the product.
-
-## Known gaps
-
-These are real gaps, not hidden work:
-
-- no syntax-highlighted editor;
-- no automatic debounced save;
-- no UI for editing descriptions, folder names, or tag names;
-- no folder/tag creation and deletion UI;
-- no nested-folder tree expansion controls;
-- no drag-and-drop ordering;
-- no screenshot/image attachments;
-- no import/export or migration from massCode `db.json`/SQLite eras;
-- no cloud/iCloud placeholder handling;
-- no search index acceleration for large vaults;
-- no notes, math, or tools spaces;
-- no preferences, localization, themes beyond system light/dark, or custom keymap;
-- no packaged macOS/Windows/Linux installers;
-- no multiwindow/tray/deep-link integration.
-
-## Next migration sequence
-
-1. Add debounced autosave with stale-generation protection and background persistence.
-2. Add syntax highlighting and measure/fix scripted input frame spikes.
-3. Add folder/tag management and nested-folder navigation.
-4. Build a massCode fixture corpus from real exported vaults and run it as a compatibility suite.
-5. Add large-vault benchmarks: cold scan, incremental reload, query latency, typing frame time, and memory footprint.
-6. Implement import/migration tooling only after fixture parity is strong.
-7. Package signed/native application bundles after the workflow is feature-complete enough to use daily.
+- `scripts/batch-verify.py` requires each fixture's own final mark. A
+  snapshot file alone never counts as a pass.
+- Benchmarks in `docs/benchmarks.md` regenerate with `cargo bench
+  -p scripta-core --bench vault_bench` and `python3 scripts/bench-api.py`.
+  Movement beyond 20 percent must be explained in the commit that causes
+  it.
+- Vault mutations fsync payload and directory before returning. Relocation
+  is staged, checksum-verified, journaled, and resumable after a crash.
+- Supply chain: the ONNX Runtime is pinned by sha256 digest, the embedding
+  model repository by revision, and update downloads verify against the
+  release checksum manifest.
