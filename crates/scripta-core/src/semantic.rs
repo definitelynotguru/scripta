@@ -235,7 +235,15 @@ impl FastEmbedder {
             .with_cache_dir(cache_dir.to_path_buf())
             .build()
             .map_err(|error| format!("could not init HF hub: {error}"))?;
-        let repo = api.model("onnx-community/embeddinggemma-2-ONNX".to_string());
+        // Pinned revision: supply-chain integrity for the weights and tokenizer,
+        // same policy as the pinned ONNX Runtime digest. Bump deliberately after
+        // verifying the new revision's artifacts.
+        const MODEL_REVISION: &str = "daa72c51243991dfcaf9f9137d2c573d8f7790c0";
+        let repo = api.repo(hf_hub::Repo::with_revision(
+            "onnx-community/embeddinggemma-2-ONNX".to_string(),
+            hf_hub::RepoType::Model,
+            MODEL_REVISION.to_string(),
+        ));
         let tokenizer_path = repo
             .get("tokenizer.json")
             .map_err(|error| format!("tokenizer download failed: {error}"))?;
