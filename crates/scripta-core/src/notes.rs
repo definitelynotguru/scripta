@@ -188,6 +188,20 @@ fn note_property_date(note: &Note, key: &str) -> Option<chrono::NaiveDate> {
         .map(|date| date.date_naive())
 }
 
+/// Immutable copy-on-read snapshot of the notes vault's readable state.
+pub struct NotesSnapshot {
+    pub folders: Vec<Folder>,
+    pub notes: Vec<Note>,
+    pub tags: Vec<Tag>,
+}
+
+impl NotesSnapshot {
+    #[must_use]
+    pub fn note(&self, id: Id) -> Option<&Note> {
+        self.notes.iter().find(|note| note.id == id)
+    }
+}
+
 impl NotesVault {
     /// Open or initialize `<root>/notes`.
     ///
@@ -237,6 +251,16 @@ impl NotesVault {
     #[must_use]
     pub fn notes(&self) -> &[Note] {
         &self.notes
+    }
+
+    /// Deep-clone the readable state for copy-on-read snapshot publication.
+    #[must_use]
+    pub fn snapshot(&self) -> NotesSnapshot {
+        NotesSnapshot {
+            folders: self.folders.clone(),
+            notes: self.notes.clone(),
+            tags: self.tags.clone(),
+        }
     }
 
     #[must_use]

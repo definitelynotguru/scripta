@@ -1749,6 +1749,22 @@ pub struct HttpVault {
     session_environment_id: Option<Id>,
 }
 
+/// Immutable copy-on-read snapshot of the HTTP vault's readable state.
+pub struct HttpSnapshot {
+    pub folders: Vec<HttpFolder>,
+    pub requests: Vec<HttpRequest>,
+    pub environments: Vec<HttpEnvironment>,
+    pub active_environment_id: Option<Id>,
+    pub session_variables: std::collections::BTreeMap<String, String>,
+}
+
+impl HttpSnapshot {
+    #[must_use]
+    pub fn request(&self, id: Id) -> Option<&HttpRequest> {
+        self.requests.iter().find(|request| request.id == id)
+    }
+}
+
 impl HttpVault {
     /// Open or initialize `<root>/http`.
     ///
@@ -1802,6 +1818,18 @@ impl HttpVault {
     #[must_use]
     pub fn requests(&self) -> &[HttpRequest] {
         &self.requests
+    }
+
+    /// Deep-clone the readable state for copy-on-read snapshot publication.
+    #[must_use]
+    pub fn snapshot(&self) -> HttpSnapshot {
+        HttpSnapshot {
+            folders: self.folders.clone(),
+            requests: self.requests.clone(),
+            environments: self.environments.clone(),
+            active_environment_id: self.active_environment_id,
+            session_variables: self.session_variables.clone(),
+        }
     }
     #[must_use]
     pub fn environments(&self) -> &[HttpEnvironment] {

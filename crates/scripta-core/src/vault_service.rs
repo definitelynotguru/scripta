@@ -27,6 +27,9 @@ pub struct VaultService {
     drawings: Mutex<DrawingsVault>,
     baseline: Mutex<HashMap<PathBuf, (u64, u64)>>,
     last_check: Mutex<Instant>,
+    vault_snap: Mutex<(u64, Arc<crate::vault::VaultSnapshot>)>,
+    notes_snap: Mutex<(u64, Arc<crate::notes::NotesSnapshot>)>,
+    http_snap: Mutex<(u64, Arc<crate::http::HttpSnapshot>)>,
 }
 
 impl VaultService {
@@ -42,6 +45,23 @@ impl VaultService {
             drawings: Mutex::new(DrawingsVault::open(root)?),
             baseline: Mutex::new(HashMap::new()),
             last_check: Mutex::new(Instant::now()),
+            vault_snap: Mutex::new((u64::MAX, Arc::new(crate::vault::VaultSnapshot {
+                folders: Vec::new(),
+                snippets: Vec::new(),
+                tags: Vec::new(),
+            }))),
+            notes_snap: Mutex::new((u64::MAX, Arc::new(crate::notes::NotesSnapshot {
+                folders: Vec::new(),
+                notes: Vec::new(),
+                tags: Vec::new(),
+            }))),
+            http_snap: Mutex::new((u64::MAX, Arc::new(crate::http::HttpSnapshot {
+                folders: Vec::new(),
+                requests: Vec::new(),
+                environments: Vec::new(),
+                active_environment_id: None,
+                session_variables: std::collections::BTreeMap::new(),
+            }))),
         };
         drop(scope);
         *service
@@ -50,6 +70,78 @@ impl VaultService {
             .map_err(|_| CoreError::InvalidInput("vault service lock poisoned".into()))? =
             vault_tree_state(root);
         Ok(service)
+    }
+
+    /// Copy-on-read snapshot of the snippet vault. The snapshot rebuilds
+    /// only when the service write epoch advanced since the cached one —
+    /// reads, frames, and repeated queries all share one `Arc` clone.
+    /// Mutations are detected exactly through the write-attribution epoch,
+    /// so no call site has to declare itself a writer.
+    pub fn vault_snapshot(&self) -> Arc<crate::vault::VaultSnapshot> {
+        self.check_external();
+        let epoch = crate::writetrack::service_write_epoch();
+        let mut cache = match self.vault_snap.lock() {
+            Ok(cache) => cache,
+            Err(_) => {
+                return Arc::new(crate::vault::VaultSnapshot {
+                    folders: Vec::new(),
+                    snippets: Vec::new(),
+                    tags: Vec::new(),
+                });
+            }
+        };
+        if cache.0 != epoch {
+            if let Ok(vault) = self.vault.lock() {
+                *cache = (epoch, Arc::new(vault.snapshot()));
+            }
+        }
+        cache.1.clone()
+    }
+
+    /// Copy-on-read snapshot of the notes vault. See [`VaultService::vault_snapshot`].
+    pub fn notes_snapshot(&self) -> Arc<crate::notes::NotesSnapshot> {
+        self.check_external();
+        let epoch = crate::writetrack::service_write_epoch();
+        let mut cache = match self.notes_snap.lock() {
+            Ok(cache) => cache,
+            Err(_) => {
+                return Arc::new(crate::notes::NotesSnapshot {
+                    folders: Vec::new(),
+                    notes: Vec::new(),
+                    tags: Vec::new(),
+                });
+            }
+        };
+        if cache.0 != epoch {
+            if let Ok(notes) = self.notes.lock() {
+                *cache = (epoch, Arc::new(notes.snapshot()));
+            }
+        }
+        cache.1.clone()
+    }
+
+    /// Copy-on-read snapshot of the HTTP vault. See [`VaultService::vault_snapshot`].
+    pub fn http_snapshot(&self) -> Arc<crate::http::HttpSnapshot> {
+        self.check_external();
+        let epoch = crate::writetrack::service_write_epoch();
+        let mut cache = match self.http_snap.lock() {
+            Ok(cache) => cache,
+            Err(_) => {
+                return Arc::new(crate::http::HttpSnapshot {
+                    folders: Vec::new(),
+                    requests: Vec::new(),
+                    environments: Vec::new(),
+                    active_environment_id: None,
+                    session_variables: std::collections::BTreeMap::new(),
+                });
+            }
+        };
+        if cache.0 != epoch {
+            if let Ok(http) = self.http.lock() {
+                *cache = (epoch, Arc::new(http.snapshot()));
+            }
+        }
+        cache.1.clone()
     }
 
     /// Reload the canonical vaults when the vault tree changed outside the
@@ -118,6 +210,9 @@ impl VaultService {
             if failed {
                 return;
             }
+            // the reload replaced memory without writing anything, so the
+            // write epoch did not move on its own; snapshots must rebuild.
+            crate::writetrack::bump_service_write_epoch();
         }
         *baseline = current;
     }

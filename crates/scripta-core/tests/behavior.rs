@@ -2,6 +2,8 @@
 
 use std::fs;
 
+use std::sync::Arc;
+
 use scripta_core::{
     FragmentPatch, Snippet, SnippetPatch, SnippetQuery, Vault, parse_snippet_markdown,
     serialize_snippet_markdown,
@@ -7235,4 +7237,48 @@ fn move_vault_rollforward_covers_partial_source_removal() {
         error.contains("partially rolled back"),
         "partial recovery must be reported honestly, got: {error}"
     );
+}
+
+#[test]
+fn vault_snapshot_reflects_mutations_and_shares_when_unchanged() {
+    let temp = tempfile::tempdir().unwrap();
+    seed_service_vault(&temp);
+    let service = scripta_core::vault_service::shared_vault_service(temp.path()).unwrap();
+    let snap1 = service.vault_snapshot();
+    assert_eq!(snap1.snippets[0].name, "original name");
+    let snap2 = service.vault_snapshot();
+    assert!(
+        Arc::ptr_eq(&snap1, &snap2),
+        "unchanged snapshots must share one Arc — no rebuild per read"
+    );
+    let id = snap1.snippets[0].id;
+    service
+        .with_vault(|vault| {
+            vault.update_snippet(
+                id,
+                SnippetPatch {
+                    name: Some("snapshot visible".into()),
+                    ..SnippetPatch::default()
+                },
+            )
+        })
+        .unwrap();
+    let snap3 = service.vault_snapshot();
+    assert!(!Arc::ptr_eq(&snap1, &snap3), "mutation must publish a fresh snapshot");
+    assert_eq!(snap3.snippets[0].name, "snapshot visible");
+    // the old snapshot is immutable and still valid for its holder
+    assert_eq!(snap1.snippets[0].name, "original name");
+}
+
+#[test]
+fn notes_and_http_snapshots_publish() {
+    let temp = tempfile::tempdir().unwrap();
+    seed_service_vault(&temp);
+    let service = scripta_core::vault_service::shared_vault_service(temp.path()).unwrap();
+    let notes_snap = service.notes_snapshot();
+    let http_snap = service.http_snapshot();
+    assert_eq!(notes_snap.notes.len(), 0);
+    assert_eq!(http_snap.requests.len(), 0);
+    let again = service.notes_snapshot();
+    assert!(Arc::ptr_eq(&notes_snap, &again));
 }

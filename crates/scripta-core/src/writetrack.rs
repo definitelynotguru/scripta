@@ -49,6 +49,29 @@ fn in_service() -> bool {
     IN_SERVICE.with(Cell::get)
 }
 
+/// Monotonic epoch of service-mediated writes. Snapshot publication compares
+/// epochs around an operation instead of trusting call sites to declare
+/// themselves mutating: any write or delete recorded inside a service scope
+/// bumps the epoch exactly once per actual write.
+static SERVICE_WRITE_EPOCH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+#[must_use]
+pub fn service_write_epoch() -> u64 {
+    SERVICE_WRITE_EPOCH.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// Force the epoch forward without a write. External-edit reloads replace
+/// vault memory without writing anything, and snapshots must still rebuild.
+pub fn bump_service_write_epoch() {
+    SERVICE_WRITE_EPOCH.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+}
+
+fn note_service_write() {
+    if in_service() {
+        SERVICE_WRITE_EPOCH.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
 enum WriteRecord {
     Written { mtime_ms: u64, len: u64, by_service: bool },
     Deleted { by_service: bool },
@@ -84,6 +107,7 @@ fn insert(path: &Path, record: WriteRecord) {
 /// Record a file the engine just wrote. Call after the rename lands so the
 /// stat reflects the final committed state.
 pub fn record_write(path: &Path) {
+    note_service_write();
     let Ok(meta) = std::fs::metadata(path) else {
         return;
     };
@@ -99,6 +123,7 @@ pub fn record_write(path: &Path) {
 
 /// Record a file or directory the engine just deleted.
 pub fn record_delete(path: &Path) {
+    note_service_write();
     insert(path, WriteRecord::Deleted { by_service: in_service() });
 }
 
