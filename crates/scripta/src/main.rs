@@ -3945,6 +3945,43 @@ impl State {
             .unwrap_or_else(|error| panic!("could not open shared vault service: {error}"))
     }
 
+    /// Service access for the snippet vault with snapshot republication:
+    /// writes through the service bump the write epoch, and any read of
+    /// snapshot state in the same tick must see them, so every funnelled
+    /// access ends by refreshing snapshots. The refresh is an epoch check —
+    /// cheap when the access did not write.
+    fn svc_vault<T>(
+        &mut self,
+        action: impl FnOnce(&mut Vault) -> scripta_core::Result<T>,
+    ) -> scripta_core::Result<T> {
+        let service = self.service();
+        let result = service.with_vault(action);
+        self.refresh_snapshots();
+        result
+    }
+
+    /// See [`State::svc_vault`].
+    fn svc_notes<T>(
+        &mut self,
+        action: impl FnOnce(&mut NotesVault) -> scripta_core::Result<T>,
+    ) -> scripta_core::Result<T> {
+        let service = self.service();
+        let result = service.with_notes(action);
+        self.refresh_snapshots();
+        result
+    }
+
+    /// See [`State::svc_vault`].
+    fn svc_http<T>(
+        &mut self,
+        action: impl FnOnce(&mut scripta_core::HttpVault) -> scripta_core::Result<T>,
+    ) -> scripta_core::Result<T> {
+        let service = self.service();
+        let result = service.with_http(action);
+        self.refresh_snapshots();
+        result
+    }
+
     /// Pull fresh copy-on-read snapshots. Cheap per frame: each snapshot is
     /// an Arc clone unless the service write epoch advanced since the last
     /// publication, in which case one deep clone rebuilds it.
@@ -3984,7 +4021,7 @@ impl State {
             query.folder_id = None;
             query.tag_id = None;
         }
-        self.visible = self.service().with_vault(|v| Ok(v.search(&query))).unwrap_or_default();
+        self.visible = self.svc_vault(|v| Ok(v.search(&query))).unwrap_or_default();
         if self
             .selected_snippet
             .is_none_or(|id| !self.visible.iter().any(|snippet| snippet.id == id))
@@ -4568,7 +4605,7 @@ impl State {
                 }
             }
         }
-        self.note_visible = self.service().with_notes(|v| Ok(v.search(&query))).unwrap_or_default();
+        self.note_visible = self.svc_notes(|v| Ok(v.search(&query))).unwrap_or_default();
         self.selected_note_ids
             .retain(|id| self.note_visible.iter().any(|note| note.id == *id));
         if self
@@ -4624,6 +4661,7 @@ impl State {
     }
 
     fn load_note_editor(&mut self) {
+        self.refresh_snapshots();
         if let Some(note) = self.selected_note_obj().cloned() {
             self.note_editor.replace_text(note.content);
             self.note_name_edit.replace_text(note.name);
@@ -4913,7 +4951,7 @@ impl State {
     fn persist_backlink_rewrites(&mut self, rewrites: BTreeMap<Id, String>) -> usize {
         let mut count = 0;
         for (id, content) in rewrites {
-            match self.service().with_notes(|v| v.update_note(
+            match self.svc_notes(|v| v.update_note(
                 id,
                 NotePatch {
                     content: Some(content),
@@ -4940,7 +4978,7 @@ impl State {
     ) -> scripta_core::Result<Id> {
         let pre_items = self.backlink_lookup_items();
         let pre_linkers = self.note_backlink_linkers();
-        let id = self.service().with_notes(|v| v.create_note(name, folder_id, tag_id))?;
+        let id = self.svc_notes(|v| v.create_note(name, folder_id, tag_id))?;
         let post_items = self.backlink_lookup_items();
         let rewrites =
             promote_bare_backlinks_after_note_create(&pre_items, &post_items, &pre_linkers, id);
@@ -4950,7 +4988,7 @@ impl State {
 
     fn update_note_with_backlinks(&mut self, id: Id, patch: NotePatch) -> scripta_core::Result<()> {
         let Some(current) = self.notes_snap.note(id).cloned() else {
-            return self.service().with_notes(|v| v.update_note(id, patch));
+            return self.svc_notes(|v| v.update_note(id, patch));
         };
         let name_changed = patch.name.as_deref().is_some_and(|name| {
             normalize_internal_link_lookup_key(name)
@@ -4960,13 +4998,13 @@ impl State {
             .folder_id
             .is_some_and(|folder_id| folder_id != current.folder_id);
         if !name_changed && !folder_changed {
-            return self.service().with_notes(|v| v.update_note(id, patch));
+            return self.svc_notes(|v| v.update_note(id, patch));
         }
         let pre_items = self.backlink_lookup_items();
         let pre_linkers = self.note_backlink_linkers();
         let previous_name = current.name.clone();
         let previous_folder_path = note_folder_path(&self.notes_snap, current.folder_id);
-        self.service().with_notes(|v| v.update_note(id, patch))?;
+        self.svc_notes(|v| v.update_note(id, patch))?;
         let Some(updated) = self.notes_snap.note(id).cloned() else {
             return Ok(());
         };
@@ -4998,7 +5036,7 @@ impl State {
             .find(|folder| folder.id == id)
             .cloned()
         else {
-            return self.service().with_notes(|v| v.update_folder(id, patch));
+            return self.svc_notes(|v| v.update_folder(id, patch));
         };
         let structural = patch
             .name
@@ -5008,11 +5046,11 @@ impl State {
                 .parent_id
                 .is_some_and(|parent_id| parent_id != current.parent_id);
         if !structural {
-            return self.service().with_notes(|v| v.update_folder(id, patch));
+            return self.svc_notes(|v| v.update_folder(id, patch));
         }
         let pre_items = self.backlink_lookup_items();
         let pre_linkers = self.note_backlink_linkers();
-        self.service().with_notes(|v| v.update_folder(id, patch))?;
+        self.svc_notes(|v| v.update_folder(id, patch))?;
         let post_items = self.backlink_lookup_items();
         let rewrites = rewrite_backlinks_after_folder_update(&pre_items, &post_items, &pre_linkers);
         self.persist_backlink_rewrites(rewrites);
@@ -5205,7 +5243,7 @@ impl State {
     }
 
     fn delete_note_folder(&mut self, id: Id) {
-        match self.service().with_notes(|v| v.delete_folder(id)) {
+        match self.svc_notes(|v| v.delete_folder(id)) {
             Ok(()) => {
                 if self.selected_note_folder == Some(id) {
                     self.selected_note_folder = None;
@@ -5234,7 +5272,7 @@ impl State {
             && icon.as_deref() != Some(previous)
         {
             scripta_core::folder_icons::remove_custom_folder_icon(
-                &self.service().with_notes(|v| Ok(v.notes_root().to_path_buf())).unwrap_or_default().join(&folder.path),
+                &self.svc_notes(|v| Ok(v.notes_root().to_path_buf())).unwrap_or_default().join(&folder.path),
             );
         }
         match self.update_note_folder_with_backlinks(
@@ -5261,10 +5299,10 @@ impl State {
             && icon.as_deref() != Some(previous)
         {
             scripta_core::folder_icons::remove_custom_folder_icon(
-                &self.service().with_vault(|v| Ok(v.code_root().to_path_buf())).unwrap_or_default().join(&folder.path),
+                &self.svc_vault(|v| Ok(v.code_root().to_path_buf())).unwrap_or_default().join(&folder.path),
             );
         }
-        match self.service().with_vault(|v| v.update_folder(
+        match self.svc_vault(|v| v.update_folder(
             id,
             FolderPatch {
                 icon: Some(icon),
@@ -5287,9 +5325,9 @@ impl State {
             && scripta_core::folder_icons::is_custom_value(previous)
             && icon.as_deref() != Some(previous)
         {
-            scripta_core::folder_icons::remove_custom_folder_icon(&self.service().with_http(|v| Ok(v.folder_dir(id))).unwrap_or_default());
+            scripta_core::folder_icons::remove_custom_folder_icon(&self.svc_http(|v| Ok(v.folder_dir(id))).unwrap_or_default());
         }
-        match self.service().with_http(|v| v.update_folder(
+        match self.svc_http(|v| v.update_folder(
             id,
             scripta_core::HttpFolderPatch {
                 icon: Some(icon),
@@ -5332,7 +5370,7 @@ impl State {
                     }
                 };
                 match scripta_core::folder_icons::write_custom_folder_icon(
-                    &s.service().with_http(|v| Ok(v.folder_dir(id))).unwrap_or_default(),
+                    &s.svc_http(|v| Ok(v.folder_dir(id))).unwrap_or_default(),
                     &bytes,
                 ) {
                     Ok(value) => s.set_http_folder_icon(id, Some(value)),
@@ -5381,7 +5419,7 @@ impl State {
                 else {
                     return;
                 };
-                let dir = s.service().with_vault(|v| Ok(v.code_root().to_path_buf())).unwrap_or_default().join(&folder.path);
+                let dir = s.svc_vault(|v| Ok(v.code_root().to_path_buf())).unwrap_or_default().join(&folder.path);
                 match scripta_core::folder_icons::write_custom_folder_icon(&dir, &bytes) {
                     Ok(value) => s.set_folder_icon(id, Some(value)),
                     Err(error) => s.status = format!("Folder icon write failed: {error}"),
@@ -5500,7 +5538,7 @@ impl State {
                 else {
                     return;
                 };
-                let dir = s.service().with_notes(|v| Ok(v.notes_root().to_path_buf())).unwrap_or_default().join(&folder.path);
+                let dir = s.svc_notes(|v| Ok(v.notes_root().to_path_buf())).unwrap_or_default().join(&folder.path);
                 match scripta_core::folder_icons::write_custom_folder_icon(&dir, &bytes) {
                     Ok(value) => s.set_note_folder_icon(id, Some(value)),
                     Err(error) => s.status = format!("Folder icon write failed: {error}"),
@@ -5662,7 +5700,7 @@ impl State {
             .map(|tag| tag.id);
         let tag_id = match existing {
             Some(id) => id,
-            None => match self.service().with_notes(|v| v.create_tag(&name)) {
+            None => match self.svc_notes(|v| v.create_tag(&name)) {
                 Ok(id) => id,
                 Err(error) => {
                     self.status = format!("Create note tag failed: {error}");
@@ -5893,7 +5931,7 @@ impl State {
                     auth: Some(first.auth.clone()),
                     ..scripta_core::HttpRequestPatch::default()
                 };
-                match self.service().with_http(|v| v.update_request(id, patch)) {
+                match self.svc_http(|v| v.update_request(id, patch)) {
                     Ok(()) => {
                         self.http_dirty = false;
                         self.http_dirty_deadline = None;
@@ -5946,7 +5984,7 @@ impl State {
         if self.selected_note.is_none() {
             return false;
         }
-        match write_notes_asset_png(&self.service().with_notes(|v| Ok(v.notes_root().to_path_buf())).unwrap_or_default(), image.png()) {
+        match write_notes_asset_png(&self.svc_notes(|v| Ok(v.notes_root().to_path_buf())).unwrap_or_default(), image.png()) {
             Ok(url) => {
                 self.note_editor.insert(&format!("![image]({url})"));
                 self.mark_note_dirty(tx);
@@ -6163,7 +6201,7 @@ impl State {
                 undone: false,
             })
             .collect::<Vec<_>>();
-        match self.service().with_notes(|v| v.cleanup_completed_tasks()) {
+        match self.svc_notes(|v| v.cleanup_completed_tasks()) {
             Ok(count) => {
                 self.task_cleanup_receipt = entries;
                 let now = app_now_ms();
@@ -6197,7 +6235,7 @@ impl State {
             return false;
         }
         let mut cleanup_failed = None;
-        let count = match self.service().with_notes(|v| v.cleanup_completed_tasks()) {
+        let count = match self.svc_notes(|v| v.cleanup_completed_tasks()) {
             Ok(count) => count,
             Err(error) => {
                 cleanup_failed = Some(error);
@@ -6264,7 +6302,7 @@ impl State {
                 conflicts += 1;
                 continue;
             }
-            let result = self.service().with_notes(|v| v.restore_note(entry.id)).and_then(|()| {
+            let result = self.svc_notes(|v| v.restore_note(entry.id)).and_then(|()| {
                 if let Some(folder) = entry.folder_id {
                     self.update_note_with_backlinks(
                         entry.id,
@@ -6300,7 +6338,7 @@ impl State {
     }
 
     fn empty_note_trash(&mut self) {
-        match self.service().with_notes(|v| v.empty_trash()) {
+        match self.svc_notes(|v| v.empty_trash()) {
             Ok(count) => {
                 self.selected_note_ids
                     .retain(|id| self.notes_snap.note(*id).is_some());
@@ -6348,9 +6386,9 @@ impl State {
         let mut failed = None;
         for id in ids {
             let result = if trash {
-                self.service().with_notes(|v| v.trash_note(*id))
+                self.svc_notes(|v| v.trash_note(*id))
             } else {
-                self.service().with_notes(|v| v.restore_note(*id))
+                self.svc_notes(|v| v.restore_note(*id))
             };
             if let Err(error) = result {
                 failed = Some(error);
@@ -6377,7 +6415,7 @@ impl State {
     fn delete_notes_permanently(&mut self, ids: &[Id]) {
         let mut failed = None;
         for id in ids {
-            if let Err(error) = self.service().with_notes(|v| v.delete_note_permanently(*id)) {
+            if let Err(error) = self.svc_notes(|v| v.delete_note_permanently(*id)) {
                 failed = Some(error);
                 break;
             }
@@ -6565,7 +6603,7 @@ impl State {
     }
 
     fn reveal_note_in_file_manager(&mut self, id: Id) {
-        let Ok(Some(path)) = self.service().with_notes(|v| Ok(v.note_absolute_path(id))) else {
+        let Ok(Some(path)) = self.svc_notes(|v| Ok(v.note_absolute_path(id))) else {
             return;
         };
         let result = if cfg!(target_os = "macos") {
@@ -6596,7 +6634,7 @@ impl State {
         else {
             return;
         };
-        let path = self.service().with_notes(|v| Ok(v.notes_root().to_path_buf())).unwrap_or_default().join(folder.path);
+        let path = self.svc_notes(|v| Ok(v.notes_root().to_path_buf())).unwrap_or_default().join(folder.path);
         let result = if cfg!(target_os = "macos") {
             Command::new("open").arg("-R").arg(&path).status()
         } else if cfg!(target_os = "windows") {
@@ -6718,7 +6756,7 @@ impl State {
         {
             return Ok(id);
         }
-        self.service().with_http(|v| v.create_folder("Inbox", None))
+        self.svc_http(|v| v.create_folder("Inbox", None))
     }
 
     fn unique_inbox_name(
@@ -6887,8 +6925,8 @@ impl State {
         let created = match target_kind {
             InternalLinkTargetKind::Note => self.create_note_with_backlinks(&name, None, None),
             InternalLinkTargetKind::Snippet => {
-                self.service().with_vault(|v| v.create_snippet(&name, None, None)).and_then(|id| {
-                    self.service().with_vault(|v| v.create_fragment(
+                self.svc_vault(|v| v.create_snippet(&name, None, None)).and_then(|id| {
+                    self.svc_vault(|v| v.create_fragment(
                         id,
                         NewFragment {
                             label: "Fragment 1".into(),
@@ -6899,7 +6937,7 @@ impl State {
                     Ok(id)
                 })
             }
-            InternalLinkTargetKind::HttpRequest => self.service().with_http(|v| v.create_request(&name, http_folder_id)),
+            InternalLinkTargetKind::HttpRequest => self.svc_http(|v| v.create_request(&name, http_folder_id)),
         };
         let id = match created {
             Ok(id) => id,
@@ -7047,6 +7085,7 @@ impl State {
     }
 
     fn load_http_editor(&mut self) {
+        self.refresh_snapshots();
         if self.http_selected.is_none() {
             self.http_selected = self
                 .http_snap
@@ -7403,7 +7442,7 @@ impl State {
         };
         let name = self.http_rename_edit.text.trim().to_string();
         let result = if is_folder {
-            self.service().with_http(|v| v.update_folder(
+            self.svc_http(|v| v.update_folder(
                     id,
                     scripta_core::HttpFolderPatch {
                         name: Some(name.clone()),
@@ -7412,7 +7451,7 @@ impl State {
                 ))
                 .map(|_| ())
         } else {
-            self.service().with_http(|v| v.update_request(
+            self.svc_http(|v| v.update_request(
                     id,
                     HttpRequestPatch {
                         name: Some(name.clone()),
@@ -7714,7 +7753,7 @@ impl State {
         );
         mapping.insert(serde_yaml::Value::String("runtime".into()), runtime);
         let value = serde_yaml::Value::Mapping(mapping);
-        match self.service().with_http(|v| v.update_folder(
+        match self.svc_http(|v| v.update_folder(
             id,
             scripta_core::HttpFolderPatch {
                 collection_config: Some(Some(value)),
@@ -8292,7 +8331,8 @@ impl State {
             let toast_message = self.status.clone();
             self.toast(ToastKind::Error, toast_message);
         }
-        self.service().with_http(|v| Ok(v.set_history_limit(self.preferences.preferences().http_history_limit)));
+        let history_limit = self.preferences.preferences().http_history_limit;
+        self.svc_http(|v| Ok(v.set_history_limit(history_limit)));
     }
 
     fn sync_note_editor_blocks(&mut self) {
@@ -9380,9 +9420,9 @@ Current vault context:
 
     fn apply_vault_doctor(&mut self) {
         let report = scripta_core::apply_vault_doctor(&self.root);
-        let _ = self.service().with_vault(|v| v.reload().map(|_| ()));
-        let _ = self.service().with_notes(|v| v.reload());
-        let _ = self.service().with_http(|v| v.reload());
+        let _ = self.svc_vault(|v| v.reload().map(|_| ()));
+        let _ = self.svc_notes(|v| v.reload());
+        let _ = self.svc_http(|v| v.reload());
         if let Ok(math) = scripta_core::MathNotebook::open(&self.root) {
             self.math = math;
             self.load_math_editor();
@@ -9403,9 +9443,9 @@ Current vault context:
     fn apply_vault_doctor_duplicate_decision(&mut self, group_id: String, keep_path: String) {
         let report =
             scripta_core::apply_vault_doctor_duplicate_decision(&self.root, &group_id, &keep_path);
-        let _ = self.service().with_vault(|v| v.reload().map(|_| ()));
-        let _ = self.service().with_notes(|v| v.reload());
-        let _ = self.service().with_http(|v| v.reload());
+        let _ = self.svc_vault(|v| v.reload().map(|_| ()));
+        let _ = self.svc_notes(|v| v.reload());
+        let _ = self.svc_http(|v| v.reload());
         self.refresh_visible();
         self.refresh_note_visible();
         self.status = format!("Kept {keep_path}; duplicate ids were reassigned");
@@ -11146,7 +11186,7 @@ Current vault context:
             .parsed
             .clone()
             .unwrap_or_else(|| scripta_core::parse_obsidian_markdown_files(&dialog.files));
-        match self.service().with_notes(|v| scripta_core::apply_obsidian_import_result(v, parsed)) {
+        match self.svc_notes(|v| scripta_core::apply_obsidian_import_result(v, parsed)) {
             Ok(summary) => {
                 if let Some(note) = summary.first_note {
                     self.selected_note_folder =
@@ -11183,7 +11223,7 @@ Current vault context:
         let parsed = dialog.parsed.clone().unwrap_or_else(|| {
             scripta_core::parse_snippet_import_files(dialog.source, &dialog.files)
         });
-        match self.service().with_vault(|vault| {
+        match self.svc_vault(|vault| {
             scripta_core::apply_snippet_import_result(vault, dialog.source, parsed)
         }) {
             Ok(summary) => {
@@ -11225,7 +11265,7 @@ Current vault context:
         let Some(dialog) = self.http_import_dialog.take() else {
             return;
         };
-        match self.service().with_http(|v| scripta_core::apply_http_import_files(v, &dialog.files)) {
+        match self.svc_http(|v| scripta_core::apply_http_import_files(v, &dialog.files)) {
             Ok(summary) => {
                 if let Some(root) = summary.root_folder {
                     self.http_selected_folder = Some(root);
@@ -11537,6 +11577,7 @@ Current vault context:
     }
 
     fn load_http_environment_editor(&mut self) {
+        self.refresh_snapshots();
         let environment = self.http_snap.active_environment_id().and_then(|id| {
             self.http_snap
                 .environments()
@@ -11663,7 +11704,7 @@ Current vault context:
         }
         let name = self.http_env_name_edit.text.trim();
         let name = (!name.is_empty()).then(|| name.to_string());
-        if let Err(error) = self.service().with_http(|v| v.update_environment(id, name, Some(variables))) {
+        if let Err(error) = self.svc_http(|v| v.update_environment(id, name, Some(variables))) {
             self.status = format!("Environment save failed: {error}");
             let toast_message = self.status.clone();
             self.toast(ToastKind::Error, toast_message);
@@ -11739,7 +11780,7 @@ Current vault context:
         } else {
             self.delete_http_secret(&key);
         }
-        match self.service().with_http(|v| v.set_environment_secret_key(id, &key, !secret)) {
+        match self.svc_http(|v| v.set_environment_secret_key(id, &key, !secret)) {
             Ok(()) => {
                 self.load_http_environment_editor();
                 self.status = if secret {
@@ -11783,7 +11824,7 @@ Current vault context:
         if self.http_selected != Some(request_id) {
             return;
         }
-        match self.service().with_http(|v| v.history_full_snapshot(&entry)) {
+        match self.svc_http(|v| v.history_full_snapshot(&entry)) {
             Ok(snapshot) => {
                 self.http_history_dialog_request_tab = false;
                 self.http_history_dialog_edit
@@ -11803,7 +11844,7 @@ Current vault context:
     }
 
     fn delete_http_environment(&mut self, id: Id) {
-        match self.service().with_http(|v| v.delete_environment(id)) {
+        match self.svc_http(|v| v.delete_environment(id)) {
             Ok(()) => {
                 self.load_http_environment_editor();
                 self.status = "Environment deleted".into();
@@ -11817,7 +11858,7 @@ Current vault context:
             .service().with_http(|v| v.create_environment("New environment", BTreeMap::new()))
         {
             Ok(id) => {
-                let _ = self.service().with_http(|v| v.select_environment(Some(id)));
+                let _ = self.svc_http(|v| v.select_environment(Some(id)));
                 self.load_http_environment_editor();
                 self.status = "Environment created".into();
             }
@@ -12149,49 +12190,61 @@ Current vault context:
             &extractions,
             &assertions,
         );
-        match self.service().with_http(|v| v.update_request(
+        let patch_name = self.http_name_edit.text.trim().to_string();
+        let patch_url = self.http_url_edit.text.trim().to_string();
+        let patch_form = self.collect_http_form_entries();
+        let patch_auth_kind = self.http_auth_kind.clone();
+        let patch_auth_token = (!self.http_auth_token_edit.text.is_empty())
+            .then(|| self.http_auth_token_edit.text.clone());
+        let patch_auth_username = (!self.http_auth_username_edit.text.is_empty())
+            .then(|| self.http_auth_username_edit.text.clone());
+        let patch_auth_password = (!self.http_auth_password_edit.text.is_empty())
+            .then(|| self.http_auth_password_edit.text.clone());
+        let patch_auth_key = (!self.http_auth_key_edit.text.is_empty())
+            .then(|| self.http_auth_key_edit.text.clone());
+        let patch_auth_value = (!self.http_auth_value_edit.text.is_empty())
+            .then(|| self.http_auth_value_edit.text.clone());
+        let patch_auth_location = (self.http_auth_kind == "apikey").then(|| {
+            if self.http_auth_location_query {
+                "query".into()
+            } else {
+                "header".into()
+            }
+        });
+        let patch_description = self.http_description_edit.text.clone();
+        let patch = HttpRequestPatch {
+            name: Some(patch_name),
+            url: Some(patch_url),
+            query: Some(query),
+            headers: Some(headers),
+            form_data: Some(patch_form),
+            auth: Some(HttpAuth {
+                kind: patch_auth_kind,
+                token: patch_auth_token,
+                username: patch_auth_username,
+                password: patch_auth_password,
+                key: patch_auth_key,
+                value: patch_auth_value,
+                location: patch_auth_location,
+            }),
+            body_type: Some(body_type.clone()),
+            body: Some(
+                if body_type == "none"
+                    || body_type == "form-urlencoded"
+                    || body_type == "multipart"
+                {
+                    None
+                } else {
+                    Some(body_text)
+                },
+            ),
+            runtime: Some(Some(runtime)),
+            description: Some(patch_description),
+            ..HttpRequestPatch::default()
+        };
+        match self.svc_http(|v| v.update_request(
             id,
-            HttpRequestPatch {
-                name: Some(self.http_name_edit.text.trim().to_string()),
-                url: Some(self.http_url_edit.text.trim().to_string()),
-                query: Some(query),
-                headers: Some(headers),
-                form_data: Some(self.collect_http_form_entries()),
-                auth: Some(HttpAuth {
-                    kind: self.http_auth_kind.clone(),
-                    token: (!self.http_auth_token_edit.text.is_empty())
-                        .then(|| self.http_auth_token_edit.text.clone()),
-                    username: (!self.http_auth_username_edit.text.is_empty())
-                        .then(|| self.http_auth_username_edit.text.clone()),
-                    password: (!self.http_auth_password_edit.text.is_empty())
-                        .then(|| self.http_auth_password_edit.text.clone()),
-                    key: (!self.http_auth_key_edit.text.is_empty())
-                        .then(|| self.http_auth_key_edit.text.clone()),
-                    value: (!self.http_auth_value_edit.text.is_empty())
-                        .then(|| self.http_auth_value_edit.text.clone()),
-                    location: (self.http_auth_kind == "apikey").then(|| {
-                        if self.http_auth_location_query {
-                            "query".into()
-                        } else {
-                            "header".into()
-                        }
-                    }),
-                }),
-                body_type: Some(body_type.clone()),
-                body: Some(
-                    if body_type == "none"
-                        || body_type == "form-urlencoded"
-                        || body_type == "multipart"
-                    {
-                        None
-                    } else {
-                        Some(body_text)
-                    },
-                ),
-                runtime: Some(Some(runtime)),
-                description: Some(self.http_description_edit.text.clone()),
-                ..HttpRequestPatch::default()
-            },
+            patch,
         )) {
             Ok(()) => {
                 self.http_dirty = false;
@@ -12216,7 +12269,7 @@ Current vault context:
         else {
             return;
         };
-        if let Err(error) = self.service().with_http(|v| v.update_folder(
+        if let Err(error) = self.svc_http(|v| v.update_folder(
             id,
             scripta_core::HttpFolderPatch {
                 is_open: Some(u8::from(folder.is_open == 0)),
@@ -12230,7 +12283,7 @@ Current vault context:
     }
 
     fn duplicate_http_request(&mut self, id: Id) {
-        match self.service().with_http(|v| v.duplicate_request(id)) {
+        match self.svc_http(|v| v.duplicate_request(id)) {
             Ok(copy) => {
                 self.select_http_request(copy);
                 self.status = "Request duplicated".into();
@@ -12240,7 +12293,7 @@ Current vault context:
     }
 
     fn delete_http_folder(&mut self, id: Id) {
-        match self.service().with_http(|v| v.delete_folder(id)) {
+        match self.svc_http(|v| v.delete_folder(id)) {
             Ok(()) => {
                 if self.http_selected_folder == Some(id) {
                     self.http_selected_folder = None;
@@ -12256,7 +12309,8 @@ Current vault context:
         let Some(request) = self.http_snap.request(id) else {
             return;
         };
-        let path = self.service().with_http(|v| Ok(v.http_root().to_path_buf())).unwrap_or_default().join(&request.path);
+        let request_path = request.path.clone();
+        let path = self.svc_http(|v| Ok(v.http_root().to_path_buf())).unwrap_or_default().join(&request_path);
         let result = if cfg!(target_os = "macos") {
             Command::new("open").arg("-R").arg(&path).status()
         } else if cfg!(target_os = "windows") {
@@ -12274,7 +12328,7 @@ Current vault context:
     }
 
     fn move_http_request_to_folder(&mut self, id: Id, folder_id: Option<Id>) {
-        if let Err(error) = self.service().with_http(|v| v.update_request(
+        if let Err(error) = self.svc_http(|v| v.update_request(
             id,
             scripta_core::HttpRequestPatch {
                 folder_id: Some(folder_id),
@@ -12305,7 +12359,7 @@ Current vault context:
             .service().with_http(|v| v.create_request("New request", self.http_selected_folder))
         {
             Ok(id) => {
-                let result = self.service().with_http(|v| v.update_request(
+                let result = self.svc_http(|v| v.update_request(
                     id,
                     HttpRequestPatch {
                         url: Some(url.clone()),
@@ -12329,7 +12383,7 @@ Current vault context:
             .service().with_http(|v| v.create_request("New WebSocket", self.http_selected_folder))
         {
             Ok(id) => {
-                let result = self.service().with_http(|v| v.update_request(
+                let result = self.svc_http(|v| v.update_request(
                     id,
                     HttpRequestPatch {
                         method: Some("GET".into()),
@@ -12368,7 +12422,7 @@ Current vault context:
                 (METHODS[index + 1].to_string(), None)
             }
         };
-        if let Err(error) = self.service().with_http(|v| v.update_request(
+        if let Err(error) = self.svc_http(|v| v.update_request(
             request.id,
             HttpRequestPatch {
                 method: Some(method),
@@ -12386,7 +12440,7 @@ Current vault context:
         let Some(request) = self.http_snap.request(id).cloned() else {
             return;
         };
-        if let Err(error) = self.service().with_http(|v| v.update_request(
+        if let Err(error) = self.svc_http(|v| v.update_request(
             id,
             HttpRequestPatch {
                 is_favorites: Some(u8::from(request.is_favorites == 0)),
@@ -12400,7 +12454,7 @@ Current vault context:
     }
 
     fn trash_or_restore_http_request(&mut self, id: Id, trash: bool) {
-        if let Err(error) = self.service().with_http(|v| v.update_request(
+        if let Err(error) = self.svc_http(|v| v.update_request(
             id,
             HttpRequestPatch {
                 is_deleted: Some(u8::from(trash)),
@@ -13903,7 +13957,7 @@ log: {log}"
                 self.select_space(Space::Code);
                 self.new_snippet();
                 if let Some(id) = self.selected_snippet {
-                    match self.service().with_vault(|v| v.update_snippet(
+                    match self.svc_vault(|v| v.update_snippet(
                         id,
                         SnippetPatch {
                             name: Some(title.clone()),
@@ -13935,7 +13989,8 @@ log: {log}"
             }
             CommandPaletteTarget::NewHttpRequestWithTitle(title) => {
                 self.select_space(Space::Http);
-                match self.service().with_http(|v| v.create_request(&title, self.http_selected_folder)) {
+                let folder = self.http_selected_folder;
+                match self.svc_http(|v| v.create_request(&title, folder)) {
                     Ok(id) => {
                         self.select_http_request(id);
                         self.status = format!("Created {title}");
@@ -13975,7 +14030,7 @@ log: {log}"
                     && let Some(environment) = self.http_snap.environments().first()
                 {
                     let id = environment.id;
-                    if let Err(error) = self.service().with_http(|v| v.select_environment(Some(id))) {
+                    if let Err(error) = self.svc_http(|v| v.select_environment(Some(id))) {
                         self.status = format!("Environment select failed: {error}");
                         let toast_message = self.status.clone();
                         self.toast(ToastKind::Error, toast_message);
@@ -13999,7 +14054,7 @@ log: {log}"
             CommandPaletteTarget::NewHttpFolder => {
                 self.select_space(Space::Http);
                 let parent = self.http_selected_folder;
-                match self.service().with_http(|v| v.create_folder("New folder", parent)) {
+                match self.svc_http(|v| v.create_folder("New folder", parent)) {
                     Ok(id) => {
                         self.select_http_folder(Some(id));
                         self.status = "Created folder".into();
@@ -14186,7 +14241,7 @@ log: {log}"
         let Some(request) = self.http_snap.request(id).cloned() else {
             return;
         };
-        let collection = match self.service().with_http(|v| v.resolve_collection(request.folder_id)) {
+        let collection = match self.svc_http(|v| v.resolve_collection(request.folder_id)) {
             Ok(collection) => collection,
             Err(error) => {
                 self.status = format!("Collection resolution failed: {error}");
@@ -14327,6 +14382,7 @@ log: {log}"
     }
 
     fn load_editor_from_selection(&mut self) {
+        self.refresh_snapshots();
         let selected = self.selected().cloned();
         if let Some(snippet) = selected {
             let fragment_index = if snippet.fragments.is_empty() {
@@ -14382,7 +14438,7 @@ log: {log}"
             self.name_edit.replace_text(snippet.name);
             return;
         }
-        match self.service().with_vault(|v| v.update_snippet(
+        match self.svc_vault(|v| v.update_snippet(
             snippet.id,
             SnippetPatch {
                 name: Some(name.clone()),
@@ -14443,7 +14499,7 @@ log: {log}"
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_else(|| "image".into());
-        match self.service().with_vault(|v| Ok(v.root().to_path_buf())).map_err(|error| error.to_string()).and_then(|root| write_shared_asset(&root, &bytes, &format!(".{extension}"))) {
+        match self.svc_vault(|v| Ok(v.root().to_path_buf())).map_err(|error| error.to_string()).and_then(|root| write_shared_asset(&root, &bytes, &format!(".{extension}"))) {
             Ok(relative) => {
                 self.editor
                     .insert(&format!("![{original_name}](./{relative})"));
@@ -14528,7 +14584,7 @@ log: {log}"
         if let Some(snippet) = self.vault_snap.snippet(snippet_id)
             && snippet.description.as_deref().unwrap_or_default() != description
         {
-            if let Err(error) = self.service().with_vault(|v| v.update_snippet(
+            if let Err(error) = self.svc_vault(|v| v.update_snippet(
                 snippet_id,
                 SnippetPatch {
                     description: if description.trim().is_empty() {
@@ -14548,7 +14604,7 @@ log: {log}"
         }
         let value = self.editor.text.clone();
         let result = if let Some(fragment_id) = self.selected_fragment {
-            self.service().with_vault(|v| v.update_fragment(
+            self.svc_vault(|v| v.update_fragment(
                 snippet_id,
                 fragment_id,
                 FragmentPatch {
@@ -14557,7 +14613,7 @@ log: {log}"
                 },
             ))
         } else {
-            self.service().with_vault(|v| v.create_fragment(
+            self.svc_vault(|v| v.create_fragment(
                     snippet_id,
                     NewFragment {
                         label: "Fragment 1".into(),
@@ -14611,24 +14667,26 @@ log: {log}"
             }
         }
         let name = format!("{base} {}", max_index + 1);
-        match self.service().with_vault(|v| v.create_snippet(&name, self.selected_folder, None)) {
+        let folder = self.selected_folder;
+        match self.svc_vault(|v| v.create_snippet(&name, folder, None)) {
             Ok(id) => {
-                let _ = self.service().with_vault(|v| v.create_fragment(
+                let language = self
+                    .selected_folder
+                    .and_then(|folder_id| {
+                        self.vault_snap
+                            .folders()
+                            .iter()
+                            .find(|folder| folder.id == folder_id)
+                    })
+                    .map_or_else(
+                        || "plain_text".into(),
+                        |folder| folder.default_language.clone(),
+                    );
+                let _ = self.svc_vault(|v| v.create_fragment(
                     id,
                     NewFragment {
                         label: "Fragment 1".into(),
-                        language: self
-                            .selected_folder
-                            .and_then(|folder_id| {
-                                self.vault_snap
-                                    .folders()
-                                    .iter()
-                                    .find(|folder| folder.id == folder_id)
-                            })
-                            .map_or_else(
-                                || "plain_text".into(),
-                                |folder| folder.default_language.clone(),
-                            ),
+                        language,
                         value: String::new(),
                     },
                 ));
@@ -14827,7 +14885,7 @@ log: {log}"
             if !is_moving && folder.order_index == order_index as u64 {
                 continue;
             }
-            match self.service().with_vault(|v| v.update_folder(
+            match self.svc_vault(|v| v.update_folder(
                 folder.id,
                 FolderPatch {
                     parent_id: is_moving.then_some(destination_parent),
@@ -14863,7 +14921,7 @@ log: {log}"
                 continue;
             };
             if snippet.is_deleted == 1 {
-                if let Err(error) = self.service().with_vault(|v| v.restore_snippet(*id)) {
+                if let Err(error) = self.svc_vault(|v| v.restore_snippet(*id)) {
                     self.status = format!("Restore failed: {error}");
                     let toast_message = self.status.clone();
                     self.toast(ToastKind::Error, toast_message);
@@ -14876,7 +14934,7 @@ log: {log}"
             } else if snippet.folder_id == folder_id {
                 continue;
             }
-            match self.service().with_vault(|v| v.update_snippet(
+            match self.svc_vault(|v| v.update_snippet(
                 *id,
                 SnippetPatch {
                     folder_id: Some(folder_id),
@@ -14910,7 +14968,7 @@ log: {log}"
             return;
         }
         for id in ids {
-            if let Err(error) = self.service().with_vault(|v| v.update_snippet(
+            if let Err(error) = self.svc_vault(|v| v.update_snippet(
                 *id,
                 SnippetPatch {
                     is_favorites: Some(favorite),
@@ -14938,9 +14996,9 @@ log: {log}"
         }
         for id in ids {
             let result = if trash {
-                self.service().with_vault(|v| v.trash_snippet(*id))
+                self.svc_vault(|v| v.trash_snippet(*id))
             } else {
-                self.service().with_vault(|v| v.restore_snippet(*id))
+                self.svc_vault(|v| v.restore_snippet(*id))
             };
             if let Err(error) = result {
                 self.status = format!("Trash operation failed: {error}");
@@ -14955,7 +15013,7 @@ log: {log}"
 
     fn delete_permanently(&mut self, ids: &[Id]) {
         for id in ids {
-            if let Err(error) = self.service().with_vault(|v| v.delete_snippet_permanently(*id)) {
+            if let Err(error) = self.svc_vault(|v| v.delete_snippet_permanently(*id)) {
                 self.status = format!("Permanent delete failed: {error}");
                 let toast_message = self.status.clone();
                 self.toast(ToastKind::Error, toast_message);
@@ -14980,7 +15038,7 @@ log: {log}"
         let number = self
             .selected()
             .map_or(1, |snippet| snippet.fragments.len() + 1);
-        match self.service().with_vault(|v| v.create_fragment(
+        match self.svc_vault(|v| v.create_fragment(
             snippet_id,
             NewFragment {
                 label: format!("Fragment {number}"),
@@ -15065,7 +15123,7 @@ log: {log}"
         };
         let label = self.fragment_label_edit.text.trim().to_string();
         let language = self.fragment_language_edit.text.trim().to_string();
-        match self.service().with_vault(|v| v.update_fragment(
+        match self.svc_vault(|v| v.update_fragment(
             snippet_id,
             fragment_id,
             FragmentPatch {
@@ -15091,7 +15149,7 @@ log: {log}"
         let Some(snippet_id) = self.selected_snippet else {
             return;
         };
-        match self.service().with_vault(|v| v.duplicate_snippet(snippet_id)) {
+        match self.svc_vault(|v| v.duplicate_snippet(snippet_id)) {
             Ok(copy_id) => {
                 self.refresh_visible();
                 self.selected_snippet = Some(copy_id);
@@ -15103,7 +15161,7 @@ log: {log}"
     }
 
     fn delete_tag(&mut self, id: Id) {
-        match self.service().with_vault(|v| v.delete_tag(id)) {
+        match self.svc_vault(|v| v.delete_tag(id)) {
             Ok(()) => {
                 if self.selected_tag == Some(id) {
                     self.selected_tag = None;
@@ -15136,7 +15194,7 @@ log: {log}"
             }
         }
         let name = format!("{base} {}", max_index + 1);
-        match self.service().with_vault(|v| v.create_folder(&name, parent_id)) {
+        match self.svc_vault(|v| v.create_folder(&name, parent_id)) {
             Ok(id) => {
                 if let Some(parent_id) = parent_id
                     && self
@@ -15145,7 +15203,7 @@ log: {log}"
                         .iter()
                         .any(|folder| folder.id == parent_id)
                 {
-                    let _ = self.service().with_vault(|v| v.update_folder(
+                    let _ = self.svc_vault(|v| v.update_folder(
                         parent_id,
                         FolderPatch {
                             is_open: Some(1),
@@ -15174,7 +15232,7 @@ log: {log}"
             self.editing_folder = None;
             return;
         }
-        match self.service().with_vault(|v| v.update_folder(
+        match self.svc_vault(|v| v.update_folder(
             id,
             FolderPatch {
                 name: Some(name.clone()),
@@ -15191,7 +15249,7 @@ log: {log}"
     }
 
     fn delete_folder(&mut self, id: Id) {
-        match self.service().with_vault(|v| v.delete_folder(id)) {
+        match self.svc_vault(|v| v.delete_folder(id)) {
             Ok(()) => {
                 if self.selected_folder == Some(id) {
                     self.selected_folder = None;
@@ -15215,7 +15273,7 @@ log: {log}"
             return;
         };
         let next = u8::from(folder.is_open == 0);
-        if let Err(error) = self.service().with_vault(|v| v.update_folder(
+        if let Err(error) = self.svc_vault(|v| v.update_folder(
             id,
             FolderPatch {
                 is_open: Some(next),
@@ -15229,7 +15287,7 @@ log: {log}"
     }
 
     fn set_folder_default_language(&mut self, id: Id, language: &str) {
-        match self.service().with_vault(|v| v.update_folder(
+        match self.svc_vault(|v| v.update_folder(
             id,
             FolderPatch {
                 default_language: Some(language.into()),
@@ -15248,7 +15306,7 @@ log: {log}"
         let Some(snippet_id) = self.selected_snippet else {
             return;
         };
-        match self.service().with_vault(|v| v.add_tag_to_snippet(snippet_id, tag_id)) {
+        match self.svc_vault(|v| v.add_tag_to_snippet(snippet_id, tag_id)) {
             Ok(()) => {
                 self.tag_edit.replace_text("");
                 self.tag_suggestions_open = false;
@@ -15282,8 +15340,8 @@ log: {log}"
         let Some(snippet_id) = self.selected_snippet else {
             return;
         };
-        match self.service().with_vault(|v| v.create_tag(&name)) {
-            Ok(tag_id) => match self.service().with_vault(|v| v.add_tag_to_snippet(snippet_id, tag_id)) {
+        match self.svc_vault(|v| v.create_tag(&name)) {
+            Ok(tag_id) => match self.svc_vault(|v| v.add_tag_to_snippet(snippet_id, tag_id)) {
                 Ok(()) => {
                     self.tag_edit.replace_text("");
                     self.tag_suggestions_open = false;
@@ -15305,7 +15363,7 @@ log: {log}"
         let Some(snippet_id) = self.selected_snippet else {
             return;
         };
-        match self.service().with_vault(|v| v.remove_tag_from_snippet(snippet_id, tag_id)) {
+        match self.svc_vault(|v| v.remove_tag_from_snippet(snippet_id, tag_id)) {
             Ok(()) => {
                 self.status = "Tag removed".into();
                 self.refresh_visible();
@@ -15325,7 +15383,7 @@ log: {log}"
         let Some(fragment_id) = self.selected_fragment else {
             return;
         };
-        match self.service().with_vault(|v| v.update_fragment(
+        match self.svc_vault(|v| v.update_fragment(
             snippet_id,
             fragment_id,
             FragmentPatch {
@@ -15364,7 +15422,7 @@ log: {log}"
         let mut reordered = ids;
         let moved = reordered.remove(from);
         reordered.insert(target, moved);
-        match self.service().with_vault(|v| v.reorder_fragments(snippet.id, &reordered)) {
+        match self.svc_vault(|v| v.reorder_fragments(snippet.id, &reordered)) {
             Ok(()) => {
                 self.status = "Fragments reordered".into();
                 self.refresh_visible();
@@ -15414,7 +15472,7 @@ log: {log}"
             self.status = "The last fragment cannot be deleted".into();
             return;
         }
-        match self.service().with_vault(|v| v.delete_fragment(snippet_id, fragment_id)) {
+        match self.svc_vault(|v| v.delete_fragment(snippet_id, fragment_id)) {
             Ok(()) => {
                 self.status = "Fragment deleted".into();
                 self.refresh_visible();
@@ -15433,9 +15491,9 @@ log: {log}"
             return;
         };
         let result = if snippet.is_deleted == 1 {
-            self.service().with_vault(|v| v.restore_snippet(snippet.id))
+            self.svc_vault(|v| v.restore_snippet(snippet.id))
         } else {
-            self.service().with_vault(|v| v.trash_snippet(snippet.id))
+            self.svc_vault(|v| v.trash_snippet(snippet.id))
         };
         match result {
             Ok(()) => {
@@ -15452,7 +15510,7 @@ log: {log}"
     }
 
     fn empty_trash(&mut self) {
-        match self.service().with_vault(|v| v.empty_trash()) {
+        match self.svc_vault(|v| v.empty_trash()) {
             Ok(()) => {
                 self.status = "Trash emptied".into();
                 self.selected_snippet = None;
@@ -15660,7 +15718,7 @@ log: {log}"
         let Some(snippet_id) = self.selected_snippet else {
             return;
         };
-        let Ok(Some(path)) = self.service().with_vault(|v| Ok(v.snippet_absolute_path(snippet_id))) else {
+        let Ok(Some(path)) = self.svc_vault(|v| Ok(v.snippet_absolute_path(snippet_id))) else {
             return;
         };
         let result = if cfg!(target_os = "macos") {
@@ -15686,7 +15744,7 @@ log: {log}"
             self.status = "Reload postponed: unsaved changes are failing to save".into();
             return;
         }
-        match self.service().with_vault(|v| v.reload().map(|_| ())) {
+        match self.svc_vault(|v| v.reload().map(|_| ())) {
             Ok(()) => {
                 self.status = "Vault reloaded".into();
                 self.refresh_visible();
@@ -19936,7 +19994,7 @@ fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32)
                 menu,
                 press,
                 move |s: &mut State, picked, tx: &mut Tx| match picked.as_deref() {
-                    Some("new-folder") => match s.service().with_notes(|v| v.create_folder("New Folder", Some(id))) {
+                    Some("new-folder") => match s.svc_notes(|v| v.create_folder("New Folder", Some(id))) {
                         Ok(child) => {
                             s.select_note_folder(child);
                             if let Some(folder) = s
@@ -20061,7 +20119,7 @@ fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32)
                                     .find(|folder| folder.id == id)
                                     .is_some_and(|folder| folder.is_open == 0),
                             );
-                            if let Err(error) = s.service().with_notes(|v| v.update_folder(
+                            if let Err(error) = s.svc_notes(|v| v.update_folder(
                                 id,
                                 FolderPatch {
                                     is_open: Some(next),
@@ -20214,17 +20272,18 @@ fn notes_sidebar(s: &State) -> El {
                                     "add-note-folder".into(),
                                     &icons::PLUS,
                                     "New folder",
-                                    |s: &mut State, _: &mut Tx| match s.service().with_notes(|v| v.create_folder(
-                                        &tr(s, "ui.folder.untitled"),
-                                        s.selected_note_folder,
-                                    )) {
-                                        Ok(id) => {
-                                            s.selected_note_folder = Some(id);
-                                            s.status = "Folder created".into();
-                                            s.refresh_note_visible();
-                                        }
-                                        Err(error) => {
-                                            s.status = format!("Create folder failed: {error}")
+                                    |s: &mut State, _: &mut Tx| {
+                                        let parent = s.selected_note_folder;
+                                        let title = tr(s, "ui.folder.untitled");
+                                        match s.svc_notes(|v| v.create_folder(&title, parent)) {
+                                            Ok(id) => {
+                                                s.selected_note_folder = Some(id);
+                                                s.status = "Folder created".into();
+                                                s.refresh_note_visible();
+                                            }
+                                            Err(error) => {
+                                                s.status = format!("Create folder failed: {error}")
+                                            }
                                         }
                                     },
                                 )),
@@ -26074,7 +26133,7 @@ fn http_request_sidebar_row(s: &State, request: &HttpRequest, depth: f32) -> El 
                     Some("duplicate") => s.duplicate_http_request(id),
                     Some("restore") => s.trash_or_restore_http_request(id, false),
                     Some("delete") => {
-                        if let Err(error) = s.service().with_http(|v| v.delete_request_permanently(id)) {
+                        if let Err(error) = s.svc_http(|v| v.delete_request_permanently(id)) {
                             s.status = format!("Delete failed: {error}");
                             let toast_message = s.status.clone();
                             s.toast(ToastKind::Error, toast_message);
@@ -26371,7 +26430,7 @@ fn http_sidebar(s: &State) -> El {
                 })
                 .hover(MC.hover)
                 .on_press(|s: &mut State, _: &mut Tx| {
-                    if let Err(error) = s.service().with_http(|v| v.select_environment(None)) {
+                    if let Err(error) = s.svc_http(|v| v.select_environment(None)) {
                         s.status = format!("Environment failed: {error}");
                     } else {
                         s.load_http_environment_editor();
@@ -26417,7 +26476,7 @@ fn http_sidebar(s: &State) -> El {
                 })
                 .hover(MC.hover)
                 .on_press(move |s: &mut State, _: &mut Tx| {
-                    if let Err(error) = s.service().with_http(|v| v.select_environment(Some(id))) {
+                    if let Err(error) = s.svc_http(|v| v.select_environment(Some(id))) {
                         s.status = format!("Environment failed: {error}");
                         let toast_message = s.status.clone();
                         s.toast(ToastKind::Error, toast_message);
@@ -26533,9 +26592,10 @@ fn http_sidebar(s: &State) -> El {
                             tx.popup_menu(menu, rune::PointerPress { x, y: 30.0 }, |s: &mut State, picked, _: &mut Tx| {
                                 match picked.as_deref() {
                                     Some("new-collection") => {
-                                        match s.service().with_http(|v| v.create_folder(
+                                        let parent = s.http_selected_folder;
+                                        match s.svc_http(|v| v.create_folder(
                                             "New collection",
-                                            s.http_selected_folder,
+                                            parent,
                                         )) {
                                             Ok(id) => s.select_http_folder(Some(id)),
                                             Err(error) => {
@@ -27664,7 +27724,7 @@ fn http_detail(s: &State) -> El {
                                 return;
                             };
                             if let Some(request) = s.selected_http_request().cloned() {
-                                if let Err(error) = s.service().with_http(|v| v.update_request(
+                                if let Err(error) = s.svc_http(|v| v.update_request(
                                     request.id,
                                     HttpRequestPatch {
                                         method: Some(method),
@@ -42066,7 +42126,7 @@ fn seed_snippet(
     let snippet = s
         .service().with_vault(|v| v.create_snippet(name, folder, tag))
         .expect("demo snippet");
-    s.service().with_vault(|v| v.create_fragment(
+    s.svc_vault(|v| v.create_fragment(
             snippet,
             NewFragment {
                 label: label.into(),
@@ -42085,10 +42145,10 @@ fn seed_notes_demo(s: &mut State) {
     let development = s
         .service().with_notes(|v| v.create_folder("Development", None))
         .expect("demo notes folder");
-    s.service().with_notes(|v| v.create_folder("Architecture", None))
+    s.svc_notes(|v| v.create_folder("Architecture", None))
         .expect("demo notes folder");
-    let devops = s.service().with_notes(|v| v.create_tag("devops")).expect("demo notes tag");
-    let reference = s.service().with_notes(|v| v.create_tag("reference")).expect("demo notes tag");
+    let devops = s.svc_notes(|v| v.create_tag("devops")).expect("demo notes tag");
+    let reference = s.svc_notes(|v| v.create_tag("reference")).expect("demo notes tag");
     let rollout = s
         .service().with_notes(|v| v.create_note("Release Rollout Matrix", Some(development), None))
         .expect("demo note");
@@ -42127,7 +42187,7 @@ References: [massCode documentation](https://example.com/masscode-docs) and the 
 
 ![release sketch](masscode://drawing/Sketch)
 "#;
-    s.service().with_notes(|v| v.update_note(
+    s.svc_notes(|v| v.update_note(
             rollout,
             NotePatch {
                 description: Some(Some("Operational release checklist".into())),
@@ -42174,7 +42234,7 @@ References: [massCode documentation](https://example.com/masscode-docs) and the 
         let id = s
             .service().with_notes(|v| v.create_note(name, Some(development), None))
             .expect("demo note");
-        s.service().with_notes(|v| v.update_note(
+        s.svc_notes(|v| v.update_note(
                 id,
                 NotePatch {
                     content: Some(body.into()),
@@ -42200,7 +42260,7 @@ fn seed_http_demo(s: &mut State) {
     let marketing = s
         .service().with_http(|v| v.create_folder("Marketing site", None))
         .expect("demo HTTP collection");
-    s.service().with_http(|v| v.create_folder("Internal admin", None))
+    s.svc_http(|v| v.create_folder("Internal admin", None))
         .expect("demo HTTP collection");
     let mut variables = std::collections::BTreeMap::new();
     variables.insert(
@@ -42213,7 +42273,7 @@ fn seed_http_demo(s: &mut State) {
         std::env::var("MASSCODE_DEMO_WS_BASE")
             .unwrap_or_else(|_| "wss://echo.websocket.org".into()),
     );
-    s.service().with_http(|v| v.create_environment("Demo API", variables))
+    s.svc_http(|v| v.create_environment("Demo API", variables))
         .expect("demo HTTP environment");
     s.load_http_environment_editor();
     for (folder, name, method, url, body, description) in [
@@ -42250,7 +42310,7 @@ fn seed_http_demo(s: &mut State) {
         let id = s
             .service().with_http(|v| v.create_request(name, Some(folder)))
             .expect("demo HTTP request");
-        s.service().with_http(|v| v.update_request(
+        s.svc_http(|v| v.update_request(
                 id,
                 HttpRequestPatch {
                     method: Some(method.into()),
@@ -42289,7 +42349,7 @@ fn seed_http_demo(s: &mut State) {
                 "assertions:\n  - name: status ok\n    source: status\n    operator: eq\n    expected: 200\n",
             );
             if let Ok(runtime) = runtime {
-                let _ = s.service().with_http(|v| v.update_request(
+                let _ = s.svc_http(|v| v.update_request(
                     id,
                     HttpRequestPatch {
                         runtime: Some(Some(runtime)),
@@ -42304,7 +42364,7 @@ fn seed_http_demo(s: &mut State) {
     let socket = s
         .service().with_http(|v| v.create_request("Store events", Some(store)))
         .expect("demo websocket request");
-    s.service().with_http(|v| v.update_request(
+    s.svc_http(|v| v.update_request(
             socket,
             HttpRequestPatch {
                 protocol: Some(Some("websocket".into())),
@@ -42324,7 +42384,7 @@ fn seed_http_demo(s: &mut State) {
     // Deterministic history entry so the history dialog has content on first
     // open: written directly because record_history stamps time-based ids.
     if let Some(first) = s.http_snap.requests().first().map(|request| request.id) {
-        let directory = s.service().with_http(|v| Ok(v.http_root().to_path_buf())).unwrap_or_default().join(".history").join(first.to_string());
+        let directory = s.svc_http(|v| Ok(v.http_root().to_path_buf())).unwrap_or_default().join(".history").join(first.to_string());
         if std::fs::create_dir_all(&directory).is_ok() {
             let record = serde_yaml::to_string(&vec![scripta_core::HttpHistoryRecord {
                 id: 1796991866858,
@@ -42461,19 +42521,19 @@ fn seed_demo(s: &mut State) {
     let typescript = s
         .service().with_vault(|v| v.create_folder("TypeScript", None))
         .expect("demo folder");
-    s.service().with_vault(|v| v.create_folder("Python", None)).expect("demo folder");
+    s.svc_vault(|v| v.create_folder("Python", None)).expect("demo folder");
     let css_html = s
         .service().with_vault(|v| v.create_folder("CSS & HTML", None))
         .expect("demo folder");
-    s.service().with_vault(|v| v.create_folder("Go", None)).expect("demo folder");
-    s.service().with_vault(|v| v.create_folder("Shell", None)).expect("demo folder");
-    s.service().with_vault(|v| v.create_folder("Blog API", None))
+    s.svc_vault(|v| v.create_folder("Go", None)).expect("demo folder");
+    s.svc_vault(|v| v.create_folder("Shell", None)).expect("demo folder");
+    s.svc_vault(|v| v.create_folder("Blog API", None))
         .expect("demo folder");
-    let api = s.service().with_vault(|v| v.create_tag("api")).expect("demo tag");
-    s.service().with_vault(|v| v.create_tag("async")).expect("demo tag");
-    s.service().with_vault(|v| v.create_tag("concurrency")).expect("demo tag");
-    s.service().with_vault(|v| v.create_tag("devops")).expect("demo tag");
-    let pattern = s.service().with_vault(|v| v.create_tag("pattern")).expect("demo tag");
+    let api = s.svc_vault(|v| v.create_tag("api")).expect("demo tag");
+    s.svc_vault(|v| v.create_tag("async")).expect("demo tag");
+    s.svc_vault(|v| v.create_tag("concurrency")).expect("demo tag");
+    s.svc_vault(|v| v.create_tag("devops")).expect("demo tag");
+    let pattern = s.svc_vault(|v| v.create_tag("pattern")).expect("demo tag");
 
     seed_snippet(
         s,
@@ -42620,7 +42680,7 @@ fn seed_demo(s: &mut State) {
         "html",
         "<section class=\"hero\">\n  <h1>Scripta</h1>\n  <p>Local-first snippets, notes, and HTTP workspaces.</p>\n  <button id=\"cta\">Get started</button>\n  <p id=\"clicks\"></p>\n</section>",
     );
-    s.service().with_vault(|v| v.create_fragment(
+    s.svc_vault(|v| v.create_fragment(
             landing,
             NewFragment {
                 label: "style.css".into(),
@@ -42629,7 +42689,7 @@ fn seed_demo(s: &mut State) {
             },
         ))
         .expect("demo css fragment");
-    s.service().with_vault(|v| v.create_fragment(
+    s.svc_vault(|v| v.create_fragment(
             landing,
             NewFragment {
                 label: "script.js".into(),
@@ -42691,7 +42751,7 @@ fn seed_demo(s: &mut State) {
             .expect("demo snippet")
             .id;
         let timestamp = demo_time(day);
-        s.service().with_vault(|v| v.set_snippet_times(id, timestamp, timestamp))
+        s.svc_vault(|v| v.set_snippet_times(id, timestamp, timestamp))
             .expect("demo timestamp");
     }
 
@@ -42788,15 +42848,15 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             let fingerprint = vault_fingerprint(&s.root);
             if s.watch_fingerprint != 0 && fingerprint != s.watch_fingerprint {
                 let mut reloaded = false;
-                if s.service().with_vault(|v| v.reload().map(|_| ())).is_ok() {
+                if s.svc_vault(|v| v.reload().map(|_| ())).is_ok() {
                     s.refresh_visible();
                     reloaded = true;
                 }
-                if s.service().with_notes(|v| v.reload()).is_ok() {
+                if s.svc_notes(|v| v.reload()).is_ok() {
                     s.refresh_note_visible();
                     reloaded = true;
                 }
-                if s.service().with_http(|v| v.reload()).is_ok() {
+                if s.svc_http(|v| v.reload()).is_ok() {
                     reloaded = true;
                 }
                 if reloaded {
@@ -42815,18 +42875,18 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     }
     if clock >= s.cloud_next_check {
         s.cloud_next_check = clock + 1.0;
-        let materialized = s.service().with_vault(|v| Ok(v.tick_cloud_downloads())).unwrap_or_default();
+        let materialized = s.svc_vault(|v| Ok(v.tick_cloud_downloads())).unwrap_or_default();
         if !materialized.is_empty() {
             // hydration produces no filesystem events on some providers, so
             // completion itself drives the rescan, exactly like upstream's
             // self-heal pass
-            if s.service().with_vault(|v| v.reload().map(|_| ())).is_ok() {
+            if s.svc_vault(|v| v.reload().map(|_| ())).is_ok() {
                 s.refresh_visible();
                 s.semantic_reindex();
                 s.status = format!("{} cloud file(s) downloaded", materialized.len());
             }
         }
-        let status = s.service().with_vault(|v| Ok(v.cloud_status())).unwrap_or_default();
+        let status = s.svc_vault(|v| Ok(v.cloud_status())).unwrap_or_default();
         let busy = status.downloading + status.queued;
         if busy != s.cloud_last_busy {
             s.cloud_last_busy = busy;
@@ -43411,7 +43471,7 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         let mut history_response = response.clone();
         State::redact_http_response_snapshot(&mut history_response, &secret_values);
         let error = response.error.clone();
-        if let Err(history_error) = s.service().with_http(|v| v.record_history(
+        if let Err(history_error) = s.svc_http(|v| v.record_history(
             &history_request,
             &history_response,
             duration_ms,
@@ -43429,12 +43489,12 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         }
         if http_script_runs_succeeded(&script_runs) {
             let extracted = evaluation.values.clone();
-            s.service().with_http(|v| Ok(v.commit_session_values(extracted)));
+            s.svc_http(|v| Ok(v.commit_session_values(extracted)));
             let mut writes = BTreeMap::new();
             for (_, execution) in &script_runs {
                 writes.extend(execution.variables.clone());
             }
-            s.service().with_http(|v| Ok(v.commit_session_write_values(writes)));
+            s.svc_http(|v| Ok(v.commit_session_write_values(writes)));
         }
         s.record_http_console_execution(&request, &response, &final_url, duration_ms, &script_runs);
         s.http_script_results = script_runs;
@@ -43496,7 +43556,7 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             history_request.url = history_url;
             let mut history_response = result.response.clone();
             State::redact_http_response_snapshot(&mut history_response, &secret_values);
-            if let Err(error) = s.service().with_http(|v| v.record_history(
+            if let Err(error) = s.svc_http(|v| v.record_history(
                 &history_request,
                 &history_response,
                 result.duration_ms,
@@ -43514,12 +43574,12 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
                 &result.script_runs,
             );
             if http_script_runs_succeeded(&result.script_runs) {
-                s.service().with_http(|v| Ok(v.commit_session_values(result.evaluation.values.clone())));
+                s.svc_http(|v| Ok(v.commit_session_values(result.evaluation.values.clone())));
                 let mut writes = BTreeMap::new();
                 for (_, execution) in &result.script_runs {
                     writes.extend(execution.variables.clone());
                 }
-                s.service().with_http(|v| Ok(v.commit_session_write_values(writes)));
+                s.svc_http(|v| Ok(v.commit_session_write_values(writes)));
             }
             s.http_runner_results.push(result);
         }
