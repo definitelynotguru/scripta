@@ -14,7 +14,7 @@ const INVALID_ENTRY_NAME_CHARS: [char; 13] = [
     '#', '<', '>', ':', '"', '/', '\\', '[', ']', '^', '|', '?', '*',
 ];
 
-fn is_windows_reserved(name: &str) -> bool {
+pub fn is_windows_reserved(name: &str) -> bool {
     // /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i
     let base = name.split('.').next().unwrap_or(name);
     let lower = base.to_ascii_lowercase();

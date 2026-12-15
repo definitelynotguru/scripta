@@ -1959,6 +1959,7 @@ impl HttpVault {
         {
             return Err(CoreError::FolderNotFound(id));
         }
+        self.assert_unique_request_name(folder_id, &name, None)?;
         let id = {
             self.counters.request_id += 1;
             self.counters.request_id
@@ -1990,6 +1991,29 @@ impl HttpVault {
         self.requests.push(request);
         self.persist()?;
         Ok(id)
+    }
+
+    /// upstream parity: `assertUniqueSiblingEntryName` — a non-deleted request
+    /// may not share its (case-insensitive) name with a sibling in the same
+    /// folder.
+    fn assert_unique_request_name(
+        &self,
+        folder_id: Option<Id>,
+        name: &str,
+        exclude: Option<Id>,
+    ) -> Result<()> {
+        let normalized = name.to_lowercase();
+        if self.requests.iter().any(|request| {
+            Some(request.id) != exclude
+                && request.is_deleted == 0
+                && request.folder_id == folder_id
+                && request.name.to_lowercase() == normalized
+        }) {
+            return Err(CoreError::NameConflict(
+                "Request with this name already exists in this folder".into(),
+            ));
+        }
+        Ok(())
     }
 
     /// Update collection metadata, physically renaming/moving its directory and
@@ -2258,6 +2282,9 @@ impl HttpVault {
             && !self.folders.iter().any(|folder| folder.id == folder_id)
         {
             return Err(CoreError::FolderNotFound(folder_id));
+        }
+        if next.is_deleted == 0 {
+            self.assert_unique_request_name(next.folder_id, &next.name, Some(id))?;
         }
         next.updated_at = now_ms();
         if next.name != current.name || next.folder_id != current.folder_id {

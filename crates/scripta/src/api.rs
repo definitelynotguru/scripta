@@ -245,6 +245,66 @@ fn validate_query(
     }
 }
 
+/// upstream parity: `validateEntryName` from the markdown storage runtime,
+/// verbatim per-kind messages. Returns the error response when invalid.
+fn validate_api_entry_name(
+    name: &str,
+    kind: &str,
+) -> Option<Response<std::io::Cursor<Vec<u8>>>> {
+    use scripta_core::entry_name::{find_invalid_entry_name_chars, is_windows_reserved};
+    let normalized = name.trim();
+    if normalized.is_empty() || normalized == "." || normalized == ".." {
+        return Some(error_response(400, format!("{kind} name is empty or invalid")));
+    }
+    if normalized.starts_with('.') {
+        return Some(error_response(400, format!("{kind} name cannot start with a dot")));
+    }
+    if !find_invalid_entry_name_chars(normalized).is_empty() {
+        return Some(error_response(400, format!("{kind} name contains invalid characters")));
+    }
+    if normalized.ends_with('.') || normalized.ends_with(' ') {
+        return Some(error_response(400, format!("{kind} name cannot end with a space or dot")));
+    }
+    if is_windows_reserved(normalized) {
+        return Some(error_response(400, format!("{kind} name is reserved on Windows")));
+    }
+    None
+}
+
+/// upstream parity: `assertNotReservedRootFolderName` — applies to the code
+/// and notes folder spaces only; http collections skip it entirely.
+fn reserved_root_folder_response(
+    parent_id: Option<u64>,
+    name: &str,
+) -> Option<Response<std::io::Cursor<Vec<u8>>>> {
+    let normalized = name.to_lowercase();
+    if normalized == ".masscode" {
+        return Some(error_response(400, "This folder name is reserved"));
+    }
+    const RESERVED_ROOT_NAMES: [&str; 7] =
+        ["inbox", "trash", "code", "math", "notes", "http", "drawings"];
+    if parent_id.is_none() && RESERVED_ROOT_NAMES.contains(&normalized.as_str()) {
+        return Some(error_response(400, "This folder name is reserved for technical folder"));
+    }
+    None
+}
+
+/// upstream parity: the REST storage-error taxonomy — name conflicts map to
+/// per-entity verbatim messages at 409, not-found variants to capitalized
+/// bare entity messages at 404, everything else falls through to the
+/// generic core mapping.
+fn storage_error_response(error: CoreError, conflict_message: &str) -> Response<std::io::Cursor<Vec<u8>>> {
+    match error {
+        CoreError::NameConflict(_) => error_response(409, conflict_message),
+        CoreError::FolderNotFound(_) => error_response(404, "Folder not found"),
+        CoreError::SnippetNotFound(_) => error_response(404, "Snippet not found"),
+        CoreError::NoteNotFound(_) => error_response(404, "Note not found"),
+        CoreError::FragmentNotFound(_) => error_response(404, "Fragment not found"),
+        CoreError::TagNotFound(_) => error_response(404, "Tag not found"),
+        other => core_error_response(other),
+    }
+}
+
 fn core_error_response(error: CoreError) -> Response<std::io::Cursor<Vec<u8>>> {
     match error {
         CoreError::NameConflict(message) => error_response(409, message),
@@ -1764,9 +1824,15 @@ fn handle_request(
                     .and_then(|value| value.as_str())
                     .unwrap_or_default();
                 let parent_id = body.get("parentId").and_then(|value| value.as_u64());
-                match with_vault(root, |vault| vault.create_folder(name, parent_id)) {
-                    Ok(id) => json_response(200, json!({ "id": id })),
-                    Err(error) => core_error_response(error),
+                if let Some(response) = validate_api_entry_name(name, "folder") {
+                    response
+                } else if let Some(response) = reserved_root_folder_response(parent_id, name) {
+                    response
+                } else {
+                    match with_vault(root, |vault| vault.create_folder(name, parent_id)) {
+                        Ok(id) => json_response(200, json!({ "id": id })),
+                        Err(error) => storage_error_response(error, "Folder with this name already exists on this level"),
+                    }
                 }
             }
             Err(response) => response,
@@ -1796,9 +1862,21 @@ fn handle_request(
                         .map(str::to_string),
                     order_index: body.get("orderIndex").and_then(|value| value.as_u64()),
                 };
-                match with_vault(root, |vault| vault.update_folder(id, patch)) {
-                    Ok(()) => json_response(200, json!({ "message": "Folder updated" })),
-                    Err(error) => core_error_response(error),
+                if let Some(invalid) = patch
+                    .name
+                    .as_deref()
+                    .and_then(|name| validate_api_entry_name(name, "folder"))
+                {
+                    invalid
+                } else if let Some(invalid) = patch.name.as_deref().and_then(|name| {
+                    reserved_root_folder_response(patch.parent_id.unwrap_or(None), name)
+                }) {
+                    invalid
+                } else {
+                    match with_vault(root, |vault| vault.update_folder(id, patch)) {
+                        Ok(()) => json_response(200, json!({ "message": "Folder updated" })),
+                        Err(error) => storage_error_response(error, "Folder with this name already exists on this level"),
+                    }
                 }
             }
             (Err(_), _) => error_response(404, "Folder not found"),
@@ -1807,7 +1885,7 @@ fn handle_request(
         ("DELETE", ["folders", id]) => match id.parse::<u64>() {
             Ok(id) => match with_vault(root, |vault| vault.delete_folder(id)) {
                 Ok(()) => json_response(200, json!({ "message": "Folder deleted" })),
-                Err(error) => core_error_response(error),
+                Err(error) => storage_error_response(error, "Folder with this name already exists on this level"),
             },
             Err(_) => error_response(404, "Folder not found"),
         },
@@ -2297,9 +2375,13 @@ fn handle_request(
                     }
                     Ok(id)
                 });
-                match result {
-                    Ok(id) => json_response(200, json!({ "id": id })),
-                    Err(error) => core_error_response(error),
+                if let Some(invalid) = validate_api_entry_name(name, "note") {
+                    invalid
+                } else {
+                    match result {
+                        Ok(id) => json_response(200, json!({ "id": id })),
+                        Err(error) => storage_error_response(error, "Note with this name already exists in this folder"),
+                    }
                 }
             }
             Err(response) => response,
@@ -2464,7 +2546,14 @@ fn handle_request(
                     content: None,
                     properties: None,
                 };
-                match with_notes_vault(root, |vault| {
+                let name_invalid = patch
+                    .name
+                    .as_deref()
+                    .and_then(|name| validate_api_entry_name(name, "note"));
+                let update_result = if name_invalid.is_some() {
+                    None
+                } else {
+                    Some(with_notes_vault(root, |vault| {
                     let current_deleted = vault
                         .note(id)
                         .ok_or(CoreError::NoteNotFound(id))?
@@ -2484,9 +2573,15 @@ fn handle_request(
                         vault.update_note(id, patch)?;
                     }
                     Ok(())
-                }) {
-                    Ok(()) => json_response(200, json!({ "message": "Note updated" })),
-                    Err(error) => core_error_response(error),
+                    }))
+                };
+                if let Some(invalid) = name_invalid {
+                    invalid
+                } else {
+                    match update_result.expect("update result present when name valid") {
+                        Ok(()) => json_response(200, json!({ "message": "Note updated" })),
+                        Err(error) => storage_error_response(error, "Note with this name already exists in this folder"),
+                    }
                 }
             }
             (Err(_), _) => error_response(404, "Note not found"),
@@ -2535,9 +2630,15 @@ fn handle_request(
                     .and_then(|value| value.as_str())
                     .unwrap_or_default();
                 let parent_id = body.get("parentId").and_then(|value| value.as_u64());
-                match with_notes_vault(root, |vault| vault.create_folder(name, parent_id)) {
-                    Ok(id) => json_response(200, json!({ "id": id })),
-                    Err(error) => core_error_response(error),
+                if let Some(invalid) = validate_api_entry_name(name, "folder") {
+                    invalid
+                } else if let Some(invalid) = reserved_root_folder_response(parent_id, name) {
+                    invalid
+                } else {
+                    match with_notes_vault(root, |vault| vault.create_folder(name, parent_id)) {
+                        Ok(id) => json_response(200, json!({ "id": id })),
+                        Err(error) => storage_error_response(error, "Folder with this name already exists on this level"),
+                    }
                 }
             }
             Err(response) => response,
@@ -2565,9 +2666,21 @@ fn handle_request(
                         default_language: None,
                         order_index: body.get("orderIndex").and_then(|value| value.as_u64()),
                     };
-                    match with_notes_vault(root, |vault| vault.update_folder(id, patch)) {
-                        Ok(()) => json_response(200, json!({ "message": "Folder updated" })),
-                        Err(error) => core_error_response(error),
+                    if let Some(invalid) = patch
+                        .name
+                        .as_deref()
+                        .and_then(|name| validate_api_entry_name(name, "folder"))
+                    {
+                        invalid
+                    } else if let Some(invalid) = patch.name.as_deref().and_then(|name| {
+                        reserved_root_folder_response(patch.parent_id.unwrap_or(None), name)
+                    }) {
+                        invalid
+                    } else {
+                        match with_notes_vault(root, |vault| vault.update_folder(id, patch)) {
+                            Ok(()) => json_response(200, json!({ "message": "Folder updated" })),
+                            Err(error) => storage_error_response(error, "Folder with this name already exists on this level"),
+                        }
                     }
                 }
                 (Err(_), _) => error_response(404, "Folder not found"),
@@ -2577,7 +2690,7 @@ fn handle_request(
         ("DELETE", ["note-folders", id]) => match id.parse::<u64>() {
             Ok(id) => match with_notes_vault(root, |vault| vault.delete_folder(id)) {
                 Ok(()) => json_response(200, json!({ "message": "Folder deleted" })),
-                Err(error) => core_error_response(error),
+                Err(error) => storage_error_response(error, "Folder with this name already exists on this level"),
             },
             Err(_) => error_response(404, "Folder not found"),
         },
@@ -2752,9 +2865,13 @@ fn handle_request(
                     .and_then(|value| value.as_str())
                     .unwrap_or_default();
                 let folder_id = body.get("folderId").and_then(|value| value.as_u64());
-                match with_vault(root, |vault| vault.create_snippet(name, folder_id, None)) {
-                    Ok(id) => json_response(200, json!({ "id": id })),
-                    Err(error) => core_error_response(error),
+                if let Some(invalid) = validate_api_entry_name(name, "snippet") {
+                    invalid
+                } else {
+                    match with_vault(root, |vault| vault.create_snippet(name, folder_id, None)) {
+                        Ok(id) => json_response(200, json!({ "id": id })),
+                        Err(error) => storage_error_response(error, "Snippet with this name already exists in this folder"),
+                    }
                 }
             }
             Err(response) => response,
@@ -2783,7 +2900,14 @@ fn handle_request(
                         .and_then(|value| value.as_u64())
                         .map(|value| value.min(1) as u8),
                 };
-                match with_vault(root, |vault| {
+                let name_invalid = patch
+                    .name
+                    .as_deref()
+                    .and_then(|name| validate_api_entry_name(name, "snippet"));
+                let update_result = if name_invalid.is_some() {
+                    None
+                } else {
+                    Some(with_vault(root, |vault| {
                     let current_deleted = vault
                         .snippet(id)
                         .ok_or(CoreError::SnippetNotFound(id))?
@@ -2803,9 +2927,15 @@ fn handle_request(
                         vault.update_snippet(id, patch)?;
                     }
                     Ok(())
-                }) {
-                    Ok(()) => json_response(200, json!({ "message": "Snippet updated" })),
-                    Err(error) => core_error_response(error),
+                    }))
+                };
+                if let Some(invalid) = name_invalid {
+                    invalid
+                } else {
+                    match update_result.expect("update result present when name valid") {
+                        Ok(()) => json_response(200, json!({ "message": "Snippet updated" })),
+                        Err(error) => storage_error_response(error, "Snippet with this name already exists in this folder"),
+                    }
                 }
             }
             (Err(_), _) => error_response(404, "Snippet not found"),
@@ -3431,6 +3561,9 @@ fn handle_request(
                 if let Some(url) = body.get("url").and_then(|value| value.as_str()) {
                     patch.url = Some(url.to_string());
                 }
+                if let Some(invalid) = validate_api_entry_name(name, "request") {
+                    invalid
+                } else {
                 match with_http_vault(root, |vault| {
                     let id = vault.create_request(name, folder_id)?;
                     if patch != HttpRequestPatch::default() {
@@ -3439,7 +3572,8 @@ fn handle_request(
                     Ok(id)
                 }) {
                     Ok(id) => json_response(200, json!({ "id": id })),
-                    Err(error) => core_error_response(error),
+                    Err(error) => storage_error_response(error, "Request with this name already exists in this folder"),
+                }
                 }
             }
             Err(response) => response,
@@ -3550,6 +3684,12 @@ fn handle_request(
                     }
                     if patch == HttpRequestPatch::default() {
                         error_response(400, "Need at least one field to update")
+                    } else if let Some(invalid) = patch
+                        .name
+                        .as_deref()
+                        .and_then(|name| validate_api_entry_name(name, "request"))
+                    {
+                        invalid
                     } else {
                         let expected_revision = body
                             .get("expectedRevision")
@@ -3577,7 +3717,7 @@ fn handle_request(
                             ),
                             Ok(Err(404)) => error_response(404, "Request not found"),
                             Ok(Err(_)) => error_response(409, "Request changed on disk"),
-                            Err(error) => core_error_response(error),
+                            Err(error) => storage_error_response(error, "Request with this name already exists in this folder"),
                         }
                     }
                 }
@@ -3646,6 +3786,9 @@ fn handle_request(
                     .get("icon")
                     .and_then(|value| value.as_str())
                     .map(|value| value.to_string());
+                if let Some(invalid) = validate_api_entry_name(name, "folder") {
+                    invalid
+                } else {
                 match with_http_vault(root, |vault| {
                     let id = vault.create_folder(name, parent_id)?;
                     if let Some(icon) = icon {
@@ -3660,7 +3803,8 @@ fn handle_request(
                     Ok(id)
                 }) {
                     Ok(id) => json_response(200, json!({ "id": id })),
-                    Err(error) => core_error_response(error),
+                    Err(error) => storage_error_response(error, "Folder with this name already exists on this level"),
+                }
                 }
             }
             Err(response) => response,
@@ -3696,12 +3840,18 @@ fn handle_request(
                     }
                     if patch == HttpFolderPatch::default() {
                         error_response(400, "Need at least one field to update")
+                    } else if let Some(invalid) = patch
+                        .name
+                        .as_deref()
+                        .and_then(|name| validate_api_entry_name(name, "folder"))
+                    {
+                        invalid
                     } else {
                         match with_http_vault(root, |vault| vault.update_folder(id, patch)) {
                             Ok(()) => {
                                 json_response(200, json!({ "message": "Folder updated" }))
                             }
-                            Err(error) => core_error_response(error),
+                            Err(error) => storage_error_response(error, "Folder with this name already exists on this level"),
                         }
                     }
                 }
@@ -3712,7 +3862,7 @@ fn handle_request(
         ("DELETE", ["http-folders", id]) => match id.parse::<u64>() {
             Ok(id) => match with_http_vault(root, |vault| vault.delete_folder(id)) {
                 Ok(()) => json_response(200, json!({ "message": "Folder deleted" })),
-                Err(error) => core_error_response(error),
+                Err(error) => storage_error_response(error, "Folder with this name already exists on this level"),
             },
             Err(_) => error_response(404, "Folder not found"),
         },
@@ -3747,9 +3897,13 @@ fn handle_request(
                             .collect::<std::collections::BTreeMap<_, _>>()
                     })
                     .unwrap_or_default();
+                if let Some(invalid) = validate_api_entry_name(name, "folder") {
+                    invalid
+                } else {
                 match with_http_vault(root, |vault| vault.create_environment(name, variables)) {
                     Ok(id) => json_response(200, json!({ "id": id })),
-                    Err(error) => core_error_response(error),
+                    Err(error) => storage_error_response(error, "Environment with this name already exists"),
+                }
                 }
             }
             Err(response) => response,
@@ -3774,6 +3928,10 @@ fn handle_request(
                         });
                     if name.is_none() && variables.is_none() {
                         error_response(400, "Need at least one field to update")
+                    } else if let Some(invalid) =
+                        name.as_deref().and_then(|name| validate_api_entry_name(name, "folder"))
+                    {
+                        invalid
                     } else {
                         match with_http_vault(root, |vault| {
                             vault.update_environment(id, name, variables)
@@ -3784,7 +3942,7 @@ fn handle_request(
                             Err(CoreError::InvalidInput(_)) => {
                                 error_response(404, "Environment not found")
                             }
-                            Err(error) => core_error_response(error),
+                            Err(error) => storage_error_response(error, "Environment with this name already exists"),
                         }
                     }
                 }
