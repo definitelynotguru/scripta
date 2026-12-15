@@ -2050,6 +2050,268 @@ fn tool_get_http_history(root: &PathBuf, args: &Value) -> Value {
     }
 }
 
+// ---------- zod-style argument validation ----------
+// upstream parity: zod v4 messages verbatim, assembled as
+// `Input validation error: Invalid arguments for tool {name}: {path}: {issue}, ...`
+// emitted as an isError tool result rather than a JSON-RPC error.
+
+fn zod_received(value: &Value) -> &'static str {
+    match value {
+        Value::Null => "null",
+        Value::Bool(_) => "boolean",
+        Value::Number(_) => "number",
+        Value::String(_) => "string",
+        Value::Array(_) => "array",
+        Value::Object(_) => "object",
+    }
+}
+
+fn zod_type_matches(schema_type: &str, value: &Value) -> bool {
+    match schema_type {
+        "string" => value.is_string(),
+        "integer" | "number" => value.is_number(),
+        "boolean" => value.is_boolean(),
+        "array" => value.is_array(),
+        "object" => value.is_object(),
+        "null" => value.is_null(),
+        _ => true,
+    }
+}
+
+fn zod_display_type(schema_type: &str) -> &str {
+    match schema_type {
+        "integer" => "number",
+        other => other,
+    }
+}
+
+fn validate_zod_value(schema: &Value, value: &Value, path: &str, issues: &mut Vec<(String, String)>) {
+    // nullable / union schemas: valid when any variant matches
+    if let Some(variants) = schema.get("anyOf").and_then(Value::as_array) {
+        if variants.iter().any(|variant| {
+            let mut probe = Vec::new();
+            validate_zod_value(variant, value, path, &mut probe);
+            probe.is_empty()
+        }) {
+            return;
+        }
+        // fall through to validating against the first non-null variant so the
+        // message mirrors zod's primary-type wording
+        let primary = variants
+            .iter()
+            .find(|variant| variant.get("type").and_then(Value::as_str) != Some("null"))
+            .unwrap_or(&variants[0]);
+        validate_zod_value(primary, value, path, issues);
+        // keep only the first issue for union mismatches, mirroring zod's
+        // single invalid_type report
+        issues.truncate(1);
+        return;
+    }
+    let schema_type = schema.get("type").and_then(Value::as_str).unwrap_or("");
+    if !schema_type.is_empty() && !zod_type_matches(schema_type, value) {
+        issues.push((
+            path.to_string(),
+            format!(
+                "Invalid input: expected {}, received {}",
+                zod_display_type(schema_type),
+                zod_received(value)
+            ),
+        ));
+        return;
+    }
+    if let Some(options) = schema.get("enum").and_then(Value::as_array) {
+        let matched = value
+            .as_str()
+            .is_some_and(|text| options.iter().any(|option| option.as_str() == Some(text)));
+        if !matched {
+            let joined = options
+                .iter()
+                .filter_map(Value::as_str)
+                .map(|option| format!("\"{option}\""))
+                .collect::<Vec<_>>()
+                .join("|");
+            issues.push((path.to_string(), format!("Invalid option: expected one of {joined}")));
+            return;
+        }
+    }
+    match schema_type {
+        "string" => {
+            if let Some(text) = value.as_str() {
+                let length = text.chars().count();
+                if let Some(min) = schema.get("minLength").and_then(Value::as_u64)
+                    && length < min as usize
+                {
+                    issues.push((
+                        path.to_string(),
+                        format!("Too small: expected string to have >={min} characters"),
+                    ));
+                }
+                if let Some(max) = schema.get("maxLength").and_then(Value::as_u64)
+                    && length > max as usize
+                {
+                    issues.push((
+                        path.to_string(),
+                        format!("Too big: expected string to have <={max} characters"),
+                    ));
+                }
+            }
+        }
+        "integer" | "number" => {
+            if let Some(number) = value.as_f64() {
+                if schema_type == "integer" && number.fract() != 0.0 {
+                    issues.push((
+                        path.to_string(),
+                        "Invalid input: expected int, received number".to_string(),
+                    ));
+                    return;
+                }
+                if let Some(min) = schema.get("minimum").and_then(Value::as_f64)
+                    && number < min
+                {
+                    // upstream ids use z.positive() (">0" wording) while
+                    // pagination-style fields use z.min(n) (">=n"); positive
+                    // fields are exactly the minimum-1-without-maximum ones.
+                    let positive = min == 1.0 && schema.get("maximum").is_none();
+                    let rendered = if min.fract() == 0.0 {
+                        format!("{}", min as i64)
+                    } else {
+                        format!("{min}")
+                    };
+                    let message = if positive {
+                        format!("Too small: expected number to be >{}", (rendered.parse::<i64>().unwrap_or(1)) - 1)
+                    } else {
+                        format!("Too small: expected number to be >={rendered}")
+                    };
+                    issues.push((path.to_string(), message));
+                }
+                if let Some(max) = schema.get("maximum").and_then(Value::as_f64)
+                    && number > max
+                {
+                    let rendered = if max.fract() == 0.0 {
+                        format!("{}", max as i64)
+                    } else {
+                        format!("{max}")
+                    };
+                    issues.push((
+                        path.to_string(),
+                        format!("Too big: expected number to be <={rendered}"),
+                    ));
+                }
+            }
+        }
+        "array" => {
+            if let Some(items) = value.as_array() {
+                if let Some(max) = schema.get("maxItems").and_then(Value::as_u64)
+                    && items.len() > max as usize
+                {
+                    issues.push((
+                        path.to_string(),
+                        format!("Too big: expected array to have <={max} items"),
+                    ));
+                }
+                if let Some(item_schema) = schema.get("items") {
+                    for (index, item) in items.iter().enumerate() {
+                        let item_path = if path.is_empty() {
+                            index.to_string()
+                        } else {
+                            format!("{path}.{index}")
+                        };
+                        validate_zod_value(item_schema, item, &item_path, issues);
+                    }
+                }
+            }
+        }
+        "object" => validate_zod_object(schema, value, path, issues),
+        _ => {}
+    }
+}
+
+fn validate_zod_object(schema: &Value, value: &Value, path: &str, issues: &mut Vec<(String, String)>) {
+    if !value.is_object() {
+        issues.push((
+            path.to_string(),
+            format!("Invalid input: expected object, received {}", zod_received(value)),
+        ));
+        return;
+    }
+    let Some(properties) = schema.get("properties").and_then(Value::as_object) else {
+        return;
+    };
+    let required = schema
+        .get("required")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    for (key, prop_schema) in properties {
+        let prop_path = if path.is_empty() {
+            key.clone()
+        } else {
+            format!("{path}.{key}")
+        };
+        let present = value.get(key);
+        match present {
+            None if required.iter().any(|entry| entry.as_str() == Some(key)) => {
+                let prop_type = prop_schema
+                    .get("type")
+                    .and_then(Value::as_str)
+                    .or_else(|| {
+                        prop_schema
+                            .get("anyOf")
+                            .and_then(Value::as_array)
+                            .and_then(|variants| {
+                                variants
+                                    .iter()
+                                    .find(|variant| {
+                                        variant.get("type").and_then(Value::as_str) != Some("null")
+                                    })
+                                    .and_then(|variant| variant.get("type"))
+                                    .and_then(Value::as_str)
+                            })
+                    })
+                    .unwrap_or("string");
+                issues.push((
+                    prop_path,
+                    format!(
+                        "Invalid input: expected {}, received undefined",
+                        zod_display_type(prop_type)
+                    ),
+                ));
+            }
+            None => {}
+            Some(prop_value) => validate_zod_value(prop_schema, prop_value, &prop_path, issues),
+        }
+    }
+}
+
+/// validate MCP tool arguments against the tool's JSON schema using zod v4
+/// verbatim messages. Returns the full upstream error text when invalid.
+fn validate_tool_arguments(name: &str, args: &Value) -> Option<String> {
+    let schema = tool_schemas()
+        .into_iter()
+        .find(|tool| tool.get("name").and_then(Value::as_str) == Some(name))?
+        .get("inputSchema")
+        .cloned()?;
+    let mut issues = Vec::new();
+    validate_zod_object(&schema, args, "", &mut issues);
+    if issues.is_empty() {
+        return None;
+    }
+    let detail = issues
+        .iter()
+        .map(|(path, message)| {
+            if path.is_empty() {
+                message.clone()
+            } else {
+                format!("{path}: {message}")
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    Some(format!(
+        "Input validation error: Invalid arguments for tool {name}: {detail}"
+    ))
+}
+
 // ---------- dispatch ----------
 
 fn call_tool(root: &PathBuf, name: &str, args: &Value, config: &McpConfig) -> Value {
@@ -2114,6 +2376,11 @@ fn handle_jsonrpc(root: &PathBuf, message: &Value, config: &McpConfig) -> Option
             let name = params.get("name").and_then(Value::as_str).unwrap_or_default();
             let empty = json!({});
             let args = params.get("arguments").unwrap_or(&empty);
+            if let Some(message) = validate_tool_arguments(name, args) {
+                let result =
+                    json!({ "isError": true, "content": [{ "type": "text", "text": message }] });
+                return Some(rpc_result(id, result));
+            }
             let result = call_tool(root, name, args, config);
             Some(rpc_result(id, result))
         }
