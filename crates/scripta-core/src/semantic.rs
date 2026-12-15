@@ -132,11 +132,36 @@ pub struct FastEmbedder {
 }
 
 const ONNXRUNTIME_VERSION: &str = "1.32.0";
+/// sha256 of the `libonnxruntime.so.1.32.0` payload inside the official
+/// microsoft/onnxruntime v1.32.0 linux-x64 release archive. This is executable
+/// native code, so the digest is pinned and verified on every install and on
+/// every reuse of the cached library.
+const ONNXRUNTIME_SHA256: &str = "4213d6d8c42ac4754865849cb139d31fc39127db6a326babf90bbc81a6eb52fc";
+/// the release archive is ~13 MB compressed; anything larger is not the runtime.
+const ONNXRUNTIME_MAX_ARCHIVE_BYTES: usize = 64 * 1024 * 1024;
+const ONNXRUNTIME_MAX_PAYLOAD_BYTES: usize = 128 * 1024 * 1024;
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::Digest;
+    let digest = sha2::Sha256::digest(bytes);
+    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn onnxruntime_digest_matches(path: &Path) -> bool {
+    match fs::read(path) {
+        Ok(bytes) => sha256_hex(&bytes) == ONNXRUNTIME_SHA256,
+        Err(_) => false,
+    }
+}
 
 fn ensure_onnxruntime(cache_dir: &Path) -> std::result::Result<PathBuf, String> {
     let target = cache_dir.join("onnxruntime").join("libonnxruntime.so");
     if target.exists() {
-        return Ok(target);
+        if onnxruntime_digest_matches(&target) {
+            return Ok(target);
+        }
+        // a cached library that fails verification is not usable; replace it.
+        let _ = fs::remove_file(&target);
     }
     let url = format!(
         "https://github.com/microsoft/onnxruntime/releases/download/v{ONNXRUNTIME_VERSION}/onnxruntime-linux-x64-{ONNXRUNTIME_VERSION}.tgz"
@@ -146,11 +171,15 @@ fn ensure_onnxruntime(cache_dir: &Path) -> std::result::Result<PathBuf, String> 
         .call()
         .map_err(|error| format!("onnxruntime download failed: {error}"))?;
     // Streamed rather than buffered: ureq caps `read_to_vec` at 10 MB and the
-    // runtime archive is larger than that.
-    let mut reader = response.into_body().into_reader();
+    // runtime archive is larger than that. Bounded so a hostile or corrupt
+    // response cannot exhaust memory.
+    let mut reader = std::io::Read::take(response.into_body().into_reader(), ONNXRUNTIME_MAX_ARCHIVE_BYTES as u64 + 1);
     let mut bytes = Vec::new();
     std::io::Read::read_to_end(&mut reader, &mut bytes)
         .map_err(|error| format!("onnxruntime download read failed: {error}"))?;
+    if bytes.len() > ONNXRUNTIME_MAX_ARCHIVE_BYTES {
+        return Err("onnxruntime archive exceeded the size bound".to_string());
+    }
     let decoder = flate2::read::GzDecoder::new(bytes.as_slice());
     let mut archive = tar::Archive::new(decoder);
     let wanted = format!("libonnxruntime.so.{ONNXRUNTIME_VERSION}");
@@ -160,7 +189,11 @@ fn ensure_onnxruntime(cache_dir: &Path) -> std::result::Result<PathBuf, String> 
         let mut entry = entry.map_err(|error| error.to_string())?;
         let name = entry.path().map_err(|error| error.to_string())?.to_string_lossy().to_string();
         if name.ends_with(&wanted) {
-            std::io::Read::read_to_end(&mut entry, &mut payload).map_err(|error| error.to_string())?;
+            let mut limited = std::io::Read::take(&mut entry, ONNXRUNTIME_MAX_PAYLOAD_BYTES as u64 + 1);
+            std::io::Read::read_to_end(&mut limited, &mut payload).map_err(|error| error.to_string())?;
+            if payload.len() > ONNXRUNTIME_MAX_PAYLOAD_BYTES {
+                return Err("onnxruntime payload exceeded the size bound".to_string());
+            }
             found = true;
             break;
         }
@@ -168,10 +201,23 @@ fn ensure_onnxruntime(cache_dir: &Path) -> std::result::Result<PathBuf, String> 
     if !found {
         return Err("libonnxruntime.so missing from the release archive".to_string());
     }
+    if sha256_hex(&payload) != ONNXRUNTIME_SHA256 {
+        return Err("onnxruntime payload failed sha256 verification".to_string());
+    }
     if let Some(parent) = target.parent() {
         fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     }
-    fs::write(&target, payload).map_err(|error| error.to_string())?;
+    // atomic install: write the payload to a sibling temporary file and rename,
+    // so a crash mid-write never leaves a partial shared library in the cache.
+    let temporary = target.with_extension("so.tmp");
+    fs::write(&temporary, &payload).map_err(|error| error.to_string())?;
+    // match the upstream archive mode so the loader accepts the library.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&temporary, fs::Permissions::from_mode(0o755));
+    }
+    fs::rename(&temporary, &target).map_err(|error| error.to_string())?;
     Ok(target)
 }
 
@@ -360,14 +406,17 @@ impl SemanticIndex {
                 jobs.push(ChunkJob { record_key, entry, text: chunk });
             }
         }
-        let existing: HashMap<String, VectorRecord> =
-            self.records.drain(..).map(|r| (r.key.clone(), r)).collect();
+        // borrow rather than drain: records are cloned into `reused` either way,
+        // and keeping `self.records` intact means a mid-sync embedding failure
+        // leaves the previous index usable instead of emptying it.
+        let existing: HashMap<&str, &VectorRecord> =
+            self.records.iter().map(|r| (r.key.as_str(), r)).collect();
         let mut reused: HashMap<String, VectorRecord> = HashMap::new();
         let mut fresh: Vec<&ChunkJob> = Vec::new();
         for job in &jobs {
-            match existing.get(&job.record_key) {
+            match existing.get(job.record_key.as_str()) {
                 Some(record) if record.hash == job.entry.hash => {
-                    reused.insert(job.record_key.clone(), record.clone());
+                    reused.insert(job.record_key.clone(), (*record).clone());
                 }
                 _ => fresh.push(job),
             }

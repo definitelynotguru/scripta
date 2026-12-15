@@ -8574,8 +8574,17 @@ impl State {
             let mut store = scripta_core::AiSettingsStore::open_default()
                 .ok()
                 .or_else(|| {
-                    let path = std::env::temp_dir().join("scripta-ai-settings.json");
-                    scripta_core::AiSettingsStore::open_at(path).ok()
+                    // fallback when $HOME is missing: a private subdirectory of the
+                    // system temp dir, never a predictable shared file path.
+                    let dir = std::env::temp_dir().join(format!("scripta-private-{}", std::process::id()));
+                    #[cfg(unix)]
+                    {
+                        use std::os::unix::fs::PermissionsExt;
+                        if std::fs::create_dir_all(&dir).is_ok() {
+                            let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
+                        }
+                    }
+                    scripta_core::AiSettingsStore::open_at(dir.join("ai-settings.json")).ok()
                 });
             if let Some(loaded) = &mut store {
                 // migrate pre-keyring plaintext keys into the system store,
@@ -8628,10 +8637,13 @@ impl State {
 
     fn ai_keyring_write(&self, provider: &str, key: &str) -> std::result::Result<(), String> {
         if key.is_empty() {
-            // clearing is best-effort: upstream only refuses when there is a
-            // key to encrypt, so an empty write never errors.
+            // clearing still reports real keyring failures — a credential that
+            // silently survives a "cleared" key is worse than an error toast.
             if let Ok(entry) = keyring::Entry::new("scripta-ai", provider) {
-                let _ = entry.delete_credential();
+                match entry.delete_credential() {
+                    Ok(()) | Err(keyring::Error::NoEntry) => {}
+                    Err(error) => return Err(format!("could not clear the stored key: {error}")),
+                }
             }
             return Ok(());
         }
@@ -8655,13 +8667,17 @@ impl State {
             self.toast(ToastKind::Error, toast_message);
         }
         let store = self.ai_store();
-        let _ = store.update(|settings| {
+        if let Err(error) = store.update(|settings| {
             let profile = settings.profile_mut(&provider);
             profile.base_url = base_url;
             profile.model = model;
             profile.api_key = String::new();
             settings.user_instructions = instructions;
-        });
+        }) {
+            let message = format!("AI settings could not be saved: {error}");
+            self.status = message.clone();
+            self.toast(ToastKind::Error, message);
+        }
     }
 
     fn ai_set_provider(&mut self, provider: &'static str) {
@@ -44567,6 +44583,42 @@ fn start_update_download(s: &mut State, url: &str) {
                 .body_mut()
                 .read_to_vec()
                 .map_err(|error| format!("read failed: {error}"))?;
+            // supply-chain verification: the release publishes SHA256SUMS.txt
+            // beside its assets; an update that cannot be verified against it
+            // is rejected rather than written to disk.
+            let checksums_url = format!(
+                "{}/SHA256SUMS.txt",
+                url.rsplit_once('/').map(|(base, _)| base).unwrap_or("")
+            );
+            let checksums = ureq::get(&checksums_url)
+                .header("User-Agent", "scripta-update-download")
+                .call()
+                .map_err(|error| format!("checksum download failed: {error}"))?
+                .body_mut()
+                .read_to_string()
+                .map_err(|error| format!("checksum read failed: {error}"))?;
+            let expected = checksums
+                .lines()
+                .find_map(|line| {
+                    let mut parts = line.split_whitespace();
+                    match (parts.next(), parts.next()) {
+                        (Some(hex), Some(file)) if file.trim_start_matches('*') == name => {
+                            Some(hex.to_string())
+                        }
+                        _ => None,
+                    }
+                })
+                .ok_or_else(|| format!("no checksum published for {name}"))?;
+            {
+                use sha2::Digest;
+                let digest = sha2::Sha256::digest(&bytes);
+                let actual = digest.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+                if actual != expected {
+                    return Err(format!(
+                        "checksum mismatch for {name}: the download failed verification"
+                    ));
+                }
+            }
             let dir = std::env::var_os("HOME")
                 .map(std::path::PathBuf::from)
                 .map(|home| home.join("Downloads"))
@@ -44625,7 +44677,17 @@ fn save_ai_prompt_history(entries: &[String]) {
         let _ = std::fs::create_dir_all(parent);
     }
     if let Ok(json) = serde_json::to_string(entries) {
-        let _ = std::fs::write(path, json);
+        // prompt history is user-private; write through a temporary file with
+        // hardened permissions, then rename.
+        let temporary = path.with_extension("json.tmp");
+        if std::fs::write(&temporary, json).is_ok() {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = std::fs::set_permissions(&temporary, std::fs::Permissions::from_mode(0o600));
+            }
+            let _ = std::fs::rename(&temporary, &path);
+        }
     }
 }
 

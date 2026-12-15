@@ -127,12 +127,20 @@ def run_flow(flow: str) -> tuple[str, bool, str]:
     env = dict(os.environ)
     env["HOME"] = home
     env["MASSCODE_VAULT"] = vault
+    # the pass criterion is the fixture's own final mark, so the snapshot
+    # must trigger on that mark too — never on the literal string "done".
+    try:
+        steps = json.load(open(os.path.join(SCRIPTS, flow)))
+        marks = [s.get("name") for s in steps if isinstance(s, dict) and s.get("type") == "mark"]
+        final_mark = marks[-1] if marks else None
+    except Exception:
+        final_mark = None
     cmd = [
         "xvfb-run", "-a", BIN,
         "--scene", "demo",
         "--script", os.path.join(SCRIPTS, flow),
         "--snap", os.path.join(tmp, "snap.png"),
-        "--snap-at", "done",
+        "--snap-at", final_mark or "done",
         "--realtime", "--fps", "8", "--scale", "1",
     ]
     try:
@@ -150,8 +158,13 @@ def run_flow(flow: str) -> tuple[str, bool, str]:
                 # (ICU4X fallback logging) are not harness errors
                 if stripped.startswith("script:") and "error" in stripped.lower():
                     return flow, False, stripped[:120]
-        passed = "rune-mark done" in output or os.path.exists(os.path.join(tmp, "snap.png"))
-        return flow, passed, "" if passed else "no done mark / no snapshot"
+        # strict: only the fixture's final mark in the harness output counts as
+        # a pass. snapshot existence is evidence, never a pass criterion — an
+        # empty or corrupt snap file previously counted as a pass here.
+        if final_mark is None:
+            return flow, False, "fixture has no mark step"
+        passed = f"rune-mark {final_mark} " in output or f"rune-mark {final_mark}\n" in output
+        return flow, passed, "" if passed else f"final mark {final_mark!r} never fired"
     except subprocess.TimeoutExpired:
         return flow, False, "timeout 120s"
     finally:

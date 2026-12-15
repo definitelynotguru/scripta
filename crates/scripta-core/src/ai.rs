@@ -153,6 +153,12 @@ impl AiSettingsStore {
             .map_err(|error| CoreError::Serialize(error.to_string()))?;
         let temporary = self.path.with_extension("json.tmp");
         fs::write(&temporary, json).map_err(|error| CoreError::io(&temporary, error))?;
+        // ai settings sit beside provider configuration; the file is user-private.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(&temporary, fs::Permissions::from_mode(0o600));
+        }
         fs::rename(&temporary, &self.path).map_err(|error| CoreError::io(&self.path, error))?;
         Ok(())
     }
@@ -511,7 +517,17 @@ impl AiConversation {
             let _ = fs::create_dir_all(parent);
         }
         if let Ok(json) = serde_json::to_string_pretty(self) {
-            let _ = fs::write(path, json);
+            // conversation history is user-private; write through a temporary
+            // file with hardened permissions, then rename.
+            let temporary = path.with_extension("json.tmp");
+            if fs::write(&temporary, json).is_ok() {
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    let _ = fs::set_permissions(&temporary, fs::Permissions::from_mode(0o600));
+                }
+                let _ = fs::rename(&temporary, &path);
+            }
         }
     }
 }

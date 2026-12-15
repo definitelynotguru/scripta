@@ -70,3 +70,7 @@ Description: Local-first snippets, notes, and developer workspaces
 EOF
 dpkg-deb --build "$DEBDIR" "$OUT/scripta_${VERSION}_amd64.deb"
 echo "built $OUT/scripta_${VERSION}_amd64.deb"
+
+# the updater verifies downloads against these checksums before installing.
+(cd "$OUT" && sha256sum "Scripta-${VERSION}-x86_64.AppImage" "scripta_${VERSION}_amd64.deb" > SHA256SUMS.txt)
+echo "built $OUT/SHA256SUMS.txt"

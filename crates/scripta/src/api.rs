@@ -1276,15 +1276,19 @@ fn read_json_body(
     request: &mut tiny_http::Request,
 ) -> Result<serde_json::Value, Response<std::io::Cursor<Vec<u8>>>> {
     let mut body = String::new();
+    // read one byte past the limit so an oversized body is detected rather
+    // than silently truncated into invalid JSON, matching the MCP handler.
     if request
         .as_reader()
-        .take(1024 * 1024)
+        .take(1024 * 1024 + 1)
         .read_to_string(&mut body)
         .is_err()
     {
         return Err(error_response(400, "Request body could not be read"));
     }
-    let _ = &body;
+    if body.len() > 1024 * 1024 {
+        return Err(error_response(413, "Request body too large"));
+    }
     serde_json::from_str(&body).map_err(|_| bad_request_response())
 }
 
