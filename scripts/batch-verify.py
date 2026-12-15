@@ -143,11 +143,16 @@ def run_flow(flow: str) -> tuple[str, bool, str]:
         "--snap-at", final_mark or "done",
         "--realtime", "--fps", "8", "--scale", "1",
     ]
+    failure = None
     try:
         result = subprocess.run(
             cmd, capture_output=True, text=True, timeout=150, env=env,
         )
         output = result.stdout + result.stderr
+        if result.returncode != 0:
+            # reaching the final mark and then crashing is still a crash —
+            # the process must exit cleanly for the run to count
+            failure = f"process exited with code {result.returncode}"
         if "script: no element with key" in output:
             detail = output.split("script: no element with key", 1)[1].split("\n")[0].strip()
             return flow, False, f"missing key {detail}"
@@ -162,13 +167,37 @@ def run_flow(flow: str) -> tuple[str, bool, str]:
         # a pass. snapshot existence is evidence, never a pass criterion — an
         # empty or corrupt snap file previously counted as a pass here.
         if final_mark is None:
-            return flow, False, "fixture has no mark step"
-        passed = f"rune-mark {final_mark} " in output or f"rune-mark {final_mark}\n" in output
-        return flow, passed, "" if passed else f"final mark {final_mark!r} never fired"
+            failure = failure or "fixture has no mark step"
+        else:
+            mark_fired = f"rune-mark {final_mark} " in output or f"rune-mark {final_mark}\n" in output
+            if not mark_fired:
+                failure = failure or f"final mark {final_mark!r} never fired"
+        if failure:
+            retain_failure_artifacts(tmp, flow, output)
+            return flow, False, failure
+        return flow, True, ""
     except subprocess.TimeoutExpired:
+        retain_failure_artifacts(tmp, flow, "run timed out\n")
         return flow, False, "timeout 120s"
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+def retain_failure_artifacts(tmp: str, flow: str, output: str) -> None:
+    """Keep the evidence of a failed run: harness output, snapshot, vault
+    state. Pass runs delete their tempdir; failures move theirs under
+    target/batch-failures/ so the corruption can be inspected."""
+    keep = os.path.join(REPO, "target", "batch-failures", flow.replace(".json", ""))
+    shutil.rmtree(keep, ignore_errors=True)
+    os.makedirs(keep, exist_ok=True)
+    with open(os.path.join(keep, "output.log"), "w") as fh:
+        fh.write(output)
+    snap = os.path.join(tmp, "snap.png")
+    if os.path.exists(snap):
+        shutil.copy2(snap, os.path.join(keep, "snap.png"))
+    vault = os.path.join(tmp, "vault")
+    if os.path.isdir(vault):
+        shutil.copytree(vault, os.path.join(keep, "vault"), ignore=shutil.ignore_patterns(".git"))
 
 
 def main() -> int:

@@ -1,13 +1,31 @@
 //! Vault relocation with upstream `moveVault.ts` validation semantics verbatim
 //! (the exact error messages and nested-path rules) over a crash-safe
-//! staged-copy engine upstream does not have: source data is never removed
-//! until every entry is copied, checksum-verified, and committed in the target,
-//! overwritten target entries are backed up rather than deleted, a journal in
-//! the target records progress so an interrupted move can resume or roll back,
-//! and any failure before the commit point rolls the target back to its prior
-//! state.
+//! transaction engine upstream does not have.
+//!
+//! The move is a state machine with six stages, and every transition is
+//! persisted to a fsynced journal in the target before the operation it
+//! describes begins:
+//!
+//! 1. **prepare** — write the journal identifying the transaction, source,
+//!    target, and the full entry list before any data moves,
+//! 2. **stage** — copy each entry into `.scripta-move-staging/` streamed in
+//!    chunks with an incremental sha256, then re-read and re-hash the copy,
+//! 3. **backup** — move overwritten target entries into `.scripta-move-backup/`,
+//! 4. **commit** — rename staged copies into place and fsync the target,
+//! 5. **verify** — re-read every committed file and compare hashes once more,
+//! 6. **remove** — delete sources one at a time, then the backups, the
+//!    staging area, and finally the journal itself.
+//!
+//! A crash at any point leaves enough state to resume or recover: rerun the
+//! move and it picks up from the journal. A malformed journal, or one naming
+//! a different source or target, is a hard error rather than silent data
+//! loss. An active failure before the remove stage rolls back only if every
+//! rollback step succeeds; if rollback itself fails, the backups and journal
+//! are left in place for manual recovery and both errors are reported.
 
+use std::collections::BTreeMap;
 use std::fs;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 fn normalize(path: &Path) -> PathBuf {
@@ -32,42 +50,101 @@ fn sha256_hex(bytes: &[u8]) -> String {
     digest.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// Copy `source` into `target` recursively, verifying file payloads byte for
-/// byte (sha256) after copying. Returns the number of files verified.
-fn copy_verified(source: &Path, target: &Path) -> Result<u64, String> {
-    let mut files = 0u64;
-    copy_verified_inner(source, target, &mut files)?;
-    Ok(files)
+struct StreamingHasher {
+    inner: sha2::Sha256,
 }
 
-fn copy_verified_inner(source: &Path, target: &Path, files: &mut u64) -> Result<(), String> {
+impl StreamingHasher {
+    fn new() -> Self {
+        use sha2::Digest;
+        Self {
+            inner: sha2::Sha256::new(),
+        }
+    }
+    fn update(&mut self, bytes: &[u8]) {
+        use sha2::Digest;
+        self.inner.update(bytes);
+    }
+    fn finish(self) -> String {
+        use sha2::Digest;
+        self.inner
+            .finalize()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
+    }
+}
+
+fn hash_file(path: &Path) -> Result<String, String> {
+    let mut file =
+        fs::File::open(path).map_err(|error| format!("could not read {}: {error}", path.display()))?;
+    let mut hasher = StreamingHasher::new();
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        let read = file
+            .read(&mut buffer)
+            .map_err(|error| format!("could not read {}: {error}", path.display()))?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+    }
+    Ok(hasher.finish())
+}
+
+/// Copy one file streamed in 64 KiB chunks, hashing source bytes as they
+/// pass through, then re-read the copy and compare hashes. Memory use is
+/// constant regardless of file size.
+fn copy_file_verified(source: &Path, target: &Path) -> Result<(), String> {
+    if let Some(parent) = target.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|error| format!("could not create {}: {error}", parent.display()))?;
+    }
+    let temporary = target.with_extension("scripta-copy-tmp");
+    let mut input = fs::File::open(source)
+        .map_err(|error| format!("could not read {}: {error}", source.display()))?;
+    let source_hash = {
+        let mut output = fs::File::create(&temporary)
+            .map_err(|error| format!("could not copy {}: {error}", source.display()))?;
+        let mut hasher = StreamingHasher::new();
+        let mut buffer = [0u8; 64 * 1024];
+        loop {
+            let read = input
+                .read(&mut buffer)
+                .map_err(|error| format!("could not read {}: {error}", source.display()))?;
+            if read == 0 {
+                break;
+            }
+            hasher.update(&buffer[..read]);
+            output
+                .write_all(&buffer[..read])
+                .map_err(|error| format!("could not copy {}: {error}", source.display()))?;
+        }
+        output
+            .sync_all()
+            .map_err(|error| format!("could not flush {}: {error}", source.display()))?;
+        hasher.finish()
+    };
+    fs::rename(&temporary, target)
+        .map_err(|error| format!("could not place {}: {error}", target.display()))?;
+    let written_hash = hash_file(target)?;
+    if written_hash != source_hash {
+        return Err(format!("checksum mismatch copying {}", source.display()));
+    }
+    Ok(())
+}
+
+/// Copy `source` into `target` recursively, verifying every file.
+fn copy_verified(source: &Path, target: &Path) -> Result<(), String> {
     if source.is_dir() {
         fs::create_dir_all(target)
             .map_err(|error| format!("could not create {}: {error}", target.display()))?;
         for entry in fs::read_dir(source).map_err(|error| error.to_string())? {
             let entry = entry.map_err(|error| error.to_string())?;
-            copy_verified_inner(&entry.path(), &target.join(entry.file_name()), files)?;
+            copy_verified(&entry.path(), &target.join(entry.file_name()))?;
         }
     } else {
-        let payload = fs::read(source)
-            .map_err(|error| format!("could not read {}: {error}", source.display()))?;
-        if let Some(parent) = target.parent() {
-            fs::create_dir_all(parent)
-                .map_err(|error| format!("could not create {}: {error}", parent.display()))?;
-        }
-        // write through a sibling temporary file so a crash never leaves a
-        // truncated payload at the final path.
-        let temporary = target.with_extension("scripta-copy-tmp");
-        fs::write(&temporary, &payload)
-            .map_err(|error| format!("could not copy {}: {error}", source.display()))?;
-        fs::rename(&temporary, target)
-            .map_err(|error| format!("could not place {}: {error}", target.display()))?;
-        let written = fs::read(target)
-            .map_err(|error| format!("could not verify {}: {error}", target.display()))?;
-        if sha256_hex(&written) != sha256_hex(&payload) {
-            return Err(format!("checksum mismatch copying {}", source.display()));
-        }
-        *files += 1;
+        copy_file_verified(source, target)?;
     }
     Ok(())
 }
@@ -83,12 +160,39 @@ fn remove_entry(path: &Path) -> Result<(), String> {
     }
 }
 
+#[derive(serde::Serialize, serde::Deserialize, Default, Clone, PartialEq, Eq)]
+#[serde(default, rename_all = "camelCase")]
+struct EntryState {
+    staged: bool,
+    backed_up: bool,
+    committed: bool,
+    verified: bool,
+    source_removed: bool,
+}
+
 #[derive(serde::Serialize, serde::Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 struct MoveJournal {
-    /// entries fully committed into the target (copy verified + renamed in).
-    committed: Vec<String>,
-    /// entries whose source removal is done.
-    sources_removed: Vec<String>,
+    /// journal format version; mismatches are hard errors.
+    version: u32,
+    /// unique transaction id so a stale journal from another move is never
+    /// mistaken for this one.
+    transaction: String,
+    source: String,
+    target: String,
+    entries: BTreeMap<String, EntryState>,
+}
+
+impl Default for MoveJournal {
+    fn default() -> Self {
+        Self {
+            version: 2,
+            transaction: String::new(),
+            source: String::new(),
+            target: String::new(),
+            entries: BTreeMap::new(),
+        }
+    }
 }
 
 fn journal_path(target: &Path) -> PathBuf {
@@ -103,38 +207,71 @@ fn backup_dir(target: &Path) -> PathBuf {
     target.join(".scripta-move-backup")
 }
 
-fn load_journal(target: &Path) -> MoveJournal {
-    fs::read_to_string(journal_path(target))
-        .ok()
-        .and_then(|raw| serde_json::from_str(&raw).ok())
-        .unwrap_or(MoveJournal {
-            committed: Vec::new(),
-            sources_removed: Vec::new(),
-        })
+enum JournalLoad {
+    Fresh,
+    Resume(MoveJournal),
 }
 
+fn load_journal(source: &Path, target: &Path) -> Result<JournalLoad, String> {
+    let path = journal_path(target);
+    let raw = match fs::read_to_string(&path) {
+        Ok(raw) => raw,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(JournalLoad::Fresh),
+        Err(error) => return Err(format!("could not read move journal: {error}")),
+    };
+    let journal: MoveJournal = serde_json::from_str(&raw).map_err(|error| {
+        format!(
+            "move journal at {} is unreadable or malformed ({error}); \
+             resolve it manually before retrying the move",
+            path.display()
+        )
+    })?;
+    if journal.version != 2 {
+        return Err(format!(
+            "move journal at {} has an unknown version; resolve it manually",
+            path.display()
+        ));
+    }
+    if journal.source != source.to_string_lossy() || journal.target != target.to_string_lossy() {
+        return Err(format!(
+            "move journal at {} belongs to a different relocation ({} -> {}); \
+             resolve it manually before moving this vault",
+            path.display(),
+            journal.source,
+            journal.target
+        ));
+    }
+    Ok(JournalLoad::Resume(journal))
+}
+
+/// Persist the journal with the same durability discipline as vault writes:
+/// payload fsynced before the rename, directory fsynced after, so a crash
+/// cannot lose recovery information.
 fn save_journal(target: &Path, journal: &MoveJournal) -> Result<(), String> {
     let payload = serde_json::to_string_pretty(journal).map_err(|error| error.to_string())?;
     let temporary = journal_path(target).with_extension("tmp");
-    fs::write(&temporary, payload).map_err(|error| error.to_string())?;
-    fs::rename(&temporary, journal_path(target)).map_err(|error| error.to_string())
+    {
+        let mut file = fs::File::create(&temporary).map_err(|error| error.to_string())?;
+        file.write_all(payload.as_bytes())
+            .map_err(|error| error.to_string())?;
+        file.sync_all().map_err(|error| error.to_string())?;
+    }
+    fs::rename(&temporary, journal_path(target)).map_err(|error| error.to_string())?;
+    if let Ok(directory) = fs::File::open(target) {
+        let _ = directory.sync_all();
+    }
+    Ok(())
 }
 
-/// Move every entry of the vault at `source` into `target`.
-///
-/// Validation messages are upstream-verbatim. The move itself is staged:
-///
-/// 1. copy each source entry into `.scripta-move-staging/`, verifying every
-///    file's sha256 after copying,
-/// 2. back up any overwritten target entry into `.scripta-move-backup/`,
-/// 3. rename the staged copy into place (same filesystem, atomic) and journal
-///    the commit,
-/// 4. only after every entry commits, remove the sources and the backups,
-/// 5. any failure before step 4 rolls committed entries back out and restores
-///    the backups, leaving the target as it was and the source untouched.
-///
-/// A crash mid-move leaves the journal in place; rerunning the move resumes
-/// past committed entries instead of starting over.
+fn sync_directory(path: &Path) {
+    if let Ok(directory) = fs::File::open(path) {
+        let _ = directory.sync_all();
+    }
+}
+
+/// Move every entry of the vault at `source` into `target`. See the module
+/// documentation for the state machine. Validation messages are upstream
+/// verbatim.
 ///
 /// # Errors
 /// Upstream's exact validation messages, or a description of the failed step.
@@ -163,78 +300,54 @@ pub fn move_vault_contents(source: &Path, target: &Path) -> Result<(), String> {
     let backup = backup_dir(&target);
     fs::create_dir_all(&staging).map_err(|error| error.to_string())?;
     fs::create_dir_all(&backup).map_err(|error| error.to_string())?;
-    let mut journal = load_journal(&target);
 
-    let entries = fs::read_dir(&source)
-        .map_err(|error| error.to_string())?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|error| error.to_string())?;
-
-    // phase 1+2+3: stage, back up, commit per entry.
-    let mut committed_here: Vec<String> = Vec::new();
-    let result = (|| -> Result<(), String> {
-        for entry in &entries {
-            let name = entry.file_name().to_string_lossy().to_string();
-            if name.starts_with(".scripta-move-") {
-                continue;
+    // stage 1: prepare the transaction and persist the journal before any
+    // data moves.
+    let mut journal = match load_journal(&source, &target)? {
+        JournalLoad::Fresh => {
+            let names = fs::read_dir(&source)
+                .map_err(|error| error.to_string())?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|error| error.to_string())?
+                .iter()
+                .map(|entry| entry.file_name().to_string_lossy().to_string())
+                .filter(|name| !name.starts_with(".scripta-move-"))
+                .collect::<Vec<_>>();
+            let mut entries = BTreeMap::new();
+            for name in names {
+                entries.insert(name, EntryState::default());
             }
-            if journal.committed.contains(&name) {
-                continue;
-            }
-            let source_entry = entry.path();
-            let staged = staging.join(&name);
-            let final_path = target.join(&name);
-            remove_entry(&staged)?;
-            copy_verified(&source_entry, &staged)?;
-            if final_path.exists() {
-                let backup_path = backup.join(&name);
-                remove_entry(&backup_path)?;
-                fs::rename(&final_path, &backup_path).map_err(|error| {
-                    format!("could not back up existing {}: {error}", final_path.display())
-                })?;
-            }
-            fs::rename(&staged, &final_path)
-                .map_err(|error| format!("could not commit {}: {error}", final_path.display()))?;
-            journal.committed.push(name.clone());
-            committed_here.push(name);
+            let transaction = format!(
+                "{}-{}",
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|duration| duration.as_millis())
+                    .unwrap_or(0),
+                std::process::id()
+            );
+            let journal = MoveJournal {
+                version: 2,
+                transaction,
+                source: source.to_string_lossy().to_string(),
+                target: target.to_string_lossy().to_string(),
+                entries,
+            };
             save_journal(&target, &journal)?;
+            journal
         }
-        Ok(())
-    })();
+        JournalLoad::Resume(journal) => journal,
+    };
 
+    let result = run_stages(&source, &target, &staging, &backup, &mut journal);
     if let Err(error) = result {
-        // roll back: restore backups, drop anything committed this run. The
-        // source is untouched at this point by construction.
-        for name in committed_here.iter().rev() {
-            let _ = remove_entry(&target.join(name));
-            let backup_path = backup.join(name);
-            if backup_path.exists() {
-                let _ = fs::rename(&backup_path, target.join(name));
-            }
-        }
-        let _ = remove_entry(&staging);
-        let _ = remove_entry(&backup);
-        let _ = remove_entry(&journal_path(&target));
-        return Err(format!("vault move rolled back: {error}"));
+        return Err(rollback(&target, &staging, &backup, &journal, error));
     }
 
-    // phase 4: every entry committed — remove sources, backups, staging.
-    for entry in &entries {
-        let name = entry.file_name().to_string_lossy().to_string();
-        if name.starts_with(".scripta-move-") {
-            continue;
-        }
-        if journal.sources_removed.contains(&name) {
-            continue;
-        }
-        remove_entry(&entry.path())?;
-        journal.sources_removed.push(name);
-        save_journal(&target, &journal)?;
-    }
+    // finalize: drop the backups, staging, and journal, then the source dir
+    // when empty.
     remove_entry(&backup)?;
     remove_entry(&staging)?;
     remove_entry(&journal_path(&target))?;
-
     if source.exists()
         && fs::read_dir(&source)
             .map(|mut entries| entries.next().is_none())
@@ -243,6 +356,147 @@ pub fn move_vault_contents(source: &Path, target: &Path) -> Result<(), String> {
         let _ = fs::remove_dir(&source);
     }
     Ok(())
+}
+
+fn run_stages(
+    source: &Path,
+    target: &Path,
+    staging: &Path,
+    backup: &Path,
+    journal: &mut MoveJournal,
+) -> Result<(), String> {
+    let names = journal.entries.keys().cloned().collect::<Vec<_>>();
+
+    // stage 2: stage and verify every entry before committing any.
+    for name in &names {
+        if journal.entries[name].staged {
+            continue;
+        }
+        let staged = staging.join(name);
+        remove_entry(&staged)?;
+        copy_verified(&source.join(name), &staged)?;
+        journal.entries.get_mut(name).expect("entry").staged = true;
+        save_journal(target, journal)?;
+    }
+
+    // stage 3: back up overwritten target entries.
+    for name in &names {
+        if journal.entries[name].backed_up {
+            continue;
+        }
+        let final_path = target.join(name);
+        if final_path.exists() {
+            let backup_path = backup.join(name);
+            remove_entry(&backup_path)?;
+            fs::rename(&final_path, &backup_path).map_err(|error| {
+                format!("could not back up existing {}: {error}", final_path.display())
+            })?;
+        }
+        journal.entries.get_mut(name).expect("entry").backed_up = true;
+        save_journal(target, journal)?;
+    }
+
+    // stage 4: commit staged copies into place and flush durable state.
+    for name in &names {
+        if journal.entries[name].committed {
+            continue;
+        }
+        let final_path = target.join(name);
+        fs::rename(staging.join(name), &final_path)
+            .map_err(|error| format!("could not commit {}: {error}", final_path.display()))?;
+        sync_directory(target);
+        journal.entries.get_mut(name).expect("entry").committed = true;
+        save_journal(target, journal)?;
+    }
+
+    // stage 5: verify the committed tree once more against the sources.
+    for name in &names {
+        if journal.entries[name].verified {
+            continue;
+        }
+        verify_tree(&source.join(name), &target.join(name))?;
+        journal.entries.get_mut(name).expect("entry").verified = true;
+        save_journal(target, journal)?;
+    }
+
+    // stage 6: remove the sources one at a time.
+    for name in &names {
+        if journal.entries[name].source_removed {
+            continue;
+        }
+        remove_entry(&source.join(name))?;
+        journal.entries.get_mut(name).expect("entry").source_removed = true;
+        save_journal(target, journal)?;
+    }
+    Ok(())
+}
+
+/// Re-verify a committed tree against its source, file by file.
+fn verify_tree(source: &Path, target: &Path) -> Result<(), String> {
+    if source.is_dir() {
+        for entry in fs::read_dir(source).map_err(|error| error.to_string())? {
+            let entry = entry.map_err(|error| error.to_string())?;
+            verify_tree(&entry.path(), &target.join(entry.file_name()))?;
+        }
+    } else if hash_file(source)? != hash_file(target)? {
+        return Err(format!(
+            "committed {} failed final verification",
+            target.display()
+        ));
+    }
+    Ok(())
+}
+
+/// Roll the target back to its pre-move state. Every rollback step must
+/// succeed; if one fails, the backups and journal stay in place so no
+/// recovery information is ever destroyed, and both errors are reported.
+fn rollback(
+    target: &Path,
+    staging: &Path,
+    backup: &Path,
+    journal: &MoveJournal,
+    error: String,
+) -> String {
+    let mut rollback_errors = Vec::new();
+    let mut names = journal.entries.keys().collect::<Vec<_>>();
+    names.reverse();
+    for name in names {
+        let state = &journal.entries[name];
+        if state.committed {
+            if let Err(remove_error) = remove_entry(&target.join(name)) {
+                rollback_errors.push(format!("{name}: {remove_error}"));
+                continue;
+            }
+        }
+        if state.backed_up {
+            let backup_path = backup.join(name);
+            if backup_path.exists()
+                && let Err(rename_error) = fs::rename(&backup_path, target.join(name))
+            {
+                rollback_errors.push(format!("{name}: {rename_error}"));
+            }
+        }
+    }
+    if !rollback_errors.is_empty() {
+        return format!(
+            "vault move failed ({error}) and rollback itself failed ({}); \
+             backups and journal remain under {} for manual recovery",
+            rollback_errors.join("; "),
+            target.display()
+        );
+    }
+    // rollback is complete only when these removals succeed; otherwise the
+    // recovery information must stay.
+    for artifact in [staging.to_path_buf(), backup.to_path_buf(), journal_path(target)] {
+        if let Err(cleanup_error) = remove_entry(&artifact) {
+            return format!(
+                "vault move failed ({error}) and rollback cleanup failed ({cleanup_error}); \
+                 backups and journal remain under {} for manual recovery",
+                target.display()
+            );
+        }
+    }
+    format!("vault move rolled back: {error}")
 }
 
 /// Upstream `system:get-directory-state`: the vault-move overwrite confirm

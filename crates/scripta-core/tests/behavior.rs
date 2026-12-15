@@ -3403,12 +3403,22 @@ fn move_vault_resumes_committed_entries_after_interruption() {
     fs::write(source.join("pending.md"), "pending-content").unwrap();
     let target = temp.path().join("relocated");
     fs::create_dir_all(&target).unwrap();
-    // simulate a crashed move: done.md committed into the target and journaled,
-    // but its source copy never removed and pending.md never started.
+    // simulate a crashed move: done.md committed into the target and journaled
+    // through every stage up to source removal, pending.md never started.
     fs::write(target.join("done.md"), "already-moved-content").unwrap();
+    let journal = serde_json::json!({
+        "version": 2,
+        "transaction": "test-transaction",
+        "source": source.canonicalize().unwrap().to_string_lossy(),
+        "target": target.canonicalize().unwrap().to_string_lossy(),
+        "entries": {
+            "done.md": {"staged": true, "backedUp": true, "committed": true, "verified": true, "sourceRemoved": false},
+            "pending.md": {"staged": false, "backedUp": false, "committed": false, "verified": false, "sourceRemoved": false}
+        }
+    });
     fs::write(
         target.join(".scripta-move-journal.json"),
-        serde_json::json!({"committed": ["done.md"], "sources_removed": []}).to_string(),
+        serde_json::to_string_pretty(&journal).unwrap(),
     )
     .unwrap();
     move_vault_contents(&source, &target).unwrap();
@@ -3423,6 +3433,46 @@ fn move_vault_resumes_committed_entries_after_interruption() {
     );
     assert!(!source.exists(), "empty source should be removed");
     assert!(!target.join(".scripta-move-journal.json").exists());
+}
+
+#[test]
+fn move_vault_malformed_journal_is_a_hard_error() {
+    use scripta_core::move_vault::move_vault_contents;
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("vault");
+    fs::create_dir_all(&source).unwrap();
+    fs::write(source.join("data.md"), "precious").unwrap();
+    let target = temp.path().join("relocated");
+    fs::create_dir_all(&target).unwrap();
+    fs::write(target.join(".scripta-move-journal.json"), "{ not json").unwrap();
+    let error = move_vault_contents(&source, &target).unwrap_err();
+    assert!(
+        error.contains("unreadable or malformed"),
+        "malformed journal must hard-error, got: {error}"
+    );
+    assert_eq!(
+        fs::read_to_string(source.join("data.md")).unwrap(),
+        "precious",
+        "source data must never be touched"
+    );
+    // a stale journal from a different relocation is also a hard error
+    fs::write(
+        target.join(".scripta-move-journal.json"),
+        serde_json::json!({
+            "version": 2,
+            "transaction": "other",
+            "source": "/some/other/source",
+            "target": target.canonicalize().unwrap().to_string_lossy(),
+            "entries": {}
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let error = move_vault_contents(&source, &target).unwrap_err();
+    assert!(
+        error.contains("different relocation"),
+        "foreign journal must hard-error, got: {error}"
+    );
 }
 
 #[test]
