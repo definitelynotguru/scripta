@@ -200,6 +200,26 @@ impl NotesSnapshot {
     pub fn note(&self, id: Id) -> Option<&Note> {
         self.notes.iter().find(|note| note.id == id)
     }
+
+    #[must_use]
+    pub fn notes(&self) -> &[Note] {
+        &self.notes
+    }
+
+    #[must_use]
+    pub fn folders(&self) -> &[Folder] {
+        &self.folders
+    }
+
+    #[must_use]
+    pub fn tags(&self) -> &[Tag] {
+        &self.tags
+    }
+
+    #[must_use]
+    pub fn folder(&self, id: Id) -> Option<&Folder> {
+        self.folders.iter().find(|folder| folder.id == id)
+    }
 }
 
 impl NotesVault {

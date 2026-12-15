@@ -2447,9 +2447,11 @@ struct GenFieldRow {
 struct State {
     api_root: std::sync::Arc<std::sync::RwLock<PathBuf>>,
     root: PathBuf,
-    vault: Vault,
     notes: NotesVault,
     http: HttpVault,
+    vault_snap: Arc<scripta_core::VaultSnapshot>,
+    notes_snap: Arc<scripta_core::NotesSnapshot>,
+    http_snap: Arc<scripta_core::HttpSnapshot>,
     image_cache: Option<Arc<rune::ImageCache>>,
     visible: Vec<Snippet>,
     http_selected: Option<Id>,
@@ -3150,12 +3152,6 @@ impl State {
     fn open() -> Self {
         let (write_sender, write_receiver) = std::sync::mpsc::channel::<AiWriteRequest>();
         let root = default_vault_root();
-        let vault = Vault::open(&root).unwrap_or_else(|error| {
-            panic!(
-                "could not open Markdown Vault at {}: {error}",
-                root.display()
-            )
-        });
         let notes = NotesVault::open(&root).unwrap_or_else(|error| {
             panic!(
                 "could not open Notes Markdown space at {}: {error}",
@@ -3216,9 +3212,25 @@ impl State {
         let mut state = Self {
             api_root,
             root,
-            vault,
             notes,
             http,
+            vault_snap: Arc::new(scripta_core::VaultSnapshot {
+                folders: Vec::new(),
+                snippets: Vec::new(),
+                tags: Vec::new(),
+            }),
+            notes_snap: Arc::new(scripta_core::NotesSnapshot {
+                folders: Vec::new(),
+                notes: Vec::new(),
+                tags: Vec::new(),
+            }),
+            http_snap: Arc::new(scripta_core::HttpSnapshot {
+                folders: Vec::new(),
+                requests: Vec::new(),
+                environments: Vec::new(),
+                active_environment_id: None,
+                session_variables: std::collections::BTreeMap::new(),
+            }),
             image_cache: None,
             visible: Vec::new(),
             http_selected: None,
@@ -3767,15 +3779,15 @@ impl State {
         }
         state.selected_folder = persisted
             .selected_folder
-            .filter(|id| state.vault.folders().iter().any(|folder| folder.id == *id));
+            .filter(|id| state.vault_snap.folders().iter().any(|folder| folder.id == *id));
         state.selected_folders = state.selected_folder.into_iter().collect();
         state.last_selected_folder = state.selected_folder;
         state.selected_tag = persisted
             .selected_tag
-            .filter(|id| state.vault.tags().iter().any(|tag| tag.id == *id));
+            .filter(|id| state.vault_snap.tags().iter().any(|tag| tag.id == *id));
         state.selected_snippet = persisted.selected_snippet.filter(|id| {
             state
-                .vault
+                .vault_snap
                 .snippets()
                 .iter()
                 .any(|snippet| snippet.id == *id)
@@ -3927,11 +3939,31 @@ impl State {
     }
 
     fn refresh_after_vault_mutation(&mut self) {
+        self.refresh_snapshots();
         self.refresh_visible();
         self.semantic_reindex();
     }
 
+    /// The canonical vault service for this root — the same instance the
+    /// REST and MCP servers use. Panics mirror the vault-open behavior at
+    /// startup: a vault that cannot scan is fatal everywhere.
+    fn service(&self) -> Arc<scripta_core::vault_service::VaultService> {
+        scripta_core::vault_service::shared_vault_service(&self.root)
+            .unwrap_or_else(|error| panic!("could not open shared vault service: {error}"))
+    }
+
+    /// Pull fresh copy-on-read snapshots. Cheap per frame: each snapshot is
+    /// an Arc clone unless the service write epoch advanced since the last
+    /// publication, in which case one deep clone rebuilds it.
+    fn refresh_snapshots(&mut self) {
+        let service = self.service();
+        self.vault_snap = service.vault_snapshot();
+        self.notes_snap = service.notes_snapshot();
+        self.http_snap = service.http_snapshot();
+    }
+
     fn refresh_visible(&mut self) {
+        self.refresh_snapshots();
         let search = self.query.text.trim().to_string();
         let mut query = SnippetQuery {
             search: (!search.is_empty()).then_some(search),
@@ -3959,7 +3991,7 @@ impl State {
             query.folder_id = None;
             query.tag_id = None;
         }
-        self.visible = self.vault.search(&query);
+        self.visible = self.service().with_vault(|v| Ok(v.search(&query))).unwrap_or_default();
         if self
             .selected_snippet
             .is_none_or(|id| !self.visible.iter().any(|snippet| snippet.id == id))
@@ -4079,7 +4111,7 @@ impl State {
 
     /// The flattened visible folder tree in render order (respecting expansion).
     fn visible_folder_ids(&self) -> Vec<Id> {
-        fn walk(vault: &scripta_core::Vault, parent: Option<Id>, out: &mut Vec<Id>) {
+        fn walk(vault: &scripta_core::VaultSnapshot, parent: Option<Id>, out: &mut Vec<Id>) {
             let mut folders = vault
                 .folders()
                 .iter()
@@ -4094,7 +4126,7 @@ impl State {
             }
         }
         let mut out = Vec::new();
-        walk(&self.vault, None, &mut out);
+        walk(&self.vault_snap, None, &mut out);
         out
     }
 
@@ -4138,14 +4170,14 @@ impl State {
                 .map(|(_, value)| *value)
         };
         if let Some(snippet_id) = param("snippetId").and_then(|value| value.parse::<Id>().ok()) {
-            if self.vault.snippet(snippet_id).is_some() {
+            if self.vault_snap.snippet(snippet_id).is_some() {
                 self.select_space(Space::Code);
                 self.library_mode = LibraryMode::All;
                 self.query.replace_text(String::new());
                 if let Some(folder_id) =
                     param("folderId").and_then(|value| value.parse::<Id>().ok())
                     && self
-                        .vault
+                        .vault_snap
                         .folders()
                         .iter()
                         .any(|folder| folder.id == folder_id)
@@ -4396,7 +4428,7 @@ impl State {
     fn apply_nav_entry(&mut self, entry: &NavEntry, _tx: &mut Tx) {
         match entry {
             NavEntry::Snippet(id) => {
-                if self.vault.snippet(*id).is_some() {
+                if self.vault_snap.snippet(*id).is_some() {
                     self.select_space(Space::Code);
                     self.select_snippet(*id);
                 }
@@ -5041,7 +5073,7 @@ impl State {
             let mut stack = vec![root];
             while let Some(current) = stack.pop() {
                 for child in self
-                    .vault
+                    .vault_snap
                     .folders()
                     .iter()
                     .filter(|folder| folder.parent_id == Some(current))
@@ -5225,7 +5257,7 @@ impl State {
 
     fn set_folder_icon(&mut self, id: Id, icon: Option<String>) {
         if let Some(folder) = self
-            .vault
+            .vault_snap
             .folders()
             .iter()
             .find(|folder| folder.id == id)
@@ -5235,16 +5267,16 @@ impl State {
             && icon.as_deref() != Some(previous)
         {
             scripta_core::folder_icons::remove_custom_folder_icon(
-                &self.vault.code_root().join(&folder.path),
+                &self.service().with_vault(|v| Ok(v.code_root().to_path_buf())).unwrap_or_default().join(&folder.path),
             );
         }
-        match self.vault.update_folder(
+        match self.service().with_vault(|v| v.update_folder(
             id,
             FolderPatch {
                 icon: Some(icon),
                 ..FolderPatch::default()
             },
-        ) {
+        )) {
             Ok(()) => self.status = "Folder icon updated".into(),
             Err(error) => self.status = format!("Folder icon update failed: {error}"),
         }
@@ -5347,7 +5379,7 @@ impl State {
                     }
                 };
                 let Some(folder) = s
-                    .vault
+                    .vault_snap
                     .folders()
                     .iter()
                     .find(|folder| folder.id == id)
@@ -5355,7 +5387,7 @@ impl State {
                 else {
                     return;
                 };
-                let dir = s.vault.code_root().join(&folder.path);
+                let dir = s.service().with_vault(|v| Ok(v.code_root().to_path_buf())).unwrap_or_default().join(&folder.path);
                 match scripta_core::folder_icons::write_custom_folder_icon(&dir, &bytes) {
                     Ok(value) => s.set_folder_icon(id, Some(value)),
                     Err(error) => s.status = format!("Folder icon write failed: {error}"),
@@ -6706,7 +6738,7 @@ impl State {
                 .map(|note| note.name.clone())
                 .collect::<Vec<_>>(),
             InternalLinkTargetKind::Snippet => self
-                .vault
+                .vault_snap
                 .snippets()
                 .iter()
                 .filter(|snippet| snippet.is_deleted == 0 && snippet.folder_id.is_none())
@@ -6851,15 +6883,15 @@ impl State {
         let created = match target_kind {
             InternalLinkTargetKind::Note => self.create_note_with_backlinks(&name, None, None),
             InternalLinkTargetKind::Snippet => {
-                self.vault.create_snippet(&name, None, None).and_then(|id| {
-                    self.vault.create_fragment(
+                self.service().with_vault(|v| v.create_snippet(&name, None, None)).and_then(|id| {
+                    self.service().with_vault(|v| v.create_fragment(
                         id,
                         NewFragment {
                             label: "Fragment 1".into(),
                             language: "plain_text".into(),
                             value: String::new(),
                         },
-                    )?;
+                    ))?;
                     Ok(id)
                 })
             }
@@ -8491,7 +8523,7 @@ impl State {
 
     fn semantic_corpus(&self) -> Vec<scripta_core::CorpusEntry> {
         let mut entries = Vec::new();
-        for snippet in self.vault.snippets() {
+        for snippet in self.vault_snap.snippets() {
             if snippet.is_deleted != 0 {
                 continue;
             }
@@ -8734,7 +8766,7 @@ impl State {
 
     fn ai_context_text(&self) -> String {
         let mut parts = Vec::new();
-        if let Some(snippet) = self.selected_snippet.and_then(|id| self.vault.snippet(id)) {
+        if let Some(snippet) = self.selected_snippet.and_then(|id| self.vault_snap.snippet(id)) {
             let mut section = format!("Current snippet: {}\n", snippet.name);
             if let Some(description) = &snippet.description {
                 section.push_str(&format!("description: {description}\n"));
@@ -8764,7 +8796,7 @@ impl State {
     /// unsaved editor changes.
     fn ai_workspace_snapshot(&self) -> serde_json::Value {
         let snippets: Vec<serde_json::Value> = self
-            .vault
+            .vault_snap
             .snippets()
             .iter()
             .filter(|snippet| snippet.is_deleted == 0)
@@ -9126,12 +9158,12 @@ Current vault context:
 
     fn ai_undo_last_write(&mut self) {
         if let Some(batch) = self.ai_undo_stack.pop() {
-            let restored = scripta_core::ai_apply_undo(
-                &mut self.vault,
-                &mut self.notes,
-                &mut self.http,
-                &batch,
-            );
+            let restored = self
+                .service()
+                .with_all(|vault, notes, http| {
+                    Ok(scripta_core::ai_apply_undo(vault, notes, http, &batch))
+                })
+                .unwrap_or(0);
             self.refresh_after_vault_mutation();
             self.ai_status = format!("Undid {restored} AI change(s)");
         }
@@ -9347,7 +9379,7 @@ Current vault context:
 
     fn apply_vault_doctor(&mut self) {
         let report = scripta_core::apply_vault_doctor(&self.root);
-        let _ = self.vault.reload();
+        let _ = self.service().with_vault(|v| v.reload().map(|_| ()));
         let _ = self.notes.reload();
         let _ = self.http.reload();
         if let Ok(math) = scripta_core::MathNotebook::open(&self.root) {
@@ -9370,7 +9402,7 @@ Current vault context:
     fn apply_vault_doctor_duplicate_decision(&mut self, group_id: String, keep_path: String) {
         let report =
             scripta_core::apply_vault_doctor_duplicate_decision(&self.root, &group_id, &keep_path);
-        let _ = self.vault.reload();
+        let _ = self.service().with_vault(|v| v.reload().map(|_| ()));
         let _ = self.notes.reload();
         let _ = self.http.reload();
         self.refresh_visible();
@@ -9563,9 +9595,11 @@ Current vault context:
     /// mirroring upstream's resetAndReloadVaultData.
     fn reopen_vault_stores(&mut self) {
         let root = self.root.clone();
-        if let Ok(vault) = Vault::open(&root) {
-            self.vault = vault;
-        }
+        // Snippet-space state is canonical in the shared vault service: drop
+        // any cached instance for this root so the post-move scan is fresh,
+        // then republish snapshots from the rebuilt service.
+        scripta_core::vault_service::evict_vault_service(&root);
+        self.refresh_snapshots();
         if let Ok(notes) = NotesVault::open(&root) {
             self.notes = notes;
         }
@@ -11154,11 +11188,13 @@ Current vault context:
         let parsed = dialog.parsed.clone().unwrap_or_else(|| {
             scripta_core::parse_snippet_import_files(dialog.source, &dialog.files)
         });
-        match scripta_core::apply_snippet_import_result(&mut self.vault, dialog.source, parsed) {
+        match self.service().with_vault(|vault| {
+            scripta_core::apply_snippet_import_result(vault, dialog.source, parsed)
+        }) {
             Ok(summary) => {
                 if let Some(snippet) = summary.first_snippet {
                     self.selected_folder = self
-                        .vault
+                        .vault_snap
                         .snippet(snippet)
                         .and_then(|snippet| snippet.folder_id);
                     self.library_mode = LibraryMode::All;
@@ -13122,7 +13158,7 @@ log: {log}"
                 })
             }
             CommandPaletteTarget::Snippet(id) => {
-                self.vault.snippet(*id).map(|snippet| CommandPaletteResult {
+                self.vault_snap.snippet(*id).map(|snippet| CommandPaletteResult {
                     title: snippet.name.clone(),
                     subtitle: snippet
                         .fragments
@@ -13396,7 +13432,7 @@ log: {log}"
         let mut display_filter_query = display_scoped_query.clone();
         let query = if scope_space.is_some() {
             let tag_options = self
-                .vault
+                .vault_snap
                 .tags()
                 .iter()
                 .map(|tag| (Space::Code, tag.id, tag.name.to_lowercase()))
@@ -13408,7 +13444,7 @@ log: {log}"
                 )
                 .collect::<Vec<_>>();
             let mut folder_options = self
-                .vault
+                .vault_snap
                 .folders()
                 .iter()
                 .map(|folder| {
@@ -13604,7 +13640,7 @@ log: {log}"
                 push(result, &mut scored);
             }
         }
-        for snippet in self.vault.snippets().iter().filter(|snippet| {
+        for snippet in self.vault_snap.snippets().iter().filter(|snippet| {
             snippet.is_deleted == 0
                 && !command_mode
                 && scope_space.is_none_or(|space| space == Space::Code)
@@ -13878,13 +13914,13 @@ log: {log}"
                 self.select_space(Space::Code);
                 self.new_snippet();
                 if let Some(id) = self.selected_snippet {
-                    match self.vault.update_snippet(
+                    match self.service().with_vault(|v| v.update_snippet(
                         id,
                         SnippetPatch {
                             name: Some(title.clone()),
                             ..SnippetPatch::default()
                         },
-                    ) {
+                    )) {
                         Ok(()) => {
                             self.refresh_visible();
                             self.selected_snippet = Some(id);
@@ -14267,7 +14303,7 @@ log: {log}"
     }
 
     fn selected(&self) -> Option<&Snippet> {
-        self.selected_snippet.and_then(|id| self.vault.snippet(id))
+        self.selected_snippet.and_then(|id| self.vault_snap.snippet(id))
     }
 
     /// Upstream's edit-loss guard (massCode #1030): a selection change while
@@ -14358,13 +14394,13 @@ log: {log}"
             self.name_edit.replace_text(snippet.name);
             return;
         }
-        match self.vault.update_snippet(
+        match self.service().with_vault(|v| v.update_snippet(
             snippet.id,
             SnippetPatch {
                 name: Some(name.clone()),
                 ..SnippetPatch::default()
             },
-        ) {
+        )) {
             Ok(()) => {
                 self.status = format!("Renamed to {name}");
                 self.refresh_visible();
@@ -14419,7 +14455,7 @@ log: {log}"
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_else(|| "image".into());
-        match write_shared_asset(self.vault.root(), &bytes, &format!(".{extension}")) {
+        match self.service().with_vault(|v| Ok(v.root().to_path_buf())).map_err(|error| error.to_string()).and_then(|root| write_shared_asset(&root, &bytes, &format!(".{extension}"))) {
             Ok(relative) => {
                 self.editor
                     .insert(&format!("![{original_name}](./{relative})"));
@@ -14447,7 +14483,7 @@ log: {log}"
             self.status = "Select a fragment to format".into();
             return;
         };
-        let Some(fragment) = self.vault.snippet(snippet_id).and_then(|snippet| {
+        let Some(fragment) = self.vault_snap.snippet(snippet_id).and_then(|snippet| {
             snippet
                 .fragments
                 .iter()
@@ -14501,10 +14537,10 @@ log: {log}"
             return;
         };
         let description = self.description_edit.text.clone();
-        if let Some(snippet) = self.vault.snippet(snippet_id)
+        if let Some(snippet) = self.vault_snap.snippet(snippet_id)
             && snippet.description.as_deref().unwrap_or_default() != description
         {
-            if let Err(error) = self.vault.update_snippet(
+            if let Err(error) = self.service().with_vault(|v| v.update_snippet(
                 snippet_id,
                 SnippetPatch {
                     description: if description.trim().is_empty() {
@@ -14514,7 +14550,7 @@ log: {log}"
                     },
                     ..SnippetPatch::default()
                 },
-            ) {
+            )) {
                 self.save_retry_attempts = self.save_retry_attempts.saturating_add(1);
                 self.status = format!("Description save failed: {error}");
                 let toast_message = self.status.clone();
@@ -14524,24 +14560,23 @@ log: {log}"
         }
         let value = self.editor.text.clone();
         let result = if let Some(fragment_id) = self.selected_fragment {
-            self.vault.update_fragment(
+            self.service().with_vault(|v| v.update_fragment(
                 snippet_id,
                 fragment_id,
                 FragmentPatch {
                     value: Some(value),
                     ..FragmentPatch::default()
                 },
-            )
+            ))
         } else {
-            self.vault
-                .create_fragment(
+            self.service().with_vault(|v| v.create_fragment(
                     snippet_id,
                     NewFragment {
                         label: "Fragment 1".into(),
                         language: "plain_text".into(),
                         value,
                     },
-                )
+                ))
                 .map(|_| ())
         };
         match result {
@@ -14551,7 +14586,7 @@ log: {log}"
                 self.save_retry_attempts = 0;
                 self.status = "Saved".into();
                 if self.selected_fragment.is_none()
-                    && let Some(snippet) = self.vault.snippet(snippet_id)
+                    && let Some(snippet) = self.vault_snap.snippet(snippet_id)
                 {
                     self.selected_fragment = snippet.fragments.first().map(|fragment| fragment.id);
                 }
@@ -14569,7 +14604,7 @@ log: {log}"
     fn new_snippet(&mut self) {
         let base = "Untitled snippet";
         let existing = self
-            .vault
+            .vault_snap
             .snippets()
             .iter()
             .filter(|snippet| snippet.folder_id == self.selected_folder)
@@ -14588,16 +14623,16 @@ log: {log}"
             }
         }
         let name = format!("{base} {}", max_index + 1);
-        match self.vault.create_snippet(&name, self.selected_folder, None) {
+        match self.service().with_vault(|v| v.create_snippet(&name, self.selected_folder, None)) {
             Ok(id) => {
-                let _ = self.vault.create_fragment(
+                let _ = self.service().with_vault(|v| v.create_fragment(
                     id,
                     NewFragment {
                         label: "Fragment 1".into(),
                         language: self
                             .selected_folder
                             .and_then(|folder_id| {
-                                self.vault
+                                self.vault_snap
                                     .folders()
                                     .iter()
                                     .find(|folder| folder.id == folder_id)
@@ -14608,7 +14643,7 @@ log: {log}"
                             ),
                         value: String::new(),
                     },
-                );
+                ));
                 if matches!(
                     self.library_mode,
                     LibraryMode::Trash | LibraryMode::Favorites
@@ -14744,7 +14779,7 @@ log: {log}"
 
     fn move_folders_relative(&mut self, ids: &[Id], target_id: Id, position: FolderDropPosition) {
         let Some(target) = self
-            .vault
+            .vault_snap
             .folders()
             .iter()
             .find(|folder| folder.id == target_id)
@@ -14765,7 +14800,7 @@ log: {log}"
             FolderDropPosition::Before | FolderDropPosition::After => target.parent_id,
         };
         let mut ordered = self
-            .vault
+            .vault_snap
             .folders()
             .iter()
             .filter(|folder| folder.parent_id == destination_parent && !moving.contains(&folder.id))
@@ -14789,7 +14824,7 @@ log: {log}"
         for (offset, id) in moving.iter().enumerate() {
             ordered.insert(
                 (insert_at + offset).min(ordered.len()),
-                self.vault
+                self.vault_snap
                     .folders()
                     .iter()
                     .find(|folder| folder.id == *id)
@@ -14804,14 +14839,14 @@ log: {log}"
             if !is_moving && folder.order_index == order_index as u64 {
                 continue;
             }
-            match self.vault.update_folder(
+            match self.service().with_vault(|v| v.update_folder(
                 folder.id,
                 FolderPatch {
                     parent_id: is_moving.then_some(destination_parent),
                     order_index: Some(order_index as u64),
                     ..FolderPatch::default()
                 },
-            ) {
+            )) {
                 Ok(()) => {
                     if is_moving {
                         moved += 1;
@@ -14836,11 +14871,11 @@ log: {log}"
         }
         let mut moved = 0_usize;
         for id in ids {
-            let Some(snippet) = self.vault.snippet(*id) else {
+            let Some(snippet) = self.vault_snap.snippet(*id) else {
                 continue;
             };
             if snippet.is_deleted == 1 {
-                if let Err(error) = self.vault.restore_snippet(*id) {
+                if let Err(error) = self.service().with_vault(|v| v.restore_snippet(*id)) {
                     self.status = format!("Restore failed: {error}");
                     let toast_message = self.status.clone();
                     self.toast(ToastKind::Error, toast_message);
@@ -14853,13 +14888,13 @@ log: {log}"
             } else if snippet.folder_id == folder_id {
                 continue;
             }
-            match self.vault.update_snippet(
+            match self.service().with_vault(|v| v.update_snippet(
                 *id,
                 SnippetPatch {
                     folder_id: Some(folder_id),
                     ..SnippetPatch::default()
                 },
-            ) {
+            )) {
                 Ok(()) => moved += 1,
                 Err(error) => self.status = format!("Move failed: {error}"),
             }
@@ -14887,13 +14922,13 @@ log: {log}"
             return;
         }
         for id in ids {
-            if let Err(error) = self.vault.update_snippet(
+            if let Err(error) = self.service().with_vault(|v| v.update_snippet(
                 *id,
                 SnippetPatch {
                     is_favorites: Some(favorite),
                     ..SnippetPatch::default()
                 },
-            ) {
+            )) {
                 self.status = format!("Favorite failed: {error}");
                 let toast_message = self.status.clone();
                 self.toast(ToastKind::Error, toast_message);
@@ -14915,9 +14950,9 @@ log: {log}"
         }
         for id in ids {
             let result = if trash {
-                self.vault.trash_snippet(*id)
+                self.service().with_vault(|v| v.trash_snippet(*id))
             } else {
-                self.vault.restore_snippet(*id)
+                self.service().with_vault(|v| v.restore_snippet(*id))
             };
             if let Err(error) = result {
                 self.status = format!("Trash operation failed: {error}");
@@ -14932,7 +14967,7 @@ log: {log}"
 
     fn delete_permanently(&mut self, ids: &[Id]) {
         for id in ids {
-            if let Err(error) = self.vault.delete_snippet_permanently(*id) {
+            if let Err(error) = self.service().with_vault(|v| v.delete_snippet_permanently(*id)) {
                 self.status = format!("Permanent delete failed: {error}");
                 let toast_message = self.status.clone();
                 self.toast(ToastKind::Error, toast_message);
@@ -14957,14 +14992,14 @@ log: {log}"
         let number = self
             .selected()
             .map_or(1, |snippet| snippet.fragments.len() + 1);
-        match self.vault.create_fragment(
+        match self.service().with_vault(|v| v.create_fragment(
             snippet_id,
             NewFragment {
                 label: format!("Fragment {number}"),
                 language: "plain_text".into(),
                 value: String::new(),
             },
-        ) {
+        )) {
             Ok(fragment_id) => {
                 self.selected_fragment = Some(fragment_id);
                 self.fragment_index = self
@@ -15042,7 +15077,7 @@ log: {log}"
         };
         let label = self.fragment_label_edit.text.trim().to_string();
         let language = self.fragment_language_edit.text.trim().to_string();
-        match self.vault.update_fragment(
+        match self.service().with_vault(|v| v.update_fragment(
             snippet_id,
             fragment_id,
             FragmentPatch {
@@ -15050,7 +15085,7 @@ log: {log}"
                 language: (!language.is_empty()).then_some(language),
                 ..FragmentPatch::default()
             },
-        ) {
+        )) {
             Ok(()) => {
                 self.editing_fragment = None;
                 self.status = "Fragment metadata saved".into();
@@ -15068,7 +15103,7 @@ log: {log}"
         let Some(snippet_id) = self.selected_snippet else {
             return;
         };
-        match self.vault.duplicate_snippet(snippet_id) {
+        match self.service().with_vault(|v| v.duplicate_snippet(snippet_id)) {
             Ok(copy_id) => {
                 self.refresh_visible();
                 self.selected_snippet = Some(copy_id);
@@ -15080,7 +15115,7 @@ log: {log}"
     }
 
     fn delete_tag(&mut self, id: Id) {
-        match self.vault.delete_tag(id) {
+        match self.service().with_vault(|v| v.delete_tag(id)) {
             Ok(()) => {
                 if self.selected_tag == Some(id) {
                     self.selected_tag = None;
@@ -15097,7 +15132,7 @@ log: {log}"
         let base = "Untitled folder";
         let mut max_index = 0_u64;
         for folder in self
-            .vault
+            .vault_snap
             .folders()
             .iter()
             .filter(|folder| folder.parent_id == parent_id)
@@ -15113,22 +15148,22 @@ log: {log}"
             }
         }
         let name = format!("{base} {}", max_index + 1);
-        match self.vault.create_folder(&name, parent_id) {
+        match self.service().with_vault(|v| v.create_folder(&name, parent_id)) {
             Ok(id) => {
                 if let Some(parent_id) = parent_id
                     && self
-                        .vault
+                        .vault_snap
                         .folders()
                         .iter()
                         .any(|folder| folder.id == parent_id)
                 {
-                    let _ = self.vault.update_folder(
+                    let _ = self.service().with_vault(|v| v.update_folder(
                         parent_id,
                         FolderPatch {
                             is_open: Some(1),
                             ..FolderPatch::default()
                         },
-                    );
+                    ));
                 }
                 self.editing_folder = Some(id);
                 self.folder_name_edit.replace_text(name);
@@ -15151,13 +15186,13 @@ log: {log}"
             self.editing_folder = None;
             return;
         }
-        match self.vault.update_folder(
+        match self.service().with_vault(|v| v.update_folder(
             id,
             FolderPatch {
                 name: Some(name.clone()),
                 ..FolderPatch::default()
             },
-        ) {
+        )) {
             Ok(()) => {
                 self.editing_folder = None;
                 self.status = format!("Renamed folder to {name}");
@@ -15168,7 +15203,7 @@ log: {log}"
     }
 
     fn delete_folder(&mut self, id: Id) {
-        match self.vault.delete_folder(id) {
+        match self.service().with_vault(|v| v.delete_folder(id)) {
             Ok(()) => {
                 if self.selected_folder == Some(id) {
                     self.selected_folder = None;
@@ -15183,7 +15218,7 @@ log: {log}"
 
     fn toggle_folder_open(&mut self, id: Id) {
         let Some(folder) = self
-            .vault
+            .vault_snap
             .folders()
             .iter()
             .find(|folder| folder.id == id)
@@ -15192,13 +15227,13 @@ log: {log}"
             return;
         };
         let next = u8::from(folder.is_open == 0);
-        if let Err(error) = self.vault.update_folder(
+        if let Err(error) = self.service().with_vault(|v| v.update_folder(
             id,
             FolderPatch {
                 is_open: Some(next),
                 ..FolderPatch::default()
             },
-        ) {
+        )) {
             self.status = format!("Folder toggle failed: {error}");
             let toast_message = self.status.clone();
             self.toast(ToastKind::Error, toast_message);
@@ -15206,13 +15241,13 @@ log: {log}"
     }
 
     fn set_folder_default_language(&mut self, id: Id, language: &str) {
-        match self.vault.update_folder(
+        match self.service().with_vault(|v| v.update_folder(
             id,
             FolderPatch {
                 default_language: Some(language.into()),
                 ..FolderPatch::default()
             },
-        ) {
+        )) {
             Ok(()) => self.status = "Folder default language updated".into(),
             Err(error) => self.status = format!("Folder language failed: {error}"),
         }
@@ -15225,7 +15260,7 @@ log: {log}"
         let Some(snippet_id) = self.selected_snippet else {
             return;
         };
-        match self.vault.add_tag_to_snippet(snippet_id, tag_id) {
+        match self.service().with_vault(|v| v.add_tag_to_snippet(snippet_id, tag_id)) {
             Ok(()) => {
                 self.tag_edit.replace_text("");
                 self.tag_suggestions_open = false;
@@ -15244,7 +15279,7 @@ log: {log}"
             return;
         }
         if let Some(tag) = self
-            .vault
+            .vault_snap
             .tags()
             .iter()
             .find(|tag| tag.name.eq_ignore_ascii_case(&name))
@@ -15259,8 +15294,8 @@ log: {log}"
         let Some(snippet_id) = self.selected_snippet else {
             return;
         };
-        match self.vault.create_tag(&name) {
-            Ok(tag_id) => match self.vault.add_tag_to_snippet(snippet_id, tag_id) {
+        match self.service().with_vault(|v| v.create_tag(&name)) {
+            Ok(tag_id) => match self.service().with_vault(|v| v.add_tag_to_snippet(snippet_id, tag_id)) {
                 Ok(()) => {
                     self.tag_edit.replace_text("");
                     self.tag_suggestions_open = false;
@@ -15282,7 +15317,7 @@ log: {log}"
         let Some(snippet_id) = self.selected_snippet else {
             return;
         };
-        match self.vault.remove_tag_from_snippet(snippet_id, tag_id) {
+        match self.service().with_vault(|v| v.remove_tag_from_snippet(snippet_id, tag_id)) {
             Ok(()) => {
                 self.status = "Tag removed".into();
                 self.refresh_visible();
@@ -15302,14 +15337,14 @@ log: {log}"
         let Some(fragment_id) = self.selected_fragment else {
             return;
         };
-        match self.vault.update_fragment(
+        match self.service().with_vault(|v| v.update_fragment(
             snippet_id,
             fragment_id,
             FragmentPatch {
                 language: Some(language.into()),
                 ..FragmentPatch::default()
             },
-        ) {
+        )) {
             Ok(()) => {
                 self.fragment_language_edit.replace_text(language);
                 self.status = "Language updated".into();
@@ -15341,7 +15376,7 @@ log: {log}"
         let mut reordered = ids;
         let moved = reordered.remove(from);
         reordered.insert(target, moved);
-        match self.vault.reorder_fragments(snippet.id, &reordered) {
+        match self.service().with_vault(|v| v.reorder_fragments(snippet.id, &reordered)) {
             Ok(()) => {
                 self.status = "Fragments reordered".into();
                 self.refresh_visible();
@@ -15391,7 +15426,7 @@ log: {log}"
             self.status = "The last fragment cannot be deleted".into();
             return;
         }
-        match self.vault.delete_fragment(snippet_id, fragment_id) {
+        match self.service().with_vault(|v| v.delete_fragment(snippet_id, fragment_id)) {
             Ok(()) => {
                 self.status = "Fragment deleted".into();
                 self.refresh_visible();
@@ -15410,9 +15445,9 @@ log: {log}"
             return;
         };
         let result = if snippet.is_deleted == 1 {
-            self.vault.restore_snippet(snippet.id)
+            self.service().with_vault(|v| v.restore_snippet(snippet.id))
         } else {
-            self.vault.trash_snippet(snippet.id)
+            self.service().with_vault(|v| v.trash_snippet(snippet.id))
         };
         match result {
             Ok(()) => {
@@ -15429,7 +15464,7 @@ log: {log}"
     }
 
     fn empty_trash(&mut self) {
-        match self.vault.empty_trash() {
+        match self.service().with_vault(|v| v.empty_trash()) {
             Ok(()) => {
                 self.status = "Trash emptied".into();
                 self.selected_snippet = None;
@@ -15446,7 +15481,7 @@ log: {log}"
             ConfirmAction::DeleteSnippets(ids) => {
                 let title = if ids.len() == 1 {
                     let name = self
-                        .vault
+                        .vault_snap
                         .snippet(ids[0])
                         .map_or_else(|| "snippet".into(), |snippet| snippet.name.clone());
                     format!("Are you sure you want to permanently delete \"{name}\"?")
@@ -15464,7 +15499,7 @@ log: {log}"
             ),
             ConfirmAction::DeleteFolder(id) => {
                 let name = self
-                    .vault
+                    .vault_snap
                     .folders()
                     .iter()
                     .find(|folder| folder.id == *id)
@@ -15476,7 +15511,7 @@ log: {log}"
             }
             ConfirmAction::DeleteTag(id) => {
                 let name = self
-                    .vault
+                    .vault_snap
                     .tags()
                     .iter()
                     .find(|tag| tag.id == *id)
@@ -15637,7 +15672,7 @@ log: {log}"
         let Some(snippet_id) = self.selected_snippet else {
             return;
         };
-        let Some(path) = self.vault.snippet_absolute_path(snippet_id) else {
+        let Ok(Some(path)) = self.service().with_vault(|v| Ok(v.snippet_absolute_path(snippet_id))) else {
             return;
         };
         let result = if cfg!(target_os = "macos") {
@@ -15663,7 +15698,7 @@ log: {log}"
             self.status = "Reload postponed: unsaved changes are failing to save".into();
             return;
         }
-        match self.vault.reload() {
+        match self.service().with_vault(|v| v.reload().map(|_| ())) {
             Ok(()) => {
                 self.status = "Vault reloaded".into();
                 self.refresh_visible();
@@ -16109,7 +16144,7 @@ fn space_rail(s: &State) -> El {
             },
         )
         .child({
-            let status = s.vault.cloud_status();
+            let status = s.service().with_vault(|v| Ok(v.cloud_status())).unwrap_or_default();
             let pending = status.downloading + status.queued;
             if pending > 0 || status.failed > 0 {
                 col()
@@ -16443,7 +16478,7 @@ fn folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32) -> E
     let color = folder_color(&name);
     let editing = s.editing_folder == Some(id);
     let has_children = s
-        .vault
+        .vault_snap
         .folders()
         .iter()
         .any(|candidate| candidate.parent_id == Some(id));
@@ -16476,7 +16511,7 @@ fn folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32) -> E
     let icon_value = folder.icon.clone();
     let folder_icon_el: El = folder_icon_el(
         s.image_cache.as_ref(),
-        &s.vault.code_root().join(&folder.path),
+        &s.service().with_vault(|v| Ok(v.code_root().to_path_buf())).unwrap_or_default().join(&folder.path),
         icon_value.as_deref(),
         13.0,
         color,
@@ -16572,7 +16607,7 @@ fn folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32) -> E
                             FolderDropPosition::Center
                         };
                     let collapsed = s
-                        .vault
+                        .vault_snap
                         .folders()
                         .iter()
                         .any(|folder| folder.id == id && folder.is_open == 0);
@@ -16630,7 +16665,7 @@ fn folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32) -> E
         .on_press(move |s: &mut State, tx: &mut Tx| s.select_folder_click(id, tx))
         .on_double_press(move |s: &mut State, tx: &mut Tx| {
             if let Some(folder) = s
-                .vault
+                .vault_snap
                 .folders()
                 .iter()
                 .find(|folder| folder.id == id)
@@ -16654,7 +16689,7 @@ fn folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32) -> E
                     }
                     Some("rename") => {
                         if let Some(folder) = s
-                            .vault
+                            .vault_snap
                             .folders()
                             .iter()
                             .find(|folder| folder.id == id)
@@ -16687,7 +16722,7 @@ fn folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32) -> E
 
 fn folder_rows(s: &State, parent: Option<Id>, depth: f32) -> Vec<El> {
     let mut folders = s
-        .vault
+        .vault_snap
         .folders()
         .iter()
         .filter(|folder| folder.parent_id == parent)
@@ -16784,7 +16819,7 @@ fn sidebar(s: &State) -> El {
     }
 
     let mut tag_col = col().key("tag-rows").w_full().gap(1.0);
-    for tag in s.vault.tags() {
+    for tag in s.vault_snap.tags() {
         tag_col = tag_col.child(tag_sidebar_row(s, tag));
     }
 
@@ -17070,7 +17105,7 @@ fn snippet_row(s: &State, index: usize) -> El {
     let location = snippet
         .folder_id
         .and_then(|folder_id| {
-            s.vault
+            s.vault_snap
                 .folders()
                 .iter()
                 .find(|folder| folder.id == folder_id)
@@ -17204,12 +17239,12 @@ fn snippet_row(s: &State, index: usize) -> El {
 fn search_placeholder(s: &State) -> String {
     // upstream searchContextLabel precedence: tag, then folder, then library
     if let Some(tag_id) = s.selected_tag {
-        if let Some(tag) = s.vault.tags().iter().find(|tag| tag.id == tag_id) {
+        if let Some(tag) = s.vault_snap.tags().iter().find(|tag| tag.id == tag_id) {
             return format!("Search in #{}", tag.name);
         }
     }
     if let Some(id) = s.selected_folder {
-        if let Some(folder) = s.vault.folders().iter().find(|folder| folder.id == id) {
+        if let Some(folder) = s.vault_snap.folders().iter().find(|folder| folder.id == id) {
             return format!("Search in {}", folder.name);
         }
     }
@@ -17776,7 +17811,7 @@ fn editor_description(s: &State, snippet: &Snippet) -> El {
 fn editor_tags(s: &State, snippet: &Snippet) -> El {
     let mut chips = row().key("snippet-tag-chips").center_y().gap(4.0);
     for tag_id in &snippet.tags {
-        let Some(tag) = s.vault.tags().iter().find(|tag| tag.id == *tag_id) else {
+        let Some(tag) = s.vault_snap.tags().iter().find(|tag| tag.id == *tag_id) else {
             continue;
         };
         let tag_id = tag.id;
@@ -20715,14 +20750,14 @@ fn note_link_items(s: &State, query: &str) -> Vec<NoteLinkPickerItem> {
     let matches = |name: &str| needle.is_empty() || name.to_lowercase().contains(&needle);
     let mut items = Vec::new();
     for snippet in s
-        .vault
+        .vault_snap
         .snippets()
         .iter()
         .filter(|snippet| snippet.is_deleted == 0 && matches(&snippet.name))
     {
         let location = snippet
             .folder_id
-            .and_then(|id| s.vault.folders().iter().find(|folder| folder.id == id))
+            .and_then(|id| s.vault_snap.folders().iter().find(|folder| folder.id == id))
             .map_or("Inbox".into(), |folder| folder.name.clone());
         items.push(NoteLinkPickerItem {
             kind: NoteLinkItemKind::Snippet,
@@ -20925,7 +20960,7 @@ fn http_folder_path(http: &scripta_core::HttpVault, folder_id: Option<Id>) -> St
     parts.join("/")
 }
 
-fn snippet_folder_path(vault: &Vault, folder_id: Option<Id>) -> String {
+fn snippet_folder_path(vault: &scripta_core::VaultSnapshot, folder_id: Option<Id>) -> String {
     let mut parts = Vec::new();
     let mut current = folder_id;
     for _ in 0..32 {
@@ -20943,7 +20978,7 @@ fn snippet_folder_path(vault: &Vault, folder_id: Option<Id>) -> String {
 fn internal_link_lookup_items(s: &State) -> Vec<InternalLinkLookupItem> {
     let mut items = Vec::new();
     for snippet in s
-        .vault
+        .vault_snap
         .snippets()
         .iter()
         .filter(|snippet| snippet.is_deleted == 0)
@@ -20952,7 +20987,7 @@ fn internal_link_lookup_items(s: &State) -> Vec<InternalLinkLookupItem> {
             id: snippet.id,
             kind: InternalLinkTargetKind::Snippet,
             name: snippet.name.clone(),
-            folder_path: snippet_folder_path(&s.vault, snippet.folder_id),
+            folder_path: snippet_folder_path(&s.vault_snap, snippet.folder_id),
         });
     }
     for request in s
@@ -23989,7 +24024,7 @@ fn note_link_hover_content(s: &State, url: &str) -> Option<(String, String, &'st
         .strip_prefix("masscode-snippet:")
         .and_then(|id| id.parse::<Id>().ok())
     {
-        let snippet = s.vault.snippet(id)?;
+        let snippet = s.vault_snap.snippet(id)?;
         return Some((
             snippet.name.clone(),
             snippet
@@ -38294,7 +38329,7 @@ fn tag_suggestions_overlay(s: &State) -> Option<El> {
     }
     let snippet = s.selected()?;
     let suggestions = s
-        .vault
+        .vault_snap
         .tags()
         .iter()
         .filter(|tag| !snippet.tags.contains(&tag.id))
@@ -42028,18 +42063,16 @@ fn seed_snippet(
     value: &str,
 ) -> Id {
     let snippet = s
-        .vault
-        .create_snippet(name, folder, tag)
+        .service().with_vault(|v| v.create_snippet(name, folder, tag))
         .expect("demo snippet");
-    s.vault
-        .create_fragment(
+    s.service().with_vault(|v| v.create_fragment(
             snippet,
             NewFragment {
                 label: label.into(),
                 language: language.into(),
                 value: value.into(),
             },
-        )
+        ))
         .expect("demo fragment");
     snippet
 }
@@ -42430,34 +42463,30 @@ fn seed_demo(s: &mut State) {
     seed_notes_demo(s);
     seed_http_demo(s);
     seed_math_demo(s);
-    if !s.vault.snippets().is_empty() {
+    if !s.vault_snap.snippets().is_empty() {
         s.refresh_visible();
         return;
     }
 
     let javascript = s
-        .vault
-        .create_folder("JavaScript", None)
+        .service().with_vault(|v| v.create_folder("JavaScript", None))
         .expect("demo folder");
     let typescript = s
-        .vault
-        .create_folder("TypeScript", None)
+        .service().with_vault(|v| v.create_folder("TypeScript", None))
         .expect("demo folder");
-    s.vault.create_folder("Python", None).expect("demo folder");
+    s.service().with_vault(|v| v.create_folder("Python", None)).expect("demo folder");
     let css_html = s
-        .vault
-        .create_folder("CSS & HTML", None)
+        .service().with_vault(|v| v.create_folder("CSS & HTML", None))
         .expect("demo folder");
-    s.vault.create_folder("Go", None).expect("demo folder");
-    s.vault.create_folder("Shell", None).expect("demo folder");
-    s.vault
-        .create_folder("Blog API", None)
+    s.service().with_vault(|v| v.create_folder("Go", None)).expect("demo folder");
+    s.service().with_vault(|v| v.create_folder("Shell", None)).expect("demo folder");
+    s.service().with_vault(|v| v.create_folder("Blog API", None))
         .expect("demo folder");
-    let api = s.vault.create_tag("api").expect("demo tag");
-    s.vault.create_tag("async").expect("demo tag");
-    s.vault.create_tag("concurrency").expect("demo tag");
-    s.vault.create_tag("devops").expect("demo tag");
-    let pattern = s.vault.create_tag("pattern").expect("demo tag");
+    let api = s.service().with_vault(|v| v.create_tag("api")).expect("demo tag");
+    s.service().with_vault(|v| v.create_tag("async")).expect("demo tag");
+    s.service().with_vault(|v| v.create_tag("concurrency")).expect("demo tag");
+    s.service().with_vault(|v| v.create_tag("devops")).expect("demo tag");
+    let pattern = s.service().with_vault(|v| v.create_tag("pattern")).expect("demo tag");
 
     seed_snippet(
         s,
@@ -42604,25 +42633,23 @@ fn seed_demo(s: &mut State) {
         "html",
         "<section class=\"hero\">\n  <h1>Scripta</h1>\n  <p>Local-first snippets, notes, and HTTP workspaces.</p>\n  <button id=\"cta\">Get started</button>\n  <p id=\"clicks\"></p>\n</section>",
     );
-    s.vault
-        .create_fragment(
+    s.service().with_vault(|v| v.create_fragment(
             landing,
             NewFragment {
                 label: "style.css".into(),
                 language: "css".into(),
                 value: ".hero {\n  padding: 48px;\n  text-align: center;\n  font-family: system-ui, sans-serif;\n}\n\n.hero h1 {\n  font-size: 42px;\n  margin: 0 0 12px;\n}\n\n.hero button {\n  padding: 10px 18px;\n  border-radius: 8px;\n  border: none;\n  background: #579bd3;\n  color: white;\n  cursor: pointer;\n}".into(),
             },
-        )
+        ))
         .expect("demo css fragment");
-    s.vault
-        .create_fragment(
+    s.service().with_vault(|v| v.create_fragment(
             landing,
             NewFragment {
                 label: "script.js".into(),
                 language: "javascript".into(),
                 value: "let clicks = 0\ndocument.getElementById('cta').addEventListener('click', () => {\n  clicks += 1\n  document.getElementById('clicks').textContent = `Clicked ${clicks} times`\n})".into(),
             },
-        )
+        ))
         .expect("demo js fragment");
 
     seed_snippet(
@@ -42668,16 +42695,16 @@ fn seed_demo(s: &mut State) {
         ("Async Queue", 11),
         ("Branded Types", 10),
     ] {
+        s.refresh_snapshots();
         let id = s
-            .vault
+            .vault_snap
             .snippets()
             .iter()
             .find(|snippet| snippet.name == name)
             .expect("demo snippet")
             .id;
         let timestamp = demo_time(day);
-        s.vault
-            .set_snippet_times(id, timestamp, timestamp)
+        s.service().with_vault(|v| v.set_snippet_times(id, timestamp, timestamp))
             .expect("demo timestamp");
     }
 
@@ -42710,6 +42737,7 @@ fn note_link_modifiers(s: &mut State, mods: rune::Mods, tx: &mut Tx) {
 
 fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     s.nav_record();
+    s.refresh_snapshots();
     if std::env::var_os("SCRIPTA_DEBUG_VIEWPORT").is_some() {
         eprintln!("poll tick {clock}");
     }
@@ -42773,7 +42801,7 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             let fingerprint = vault_fingerprint(&s.root);
             if s.watch_fingerprint != 0 && fingerprint != s.watch_fingerprint {
                 let mut reloaded = false;
-                if s.vault.reload().is_ok() {
+                if s.service().with_vault(|v| v.reload().map(|_| ())).is_ok() {
                     s.refresh_visible();
                     reloaded = true;
                 }
@@ -42800,18 +42828,18 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     }
     if clock >= s.cloud_next_check {
         s.cloud_next_check = clock + 1.0;
-        let materialized = s.vault.tick_cloud_downloads();
+        let materialized = s.service().with_vault(|v| Ok(v.tick_cloud_downloads())).unwrap_or_default();
         if !materialized.is_empty() {
             // hydration produces no filesystem events on some providers, so
             // completion itself drives the rescan, exactly like upstream's
             // self-heal pass
-            if s.vault.reload().is_ok() {
+            if s.service().with_vault(|v| v.reload().map(|_| ())).is_ok() {
                 s.refresh_visible();
                 s.semantic_reindex();
                 s.status = format!("{} cloud file(s) downloaded", materialized.len());
             }
         }
-        let status = s.vault.cloud_status();
+        let status = s.service().with_vault(|v| Ok(v.cloud_status())).unwrap_or_default();
         let busy = status.downloading + status.queued;
         if busy != s.cloud_last_busy {
             s.cloud_last_busy = busy;
@@ -43051,7 +43079,7 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             let target = match s.active_space {
                 Space::Code => s
                     .selected_snippet
-                    .and_then(|id| s.vault.snippet(id))
+                    .and_then(|id| s.vault_snap.snippet(id))
                     .map(|snippet| (snippet.name.clone(), s.editor.text.clone())),
                 Space::Notes => s
                     .selected_note_obj()
@@ -43075,13 +43103,22 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             ai_changed = true;
             continue;
         }
-        let outcome = scripta_core::execute_workspace_write(
-            &mut s.vault,
-            &mut s.notes,
-            &mut s.http,
-            &request.name,
-            &request.arguments,
-        );
+        let outcome = s
+            .service()
+            .with_all(|vault, notes, http| {
+                Ok(scripta_core::execute_workspace_write(
+                    vault,
+                    notes,
+                    http,
+                    &request.name,
+                    &request.arguments,
+                ))
+            })
+            .unwrap_or_else(|error| scripta_core::WriteOutcome {
+                result: serde_json::json!({ "error": "SERVICE_UNAVAILABLE", "hint": error.to_string() }),
+                undo: Vec::new(),
+                summary: String::new(),
+            });
         if !outcome.undo.is_empty() {
             s.ai_undo_stack.push(outcome.undo);
             s.ai_status = format!("Applied AI workspace changes — Undo is in the AI panel header");
@@ -43231,7 +43268,7 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         && clock >= deadline
     {
         s.folder_expand_deadline = None;
-        if s.vault
+        if s.vault_snap
             .folders()
             .iter()
             .any(|folder| folder.id == folder_id && folder.is_open == 0)

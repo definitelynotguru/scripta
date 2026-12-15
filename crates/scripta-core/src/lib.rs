@@ -95,7 +95,7 @@ pub use http::{
     HttpFormDataEntry, HttpHistoryRecord, HttpHistoryRequestSnapshot, HttpHistorySnapshot,
     HttpKeyValue, HttpRequest, HttpRequestPatch, HttpRequestQuery, HttpResponseSnapshot,
     HttpRuntimeAssertion, HttpRuntimeEvaluation, HttpRuntimeExtraction, HttpRuntimeResult,
-    HttpVault, SseStreamState, apply_http_collection, build_http_axios_preview,
+    HttpSnapshot, HttpVault, SseStreamState, apply_http_collection, build_http_axios_preview,
     build_http_curl_preview, build_http_fetch_preview, build_http_raw_preview,
     build_http_websocket_connect_input, clear_http_cookies, delete_http_cookie_record,
     evaluate_http_runtime, execute_http_request, execute_http_request_streaming,
@@ -149,7 +149,8 @@ pub use note_import::{
     parse_obsidian_markdown_files, preview_obsidian_import, preview_obsidian_import_result,
 };
 pub use notes::{
-    Note, NotePatch, NoteQuery, NotesVault, parse_note_markdown, serialize_note_markdown,
+    Note, NotePatch, NoteQuery, NotesSnapshot, NotesVault, parse_note_markdown,
+    serialize_note_markdown,
 };
 pub use notes_export::{
     NoteExportWarnings, NotesFolderSiteExport, export_notes_folder_site,
@@ -196,5 +197,5 @@ pub use snippet_import::{
     parse_vscode_snippet_files, preview_snippet_import, preview_snippet_import_result,
 };
 pub mod http_variable_inspection;
-pub use vault::Vault;
+pub use vault::{Vault, VaultSnapshot};
 pub mod search_index;

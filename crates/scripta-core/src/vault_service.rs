@@ -275,6 +275,35 @@ impl VaultService {
         action(&mut vault)
     }
 
+    /// Run `action` with exclusive access to all three canonical vaults at
+    /// once, for mutations that span spaces (AI workspace writes, undo
+    /// batches). Locks are always taken in vault → notes → http order; no
+    /// other code path nests these mutexes, so the ordering is deadlock-free
+    /// by construction.
+    ///
+    /// # Errors
+    /// See [`VaultService::with_vault`].
+    pub fn with_all<T>(
+        &self,
+        action: impl FnOnce(&mut Vault, &mut NotesVault, &mut HttpVault) -> Result<T>,
+    ) -> Result<T> {
+        self.check_external();
+        let _write_scope = crate::writetrack::service_write_scope();
+        let mut vault = self
+            .vault
+            .lock()
+            .map_err(|_| CoreError::InvalidInput("vault service lock poisoned".into()))?;
+        let mut notes = self
+            .notes
+            .lock()
+            .map_err(|_| CoreError::InvalidInput("vault service lock poisoned".into()))?;
+        let mut http = self
+            .http
+            .lock()
+            .map_err(|_| CoreError::InvalidInput("vault service lock poisoned".into()))?;
+        action(&mut vault, &mut notes, &mut http)
+    }
+
     /// Run `action` with exclusive access to the canonical drawings vault.
     ///
     /// # Errors

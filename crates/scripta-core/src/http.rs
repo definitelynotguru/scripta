@@ -1763,6 +1763,31 @@ impl HttpSnapshot {
     pub fn request(&self, id: Id) -> Option<&HttpRequest> {
         self.requests.iter().find(|request| request.id == id)
     }
+
+    #[must_use]
+    pub fn requests(&self) -> &[HttpRequest] {
+        &self.requests
+    }
+
+    #[must_use]
+    pub fn folders(&self) -> &[HttpFolder] {
+        &self.folders
+    }
+
+    #[must_use]
+    pub fn environments(&self) -> &[HttpEnvironment] {
+        &self.environments
+    }
+
+    #[must_use]
+    pub fn active_environment_id(&self) -> Option<Id> {
+        self.active_environment_id
+    }
+
+    #[must_use]
+    pub fn session_variables(&self) -> &std::collections::BTreeMap<String, String> {
+        &self.session_variables
+    }
 }
 
 impl HttpVault {

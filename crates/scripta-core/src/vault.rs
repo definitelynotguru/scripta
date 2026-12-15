@@ -183,6 +183,31 @@ impl VaultSnapshot {
     pub fn snippet(&self, id: Id) -> Option<&Snippet> {
         self.snippets.iter().find(|snippet| snippet.id == id)
     }
+
+    #[must_use]
+    pub fn snippets(&self) -> &[Snippet] {
+        &self.snippets
+    }
+
+    #[must_use]
+    pub fn folders(&self) -> &[Folder] {
+        &self.folders
+    }
+
+    #[must_use]
+    pub fn tags(&self) -> &[Tag] {
+        &self.tags
+    }
+
+    #[must_use]
+    pub fn folder(&self, id: Id) -> Option<&Folder> {
+        self.folders.iter().find(|folder| folder.id == id)
+    }
+
+    #[must_use]
+    pub fn tag(&self, id: Id) -> Option<&Tag> {
+        self.tags.iter().find(|tag| tag.id == id)
+    }
 }
 
 impl Vault {
