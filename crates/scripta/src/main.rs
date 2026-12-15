@@ -2445,6 +2445,7 @@ struct GenFieldRow {
 }
 
 struct State {
+    api_root: std::sync::Arc<std::sync::RwLock<PathBuf>>,
     root: PathBuf,
     vault: Vault,
     notes: NotesVault,
@@ -3202,8 +3203,9 @@ impl State {
         } else {
             4321
         };
+        let api_root = std::sync::Arc::new(std::sync::RwLock::new(root.clone()));
         let api_server = api::start_api_server(
-            root.clone(),
+            std::sync::Arc::clone(&api_root),
             api_port,
             api_session_token,
             Arc::clone(&api_integration),
@@ -3212,6 +3214,7 @@ impl State {
         let persisted = load_persisted_ui(&root);
         let palette_history = load_command_palette_history(&root);
         let mut state = Self {
+            api_root,
             root,
             vault,
             notes,
@@ -9533,6 +9536,9 @@ Current vault context:
         match scripta_core::move_vault::move_vault_contents(&self.root.clone(), &target) {
             Ok(()) => {
                 self.root = target.clone();
+                if let Ok(mut shared) = self.api_root.write() {
+                    *shared = target.clone();
+                }
                 self.update_preferences(move |preferences| {
                     preferences.vault_path = target.display().to_string();
                 });

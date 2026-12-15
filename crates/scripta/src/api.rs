@@ -6,7 +6,7 @@
 
 use std::io::Read as _;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 
 use scripta_core::{
     ContentSortField, ContentSortOrder, CoreError, Folder, FolderPatch, FragmentPatch,
@@ -4035,7 +4035,7 @@ fn handle_request(
 }
 
 pub fn start_api_server(
-    root: PathBuf,
+    root: Arc<RwLock<PathBuf>>,
     port: u16,
     session_token: String,
     integration: Arc<Mutex<ApiIntegrationConfig>>,
@@ -4054,9 +4054,15 @@ pub fn start_api_server(
             let listener_mcp = Arc::clone(&mcp_config);
             std::thread::spawn(move || {
                 for request in server.incoming_requests() {
+                    // the vault can be relocated while the server is live; every
+                    // request resolves the current root instead of the startup one.
+                    let current_root = root
+                        .read()
+                        .map(|guard| guard.clone())
+                        .unwrap_or_default();
                     handle_request(
                         request,
-                        &root,
+                        &current_root,
                         port,
                         &session_token,
                         &listener_integration,
