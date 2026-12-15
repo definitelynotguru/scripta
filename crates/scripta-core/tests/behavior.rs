@@ -3369,6 +3369,81 @@ fn move_vault_contents_matches_upstream_semantics() {
 }
 
 #[test]
+fn move_vault_cleans_up_staging_artifacts() {
+    use scripta_core::move_vault::move_vault_contents;
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("vault");
+    fs::create_dir_all(source.join("code")).unwrap();
+    fs::write(source.join("code/a.md"), "alpha").unwrap();
+    fs::write(source.join("code/b.md"), "beta").unwrap();
+    let target = temp.path().join("relocated");
+    fs::create_dir_all(&target).unwrap();
+    move_vault_contents(&source, &target).unwrap();
+    for artifact in [
+        ".scripta-move-journal.json",
+        ".scripta-move-staging",
+        ".scripta-move-backup",
+    ] {
+        assert!(
+            !target.join(artifact).exists(),
+            "{artifact} should be cleaned up after a successful move"
+        );
+    }
+    assert_eq!(fs::read_to_string(target.join("code/a.md")).unwrap(), "alpha");
+    assert_eq!(fs::read_to_string(target.join("code/b.md")).unwrap(), "beta");
+}
+
+#[test]
+fn move_vault_resumes_committed_entries_after_interruption() {
+    use scripta_core::move_vault::move_vault_contents;
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("vault");
+    fs::create_dir_all(&source).unwrap();
+    fs::write(source.join("done.md"), "already-moved-content").unwrap();
+    fs::write(source.join("pending.md"), "pending-content").unwrap();
+    let target = temp.path().join("relocated");
+    fs::create_dir_all(&target).unwrap();
+    // simulate a crashed move: done.md committed into the target and journaled,
+    // but its source copy never removed and pending.md never started.
+    fs::write(target.join("done.md"), "already-moved-content").unwrap();
+    fs::write(
+        target.join(".scripta-move-journal.json"),
+        serde_json::json!({"committed": ["done.md"], "sources_removed": []}).to_string(),
+    )
+    .unwrap();
+    move_vault_contents(&source, &target).unwrap();
+    assert_eq!(
+        fs::read_to_string(target.join("done.md")).unwrap(),
+        "already-moved-content",
+        "committed content must survive the resume untouched"
+    );
+    assert_eq!(
+        fs::read_to_string(target.join("pending.md")).unwrap(),
+        "pending-content"
+    );
+    assert!(!source.exists(), "empty source should be removed");
+    assert!(!target.join(".scripta-move-journal.json").exists());
+}
+
+#[test]
+fn move_vault_failure_leaves_source_untouched() {
+    use scripta_core::move_vault::move_vault_contents;
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("vault");
+    fs::create_dir_all(&source).unwrap();
+    fs::write(source.join("data.md"), "precious").unwrap();
+    // a target path nested inside the source fails validation before any write
+    let nested = source.join("inner");
+    let result = move_vault_contents(&source, &nested);
+    assert!(result.is_err());
+    assert_eq!(
+        fs::read_to_string(source.join("data.md")).unwrap(),
+        "precious",
+        "source data must never be touched by a failed move"
+    );
+}
+
+#[test]
 fn vault_doctor_notes_asset_warnings_match_upstream() {
     let temp = tempfile::tempdir().unwrap();
     let notes = temp.path().join("notes");

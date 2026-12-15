@@ -1517,13 +1517,36 @@ fn snippet_file_name(name: &str) -> String {
 }
 
 fn write_atomic(path: impl AsRef<Path>, contents: String) -> Result<()> {
+    use std::io::Write;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    // pid+millisecond collided for two writes inside the same millisecond; the
+    // process-local counter makes every temporary name unique.
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
     let path = path.as_ref();
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|error| CoreError::io(parent, error))?;
     }
-    let temporary = path.with_extension(format!("tmp-{}-{}", std::process::id(), now_ms()));
-    fs::write(&temporary, contents).map_err(|error| CoreError::io(&temporary, error))?;
+    let temporary = path.with_extension(format!(
+        "tmp-{}-{}-{}",
+        std::process::id(),
+        now_ms(),
+        COUNTER.fetch_add(1, Ordering::Relaxed)
+    ));
+    // durability: the payload is flushed to stable storage before the rename,
+    // and the directory entry is flushed after it, so a crash cannot surface a
+    // zero-length file at the final path.
+    {
+        let mut file = fs::File::create(&temporary).map_err(|error| CoreError::io(&temporary, error))?;
+        file.write_all(contents.as_bytes())
+            .map_err(|error| CoreError::io(&temporary, error))?;
+        file.sync_all().map_err(|error| CoreError::io(&temporary, error))?;
+    }
     fs::rename(&temporary, path).map_err(|error| CoreError::io(path, error))?;
+    if let Some(parent) = path.parent()
+        && let Ok(directory) = fs::File::open(parent)
+    {
+        let _ = directory.sync_all();
+    }
     Ok(())
 }
 

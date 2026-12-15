@@ -33,7 +33,7 @@ code-shaped text.
 | vault open/scan | 1000 snippets | 49.7 ms |
 | create snippet + fragment | 100-snippet vault | 13.7 ms |
 | create snippet + fragment | 1000-snippet vault | 14.6 ms |
-| update snippet metadata | 500-snippet vault | 2.0 ms |
+| update snippet metadata | 500-snippet vault | 3.9 ms (2.0 ms before fsync) |
 | content search, matching term | 100 snippets | 0.28 ms |
 | content search, no match | 100 snippets | 0.20 ms |
 | content search, matching term | 1000 snippets | 3.5 ms |
@@ -43,6 +43,11 @@ code-shaped text.
 Vault scanning scales linearly at roughly 50 µs per snippet (one markdown file
 read plus parse per snippet). Search now scales linearly at roughly 3 µs per
 snippet after the normalization fix below.
+
+Durability note: mutation benches include `fsync` of the payload and parent
+directory, added after the first run. It costs about 2 ms per write on this VM.
+That is the correct tradeoff for a vault entrusted with user files: a crash can
+no longer surface a zero-length or truncated file at the final path.
 
 ## What the first benchmark run caught
 
