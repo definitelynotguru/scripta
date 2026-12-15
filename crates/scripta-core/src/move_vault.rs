@@ -402,7 +402,16 @@ fn run_stages(
             continue;
         }
         let final_path = target.join(name);
-        fs::rename(staging.join(name), &final_path)
+        let staged_path = staging.join(name);
+        if !staged_path.exists() && final_path.exists() {
+            // crash between the original commit rename and its journal write:
+            // the data is already in place and stage 5 verifies it byte for
+            // byte, so re-renaming would only fail spuriously
+            journal.entries.get_mut(name).expect("entry").committed = true;
+            save_journal(target, journal)?;
+            continue;
+        }
+        fs::rename(&staged_path, &final_path)
             .map_err(|error| format!("could not commit {}: {error}", final_path.display()))?;
         sync_directory(target);
         journal.entries.get_mut(name).expect("entry").committed = true;
@@ -458,10 +467,20 @@ fn rollback(
     error: String,
 ) -> String {
     let mut rollback_errors = Vec::new();
+    let mut rolled_forward = Vec::new();
     let mut names = journal.entries.keys().collect::<Vec<_>>();
     names.reverse();
     for name in names {
         let state = &journal.entries[name];
+        if state.source_removed {
+            // roll-forward only: the source data is gone, so the committed
+            // copy at the target is the ONLY copy. Deleting it would be data
+            // loss, and restoring the overwritten backup over it would be
+            // worse. The entry's move is treated as complete; the journal
+            // stays so a retry converges the remaining entries.
+            rolled_forward.push(name.clone());
+            continue;
+        }
         if state.committed {
             if let Err(remove_error) = remove_entry(&target.join(name)) {
                 rollback_errors.push(format!("{name}: {remove_error}"));
@@ -482,6 +501,16 @@ fn rollback(
             "vault move failed ({error}) and rollback itself failed ({}); \
              backups and journal remain under {} for manual recovery",
             rollback_errors.join("; "),
+            target.display()
+        );
+    }
+    if !rolled_forward.is_empty() {
+        return format!(
+            "vault move partially rolled back: {error}. {} entries ({}) had already \
+             completed and remain at the target; retrying the move converges them. \
+             The journal and backups stay under {} until then",
+            rolled_forward.len(),
+            rolled_forward.join(", "),
             target.display()
         );
     }

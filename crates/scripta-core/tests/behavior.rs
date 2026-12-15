@@ -3436,6 +3436,131 @@ fn move_vault_resumes_committed_entries_after_interruption() {
 }
 
 #[test]
+fn move_vault_rollforward_never_deletes_completed_entries() {
+    // fault injection at the stage-5/6 transition: one entry fully completed
+    // (source already removed), a second entry committed but corrupted before
+    // final verification. Rollback must not touch the completed entry's only
+    // remaining copy at the target.
+    use scripta_core::move_vault::move_vault_contents;
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("vault");
+    fs::create_dir_all(&source).unwrap();
+    fs::write(source.join("pending.md"), "pending-content").unwrap();
+    let target = temp.path().join("relocated");
+    fs::create_dir_all(&target).unwrap();
+    // done.md completed entirely in the crashed run: its source is gone and
+    // the target copy is the only one left anywhere.
+    fs::write(target.join("done.md"), "only-copy-content").unwrap();
+    // pending.md committed but corrupted before verification completed.
+    fs::write(target.join("pending.md"), "corrupted-copy").unwrap();
+    let journal = serde_json::json!({
+        "version": 2,
+        "transaction": "test-transaction",
+        "source": source.canonicalize().unwrap().to_string_lossy(),
+        "target": target.canonicalize().unwrap().to_string_lossy(),
+        "entries": {
+            "done.md": {"staged": true, "backedUp": true, "committed": true, "verified": true, "sourceRemoved": true},
+            "pending.md": {"staged": true, "backedUp": true, "committed": true, "verified": false, "sourceRemoved": false}
+        }
+    });
+    fs::write(
+        target.join(".scripta-move-journal.json"),
+        serde_json::to_string_pretty(&journal).unwrap(),
+    )
+    .unwrap();
+    let error = move_vault_contents(&source, &target).unwrap_err();
+    assert_eq!(
+        fs::read_to_string(target.join("done.md")).unwrap(),
+        "only-copy-content",
+        "roll-forward must never delete the only copy of completed data"
+    );
+    assert!(
+        error.contains("partially rolled back"),
+        "partial recovery must be reported honestly, got: {error}"
+    );
+    assert_eq!(
+        fs::read_to_string(source.join("pending.md")).unwrap(),
+        "pending-content",
+        "the uncompleted entry's source must be intact for retry"
+    );
+    assert!(
+        target.join(".scripta-move-journal.json").exists(),
+        "the journal must survive partial recovery so a retry converges"
+    );
+}
+
+#[test]
+fn move_vault_tolerates_crash_between_commit_and_journal_write() {
+    // interruption between the commit rename and the journal update: the
+    // entry is physically committed (staged copy consumed, final in place)
+    // but the journal still says committed=false. Resume must complete
+    // instead of failing on the missing staged copy.
+    use scripta_core::move_vault::move_vault_contents;
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("vault");
+    fs::create_dir_all(&source).unwrap();
+    fs::write(source.join("entry.md"), "entry-content").unwrap();
+    let target = temp.path().join("relocated");
+    fs::create_dir_all(&target).unwrap();
+    fs::write(target.join("entry.md"), "entry-content").unwrap();
+    let journal = serde_json::json!({
+        "version": 2,
+        "transaction": "test-transaction",
+        "source": source.canonicalize().unwrap().to_string_lossy(),
+        "target": target.canonicalize().unwrap().to_string_lossy(),
+        "entries": {
+            "entry.md": {"staged": true, "backedUp": true, "committed": false, "verified": false, "sourceRemoved": false}
+        }
+    });
+    fs::write(
+        target.join(".scripta-move-journal.json"),
+        serde_json::to_string_pretty(&journal).unwrap(),
+    )
+    .unwrap();
+    move_vault_contents(&source, &target).unwrap();
+    assert_eq!(
+        fs::read_to_string(target.join("entry.md")).unwrap(),
+        "entry-content"
+    );
+    assert!(!source.exists(), "empty source should be removed");
+    assert!(!target.join(".scripta-move-journal.json").exists());
+}
+
+#[test]
+fn move_vault_tolerates_crash_between_source_removal_and_journal_write() {
+    // interruption between the source removal and its journal update: the
+    // source file is already gone but the journal says source_removed=false.
+    // Removal is idempotent, so the resume must simply finish.
+    use scripta_core::move_vault::move_vault_contents;
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("vault");
+    fs::create_dir_all(&source).unwrap();
+    let target = temp.path().join("relocated");
+    fs::create_dir_all(&target).unwrap();
+    fs::write(target.join("entry.md"), "entry-content").unwrap();
+    let journal = serde_json::json!({
+        "version": 2,
+        "transaction": "test-transaction",
+        "source": source.canonicalize().unwrap().to_string_lossy(),
+        "target": target.canonicalize().unwrap().to_string_lossy(),
+        "entries": {
+            "entry.md": {"staged": true, "backedUp": true, "committed": true, "verified": true, "sourceRemoved": false}
+        }
+    });
+    fs::write(
+        target.join(".scripta-move-journal.json"),
+        serde_json::to_string_pretty(&journal).unwrap(),
+    )
+    .unwrap();
+    move_vault_contents(&source, &target).unwrap();
+    assert_eq!(
+        fs::read_to_string(target.join("entry.md")).unwrap(),
+        "entry-content"
+    );
+    assert!(!target.join(".scripta-move-journal.json").exists());
+}
+
+#[test]
 fn move_vault_malformed_journal_is_a_hard_error() {
     use scripta_core::move_vault::move_vault_contents;
     let temp = tempfile::tempdir().unwrap();
@@ -3698,8 +3823,8 @@ fn notes_content_sort_matches_masscode_fields_and_directions() {
         )
         .unwrap();
     }
-    let notes = scripta_core::NotesVault::open(temp.path()).unwrap();
-    let ordered = |sort, order| {
+    let mut notes = scripta_core::NotesVault::open(temp.path()).unwrap();
+    let mut ordered = |sort, order| {
         notes
             .search(&scripta_core::NoteQuery {
                 sort: Some(sort),
@@ -3793,7 +3918,7 @@ fn notes_property_filters_match_task_library_semantics() {
     set_properties(&mut notes, upcoming, "todo", upcoming_date.to_string());
     set_properties(&mut notes, done, "done", today_date.to_string());
 
-    let ids = |query: scripta_core::NoteQuery| {
+    let mut ids = |query: scripta_core::NoteQuery| {
         notes
             .search(&query)
             .into_iter()
