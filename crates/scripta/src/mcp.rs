@@ -659,7 +659,7 @@ fn saved_snippet_result(vault: &Vault, id: u64, created_tags: &[String]) -> Valu
             "contentRevision": snippet_revision(snippet, vault.tags()),
         })
     } else {
-        json!({ "type": "snippet", "id": id, "createdTags": created_tags })
+        if created_tags.is_empty() { json!({ "type": "snippet", "id": id }) } else { json!({ "type": "snippet", "id": id, "createdTags": created_tags }) }
     }
 }
 
@@ -675,7 +675,7 @@ fn saved_note_result(notes: &NotesVault, id: u64, created_tags: &[String]) -> Va
             "contentRevision": note_revision(note, notes.tags()),
         })
     } else {
-        json!({ "type": "note", "id": id, "createdTags": created_tags })
+        if created_tags.is_empty() { json!({ "type": "note", "id": id }) } else { json!({ "type": "note", "id": id, "createdTags": created_tags }) }
     }
 }
 
@@ -736,7 +736,7 @@ fn tool_create_snippet(root: &PathBuf, args: &Value) -> Value {
                 "PARTIAL_CREATE",
                 "The item was created, but saving did not complete. Inspect this item; do not retry creation automatically.",
                 false,
-                json!({ "type": "snippet", "id": id, "createdTags": created_tags }),
+                if created_tags.is_empty() { json!({ "type": "snippet", "id": id }) } else { json!({ "type": "snippet", "id": id, "createdTags": created_tags }) },
             );
         }
     }
@@ -795,7 +795,7 @@ fn tool_create_note(root: &PathBuf, args: &Value) -> Value {
                 "PARTIAL_CREATE",
                 "The item was created, but saving did not complete. Inspect this item; do not retry creation automatically.",
                 false,
-                json!({ "type": "note", "id": id, "createdTags": created_tags }),
+                if created_tags.is_empty() { json!({ "type": "note", "id": id }) } else { json!({ "type": "note", "id": id, "createdTags": created_tags }) },
             );
         }
     }
@@ -841,30 +841,10 @@ fn tool_update_snippet(root: &PathBuf, args: &Value, config: &McpConfig) -> Valu
             return invalid_name_failure(issue);
         }
     }
-    // metadata write
-    let has_metadata = patch.get("name").is_some() || patch.get("folderId").is_some();
-    if has_metadata {
-        let meta = SnippetPatch {
-            name: patch.get("name").and_then(Value::as_str).map(|name| name.trim().to_string()),
-            folder_id: folder_patch,
-            ..Default::default()
-        };
-        if vault.update_snippet(id, meta).is_err() {
-            let effective_name = patch
-                .get("name")
-                .and_then(Value::as_str)
-                .map(|name| name.trim().to_string())
-                .or_else(|| vault.snippet(id).map(|item| item.name.clone()))
-                .unwrap_or_default();
-            let current_folder = vault.snippet(id).and_then(|item| item.folder_id);
-            let folder_name = current_folder.and_then(|fid| {
-                vault.folders().iter().find(|item| item.id == fid).map(|item| item.name.as_str())
-            });
-            return item_name_conflict_failure("snippet", &effective_name, current_folder, folder_name);
-        }
-    }
-    // fragment write
-    if let Some(fragment) = patch.get("fragment") {
+    // upstream updateItem: validate everything before the first write, then
+    // execute ordered metadata → content → tags steps with partial-write
+    // detection via applied steps + created tags + revision drift.
+    let fragment_plan = if let Some(fragment) = patch.get("fragment") {
         if snippet.fragments.is_empty() {
             return failure("NOT_FOUND", "The snippet has no fragments to edit.", false, json!({}));
         }
@@ -903,22 +883,97 @@ fn tool_update_snippet(root: &PathBuf, args: &Value, config: &McpConfig) -> Valu
         if new_size > CONTENT_LIMIT {
             return storage_failure("CONTENT_TOO_LARGE");
         }
-        let edit = FragmentPatch {
+        Some((target.id, FragmentPatch {
             label: fragment.get("label").and_then(Value::as_str).map(str::to_string),
             language: fragment.get("language").and_then(Value::as_str).map(str::to_string),
             value: fragment.get("content").and_then(Value::as_str).map(str::to_string),
+        }))
+    } else {
+        None
+    };
+    let original_revision = snippet_revision(&snippet, vault.tags());
+    let has_metadata = patch.get("name").is_some() || patch.get("folderId").is_some();
+    let tag_values = patch.get("tags").and_then(Value::as_array).map(|items| {
+        items.iter().filter_map(Value::as_str).map(str::to_string).collect::<Vec<_>>()
+    });
+    let mut applied: Vec<&str> = Vec::new();
+    let mut created_tags: Vec<String> = Vec::new();
+    let mut step = "metadata";
+    let mut failure_cause: Option<&str> = None;
+    if has_metadata {
+        let meta = SnippetPatch {
+            name: patch.get("name").and_then(Value::as_str).map(|name| name.trim().to_string()),
+            folder_id: folder_patch,
+            ..Default::default()
         };
-        if vault.update_fragment(id, target.id, edit).is_err() {
-            return storage_failure("STORAGE_ERROR");
+        match vault.update_snippet(id, meta) {
+            Ok(()) => applied.push("metadata"),
+            Err(error) => {
+                failure_cause = Some(if matches!(error, scripta_core::CoreError::NameConflict(_)) {
+                    "NAME_CONFLICT"
+                } else {
+                    "STORAGE_ERROR"
+                });
+            }
         }
     }
-    let mut created_tags = Vec::new();
-    if let Some(tags) = patch.get("tags").and_then(Value::as_array).map(|items| {
-        items.iter().filter_map(Value::as_str).map(str::to_string).collect::<Vec<_>>()
-    }) {
-        if apply_tag_names_snippet(&mut vault, id, &tags, &mut created_tags).is_err() {
-            return storage_failure("STORAGE_ERROR");
+    if failure_cause.is_none() && fragment_plan.is_some() {
+        step = "content";
+        let (target_id, edit) = fragment_plan.expect("checked");
+        match vault.update_fragment(id, target_id, edit) {
+            Ok(()) => applied.push("content"),
+            Err(_) => failure_cause = Some("STORAGE_ERROR"),
         }
+    }
+    if failure_cause.is_none() && tag_values.is_some() {
+        step = "tags";
+        if apply_tag_names_snippet(&mut vault, id, &tag_values.expect("checked"), &mut created_tags).is_err() {
+            failure_cause = Some("STORAGE_ERROR");
+        } else {
+            applied.push("tags");
+        }
+    }
+    if let Some(cause) = failure_cause {
+        let content_revision = vault
+            .snippet(id)
+            .map(|item| snippet_revision(&item, vault.tags()));
+        let changed = !applied.is_empty()
+            || !created_tags.is_empty()
+            || content_revision.as_deref() != Some(original_revision.as_str());
+        if !changed {
+            if cause == "NAME_CONFLICT" {
+                let effective_name = patch
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .map(|name| name.trim().to_string())
+                    .or_else(|| vault.snippet(id).map(|item| item.name.clone()))
+                    .unwrap_or_default();
+                let current_folder = vault.snippet(id).and_then(|item| item.folder_id);
+                let folder_name = current_folder.and_then(|fid| {
+                    vault.folders().iter().find(|item| item.id == fid).map(|item| item.name.as_str())
+                });
+                return item_name_conflict_failure("snippet", &effective_name, current_folder, folder_name);
+            }
+            return storage_failure(cause);
+        }
+        let message = if step == "content" {
+            "The item was partly updated. The content change may not be saved. Resend the same content or fragment patch with the returned contentRevision."
+        } else {
+            "The item was partly updated. Read it again before retrying."
+        };
+        let mut extra = json!({
+            "type": "snippet",
+            "id": id,
+            "applied": applied,
+            "failed": step,
+            "cause": cause,
+            "contentRevision": content_revision,
+            "createdTags": created_tags,
+        });
+        if step == "content" {
+            extra.as_object_mut().expect("object").insert("persisted".into(), Value::Bool(false));
+        }
+        return failure("PARTIAL_UPDATE", message, false, extra);
     }
     tool_result(saved_snippet_result(&vault, id, &created_tags))
 }
@@ -964,36 +1019,91 @@ fn tool_update_note(root: &PathBuf, args: &Value, config: &McpConfig) -> Value {
             return storage_failure("CONTENT_TOO_LARGE");
         }
     }
-    let edit = NotePatch {
+    // upstream updateItem machinery: ordered metadata → content → tags steps,
+    // partial-write detection via applied steps + created tags + revision drift.
+    let original_revision = note_revision(&note, notes.tags());
+    let meta = NotePatch {
         name: patch.get("name").and_then(Value::as_str).map(|name| name.trim().to_string()),
         folder_id: folder_patch,
-        content: patch.get("content").and_then(Value::as_str).map(str::to_string),
         ..Default::default()
     };
-    if (edit.name.is_some() || edit.folder_id.is_some() || edit.content.is_some())
-        && notes.update_note(id, edit).is_err()
-    {
-        let effective_name = patch
-            .get("name")
-            .and_then(Value::as_str)
-            .map(|name| name.trim().to_string())
-            .or_else(|| notes.note(id).map(|item| item.name.clone()))
-            .unwrap_or_default();
-        let current_folder = notes.note(id).and_then(|item| item.folder_id);
-        let folder_name = current_folder.and_then(|fid| {
-            notes.folders().iter().find(|item| item.id == fid).map(|item| item.name.as_str())
-        });
-        return item_name_conflict_failure("note", &effective_name, current_folder, folder_name);
-    }
-    let mut created_tags = Vec::new();
-    if let Some(tags) = patch.get("tags").and_then(Value::as_array).map(|items| {
+    let content_value = patch.get("content").and_then(Value::as_str).map(str::to_string);
+    let tag_values = patch.get("tags").and_then(Value::as_array).map(|items| {
         items.iter().filter_map(Value::as_str).map(str::to_string).collect::<Vec<_>>()
-    }) {
-        if apply_tag_names_note(&mut notes, id, &tags, &mut created_tags).is_err() {
-            return storage_failure("STORAGE_ERROR");
+    });
+    let mut applied: Vec<&str> = Vec::new();
+    let mut created_tags: Vec<String> = Vec::new();
+    let mut step = "metadata";
+    let mut failure_cause: Option<&str> = None;
+    if meta.name.is_some() || meta.folder_id.is_some() {
+        match notes.update_note(id, meta) {
+            Ok(()) => applied.push("metadata"),
+            Err(error) => {
+                failure_cause = Some(if matches!(error, scripta_core::CoreError::NameConflict(_)) {
+                    "NAME_CONFLICT"
+                } else {
+                    "STORAGE_ERROR"
+                });
+            }
         }
     }
-    tool_result(saved_note_result(&notes, id, &created_tags))
+    if failure_cause.is_none() && content_value.is_some() {
+        step = "content";
+        match notes.update_note(id, NotePatch { content: content_value, ..Default::default() }) {
+            Ok(()) => applied.push("content"),
+            Err(_) => failure_cause = Some("STORAGE_ERROR"),
+        }
+    }
+    if failure_cause.is_none() && tag_values.is_some() {
+        step = "tags";
+        if apply_tag_names_note(&mut notes, id, &tag_values.expect("checked"), &mut created_tags).is_err() {
+            failure_cause = Some("STORAGE_ERROR");
+        } else {
+            applied.push("tags");
+        }
+    }
+    if failure_cause.is_none() {
+        return tool_result(saved_note_result(&notes, id, &created_tags));
+    }
+    let cause = failure_cause.expect("checked");
+    let content_revision = notes.note(id).map(|item| note_revision(&item, notes.tags()));
+    let changed = !applied.is_empty()
+        || !created_tags.is_empty()
+        || content_revision.as_deref() != Some(original_revision.as_str());
+    if !changed {
+        if cause == "NAME_CONFLICT" {
+            let effective_name = patch
+                .get("name")
+                .and_then(Value::as_str)
+                .map(|name| name.trim().to_string())
+                .or_else(|| notes.note(id).map(|item| item.name.clone()))
+                .unwrap_or_default();
+            let current_folder = notes.note(id).and_then(|item| item.folder_id);
+            let folder_name = current_folder.and_then(|fid| {
+                notes.folders().iter().find(|item| item.id == fid).map(|item| item.name.as_str())
+            });
+            return item_name_conflict_failure("note", &effective_name, current_folder, folder_name);
+        }
+        return storage_failure(cause);
+    }
+    let message = if step == "content" {
+        "The item was partly updated. The content change may not be saved. Resend the same content or fragment patch with the returned contentRevision."
+    } else {
+        "The item was partly updated. Read it again before retrying."
+    };
+    let mut extra = json!({
+        "type": "note",
+        "id": id,
+        "applied": applied,
+        "failed": step,
+        "cause": cause,
+        "contentRevision": content_revision,
+        "createdTags": created_tags,
+    });
+    if step == "content" {
+        extra.as_object_mut().expect("object").insert("persisted".into(), Value::Bool(false));
+    }
+    failure("PARTIAL_UPDATE", message, false, extra)
 }
 
 fn tool_trash_item(root: &PathBuf, args: &Value, config: &McpConfig) -> Value {
