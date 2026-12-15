@@ -2,3 +2,4 @@ target/
 *.log
 dist/
 scripts/__pycache__/
+*.pyc

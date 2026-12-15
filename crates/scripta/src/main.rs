@@ -9535,6 +9535,10 @@ Current vault context:
     fn perform_vault_move(&mut self, target: PathBuf) {
         match scripta_core::move_vault::move_vault_contents(&self.root.clone(), &target) {
             Ok(()) => {
+                // release the abandoned root's scanned vaults before the path
+                // flips, so the registry neither pins their memory nor serves
+                // data whose files were just moved away
+                scripta_core::vault_service::evict_vault_service(&self.root.clone());
                 self.root = target.clone();
                 if let Ok(mut shared) = self.api_root.write() {
                     *shared = target.clone();
@@ -44568,6 +44572,36 @@ fn check_latest_release() -> UpdateCheckResult {
     }
 }
 
+/// Raw ed25519 public key of the scripta release signing keypair. The
+/// private half lives outside the repository with the release maintainer;
+/// rotating it means updating this constant and shipping a new release.
+const RELEASE_PUBLIC_KEY_HEX: &str =
+    "7abcc4bc5079a7accb595c44ca18223e86dd6de3cd1cb0fd21293f008f28eb78";
+
+fn verify_release_manifest(manifest: &[u8], signature_b64: &str) -> Result<(), String> {
+    use base64::Engine;
+    use ed25519_dalek::Verifier;
+    let key_bytes = hex::decode(RELEASE_PUBLIC_KEY_HEX)
+        .map_err(|error| format!("embedded release key is invalid: {error}"))?;
+    let key_array: [u8; 32] = key_bytes
+        .try_into()
+        .map_err(|_| "embedded release key has the wrong length".to_string())?;
+    let key = ed25519_dalek::VerifyingKey::from_bytes(&key_array)
+        .map_err(|error| format!("embedded release key is invalid: {error}"))?;
+    let signature_bytes = base64::engine::general_purpose::STANDARD
+        .decode(signature_b64)
+        .map_err(|error| format!("manifest signature is not valid base64: {error}"))?;
+    let signature_array: [u8; 64] = signature_bytes
+        .try_into()
+        .map_err(|_| "manifest signature has the wrong length".to_string())?;
+    let signature = ed25519_dalek::Signature::from_bytes(&signature_array);
+    key.verify(manifest, &signature)
+        .map_err(|_| {
+            "release manifest signature verification failed: refusing unauthenticated update"
+                .to_string()
+        })
+}
+
 fn start_update_download(s: &mut State, url: &str) {
     if s.update_download_receiver.is_some() {
         return;
@@ -44585,10 +44619,46 @@ fn start_update_download(s: &mut State, url: &str) {
                 .header("User-Agent", "scripta-update-download")
                 .call()
                 .map_err(|error| format!("download failed: {error}"))?;
-            let bytes = response
-                .body_mut()
-                .read_to_vec()
-                .map_err(|error| format!("read failed: {error}"))?;
+            // stream the body to a staged file while hashing it, so a large
+            // release never sits entirely in memory and an interrupted write
+            // can never be mistaken for a complete one
+            let dir = std::env::var_os("HOME")
+                .map(std::path::PathBuf::from)
+                .map(|home| home.join("Downloads"))
+                .filter(|dir| dir.exists())
+                .unwrap_or_else(|| std::path::PathBuf::from("/tmp"));
+            let staged = dir.join(format!(".{name}.partial"));
+            let staged_display = staged.display().to_string();
+            let mut hasher = sha2::Sha256::new();
+            let stream_result = (|| -> Result<u64, String> {
+                use sha2::Digest;
+                use std::io::{Read, Write};
+                let mut file = std::fs::File::create(&staged)
+                    .map_err(|error| format!("staging failed: {error}"))?;
+                let mut reader = response.body_mut().as_reader();
+                let mut buffer = [0u8; 65536];
+                let mut total = 0u64;
+                loop {
+                    let read = reader
+                        .read(&mut buffer)
+                        .map_err(|error| format!("read failed: {error}"))?;
+                    if read == 0 {
+                        break;
+                    }
+                    file.write_all(&buffer[..read])
+                        .map_err(|error| format!("write failed: {error}"))?;
+                    hasher.update(&buffer[..read]);
+                    total += read as u64;
+                }
+                file.sync_all()
+                    .map_err(|error| format!("sync failed: {error}"))?;
+                Ok(total)
+            })();
+            if let Err(error) = stream_result {
+                let _ = std::fs::remove_file(&staged);
+                return Err(format!("{error} (staged partial download at {staged_display} was removed)"));
+            }
+            use sha2::Digest;
             // supply-chain verification: the release publishes SHA256SUMS.txt
             // beside its assets; an update that cannot be verified against it
             // is rejected rather than written to disk.
@@ -44603,6 +44673,20 @@ fn start_update_download(s: &mut State, url: &str) {
                 .body_mut()
                 .read_to_string()
                 .map_err(|error| format!("checksum read failed: {error}"))?;
+            // publisher authentication: the manifest must carry a valid
+            // ed25519 signature from the release key whose public half is
+            // embedded below. A checksum file fetched from the same release
+            // as the binary proves integrity only; the signature proves the
+            // manifest was produced by the holder of the release key.
+            let signature_url = format!("{checksums_url}.sig");
+            let signature_b64 = ureq::get(&signature_url)
+                .header("User-Agent", "scripta-update-download")
+                .call()
+                .map_err(|error| format!("manifest signature download failed: {error}"))?
+                .body_mut()
+                .read_to_string()
+                .map_err(|error| format!("manifest signature read failed: {error}"))?;
+            verify_release_manifest(checksums.as_bytes(), signature_b64.trim())?;
             let expected = checksums
                 .lines()
                 .find_map(|line| {
@@ -44615,28 +44699,27 @@ fn start_update_download(s: &mut State, url: &str) {
                     }
                 })
                 .ok_or_else(|| format!("no checksum published for {name}"))?;
-            {
-                use sha2::Digest;
-                let digest = sha2::Sha256::digest(&bytes);
-                let actual = digest.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
-                if actual != expected {
-                    return Err(format!(
-                        "checksum mismatch for {name}: the download failed verification"
-                    ));
-                }
+            let actual = hasher
+                .finalize()
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect::<String>();
+            if actual != expected {
+                let _ = std::fs::remove_file(&staged);
+                return Err(format!(
+                    "checksum mismatch for {name}: the download failed verification"
+                ));
             }
-            let dir = std::env::var_os("HOME")
-                .map(std::path::PathBuf::from)
-                .map(|home| home.join("Downloads"))
-                .filter(|dir| dir.exists())
-                .unwrap_or_else(|| std::path::PathBuf::from("/tmp"));
+            // atomic install: the verified file is renamed over the final
+            // path in one filesystem operation, so observers never see a
+            // partially written update
             let path = dir.join(&name);
-            std::fs::write(&path, bytes).map_err(|error| format!("write failed: {error}"))?;
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;
-                let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755));
+                let _ = std::fs::set_permissions(&staged, std::fs::Permissions::from_mode(0o755));
             }
+            std::fs::rename(&staged, &path).map_err(|error| format!("install failed: {error}"))?;
             Ok(path.display().to_string())
         })();
         let _ = sender.send(outcome);

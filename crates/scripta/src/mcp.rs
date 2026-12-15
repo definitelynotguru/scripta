@@ -330,10 +330,30 @@ fn http_metadata(request: &HttpRequest) -> Value {
 
 // ---------- shared vault access helpers ----------
 
-fn open_vaults(root: &PathBuf) -> Result<(Vault, NotesVault, HttpVault), Value> {
-    let vault = Vault::open(root).map_err(|_| storage_failure("STORAGE_ERROR"))?;
-    let notes = NotesVault::open(root).map_err(|_| storage_failure("STORAGE_ERROR"))?;
-    let http = HttpVault::open(root).map_err(|_| storage_failure("STORAGE_ERROR"))?;
+/// Borrow the canonical shared vaults under their mutexes. Guards deref to
+/// the vault types, so handlers read and mutate exactly as before, except no
+/// per-request disk scan happens. Locks are always acquired in this fixed
+/// order (snippets, notes, http), so concurrent MCP operations cannot
+/// deadlock.
+fn open_vaults<'a>(
+    service: &'a scripta_core::vault_service::VaultService,
+) -> Result<
+    (
+        std::sync::MutexGuard<'a, Vault>,
+        std::sync::MutexGuard<'a, NotesVault>,
+        std::sync::MutexGuard<'a, HttpVault>,
+    ),
+    Value,
+> {
+    let vault = service
+        .vault_lock()
+        .map_err(|_| storage_failure("STORAGE_ERROR"))?;
+    let notes = service
+        .notes_lock()
+        .map_err(|_| storage_failure("STORAGE_ERROR"))?;
+    let http = service
+        .http_lock()
+        .map_err(|_| storage_failure("STORAGE_ERROR"))?;
     Ok((vault, notes, http))
 }
 
@@ -358,7 +378,10 @@ fn tool_search(root: &PathBuf, args: &Value) -> Value {
     };
     let kind = get_string(args, "type").unwrap_or("all");
     let (offset, limit) = pagination(args);
-    let Ok((vault, notes, http)) = open_vaults(root) else {
+    let Ok(service) = scripta_core::vault_service::shared_vault_service(root) else {
+        return storage_failure("STORAGE_ERROR");
+    };
+    let Ok((vault, notes, http)) = open_vaults(&service) else {
         return storage_failure("STORAGE_ERROR");
     };
     let mut items = Vec::new();
@@ -478,7 +501,10 @@ fn tool_get_item(root: &PathBuf, args: &Value) -> Value {
     let Some(id) = get_id(args, "id") else {
         return invalid_input("id is required");
     };
-    let Ok((vault, notes, http)) = open_vaults(root) else {
+    let Ok(service) = scripta_core::vault_service::shared_vault_service(root) else {
+        return storage_failure("STORAGE_ERROR");
+    };
+    let Ok((vault, notes, http)) = open_vaults(&service) else {
         return storage_failure("STORAGE_ERROR");
     };
     match kind {
@@ -520,7 +546,10 @@ fn tool_list_structure(root: &PathBuf, args: &Value) -> Value {
     let Some(space) = get_string(args, "space") else {
         return invalid_input("space is required");
     };
-    let Ok((vault, notes, _)) = open_vaults(root) else {
+    let Ok(service) = scripta_core::vault_service::shared_vault_service(root) else {
+        return storage_failure("STORAGE_ERROR");
+    };
+    let Ok((vault, notes, _http_guard)) = open_vaults(&service) else {
         return storage_failure("STORAGE_ERROR");
     };
     let (folders, tags) = if space == "code" {
@@ -697,7 +726,10 @@ fn tool_create_snippet(root: &PathBuf, args: &Value) -> Value {
     } else {
         args.get("folderId").and_then(Value::as_u64)
     };
-    let Ok((mut vault, _, _)) = open_vaults(root) else {
+    let Ok(service) = scripta_core::vault_service::shared_vault_service(root) else {
+        return storage_failure("STORAGE_ERROR");
+    };
+    let Ok((mut vault, _notes_guard, _http_guard)) = open_vaults(&service) else {
         return storage_failure("STORAGE_ERROR");
     };
     if let Some(folder) = folder_id {
@@ -760,7 +792,10 @@ fn tool_create_note(root: &PathBuf, args: &Value) -> Value {
     } else {
         args.get("folderId").and_then(Value::as_u64)
     };
-    let Ok((_, mut notes, _)) = open_vaults(root) else {
+    let Ok(service) = scripta_core::vault_service::shared_vault_service(root) else {
+        return storage_failure("STORAGE_ERROR");
+    };
+    let Ok((_vault_guard, mut notes, _http_guard)) = open_vaults(&service) else {
         return storage_failure("STORAGE_ERROR");
     };
     if let Some(folder) = folder_id {
@@ -818,7 +853,10 @@ fn tool_update_snippet(root: &PathBuf, args: &Value, config: &McpConfig) -> Valu
     if !patch.as_object().is_some_and(|map| !map.is_empty()) {
         return invalid_input("Provide at least one field");
     }
-    let Ok((mut vault, _, _)) = open_vaults(root) else {
+    let Ok(service) = scripta_core::vault_service::shared_vault_service(root) else {
+        return storage_failure("STORAGE_ERROR");
+    };
+    let Ok((mut vault, _notes_guard, _http_guard)) = open_vaults(&service) else {
         return storage_failure("STORAGE_ERROR");
     };
     let Some(snippet) = vault.snippet(id).cloned() else {
@@ -991,7 +1029,10 @@ fn tool_update_note(root: &PathBuf, args: &Value, config: &McpConfig) -> Value {
     if !patch.as_object().is_some_and(|map| !map.is_empty()) {
         return invalid_input("Provide at least one field");
     }
-    let Ok((_, mut notes, _)) = open_vaults(root) else {
+    let Ok(service) = scripta_core::vault_service::shared_vault_service(root) else {
+        return storage_failure("STORAGE_ERROR");
+    };
+    let Ok((_vault_guard, mut notes, _http_guard)) = open_vaults(&service) else {
         return storage_failure("STORAGE_ERROR");
     };
     let Some(note) = notes.note(id).cloned() else {
@@ -1117,7 +1158,10 @@ fn tool_trash_item(root: &PathBuf, args: &Value, config: &McpConfig) -> Value {
     ) else {
         return invalid_input("type, id and expectedRevision are required");
     };
-    let Ok((mut vault, mut notes, mut http)) = open_vaults(root) else {
+    let Ok(service) = scripta_core::vault_service::shared_vault_service(root) else {
+        return storage_failure("STORAGE_ERROR");
+    };
+    let Ok((mut vault, mut notes, mut http)) = open_vaults(&service) else {
         return storage_failure("STORAGE_ERROR");
     };
     match kind {
@@ -1189,7 +1233,10 @@ fn tool_restore_item(root: &PathBuf, args: &Value, config: &McpConfig) -> Value 
     let (Some(kind), Some(id)) = (get_string(args, "type"), get_id(args, "id")) else {
         return invalid_input("type and id are required");
     };
-    let Ok((mut vault, mut notes, mut http)) = open_vaults(root) else {
+    let Ok(service) = scripta_core::vault_service::shared_vault_service(root) else {
+        return storage_failure("STORAGE_ERROR");
+    };
+    let Ok((mut vault, mut notes, mut http)) = open_vaults(&service) else {
         return storage_failure("STORAGE_ERROR");
     };
     match kind {
@@ -1267,7 +1314,10 @@ fn tool_list_items(root: &PathBuf, args: &Value) -> Value {
     let (offset, limit) = pagination(args);
     let folder_filter = args.get("folderId");
     let tag_filter = get_string(args, "tag").map(str::to_lowercase);
-    let Ok((vault, notes, _)) = open_vaults(root) else {
+    let Ok(service) = scripta_core::vault_service::shared_vault_service(root) else {
+        return storage_failure("STORAGE_ERROR");
+    };
+    let Ok((vault, notes, _http_guard)) = open_vaults(&service) else {
         return storage_failure("STORAGE_ERROR");
     };
     let folder_id = match folder_filter {
@@ -1366,7 +1416,10 @@ fn tool_create_folder(root: &PathBuf, args: &Value) -> Value {
     } else {
         args.get("parentId").and_then(Value::as_u64)
     };
-    let Ok((mut vault, mut notes, _)) = open_vaults(root) else {
+    let Ok(service) = scripta_core::vault_service::shared_vault_service(root) else {
+        return storage_failure("STORAGE_ERROR");
+    };
+    let Ok((mut vault, mut notes, _http_guard)) = open_vaults(&service) else {
         return storage_failure("STORAGE_ERROR");
     };
     let code = space == "code";
@@ -1417,7 +1470,10 @@ fn tool_update_folder(root: &PathBuf, args: &Value, config: &McpConfig) -> Value
     if args.get("name").is_none() && args.get("parentId").is_none() {
         return invalid_input("Provide name or parentId");
     }
-    let Ok((mut vault, mut notes, _)) = open_vaults(root) else {
+    let Ok(service) = scripta_core::vault_service::shared_vault_service(root) else {
+        return storage_failure("STORAGE_ERROR");
+    };
+    let Ok((mut vault, mut notes, _http_guard)) = open_vaults(&service) else {
         return storage_failure("STORAGE_ERROR");
     };
     let code = space == "code";
@@ -1474,7 +1530,10 @@ fn tool_delete_folder(root: &PathBuf, args: &Value, config: &McpConfig) -> Value
     let (Some(space), Some(id)) = (get_string(args, "space"), get_id(args, "id")) else {
         return invalid_input("space and id are required");
     };
-    let Ok((mut vault, mut notes, _)) = open_vaults(root) else {
+    let Ok(service) = scripta_core::vault_service::shared_vault_service(root) else {
+        return storage_failure("STORAGE_ERROR");
+    };
+    let Ok((mut vault, mut notes, _http_guard)) = open_vaults(&service) else {
         return storage_failure("STORAGE_ERROR");
     };
     let code = space == "code";
@@ -1521,7 +1580,10 @@ fn tool_move_items(root: &PathBuf, args: &Value, config: &McpConfig) -> Value {
     } else {
         args.get("folderId").and_then(Value::as_u64)
     };
-    let Ok((mut vault, mut notes, _)) = open_vaults(root) else {
+    let Ok(service) = scripta_core::vault_service::shared_vault_service(root) else {
+        return storage_failure("STORAGE_ERROR");
+    };
+    let Ok((mut vault, mut notes, _http_guard)) = open_vaults(&service) else {
         return storage_failure("STORAGE_ERROR");
     };
     let code = space == "code";
@@ -1617,7 +1679,10 @@ fn tool_get_note_links(root: &PathBuf, args: &Value) -> Value {
     let Some(id) = get_id(args, "id") else {
         return invalid_input("id is required");
     };
-    let Ok((vault, notes, http)) = open_vaults(root) else {
+    let Ok(service) = scripta_core::vault_service::shared_vault_service(root) else {
+        return storage_failure("STORAGE_ERROR");
+    };
+    let Ok((vault, notes, http)) = open_vaults(&service) else {
         return storage_failure("STORAGE_ERROR");
     };
     let Some(note) = notes.note(id).cloned() else {
@@ -1779,7 +1844,10 @@ fn tool_get_note_links(root: &PathBuf, args: &Value) -> Value {
 // ---------- HTTP tools ----------
 
 fn tool_list_http_collections(root: &PathBuf) -> Value {
-    let Ok((_, _, http)) = open_vaults(root) else {
+    let Ok(service) = scripta_core::vault_service::shared_vault_service(root) else {
+        return storage_failure("STORAGE_ERROR");
+    };
+    let Ok((_vault_guard, _notes_guard, http)) = open_vaults(&service) else {
         return storage_failure("STORAGE_ERROR");
     };
     fn tree(folders: &[scripta_core::HttpFolder], parent: Option<u64>) -> Vec<Value> {
@@ -1808,7 +1876,10 @@ fn tool_list_http_requests(root: &PathBuf, args: &Value) -> Value {
     let is_deleted = if status == "trash" { 1u8 } else { 0u8 };
     let (offset, limit) = pagination(args);
     let folder_filter = args.get("folderId");
-    let Ok((_, _, http)) = open_vaults(root) else {
+    let Ok(service) = scripta_core::vault_service::shared_vault_service(root) else {
+        return storage_failure("STORAGE_ERROR");
+    };
+    let Ok((_vault_guard, _notes_guard, http)) = open_vaults(&service) else {
         return storage_failure("STORAGE_ERROR");
     };
     let mut items = http
@@ -1838,7 +1909,10 @@ fn tool_create_http_collection(root: &PathBuf, args: &Value) -> Value {
     if let Some(issue) = entry_name_issue(name) {
         return invalid_name_failure(issue);
     }
-    let Ok((_, _, mut http)) = open_vaults(root) else {
+    let Ok(service) = scripta_core::vault_service::shared_vault_service(root) else {
+        return storage_failure("STORAGE_ERROR");
+    };
+    let Ok((_vault_guard, _notes_guard, mut http)) = open_vaults(&service) else {
         return storage_failure("STORAGE_ERROR");
     };
     match http.create_folder(name, None) {
@@ -1887,7 +1961,10 @@ fn tool_create_http_request(root: &PathBuf, args: &Value) -> Value {
     } else {
         args.get("folderId").and_then(Value::as_u64)
     };
-    let Ok((_, _, mut http)) = open_vaults(root) else {
+    let Ok(service) = scripta_core::vault_service::shared_vault_service(root) else {
+        return storage_failure("STORAGE_ERROR");
+    };
+    let Ok((_vault_guard, _notes_guard, mut http)) = open_vaults(&service) else {
         return storage_failure("STORAGE_ERROR");
     };
     if let Some(folder) = folder_id {
@@ -1938,7 +2015,10 @@ fn tool_update_http_request(root: &PathBuf, args: &Value, config: &McpConfig) ->
             return invalid_name_failure(issue);
         }
     }
-    let Ok((_, _, mut http)) = open_vaults(root) else {
+    let Ok(service) = scripta_core::vault_service::shared_vault_service(root) else {
+        return storage_failure("STORAGE_ERROR");
+    };
+    let Ok((_vault_guard, _notes_guard, mut http)) = open_vaults(&service) else {
         return storage_failure("STORAGE_ERROR");
     };
     let Some(request) = http.request(id).cloned() else {
@@ -2005,7 +2085,10 @@ fn tool_preview_http_request(root: &PathBuf, args: &Value) -> Value {
     let Some(id) = get_id(args, "id") else {
         return invalid_input("id is required");
     };
-    let Ok((_, _, http)) = open_vaults(root) else {
+    let Ok(service) = scripta_core::vault_service::shared_vault_service(root) else {
+        return storage_failure("STORAGE_ERROR");
+    };
+    let Ok((_vault_guard, _notes_guard, http)) = open_vaults(&service) else {
         return storage_failure("STORAGE_ERROR");
     };
     let Some(request) = http.request(id).cloned() else {
@@ -2086,7 +2169,10 @@ fn tool_execute_http_request(root: &PathBuf, args: &Value) -> Value {
 
 fn tool_execute_http_request_inner(root: &PathBuf, args: &Value, id: u64) -> Value {
     let _ = args;
-    let Ok((_, _, mut http)) = open_vaults(root) else {
+    let Ok(service) = scripta_core::vault_service::shared_vault_service(root) else {
+        return storage_failure("STORAGE_ERROR");
+    };
+    let Ok((_vault_guard, _notes_guard, mut http)) = open_vaults(&service) else {
         return storage_failure("STORAGE_ERROR");
     };
     let Some(request) = http.request(id).cloned() else {
@@ -2152,7 +2238,10 @@ fn tool_execute_http_request_inner(root: &PathBuf, args: &Value, id: u64) -> Val
 fn tool_list_http_history(root: &PathBuf, args: &Value) -> Value {
     let (offset, limit) = pagination(args);
     let request_filter = get_id(args, "requestId");
-    let Ok((_, _, http)) = open_vaults(root) else {
+    let Ok(service) = scripta_core::vault_service::shared_vault_service(root) else {
+        return storage_failure("STORAGE_ERROR");
+    };
+    let Ok((_vault_guard, _notes_guard, http)) = open_vaults(&service) else {
         return storage_failure("STORAGE_ERROR");
     };
     let mut entries = http.all_history_entries();
@@ -2183,7 +2272,10 @@ fn tool_get_http_history(root: &PathBuf, args: &Value) -> Value {
     let Some(id) = get_id(args, "id") else {
         return invalid_input("id is required");
     };
-    let Ok((_, _, http)) = open_vaults(root) else {
+    let Ok(service) = scripta_core::vault_service::shared_vault_service(root) else {
+        return storage_failure("STORAGE_ERROR");
+    };
+    let Ok((_vault_guard, _notes_guard, http)) = open_vaults(&service) else {
         return storage_failure("STORAGE_ERROR");
     };
     let Some(entry) = http.all_history_entries().into_iter().find(|entry| entry.id == id) else {

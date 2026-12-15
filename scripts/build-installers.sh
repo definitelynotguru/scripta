@@ -34,11 +34,21 @@ EOF
 chmod +x "$APPDIR/AppRun"
 
 # --- AppImage -------------------------------------------------------------
+# appimagetool is pinned to a tagged release and verified against a pinned
+# sha256 before use: the packaging toolchain must not be a rolling target.
+APPIMAGETOOL_VERSION="1.9.1"
+APPIMAGETOOL_SHA256="ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0"
 APPIMAGETOOL="$OUT/appimagetool"
 if [ ! -x "$APPIMAGETOOL" ]; then
-  echo "downloading appimagetool..."
+  echo "downloading appimagetool ${APPIMAGETOOL_VERSION}..."
   curl -fsSL -o "$APPIMAGETOOL" \
-    "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
+    "https://github.com/AppImage/appimagetool/releases/download/${APPIMAGETOOL_VERSION}/appimagetool-x86_64.AppImage"
+  actual="$(sha256sum "$APPIMAGETOOL" | cut -d' ' -f1)"
+  if [ "$actual" != "$APPIMAGETOOL_SHA256" ]; then
+    echo "appimagetool checksum mismatch: got $actual" >&2
+    rm -f "$APPIMAGETOOL"
+    exit 1
+  fi
   chmod +x "$APPIMAGETOOL"
 fi
 # appimagetool is itself an AppImage; extract-and-run where FUSE is absent.
@@ -64,6 +74,7 @@ Section: utils
 Priority: optional
 Architecture: amd64
 Maintainer: definitelynotguru
+Depends: libc6 (>= 2.31), libgcc-s1
 Description: Local-first snippets, notes, and developer workspaces
  A native Rust + Rune rewrite of massCode: offline markdown-vault snippet
  management, notes, HTTP client workspaces, math sheets, and devtools.
@@ -71,6 +82,13 @@ EOF
 dpkg-deb --build "$DEBDIR" "$OUT/scripta_${VERSION}_amd64.deb"
 echo "built $OUT/scripta_${VERSION}_amd64.deb"
 
-# the updater verifies downloads against these checksums before installing.
 (cd "$OUT" && sha256sum "Scripta-${VERSION}-x86_64.AppImage" "scripta_${VERSION}_amd64.deb" > SHA256SUMS.txt)
 echo "built $OUT/SHA256SUMS.txt"
+
+# the updater requires a signed manifest: the checksum file is signed with
+# the release ed25519 key, and the app verifies the signature against the
+# public key embedded in the binary before trusting any checksum. Without
+# the private key this step fails the build rather than shipping an
+# unsigned manifest the updater would reject.
+"$ROOT/scripts/sign-release.sh" "$OUT/SHA256SUMS.txt"
+echo "built $OUT/SHA256SUMS.txt.sig

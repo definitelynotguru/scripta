@@ -5554,6 +5554,7 @@ dependencies = [
  "anyhow",
  "base64 0.22.1",
  "chrono",
+ "ed25519-dalek",
  "hex",
  "hmac 0.12.1",
  "keyring",

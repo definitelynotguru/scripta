@@ -57,7 +57,7 @@ cargo build -p scripta
 SCRIPTA_API_VERIFY_XVFB=1 python3 fixtures/verify_api.py target/debug/scripta
 ```
 
-Current verification: 127 core behavior tests pass; headless rendering exports accessibility trees; scripted input automation verifies snippet editing, Notes, HTTP runtime execution, Math, Drawings, DevTools, scripts, collections, environments, transport overrides, history restore, and persistence through to Markdown/YAML on disk. See [docs/verification.md](docs/verification.md).
+Current verification: 150 core behavior tests pass; headless rendering exports accessibility trees; scripted input automation verifies snippet editing, Notes, HTTP runtime execution, Math, Drawings, DevTools, scripts, collections, environments, transport overrides, history restore, and persistence through to Markdown/YAML on disk. See [docs/verification.md](docs/verification.md).
 
 ## Design documents
 
@@ -68,7 +68,7 @@ Current verification: 127 core behavior tests pass; headless rendering exports a
 
 ## Scope
 
-This is a serious rewrite in progress, not yet feature parity with massCode v6. Code, Notes, and HTTP are partially implemented with massCode-compatible persistence; full Preferences/system integrations, advanced Notes, full math engine/canvas/DevTools parity, advanced HTTP runner/WebSocket/import preview/export, and packaged installers remain incomplete. The exhaustive status is in [docs/parity-matrix.md](docs/parity-matrix.md).
+Scripta covers the massCode v6 feature surface end to end: snippets, notes, HTTP workspaces, math, drawings, devtools, the integration API and MCP tools, semantic search, and the AI assistant, all over massCode-compatible on-disk storage. The exhaustive feature-by-feature status is in [docs/parity-matrix.md](docs/parity-matrix.md); the measured performance comparison against massCode itself is in [docs/benchmarks-vs-masscode.md](docs/benchmarks-vs-masscode.md).
 
 ## License
 
