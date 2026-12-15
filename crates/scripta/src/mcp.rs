@@ -79,6 +79,25 @@ fn tool_result(value: Value) -> Value {
     json!({ "content": [{ "type": "text", "text": text }] })
 }
 
+/// upstream `nameConflictFailure` verbatim: per-type message with the folder
+/// name resolved live (null/Inbox for root), extras carry folderId+folderName.
+fn item_name_conflict_failure(
+    item_type: &str,
+    name: &str,
+    folder_id: Option<u64>,
+    folder_name: Option<&str>,
+) -> Value {
+    failure(
+        "NAME_CONFLICT",
+        &format!(
+            "A {item_type} named \"{name}\" already exists in {}.",
+            folder_name.unwrap_or("Inbox")
+        ),
+        false,
+        json!({ "folderId": folder_id, "folderName": folder_name }),
+    )
+}
+
 fn storage_failure(code: &str) -> Value {
     match code {
         "CONTENT_TOO_LARGE" => failure(
@@ -688,7 +707,12 @@ fn tool_create_snippet(root: &PathBuf, args: &Value) -> Value {
     }
     let id = match vault.create_snippet(name, folder_id, None) {
         Ok(id) => id,
-        Err(_) => return storage_failure("NAME_CONFLICT"),
+        Err(_) => {
+            let folder_name = folder_id.and_then(|id| {
+                vault.folders().iter().find(|item| item.id == id).map(|item| item.name.as_str())
+            });
+            return item_name_conflict_failure("snippet", name, folder_id, folder_name);
+        }
     };
     if vault
         .create_fragment(id, scripta_core::NewFragment {
@@ -746,7 +770,12 @@ fn tool_create_note(root: &PathBuf, args: &Value) -> Value {
     }
     let id = match notes.create_note(name, folder_id, None) {
         Ok(id) => id,
-        Err(_) => return storage_failure("NAME_CONFLICT"),
+        Err(_) => {
+            let folder_name = folder_id.and_then(|id| {
+                notes.folders().iter().find(|item| item.id == id).map(|item| item.name.as_str())
+            });
+            return item_name_conflict_failure("note", name, folder_id, folder_name);
+        }
     };
     if notes
         .update_note(id, NotePatch { content: Some(content), ..Default::default() })
@@ -821,7 +850,17 @@ fn tool_update_snippet(root: &PathBuf, args: &Value, config: &McpConfig) -> Valu
             ..Default::default()
         };
         if vault.update_snippet(id, meta).is_err() {
-            return storage_failure("NAME_CONFLICT");
+            let effective_name = patch
+                .get("name")
+                .and_then(Value::as_str)
+                .map(|name| name.trim().to_string())
+                .or_else(|| vault.snippet(id).map(|item| item.name.clone()))
+                .unwrap_or_default();
+            let current_folder = vault.snippet(id).and_then(|item| item.folder_id);
+            let folder_name = current_folder.and_then(|fid| {
+                vault.folders().iter().find(|item| item.id == fid).map(|item| item.name.as_str())
+            });
+            return item_name_conflict_failure("snippet", &effective_name, current_folder, folder_name);
         }
     }
     // fragment write
@@ -934,7 +973,17 @@ fn tool_update_note(root: &PathBuf, args: &Value, config: &McpConfig) -> Value {
     if (edit.name.is_some() || edit.folder_id.is_some() || edit.content.is_some())
         && notes.update_note(id, edit).is_err()
     {
-        return storage_failure("NAME_CONFLICT");
+        let effective_name = patch
+            .get("name")
+            .and_then(Value::as_str)
+            .map(|name| name.trim().to_string())
+            .or_else(|| notes.note(id).map(|item| item.name.clone()))
+            .unwrap_or_default();
+        let current_folder = notes.note(id).and_then(|item| item.folder_id);
+        let folder_name = current_folder.and_then(|fid| {
+            notes.folders().iter().find(|item| item.id == fid).map(|item| item.name.as_str())
+        });
+        return item_name_conflict_failure("note", &effective_name, current_folder, folder_name);
     }
     let mut created_tags = Vec::new();
     if let Some(tags) = patch.get("tags").and_then(Value::as_array).map(|items| {
