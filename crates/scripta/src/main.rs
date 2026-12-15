@@ -19144,17 +19144,21 @@ fn json_graph_node_card(node: &JsonGraphNode, index: usize, zoom: f32, pan: [f32
                     s.json_drag_node = Some((index, start, false));
                 }
                 Phase::Move => {
-                    if s.json_visualizer_interactive
-                        && let Some((drag_index, start, _)) = s.json_drag_node
+                    // upstream parity: any real travel suppresses the inspect click
+                    // even while locked (vue-flow's drag threshold) — the lock only
+                    // gates whether the position follows.
+                    if let Some((drag_index, start, _)) = s.json_drag_node
                         && drag_index == index
                     {
-                        let zoom = s.json_visualizer_zoom;
-                        s.json_node_positions.insert(
-                            index,
-                            [start[0] + drag.dx / zoom, start[1] + drag.dy / zoom],
-                        );
                         s.json_drag_node = Some((index, start, true));
-                        tx.instant();
+                        if s.json_visualizer_interactive {
+                            let zoom = s.json_visualizer_zoom;
+                            s.json_node_positions.insert(
+                                index,
+                                [start[0] + drag.dx / zoom, start[1] + drag.dy / zoom],
+                            );
+                            tx.instant();
+                        }
                     }
                 }
                 Phase::Up => {
