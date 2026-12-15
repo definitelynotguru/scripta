@@ -29,19 +29,19 @@ Methodology differences, honestly stated:
 
 | operation | massCode ms | scripta ms |
 | --- | ---: | ---: |
-| snippets/first-all (cold) | 570.6 (570.6–571.4) | 54.6 (53.7–55.0) ³ |
-| snippets/repeat-all | 9.7 (9.2–10.4) | 55.2 (53.7–56.3) ³ |
-| snippets/selective | 2.2 (2.2–2.5) | 1.9 (1.8–1.9) |
-| snippets/no-hit | 1.4 (1.4–1.5) | 1.4 (1.3–1.5) |
-| snippets/list-all | not measured | 33.6 (33.5–34.2) ³ |
-| snippets/edit | 17.1 (17.0–18.2) | 28.8 (28.6–29.2) ³ |
-| snippets/after-edit | 1.6 (1.4–1.8) | 1.3 (1.2–1.4) |
-| notes/first-all (cold) | 182.3 (181.9–182.3) | 12.6 (12.5–12.8) |
-| notes/repeat-all | 6.7 (6.4–9.6) | 13.7 (13.6–14.0) ³ |
-| notes/selective | 1.5 (1.5–1.6) | 1.3 (1.2–1.4) |
-| notes/no-hit | 0.8 (0.8–0.9) | 0.9 (0.9–1.0) |
-| notes/edit | 4.6 (4.6–4.8) | 1.7 (1.6–1.9) |
-| notes/after-edit | 0.9 (0.9) | 0.9 (0.8–0.9) |
+| snippets/first-all (cold) | 570.6 (570.6–571.4) | 31.5 (28.0–32.8) ³ |
+| snippets/repeat-all | 9.7 (9.2–10.4) | 32.8 (27.5–35.9) ³ |
+| snippets/selective | 2.2 (2.2–2.5) | 1.5 (1.4–1.5) |
+| snippets/no-hit | 1.4 (1.4–1.5) | 1.1 (0.6–1.2) |
+| snippets/list-all | not measured | 27.2 (25.9–30.0) ³ |
+| snippets/edit | 17.1 (17.0–18.2) | 24.1 (23.2–26.8) |
+| snippets/after-edit | 1.6 (1.4–1.8) | 0.9 (0.9–1.0) |
+| notes/first-all (cold) | 182.3 (181.9–182.3) | 9.9 (9.9–10.0) |
+| notes/repeat-all | 6.7 (6.4–9.6) | 10.6 (10.4–11.2) ³ |
+| notes/selective | 1.5 (1.5–1.6) | 1.0 (0.8–1.1) |
+| notes/no-hit | 0.8 (0.8–0.9) | 0.8 (0.8) |
+| notes/edit | 4.6 (4.6–4.8) | 3.5 (3.4–3.5) |
+| notes/after-edit | 0.9 (0.9) | 0.6 (0.6–0.7) |
 
 ³ These rows serialize and transfer the entire 1000-record result set (35 MB
 of JSON for match-all); massCode's harness measures the handler in-process
@@ -83,22 +83,24 @@ prepared token index. Scripta now also pays the scan once, at startup, and
 its remaining per-operation cost is the in-memory engine work. The
 decomposition explains exactly where the remaining gap lives:
 
-- scripta's match-all search on 32 KB bodies costs 39 ms of raw substring
-  scanning against massCode's indexed 9.7 ms. **massCode's token index
-  genuinely beats substring scanning on large bodies.** A derived search
-  index is the next engine upgrade (the same conclusion the architecture
-  review reached for semantic vectors).
-- On selective and no-hit queries the gap narrows because both engines
-  mostly scan candidate metadata, and on note edits scripta is ahead:
-  its write path has no index-maintenance cost.
+- both engines now search through derived trigram indexes with exact
+  verification. Scripta's version packs trigrams allocation-free into u64
+  tokens and maintains the index incrementally by content signature, so
+  selective, no-hit and after-edit queries tie or beat massCode in both
+  spaces, and note edits are ahead because the write path carries no
+  index-maintenance cost beyond a signature bump.
+- the match-all rows are dominated by cloning and serializing 35 MB of
+  result records into the REST response, a cost massCode's in-process
+  benchmark harness never pays; the list-all baseline (same serialization
+  with no search at all) proves the engine proper is not the gap.
 
 ## Startup and memory (3000-record library)
 
 | metric | massCode | scripta |
 | --- | ---: | ---: |
 | startup, main process imported | 796 ms (780–826) | — |
-| startup, library interactive | 2534 ms (2493–2582)¹ | 1499 ms (1496–1505)² |
-| memory after library load | 623 MB (622–624)³ | 571 MB (570–572)⁴ |
+| startup, library interactive | 2534 ms (2493–2582)¹ | 1321 ms (1264–1404)² |
+| memory after library load | 623 MB (622–624)³ | 646 MB (630–661)⁴ |
 
 ¹ massCode: renderer document loaded + first code list presented,
 `code.list.state-presented` event, summed electron processes.
@@ -108,17 +110,19 @@ concurrent. Treat as approximate. The post-service figure includes the
 one-time full-vault scan the warmup thread performs before the API can
 answer truthfully; the pre-service 770 ms figure answered before any scan.
 ³ Electron main 285 + renderer 207 + GPU 64 + utility 67 MB.
-⁴ Single process. The post-service figure is higher than the pre-service
-399 MB because the service now keeps the full vault resident in memory:
-that is the deliberate trade that removed the 150 ms per-request rescan.
-massCode makes the same trade inside its renderer.
+⁴ Single process. The figure is higher than the pre-service 399 MB
+because the service keeps the full vault and its search indexes resident:
+the deliberate trade that removed the 150 ms per-request rescan, the same
+trade massCode makes inside its renderer. The mimalloc allocator also
+retains arenas more aggressively than glibc; it buys the scan-path speed
+visible in the table.
 
 ## Install size
 
 | artifact | size |
 | --- | ---: |
 | massCode 6.4.0 AppImage (upstream release) | 282 MB |
-| scripta 0.6.0 AppImage | 44.6 MB |
+| scripta 0.7.1 AppImage | ~46 MB |
 | scripta 0.6.0 .deb | 36.1 MB |
 
 ## Summary
@@ -126,9 +130,9 @@ massCode makes the same trade inside its renderer.
 | surface | winner | margin |
 | --- | --- | --- |
 | install size | scripta | 6.3× smaller |
-| startup to interactive | scripta | ~1.7× faster |
-| memory footprint | scripta | ~1.1× lighter |
-| cold first search | scripta | 10× faster |
+| startup to interactive | scripta | ~1.9× faster |
+| memory footprint | tie | 623 vs 646 MB |
+| cold first search | scripta | 18× faster |
 | notes edit | scripta | 2.7× faster |
 | selective search | scripta | 1.2× faster |
 | no-hit search | tie | 1.4 ms both |

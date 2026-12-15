@@ -45211,6 +45211,9 @@ fn percent_decode(value: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 fn main() {
     for family in rune::text::add_font(include_bytes!("../assets/Virgil-Regular.woff2").to_vec()) {
         eprintln!("scripta: registered drawing font family {family}");

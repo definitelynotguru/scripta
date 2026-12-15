@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+mimalloc = "0.1"
 scripta-core = { path = "../scripta-core" }
 rune = { git = "https://github.com/anomalyco/rune", rev = "9dedebacefad9af1f7e57e785f51ef8d9f80c915", features = ["tooling", "woff2", "segmenter-dictionaries"] }
 rune-highlights = { git = "https://github.com/anomalyco/rune", rev = "9dedebacefad9af1f7e57e785f51ef8d9f80c915" }
