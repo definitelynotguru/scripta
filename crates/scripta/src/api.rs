@@ -24,6 +24,8 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 use tiny_http::{Header, Method, Response, Server, StatusCode};
 
+use crate::typebox::{self, Tb};
+
 #[derive(Clone, Debug, Default)]
 pub struct ApiIntegrationConfig {
     pub enabled: bool,
@@ -194,6 +196,53 @@ fn json_cors_response(status: u16, value: serde_json::Value) -> Response<std::io
 
 pub fn error_response(status: u16, message: impl Into<String>) -> Response<std::io::Cursor<Vec<u8>>> {
     json_response(status, json!({ "message": message.into() }))
+}
+
+/// upstream parity: Elysia emits validation failures as HTTP 422 with
+/// `text/plain` content type carrying a pretty-printed JSON envelope.
+fn validation_response(envelope: String) -> Response<std::io::Cursor<Vec<u8>>> {
+    Response::from_string(envelope)
+        .with_status_code(StatusCode(422))
+        .with_header(
+            Header::from_bytes(&b"Content-Type"[..], &b"text/plain"[..])
+                .expect("content type header"),
+        )
+}
+
+/// upstream parity: malformed JSON bodies get a bare 400 "Bad Request".
+fn bad_request_response() -> Response<std::io::Cursor<Vec<u8>>> {
+    Response::from_string("Bad Request")
+        .with_status_code(StatusCode(400))
+        .with_header(
+            Header::from_bytes(&b"Content-Type"[..], &b"text/plain"[..])
+                .expect("content type header"),
+        )
+}
+
+/// read + clean + schema-validate a request body against an upstream
+/// typebox-equivalent schema; on failure the caller responds with the
+/// exact upstream 422 envelope.
+fn read_schema_body(
+    request: &mut tiny_http::Request,
+    schema: &'static Tb,
+) -> Result<serde_json::Value, Response<std::io::Cursor<Vec<u8>>>> {
+    let value = read_json_body(request)?;
+    match typebox::validate_or_clean("body", schema, value) {
+        Ok(cleaned) => Ok(cleaned),
+        Err(envelope) => Err(validation_response(envelope)),
+    }
+}
+
+/// validate query params against an upstream query schema; params are
+/// stringly-typed so number-typed slots are coerced first (elysia decode).
+fn validate_query(
+    schema: &'static Tb,
+    params: &serde_json::Map<String, serde_json::Value>,
+) -> Result<(), Response<std::io::Cursor<Vec<u8>>>> {
+    match typebox::validate_query_body(schema, params) {
+        Ok(()) => Ok(()),
+        Err(envelope) => Err(validation_response(envelope)),
+    }
 }
 
 fn core_error_response(error: CoreError) -> Response<std::io::Cursor<Vec<u8>>> {
@@ -1168,8 +1217,8 @@ fn read_json_body(
     {
         return Err(error_response(400, "Request body could not be read"));
     }
-    serde_json::from_str(&body)
-        .map_err(|error| error_response(400, format!("Invalid JSON body: {error}")))
+    let _ = &body;
+    serde_json::from_str(&body).map_err(|_| bad_request_response())
 }
 
 fn parse_bool_number(value: Option<&str>) -> Option<u8> {
@@ -1708,7 +1757,7 @@ fn handle_request(
                 Err(error) => core_error_response(error),
             }
         }
-        ("POST", ["folders"]) => match read_json_body(&mut request) {
+        ("POST", ["folders"]) => match read_schema_body(&mut request, &crate::typebox::dto::FOLDERS_ADD) {
             Ok(body) => {
                 let name = body
                     .get("name")
@@ -1722,7 +1771,7 @@ fn handle_request(
             }
             Err(response) => response,
         },
-        ("PATCH", ["folders", id]) => match (id.parse::<u64>(), read_json_body(&mut request)) {
+        ("PATCH", ["folders", id]) => match (id.parse::<u64>(), read_schema_body(&mut request, &crate::typebox::dto::FOLDERS_UPDATE)) {
             (Ok(id), Ok(body)) => {
                 let patch = FolderPatch {
                     name: body
@@ -1772,7 +1821,7 @@ fn handle_request(
             Ok(items) => json_response(200, serde_json::Value::Array(items)),
             Err(error) => core_error_response(error),
         },
-        ("POST", ["tags"]) => match read_json_body(&mut request) {
+        ("POST", ["tags"]) => match read_schema_body(&mut request, &crate::typebox::dto::TAGS_ADD) {
             Ok(body) => {
                 let name = body
                     .get("name")
@@ -1985,7 +2034,7 @@ fn handle_request(
                 Err(error) => core_error_response(error),
             }
         }
-        ("POST", ["internal-links", "resolve"]) => match read_json_body(&mut request) {
+        ("POST", ["internal-links", "resolve"]) => match read_schema_body(&mut request, &crate::typebox::dto::INTERNAL_LINKS_RESOLVE) {
             Ok(body) => {
                 let mut titles = Vec::new();
                 if let Some(items) = body.get("titles").and_then(|value| value.as_array()) {
@@ -2199,6 +2248,14 @@ fn handle_request(
             let query_pairs = parsed
                 .query_pairs()
                 .collect::<std::collections::HashMap<_, _>>();
+            let query_params: serde_json::Map<String, serde_json::Value> = query_pairs
+                .iter()
+                .map(|(key, value)| (key.to_string(), serde_json::Value::String(value.to_string())))
+                .collect();
+            if let Err(response) = validate_query(&crate::typebox::dto::NOTES_QUERY, &query_params) {
+                let _ = request.respond(response);
+                return;
+            }
             let query = note_query_from_pairs(&query_pairs);
             match with_notes_vault(root, |vault| {
                 Ok(vault
@@ -2211,7 +2268,7 @@ fn handle_request(
                 Err(error) => core_error_response(error),
             }
         }
-        ("POST", ["notes"]) => match read_json_body(&mut request) {
+        ("POST", ["notes"]) => match read_schema_body(&mut request, &crate::typebox::dto::NOTES_ADD) {
             Ok(body) => {
                 let name = body
                     .get("name")
@@ -2248,7 +2305,7 @@ fn handle_request(
             Err(response) => response,
         },
         ("PATCH", ["notes", id, "content"]) => {
-            match (id.parse::<u64>(), read_json_body(&mut request)) {
+            match (id.parse::<u64>(), read_schema_body(&mut request, &crate::typebox::dto::NOTES_CONTENT_UPDATE)) {
                 (Ok(id), Ok(body)) => {
                     let content = body
                         .get("content")
@@ -2273,7 +2330,7 @@ fn handle_request(
             }
         }
         ("PATCH", ["notes", id, "properties"]) => {
-            match (id.parse::<u64>(), read_json_body(&mut request)) {
+            match (id.parse::<u64>(), read_schema_body(&mut request, &crate::typebox::dto::NOTE_PROPERTIES_UPDATE)) {
                 (Ok(id), Ok(body)) => {
                     match with_notes_vault(root, |vault| {
                         let note = vault.note(id).ok_or(CoreError::NoteNotFound(id))?.clone();
@@ -2380,7 +2437,7 @@ fn handle_request(
                 _ => error_response(404, "Note not found"),
             }
         }
-        ("PATCH", ["notes", id]) => match (id.parse::<u64>(), read_json_body(&mut request)) {
+        ("PATCH", ["notes", id]) => match (id.parse::<u64>(), read_schema_body(&mut request, &crate::typebox::dto::NOTES_UPDATE)) {
             (Ok(id), Ok(body)) => {
                 let mut patch = NotePatch {
                     name: body
@@ -2471,7 +2528,7 @@ fn handle_request(
                 Err(error) => core_error_response(error),
             }
         }
-        ("POST", ["note-folders"]) => match read_json_body(&mut request) {
+        ("POST", ["note-folders"]) => match read_schema_body(&mut request, &crate::typebox::dto::NOTE_FOLDERS_ADD) {
             Ok(body) => {
                 let name = body
                     .get("name")
@@ -2486,7 +2543,7 @@ fn handle_request(
             Err(response) => response,
         },
         ("PATCH", ["note-folders", id]) => {
-            match (id.parse::<u64>(), read_json_body(&mut request)) {
+            match (id.parse::<u64>(), read_schema_body(&mut request, &crate::typebox::dto::NOTE_FOLDERS_UPDATE)) {
                 (Ok(id), Ok(body)) => {
                     let patch = FolderPatch {
                         name: body
@@ -2534,7 +2591,7 @@ fn handle_request(
             Ok(items) => json_response(200, serde_json::Value::Array(items)),
             Err(error) => core_error_response(error),
         },
-        ("POST", ["note-tags"]) => match read_json_body(&mut request) {
+        ("POST", ["note-tags"]) => match read_schema_body(&mut request, &crate::typebox::dto::NOTE_TAGS_ADD) {
             Ok(body) => {
                 let name = body
                     .get("name")
@@ -2547,7 +2604,7 @@ fn handle_request(
             }
             Err(response) => response,
         },
-        ("PATCH", ["note-tags", id]) => match (id.parse::<u64>(), read_json_body(&mut request)) {
+        ("PATCH", ["note-tags", id]) => match (id.parse::<u64>(), read_schema_body(&mut request, &crate::typebox::dto::NOTE_TAGS_UPDATE)) {
             (Ok(id), Ok(body)) => {
                 let name = body
                     .get("name")
@@ -2584,7 +2641,7 @@ fn handle_request(
                 serde_json::to_value(report).unwrap_or_else(|_| json!({ "error": "scan failed" })),
             )
         }
-        ("POST", ["system", "vault-doctor", "apply"]) => match read_json_body(&mut request) {
+        ("POST", ["system", "vault-doctor", "apply"]) => match read_schema_body(&mut request, &crate::typebox::dto::VAULT_DOCTOR_INPUT) {
             Ok(body) => {
                 let decisions = body
                     .get("decisions")
@@ -2631,6 +2688,14 @@ fn handle_request(
             let query_pairs = parsed
                 .query_pairs()
                 .collect::<std::collections::HashMap<_, _>>();
+            let query_params: serde_json::Map<String, serde_json::Value> = query_pairs
+                .iter()
+                .map(|(key, value)| (key.to_string(), serde_json::Value::String(value.to_string())))
+                .collect();
+            if let Err(response) = validate_query(&crate::typebox::dto::SNIPPETS_QUERY, &query_params) {
+                let _ = request.respond(response);
+                return;
+            }
             let query = SnippetQuery {
                 search: query_pairs.get("search").map(|value| value.to_string()),
                 search_name_only: parse_bool_number(
@@ -2680,7 +2745,7 @@ fn handle_request(
             },
             Err(_) => error_response(404, "Snippet not found"),
         },
-        ("POST", ["snippets"]) => match read_json_body(&mut request) {
+        ("POST", ["snippets"]) => match read_schema_body(&mut request, &crate::typebox::dto::SNIPPETS_ADD) {
             Ok(body) => {
                 let name = body
                     .get("name")
@@ -2694,7 +2759,7 @@ fn handle_request(
             }
             Err(response) => response,
         },
-        ("PATCH", ["snippets", id]) => match (id.parse::<u64>(), read_json_body(&mut request)) {
+        ("PATCH", ["snippets", id]) => match (id.parse::<u64>(), read_schema_body(&mut request, &crate::typebox::dto::SNIPPETS_UPDATE)) {
             (Ok(id), Ok(body)) => {
                 let mut patch = SnippetPatch {
                     name: body
@@ -2822,7 +2887,7 @@ fn handle_request(
             Err(_) => error_response(404, "Snippet not found"),
         },
         ("POST", ["snippets", id, "contents"]) => {
-            match (id.parse::<u64>(), read_json_body(&mut request)) {
+            match (id.parse::<u64>(), read_schema_body(&mut request, &crate::typebox::dto::SNIPPET_CONTENTS_ADD)) {
                 (Ok(id), Ok(body)) => {
                     let input = NewFragment {
                         label: body
@@ -2851,7 +2916,7 @@ fn handle_request(
             }
         }
         ("PATCH", ["snippets", id, "contents", "order"]) => {
-            match (id.parse::<u64>(), read_json_body(&mut request)) {
+            match (id.parse::<u64>(), read_schema_body(&mut request, &crate::typebox::dto::SNIPPET_CONTENTS_ORDER)) {
                 (Ok(id), Ok(body)) => {
                     let content_ids = body
                         .get("contentIds")
@@ -2883,7 +2948,7 @@ fn handle_request(
             match (
                 id.parse::<u64>(),
                 content_id.parse::<u64>(),
-                read_json_body(&mut request),
+                read_schema_body(&mut request, &crate::typebox::dto::SNIPPET_CONTENTS_UPDATE),
             ) {
                 (Ok(id), Ok(content_id), Ok(body)) => {
                     let patch = FragmentPatch {
@@ -2915,7 +2980,7 @@ fn handle_request(
         ("GET", ["swagger", "json"]) | ("HEAD", ["swagger", "json"]) => {
             json_response(200, openapi_spec())
         }
-        ("POST", ["captures"]) => match read_json_body(&mut request) {
+        ("POST", ["captures"]) => match read_schema_body(&mut request, &crate::typebox::dto::CAPTURE_REQUEST) {
             Ok(body) => {
                 let target = body
                     .get("target")
@@ -3037,7 +3102,7 @@ fn handle_request(
             }
             Err(response) => response,
         },
-        ("POST", ["http-import", "preview"]) => match read_json_body(&mut request) {
+        ("POST", ["http-import", "preview"]) => match read_schema_body(&mut request, &crate::typebox::dto::HTTP_IMPORT_PREVIEW) {
             Ok(body) => match http_import_files_from_body(&body) {
                 Ok(files) => match preview_http_import_files(&files) {
                     Ok(preview) => json_response(200, http_import_preview_json(preview)),
@@ -3047,7 +3112,7 @@ fn handle_request(
             },
             Err(response) => response,
         },
-        ("POST", ["http-import", "apply"]) => match read_json_body(&mut request) {
+        ("POST", ["http-import", "apply"]) => match read_schema_body(&mut request, &crate::typebox::dto::HTTP_IMPORT_APPLY) {
             Ok(body) => match http_import_files_from_body(&body) {
                 Ok(files) => {
                     let selected_collections = body
@@ -3074,7 +3139,7 @@ fn handle_request(
         },
         ("POST", ["imports", "preview"]) | ("POST", ["imports", "apply"]) => {
             let applying = segments.as_slice() == ["imports", "apply"];
-            match read_json_body(&mut request) {
+            match read_schema_body(&mut request, &crate::typebox::dto::IMPORT_INPUT) {
                 Ok(body) => {
                     let files = body_import_files(&body)
                         .iter()
@@ -3316,6 +3381,14 @@ fn handle_request(
             let query_pairs = parsed
                 .query_pairs()
                 .collect::<std::collections::HashMap<_, _>>();
+            let query_params: serde_json::Map<String, serde_json::Value> = query_pairs
+                .iter()
+                .map(|(key, value)| (key.to_string(), serde_json::Value::String(value.to_string())))
+                .collect();
+            if let Err(response) = validate_query(&crate::typebox::dto::HTTP_REQUESTS_QUERY, &query_params) {
+                let _ = request.respond(response);
+                return;
+            }
             let query = http_query_from_pairs(&query_pairs);
             match with_http_vault(root, |vault| {
                 Ok(vault
@@ -3341,7 +3414,7 @@ fn handle_request(
             },
             Err(_) => error_response(404, "Request not found"),
         },
-        ("POST", ["http-requests"]) => match read_json_body(&mut request) {
+        ("POST", ["http-requests"]) => match read_schema_body(&mut request, &crate::typebox::dto::HTTP_REQUESTS_ADD) {
             Ok(body) => {
                 let name = body
                     .get("name")
@@ -3372,7 +3445,7 @@ fn handle_request(
             Err(response) => response,
         },
         ("PUT", ["http-requests", id, "runtime"]) => {
-            match (id.parse::<u64>(), read_json_body(&mut request)) {
+            match (id.parse::<u64>(), read_schema_body(&mut request, &crate::typebox::dto::HTTP_RUNTIME_SAVE)) {
                 (Ok(id), Ok(body)) => {
                     let runtime_json = body
                         .get("runtime")
@@ -3422,7 +3495,7 @@ fn handle_request(
             }
         }
         ("PATCH", ["http-requests", id]) => {
-            match (id.parse::<u64>(), read_json_body(&mut request)) {
+            match (id.parse::<u64>(), read_schema_body(&mut request, &crate::typebox::dto::HTTP_REQUESTS_UPDATE)) {
                 (Ok(id), Ok(body)) => {
                     let mut patch = HttpRequestPatch::default();
                     if let Some(name) = body.get("name").and_then(|value| value.as_str()) {
@@ -3562,7 +3635,7 @@ fn handle_request(
                 Err(error) => core_error_response(error),
             }
         }
-        ("POST", ["http-folders"]) => match read_json_body(&mut request) {
+        ("POST", ["http-folders"]) => match read_schema_body(&mut request, &crate::typebox::dto::HTTP_FOLDERS_ADD) {
             Ok(body) => {
                 let name = body
                     .get("name")
@@ -3593,7 +3666,7 @@ fn handle_request(
             Err(response) => response,
         },
         ("PATCH", ["http-folders", id]) => {
-            match (id.parse::<u64>(), read_json_body(&mut request)) {
+            match (id.parse::<u64>(), read_schema_body(&mut request, &crate::typebox::dto::HTTP_FOLDERS_UPDATE)) {
                 (Ok(id), Ok(body)) => {
                     let mut patch = HttpFolderPatch::default();
                     if let Some(name) = body.get("name").and_then(|value| value.as_str()) {
@@ -3656,7 +3729,7 @@ fn handle_request(
             Ok(value) => json_response(200, value),
             Err(error) => core_error_response(error),
         },
-        ("POST", ["http-environments"]) => match read_json_body(&mut request) {
+        ("POST", ["http-environments"]) => match read_schema_body(&mut request, &crate::typebox::dto::HTTP_ENVIRONMENTS_ADD) {
             Ok(body) => {
                 let name = body
                     .get("name")
@@ -3682,7 +3755,7 @@ fn handle_request(
             Err(response) => response,
         },
         ("PATCH", ["http-environments", id]) => {
-            match (id.parse::<u64>(), read_json_body(&mut request)) {
+            match (id.parse::<u64>(), read_schema_body(&mut request, &crate::typebox::dto::HTTP_ENVIRONMENTS_UPDATE)) {
                 (Ok(id), Ok(body)) => {
                     let name = body
                         .get("name")
@@ -3727,7 +3800,7 @@ fn handle_request(
             },
             Err(_) => error_response(404, "Environment not found"),
         },
-        ("POST", ["http-environments", "active"]) => match read_json_body(&mut request) {
+        ("POST", ["http-environments", "active"]) => match read_schema_body(&mut request, &crate::typebox::dto::HTTP_ENVIRONMENTS_SET_ACTIVE) {
             Ok(body) => {
                 let id = if body.get("id").is_some_and(|value| value.is_null()) {
                     None

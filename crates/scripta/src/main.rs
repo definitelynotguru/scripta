@@ -16,6 +16,7 @@ mod icons;
 mod languages;
 mod lorem_words;
 mod mcp;
+mod typebox;
 
 use std::cell::RefCell;
 use std::collections::hash_map::DefaultHasher;
