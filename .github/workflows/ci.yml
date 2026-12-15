@@ -24,10 +24,21 @@ jobs:
       # rustfmt-canonical and large generated sections of main.rs predate any
       # formatting rule. clippy runs without -D warnings for the same reason:
       # it surfaces regressions in the log without gatekeeping on legacy debt.
-      - run: cargo clippy --workspace --all-targets 2>&1 | tail -5
+      # pipefail keeps the pipe to tail from masking clippy's exit code.
+      - run: |
+          set -o pipefail
+          cargo clippy --workspace --all-targets 2>&1 | tail -40
       - run: cargo test -p scripta-core
+        env:
+          # debuginfo for dependencies dominates the target-dir size; the
+          # runner's 14 GB disk cannot hold the full wgpu/rune debug tree
+          CARGO_PROFILE_DEV_DEBUG: "0"
+          CARGO_INCREMENTAL: "0"
       - name: Build desktop shell
         run: cargo build -p scripta
+        env:
+          CARGO_PROFILE_DEV_DEBUG: "0"
+          CARGO_INCREMENTAL: "0"
       - name: Headless Rune scene
         run: |
           rm -rf /tmp/scripta-demo

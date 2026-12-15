@@ -94,16 +94,30 @@ impl VaultService {
         }
         if external {
             let scope = crate::writetrack::service_write_scope();
+            // reload failures must not consume the invalidation: if any space
+            // fails to reload, the baseline stays stale so the next check
+            // retries, and memory keeps serving the last consistent state
+            // rather than a partial one.
+            let mut failed = false;
             if let Ok(mut vault) = self.vault.lock() {
-                let _ = vault.reload();
+                failed |= vault.reload().is_err();
+            } else {
+                failed = true;
             }
             if let Ok(mut notes) = self.notes.lock() {
-                let _ = notes.reload();
+                failed |= notes.reload().is_err();
+            } else {
+                failed = true;
             }
             if let Ok(mut http) = self.http.lock() {
-                let _ = http.reload();
+                failed |= http.reload().is_err();
+            } else {
+                failed = true;
             }
             drop(scope);
+            if failed {
+                return;
+            }
         }
         *baseline = current;
     }

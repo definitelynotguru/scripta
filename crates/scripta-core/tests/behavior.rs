@@ -7136,3 +7136,103 @@ fn service_detects_non_service_vault_writes() {
         "non-service writes must invalidate the service cache"
     );
 }
+
+#[test]
+fn service_retries_invalidation_after_reload_failure() {
+    let temp = tempfile::tempdir().unwrap();
+    seed_service_vault(&temp);
+    let service = scripta_core::vault_service::shared_vault_service(temp.path()).unwrap();
+    // corrupt the vault state file externally: the next invalidation attempt
+    // must fail to reload and must NOT consume the baseline diff.
+    let state_path = temp.path().join("code").join(".masscode").join("state.json");
+    assert!(state_path.exists(), "state file must exist after seeding");
+    let original = std::fs::read_to_string(&state_path).unwrap();
+    std::fs::write(&state_path, "{ not json").unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    // trigger the throttled check: reload fails internally, but the call
+    // itself must not panic and memory keeps serving stale-but-consistent data.
+    let name = service
+        .with_vault(|vault| Ok(vault.snippets()[0].name.clone()))
+        .unwrap();
+    assert_eq!(name, "original name");
+    // restore valid state plus an external content edit in the same generation.
+    std::fs::write(&state_path, &original).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    let name = service
+        .with_vault(|vault| Ok(vault.snippets()[0].name.clone()))
+        .unwrap();
+    assert_eq!(
+        name, "original name",
+        "recovered reload still serves the original content"
+    );
+    // now prove the invalidation was not consumed by the failed attempt:
+    // an external rename after recovery must be observed.
+    let mut ui_vault = Vault::open(temp.path()).unwrap();
+    let id = ui_vault.snippets()[0].id;
+    ui_vault
+        .update_snippet(
+            id,
+            SnippetPatch {
+                name: Some("post-recovery rename".into()),
+                ..SnippetPatch::default()
+            },
+        )
+        .unwrap();
+    drop(ui_vault);
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    let name = service
+        .with_vault(|vault| Ok(vault.snippets()[0].name.clone()))
+        .unwrap();
+    assert_eq!(name, "post-recovery rename");
+}
+
+#[test]
+fn move_vault_rollforward_covers_partial_source_removal() {
+    // fault injection inside stage 6: the removal of dir-a failed partway —
+    // some of its source files are already gone but the journal's per-entry
+    // flag is false. A second entry then fails final verification, entering
+    // rollback. Because source_removal_started is set, rollback must be
+    // strictly roll-forward: dir-a's committed copy at the target is the
+    // only complete copy left and must survive.
+    use scripta_core::move_vault::move_vault_contents;
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("vault");
+    let partial = source.join("dir-a");
+    fs::create_dir_all(&partial).unwrap();
+    // half of dir-a's files already deleted by the interrupted removal:
+    // only one file remains of the original two.
+    fs::write(partial.join("survivor.md"), "surviving-fragment").unwrap();
+    fs::write(source.join("pending.md"), "pending-content").unwrap();
+    let target = temp.path().join("relocated");
+    fs::create_dir_all(&target).unwrap();
+    fs::create_dir_all(target.join("dir-a")).unwrap();
+    fs::write(target.join("dir-a").join("survivor.md"), "surviving-fragment").unwrap();
+    fs::write(target.join("dir-a").join("deleted-at-source.md"), "only-copy-content").unwrap();
+    fs::write(target.join("pending.md"), "corrupted-copy").unwrap();
+    let journal = serde_json::json!({
+        "version": 2,
+        "transaction": "test-transaction",
+        "source": source.canonicalize().unwrap().to_string_lossy(),
+        "target": target.canonicalize().unwrap().to_string_lossy(),
+        "sourceRemovalStarted": true,
+        "entries": {
+            "dir-a": {"staged": true, "backedUp": true, "committed": true, "verified": true, "sourceRemoved": false},
+            "pending.md": {"staged": true, "backedUp": true, "committed": true, "verified": false, "sourceRemoved": false}
+        }
+    });
+    fs::write(
+        target.join(".scripta-move-journal.json"),
+        serde_json::to_string_pretty(&journal).unwrap(),
+    )
+    .unwrap();
+    let error = move_vault_contents(&source, &target).unwrap_err();
+    assert_eq!(
+        fs::read_to_string(target.join("dir-a").join("deleted-at-source.md")).unwrap(),
+        "only-copy-content",
+        "roll-forward must preserve the only complete copy once removal begins"
+    );
+    assert!(
+        error.contains("partially rolled back"),
+        "partial recovery must be reported honestly, got: {error}"
+    );
+}

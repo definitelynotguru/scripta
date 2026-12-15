@@ -41,7 +41,7 @@ fn seed_vault(snippets: usize, fragments_per_snippet: usize) -> (tempfile::TempD
 fn bench_vault_open(c: &mut Criterion) {
     let mut group = c.benchmark_group("vault-open");
     for snippets in [100usize, 500, 1000] {
-        let (_dir, vault) = seed_vault(snippets, 2);
+        let (_dir, mut vault) = seed_vault(snippets, 2);
         drop(vault);
         group.bench_with_input(
             BenchmarkId::new("scan", snippets),
@@ -111,7 +111,7 @@ fn bench_snippet_update(c: &mut Criterion) {
 fn bench_search(c: &mut Criterion) {
     let mut group = c.benchmark_group("search");
     for snippets in [100usize, 1000] {
-        let (_dir, vault) = seed_vault(snippets, 2);
+        let (_dir, mut vault) = seed_vault(snippets, 2);
         group.bench_with_input(
             BenchmarkId::new("content-term", snippets),
             &snippets,

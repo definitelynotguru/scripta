@@ -180,6 +180,13 @@ struct MoveJournal {
     transaction: String,
     source: String,
     target: String,
+    /// set before the first source entry is removed. Once removal begins,
+    /// recovery is strictly roll-forward for every entry: a removal can fail
+    /// partway through a tree, leaving the journal's per-entry flag false
+    /// while some source files are already gone, and rolling the target copy
+    /// back would destroy the only complete copy.
+    #[serde(default)]
+    source_removal_started: bool,
     entries: BTreeMap<String, EntryState>,
 }
 
@@ -190,6 +197,7 @@ impl Default for MoveJournal {
             transaction: String::new(),
             source: String::new(),
             target: String::new(),
+            source_removal_started: false,
             entries: BTreeMap::new(),
         }
     }
@@ -330,6 +338,7 @@ pub fn move_vault_contents(source: &Path, target: &Path) -> Result<(), String> {
                 transaction,
                 source: source.to_string_lossy().to_string(),
                 target: target.to_string_lossy().to_string(),
+                source_removal_started: false,
                 entries,
             };
             save_journal(&target, &journal)?;
@@ -428,7 +437,14 @@ fn run_stages(
         save_journal(target, journal)?;
     }
 
-    // stage 6: remove the sources one at a time.
+    // stage 6: remove the sources one at a time. Persist the point of no
+    // return before the first removal: past this line the only safe recovery
+    // direction is forward, because any entry's removal may be half-done when
+    // it fails.
+    if !journal.source_removal_started {
+        journal.source_removal_started = true;
+        save_journal(target, journal)?;
+    }
     for name in &names {
         if journal.entries[name].source_removed {
             continue;
@@ -472,7 +488,7 @@ fn rollback(
     names.reverse();
     for name in names {
         let state = &journal.entries[name];
-        if state.source_removed {
+        if state.source_removed || journal.source_removal_started {
             // roll-forward only: the source data is gone, so the committed
             // copy at the target is the ONLY copy. Deleting it would be data
             // loss, and restoring the overwritten backup over it would be
