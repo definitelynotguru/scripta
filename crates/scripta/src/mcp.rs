@@ -381,7 +381,7 @@ fn tool_search(root: &PathBuf, args: &Value) -> Value {
     let Ok(service) = scripta_core::vault_service::shared_vault_service(root) else {
         return storage_failure("STORAGE_ERROR");
     };
-    let Ok((vault, notes, http)) = open_vaults(&service) else {
+    let Ok((mut vault, notes, http)) = open_vaults(&service) else {
         return storage_failure("STORAGE_ERROR");
     };
     let mut items = Vec::new();
@@ -1317,7 +1317,7 @@ fn tool_list_items(root: &PathBuf, args: &Value) -> Value {
     let Ok(service) = scripta_core::vault_service::shared_vault_service(root) else {
         return storage_failure("STORAGE_ERROR");
     };
-    let Ok((vault, notes, _http_guard)) = open_vaults(&service) else {
+    let Ok((mut vault, notes, _http_guard)) = open_vaults(&service) else {
         return storage_failure("STORAGE_ERROR");
     };
     let folder_id = match folder_filter {
@@ -1682,7 +1682,7 @@ fn tool_get_note_links(root: &PathBuf, args: &Value) -> Value {
     let Ok(service) = scripta_core::vault_service::shared_vault_service(root) else {
         return storage_failure("STORAGE_ERROR");
     };
-    let Ok((vault, notes, http)) = open_vaults(&service) else {
+    let Ok((mut vault, notes, http)) = open_vaults(&service) else {
         return storage_failure("STORAGE_ERROR");
     };
     let Some(note) = notes.note(id).cloned() else {

@@ -8,6 +8,7 @@ use unicode_normalization::UnicodeNormalization;
 use walkdir::WalkDir;
 
 use crate::cloud::{CloudDownloadQueue, CloudProbe};
+use crate::search_index::SearchIndex;
 use crate::error::{CoreError, Result};
 use crate::markdown::{
     FolderMetadataFile, parse_folder_metadata, parse_snippet_markdown, serialize_folder_metadata,
@@ -164,6 +165,7 @@ pub struct Vault {
     tags: Vec<Tag>,
     cloud_probe: CloudProbe,
     cloud_queue: CloudDownloadQueue,
+    search_index: SearchIndex,
 }
 
 impl Vault {
@@ -190,6 +192,7 @@ impl Vault {
             tags: Vec::new(),
             cloud_probe: CloudProbe::new(),
             cloud_queue: CloudDownloadQueue::new(),
+            search_index: SearchIndex::default(),
         };
         vault.reload()?;
         Ok(vault)
@@ -255,6 +258,7 @@ impl Vault {
         self.tags.clone_from(&state.tags);
         self.folders = self.scan_folders(&state)?;
         self.snippets = self.scan_snippets()?;
+        self.search_index = SearchIndex::default();
         self.reconcile_counters();
 
         state.counters = self.counters;
@@ -959,7 +963,24 @@ impl Vault {
         self.move_snippet_to_storage_state(id, false)
     }
 
-    pub fn search(&self, query: &SnippetQuery) -> Vec<Snippet> {
+    /// Build the trigram search index now instead of inside the first
+    /// search. Meant for background warmup at startup; costs one full
+    /// tokenization of the corpus.
+    pub fn warm_search_index(&mut self) {
+        let snippets = &self.snippets;
+        self.search_index.sync(
+            snippets.iter().map(|snippet| (snippet.id, snippet.updated_at)),
+            |id| {
+                snippets
+                    .iter()
+                    .find(|snippet| snippet.id == id)
+                    .map(snippet_haystack)
+                    .unwrap_or_default()
+            },
+        );
+    }
+
+    pub fn search(&mut self, query: &SnippetQuery) -> Vec<Snippet> {
         let terms = query
             .search
             .as_deref()
@@ -971,10 +992,36 @@ impl Vault {
                     .collect::<Vec<_>>()
             });
 
+        // trigram narrowing, ported from massCode's search engine: the index
+        // is a pure prefilter, exact substring verification still decides.
+        // Sync cost when nothing changed is one integer comparison per
+        // snippet; changed entries retokenize individually.
+        let narrowed = if terms.is_empty() || query.search_name_only {
+            None
+        } else {
+            let snippets = &self.snippets;
+            self.search_index.sync(
+                snippets.iter().map(|snippet| (snippet.id, snippet.updated_at)),
+                |id| {
+                    snippets
+                        .iter()
+                        .find(|snippet| snippet.id == id)
+                        .map(snippet_haystack)
+                        .unwrap_or_default()
+                },
+            );
+            self.search_index.candidates(&terms)
+        };
+
         let mut result = self
             .snippets
             .iter()
             .filter(|snippet| {
+                if let Some(candidates) = &narrowed
+                    && !candidates.contains(&snippet.id)
+                {
+                    return false;
+                }
                 query
                     .folder_id
                     .is_none_or(|folder_id| snippet.folder_id == Some(folder_id))
@@ -997,10 +1044,18 @@ impl Vault {
                         if terms.is_empty() {
                             true
                         } else {
-                            let haystack = if query.search_name_only {
-                                normalized(&snippet.name)
+                            // verification borrows the cached normalized text:
+                            // cloning 35 MB of haystacks per query cost more
+                            // than the scan itself
+                            let haystack_owned;
+                            let haystack: &str = if query.search_name_only {
+                                haystack_owned = normalized(&snippet.name);
+                                &haystack_owned
+                            } else if let Some(text) = self.search_index.text(snippet.id) {
+                                text
                             } else {
-                                snippet_haystack(snippet)
+                                haystack_owned = snippet_haystack(snippet);
+                                &haystack_owned
                             };
                             terms.iter().all(|term| haystack.contains(term))
                         }

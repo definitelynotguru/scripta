@@ -196,3 +196,4 @@ pub use snippet_import::{
 };
 pub mod http_variable_inspection;
 pub use vault::Vault;
+pub mod search_index;

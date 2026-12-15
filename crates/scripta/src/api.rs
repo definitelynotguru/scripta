@@ -4070,7 +4070,14 @@ pub fn start_api_server(
                         .read()
                         .map(|guard| guard.clone())
                         .unwrap_or_default();
-                    let _ = scripta_core::vault_service::shared_vault_service(&root);
+                    if let Ok(service) = scripta_core::vault_service::shared_vault_service(&root) {
+                        // the trigram index tokenizes the whole corpus once;
+                        // it belongs in startup, not in the first search
+                        let _ = service.with_vault(|vault| {
+                            vault.warm_search_index();
+                            Ok(())
+                        });
+                    }
                 });
             }
             // bounded worker pool: vault state is mutex-guarded inside the
