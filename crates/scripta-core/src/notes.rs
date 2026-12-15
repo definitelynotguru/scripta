@@ -138,6 +138,17 @@ pub struct NotesVault {
     folders: Vec<Folder>,
     notes: Vec<Note>,
     tags: Vec<Tag>,
+    search_index: crate::search_index::SearchIndex,
+}
+
+fn note_search_haystack(note: &Note) -> String {
+    format!(
+        "{} {} {}",
+        note.name,
+        note.content,
+        note.description.as_deref().unwrap_or_default()
+    )
+    .to_lowercase()
 }
 
 fn note_property_string<'a>(note: &'a Note, key: &str) -> Option<&'a str> {
@@ -197,6 +208,7 @@ impl NotesVault {
             folders: Vec::new(),
             notes: Vec::new(),
             tags: Vec::new(),
+            search_index: crate::search_index::SearchIndex::default(),
         };
         vault.reload()?;
         Ok(vault)
@@ -248,6 +260,9 @@ impl NotesVault {
         self.tags = state.tags.clone();
         self.folders = self.scan_folders(&state)?;
         self.notes = self.scan_notes(&state)?;
+        // external edits do not reliably bump frontmatter timestamps, so a
+        // disk rescan restarts the index; it rebuilds lazily on next search
+        self.search_index = crate::search_index::SearchIndex::default();
         self.counters.folder_id = self.counters.folder_id.max(
             self.folders
                 .iter()
@@ -755,12 +770,55 @@ impl NotesVault {
     }
 
     #[must_use]
-    pub fn search(&self, query: &NoteQuery) -> Vec<Note> {
+    /// Build the trigram search index now instead of inside the first
+    /// search. Meant for background warmup at startup.
+    pub fn warm_search_index(&mut self) {
+        let notes = &self.notes;
+        self.search_index.sync(
+            notes.iter().map(|note| (note.id, note.updated_at)),
+            |id| {
+                notes
+                    .iter()
+                    .find(|note| note.id == id)
+                    .map(note_search_haystack)
+                    .unwrap_or_default()
+            },
+        );
+    }
+
+    pub fn search(&mut self, query: &NoteQuery) -> Vec<Note> {
         let needle = query.search.as_deref().map(str::to_lowercase);
+        // trigram prefilter (massCode engine port): candidates are a superset
+        // of true matches; the per-field verification below is unchanged and
+        // still decides. The indexed haystack uses the same plain lowercasing
+        // as verification so both sides of the prefilter stay consistent.
+        let narrowed = if query.search_name_only {
+            None
+        } else {
+            needle.as_ref().and_then(|needle| {
+                let notes = &self.notes;
+                self.search_index.sync(
+                    notes.iter().map(|note| (note.id, note.updated_at)),
+                    |id| {
+                        notes
+                            .iter()
+                            .find(|note| note.id == id)
+                            .map(note_search_haystack)
+                            .unwrap_or_default()
+                    },
+                );
+                self.search_index.candidates(std::slice::from_ref(needle))
+            })
+        };
         let mut result = self
             .notes
             .iter()
             .filter(|note| {
+                if let Some(candidates) = &narrowed
+                    && !candidates.contains(&note.id)
+                {
+                    return false;
+                }
                 query.folder_id.is_none_or(|id| note.folder_id == Some(id))
                     && query.tag_id.is_none_or(|id| note.tags.contains(&id))
                     && query

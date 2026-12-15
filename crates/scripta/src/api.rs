@@ -4077,6 +4077,10 @@ pub fn start_api_server(
                             vault.warm_search_index();
                             Ok(())
                         });
+                        let _ = service.with_notes(|notes| {
+                            notes.warm_search_index();
+                            Ok(())
+                        });
                     }
                 });
             }

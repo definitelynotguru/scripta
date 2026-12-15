@@ -123,6 +123,28 @@ total and snapshots never fork.
 Each step must compile, pass the core test suite, and keep the strict UI
 regression batch green before the next begins.
 
+**Status, measured where applicable:**
+
+- Step 1 landed in v0.7.0 with one deliberate deviation: REST/MCP
+  operations execute inside mutex-guarded closures on the canonical
+  instances instead of reading snapshots. Protocol operations are
+  short-lived, so closure execution is simpler and sufficient there;
+  snapshots remain the design for the UI render loop, which cannot hold
+  a lock across a frame. The measured win is in
+  `docs/benchmarks-vs-masscode.md`: the 150 ms per-request rescan floor
+  is gone, and selective/no-hit/after-edit search now tie or beat
+  massCode. The trigram index landed with it: u64-packed tokens,
+  signature-based incremental maintenance, build cost moved into the
+  startup warmup. The snapshot-clone cost the review asked to benchmark
+  before committing measured 15-32 ms over the 63 MB corpus, acceptable
+  for user-paced mutations; Arc-per-entry structural sharing is the
+  documented upgrade path if mutation rates outgrow it.
+- Step 2 (desktop migration) and step 3 (domain-operation extraction)
+  remain. The REST/MCP deduplication that matters most already happened
+  with step 1: one vault lifecycle, one engine, one durability path.
+  What remains duplicated is parameter mapping and wire shaping for two
+  genuinely different protocol formats.
+
 1. Introduce `VaultService` with snapshot reads and serialized writes.
    Migrate the REST/MCP server first — small, bounded surface, immediate
    removal of the per-request rescan floor. `docs/benchmarks.md` verifies
