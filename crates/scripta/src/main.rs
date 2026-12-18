@@ -2824,6 +2824,21 @@ fn quit_request(s: &mut State, _: &mut Tx) -> rune::QuitResponse {
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 fn main() {
+    // upstream v6.5.0 ships a stdio-to-loopback MCP bridge package so MCP
+    // clients (Claude Desktop et al) can reach the vault. scripta can do
+    // strictly better: the JSON-RPC core is transport-independent, so
+    // `--mcp-stdio` serves MCP on stdio in-process — no HTTP hop, no port
+    // configuration, no bridge process.
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(position) = args.iter().position(|arg| arg == "--mcp-stdio") {
+        let root = args
+            .get(position + 1)
+            .filter(|candidate| !candidate.starts_with("--"))
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(default_vault_root);
+        mcp::serve_stdio(&root);
+        return;
+    }
     for family in rune::text::add_font(include_bytes!("../assets/Virgil-Regular.woff2").to_vec()) {
         eprintln!("scripta: registered drawing font family {family}");
     }

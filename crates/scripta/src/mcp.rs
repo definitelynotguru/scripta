@@ -2713,3 +2713,49 @@ pub fn handle_mcp_request(
         }
     }
 }
+
+/// Serve MCP on stdio: newline-delimited JSON-RPC per the MCP stdio
+/// transport spec. Unlike upstream's bridge this talks to the vault
+/// in-process — no HTTP, no auth token, stdio is inherently local.
+/// Edit capability follows the same default as the app's MCP config:
+/// enabled, since a stdio client is exactly as privileged as the user.
+pub fn serve_stdio(root: &PathBuf) {
+    use std::io::{BufRead as _, Write as _};
+    let config = McpConfig { enabled: true, allow_edits: true };
+    let stdin = std::io::stdin();
+    let stdout = std::io::stdout();
+    for line in stdin.lock().lines() {
+        let Ok(line) = line else { break };
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let Ok(message) = serde_json::from_str::<Value>(trimmed) else {
+            let error = rpc_error(Value::Null, -32700, "Parse error");
+            let mut out = stdout.lock();
+            let _ = writeln!(out, "{error}");
+            let _ = out.flush();
+            continue;
+        };
+        // batches are valid JSON-RPC: process element-wise
+        if let Value::Array(messages) = &message {
+            let mut responses = Vec::new();
+            for element in messages {
+                if let Some(response) = handle_jsonrpc(root, element, &config) {
+                    responses.push(response);
+                }
+            }
+            if !responses.is_empty() {
+                let mut out = stdout.lock();
+                let _ = writeln!(out, "{}", Value::Array(responses));
+                let _ = out.flush();
+            }
+            continue;
+        }
+        if let Some(response) = handle_jsonrpc(root, &message, &config) {
+            let mut out = stdout.lock();
+            let _ = writeln!(out, "{response}");
+            let _ = out.flush();
+        }
+    }
+}
