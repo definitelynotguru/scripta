@@ -2054,6 +2054,12 @@ impl State {
             return;
         };
         let (host, query) = rest.split_once('?').unwrap_or((rest, ""));
+        if host == "oauth/callback" {
+            if scripta_core::oauth2::deliver_deep_link_callback(query) {
+                self.status = "Authorization received".into();
+            }
+            return;
+        }
         if host == "activate" {
             self.status = "Supporter licensing is not ported yet".into();
             return;

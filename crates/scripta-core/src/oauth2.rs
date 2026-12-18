@@ -671,8 +671,97 @@ mod tests {
         assert!(exchange.contains("code_verifier="), "verifier present: {exchange}");
         assert!(exchange.contains("redirect_uri="), "redirect echoed: {exchange}");
     }
+
+    #[test]
+    fn deep_link_callback_routes_by_state() {
+        let state = generate_oauth_state();
+        let state2 = state.clone();
+        let waiter = std::thread::spawn(move || {
+            wait_for_deep_link_callback(&state2, std::time::Duration::from_secs(3))
+        });
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        assert!(!deliver_deep_link_callback("code=x&state=someone-else"));
+        assert!(deliver_deep_link_callback(&format!("code=deep-code-1&state={state}")));
+        assert_eq!(waiter.join().unwrap().unwrap(), "deep-code-1");
+        assert!(!deliver_deep_link_callback(&format!("code=z&state={state}")));
+    }
+
+    #[test]
+    fn deep_link_error_surfaces() {
+        let state = generate_oauth_state();
+        let state2 = state.clone();
+        let waiter = std::thread::spawn(move || {
+            wait_for_deep_link_callback(&state2, std::time::Duration::from_secs(3))
+        });
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        assert!(deliver_deep_link_callback(&format!("error=access_denied&state={state}")));
+        let error = waiter.join().unwrap().unwrap_err();
+        assert!(error.contains("access_denied"), "error surfaced: {error}");
+    }
 }
 
+
+
+// ---------- deep-link callback registry (upstream waitForDeepLinkCallback) ----------
+
+static PENDING_DEEP_LINKS: std::sync::OnceLock<std::sync::Mutex<std::collections::BTreeMap<String, std::sync::mpsc::Sender<std::result::Result<String, String>>>>> = std::sync::OnceLock::new();
+
+fn pending_deep_links() -> &'static std::sync::Mutex<std::collections::BTreeMap<String, std::sync::mpsc::Sender<std::result::Result<String, String>>>> {
+    PENDING_DEEP_LINKS.get_or_init(|| std::sync::Mutex::new(std::collections::BTreeMap::new()))
+}
+
+/// the OS scheme handler's half: a masscode://oauth/callback delivery,
+/// routed to the pending authorization by its state parameter
+pub fn deliver_deep_link_callback(query: &str) -> bool {
+    let params: std::collections::BTreeMap<String, String> = query
+        .split('&')
+        .filter(|pair| !pair.is_empty())
+        .filter_map(|pair| {
+            let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+            Some((key.to_string(), value.replace('+', " ")))
+        })
+        .collect();
+    let Some(state) = params.get("state") else {
+        return false;
+    };
+    let sender = pending_deep_links()
+        .lock()
+        .map(|mut pending| pending.remove(state))
+        .unwrap_or(None);
+    let Some(sender) = sender else {
+        return false;
+    };
+    let result = if let Some(error) = params.get("error") {
+        Err(format!("HTTP_OAUTH2_AUTHORIZATION: {error}"))
+    } else if let Some(code) = params.get("code") {
+        Ok(code.clone())
+    } else {
+        Err("HTTP_OAUTH2_AUTHORIZATION_FAILED".to_string())
+    };
+    let _ = sender.send(result);
+    true
+}
+
+/// register a pending authorization and wait for its callback, upstream's
+/// waitForDeepLinkCallback semantics with an explicit timeout
+pub fn wait_for_deep_link_callback(state: &str, timeout: std::time::Duration) -> std::result::Result<String, String> {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    pending_deep_links()
+        .lock()
+        .expect("deep-link registry")
+        .insert(state.to_string(), sender);
+    let result = receiver.recv_timeout(timeout);
+    if result.is_err() {
+        pending_deep_links()
+            .lock()
+            .expect("deep-link registry")
+            .remove(state);
+    }
+    match result {
+        Ok(outcome) => outcome,
+        Err(_) => Err("HTTP_OAUTH2_TIMEOUT".to_string()),
+    }
+}
 
 // ---------- authorization-code + PKCE (upstream fetchAuthorizationCodePkce) ----------
 
@@ -932,6 +1021,20 @@ pub fn perform_pkce_authorization(
     let (code_verifier, code_challenge) = generate_pkce_pair();
     let state = generate_oauth_state();
     let configured_redirect = config.redirect_uri.as_deref().unwrap_or("").trim().to_string();
+    // upstream: a masscode:// redirect uses the OS scheme handler instead of
+    // the loopback server — scripta registers the same scheme
+    if configured_redirect.starts_with("masscode://") {
+        let valid = configured_redirect.strip_prefix("masscode://")
+            .is_some_and(|rest| rest == "oauth/callback");
+        if !valid {
+            return Err("HTTP_OAUTH2_INVALID_REDIRECT_URI".to_string());
+        }
+        let redirect_uri = configured_redirect.clone();
+        let auth_url = build_authorization_url(config, &redirect_uri, &state, &code_challenge)?;
+        open_external(&auth_url);
+        let code = wait_for_deep_link_callback(&state, callback_timeout)?;
+        return exchange_authorization_code(config, &code, &redirect_uri, &code_verifier, secrets_to_mask);
+    }
     let loopback = LoopbackCallback::start(&configured_redirect)?;
     let auth_url = build_authorization_url(config, &loopback.redirect_uri, &state, &code_challenge)?;
     let redirect_uri = loopback.redirect_uri.clone();
