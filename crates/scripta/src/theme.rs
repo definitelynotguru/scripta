@@ -8,7 +8,6 @@ use std::sync::LazyLock;
 
 use rune::Color;
 
-use crate::parse_hex_rgb;
 
 pub(crate) struct Mc {
     pub(crate) app_bg: Color,
@@ -220,3 +219,101 @@ impl std::ops::Deref for McDispatch {
 }
 
 pub(crate) static MC: McDispatch = McDispatch;
+
+pub(crate) fn parse_hex_rgb(value: &str) -> Option<Color> {
+    let value = value.trim();
+    if let Some((prefix, inner)) = value.to_lowercase().split_once('(') {
+        let inner = inner.trim_end_matches(')');
+        let parts: Vec<f32> = inner
+            .split(',')
+            .filter_map(|part| part.trim().trim_end_matches('%').parse::<f32>().ok())
+            .collect();
+        return match prefix.trim() {
+            "hsl" | "hsla" if parts.len() >= 3 => {
+                let (r, g, b) = hsl_to_rgb(parts[0], parts[1] / 100.0, parts[2] / 100.0);
+                Some(rgb(r, g, b))
+            }
+            "rgb" | "rgba" if parts.len() >= 3 => {
+                Some(rgb(parts[0] as u8, parts[1] as u8, parts[2] as u8))
+            }
+            _ => None,
+        };
+    }
+    let hex = value.trim_start_matches('#');
+    if hex.len() < 6 {
+        return None;
+    }
+    let r = u8::from_str_radix(&hex[0..2], 16).ok()?;
+    let g = u8::from_str_radix(&hex[2..4], 16).ok()?;
+    let b = u8::from_str_radix(&hex[4..6], 16).ok()?;
+    Some(rgb(r, g, b))
+}
+
+pub(crate) fn hsl_to_rgb(hue: f32, saturation: f32, lightness: f32) -> (u8, u8, u8) {
+    let c = (1.0 - (2.0 * lightness - 1.0).abs()) * saturation;
+    let h = (hue / 60.0).rem_euclid(6.0);
+    let x = c * (1.0 - ((h % 2.0) - 1.0).abs());
+    let (r, g, b) = match h as i32 {
+        0 => (c, x, 0.0),
+        1 => (x, c, 0.0),
+        2 => (0.0, c, x),
+        3 => (0.0, x, c),
+        4 => (x, 0.0, c),
+        _ => (c, 0.0, x),
+    };
+    let m = lightness - c / 2.0;
+    (
+        ((r + m) * 255.0).round().clamp(0.0, 255.0) as u8,
+        ((g + m) * 255.0).round().clamp(0.0, 255.0) as u8,
+        ((b + m) * 255.0).round().clamp(0.0, 255.0) as u8,
+    )
+}
+
+pub(crate) fn hsv_to_rgb(hue: f32, saturation: f32, value: f32) -> (u8, u8, u8) {
+    let c = value * saturation;
+    let h = (hue / 60.0).rem_euclid(6.0);
+    let x = c * (1.0 - ((h % 2.0) - 1.0).abs());
+    let (r, g, b) = match h as i32 {
+        0 => (c, x, 0.0),
+        1 => (x, c, 0.0),
+        2 => (0.0, c, x),
+        3 => (0.0, x, c),
+        4 => (x, 0.0, c),
+        _ => (c, 0.0, x),
+    };
+    let m = value - c;
+    (
+        ((r + m) * 255.0).round().clamp(0.0, 255.0) as u8,
+        ((g + m) * 255.0).round().clamp(0.0, 255.0) as u8,
+        ((b + m) * 255.0).round().clamp(0.0, 255.0) as u8,
+    )
+}
+
+pub(crate) fn rgb_to_hsl_hsv(r: u8, g: u8, b: u8) -> ((f32, f32, f32), (f32, f32, f32)) {
+    let (rf, gf, bf) = (
+        f32::from(r) / 255.0,
+        f32::from(g) / 255.0,
+        f32::from(b) / 255.0,
+    );
+    let max = rf.max(gf).max(bf);
+    let min = rf.min(gf).min(bf);
+    let delta = max - min;
+    let lightness = (max + min) / 2.0;
+    let hue = if delta == 0.0 {
+        0.0
+    } else if max == rf {
+        60.0 * (((gf - bf) / delta) % 6.0)
+    } else if max == gf {
+        60.0 * ((bf - rf) / delta + 2.0)
+    } else {
+        60.0 * ((rf - gf) / delta + 4.0)
+    };
+    let hue = hue.rem_euclid(360.0);
+    let hsl_saturation = if delta == 0.0 {
+        0.0
+    } else {
+        delta / (1.0 - (2.0 * lightness - 1.0).abs())
+    };
+    let hsv_saturation = if max == 0.0 { 0.0 } else { delta / max };
+    ((hue, hsl_saturation, lightness), (hue, hsv_saturation, max))
+}
