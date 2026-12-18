@@ -2715,6 +2715,23 @@ fn http_detail(s: &State) -> El {
                                             s.cycle_http_graphql_operation(tx)
                                         })
                                         .child(text("choose").font(type_::LABEL).color(MC.text)),
+                                )
+                                .child(
+                                    row()
+                                        .key("http-graphql-introspect")
+                                        .role("button")
+                                        .label("Introspect GraphQL schema")
+                                        .focusable(true)
+                                        .h(22.0)
+                                        .px(7.0)
+                                        .center()
+                                        .radius(4.0)
+                                        .fill(MC.hover)
+                                        .hover(MC.selected)
+                                        .on_press(|s: &mut State, _tx: &mut Tx| {
+                                            s.introspect_http_schema()
+                                        })
+                                        .child(text("introspect").font(type_::LABEL).color(MC.text)),
                                 ),
                         )
                         .child(http_wrapped_editor(
@@ -2737,6 +2754,23 @@ fn http_detail(s: &State) -> El {
                                 }),
                             s.preferences.preferences().http_wrap_lines,
                         ))
+                        .child(if s.http.graphql_schema_open && s.http.graphql_schema.is_some() {
+                            http_graphql_schema_panel(s)
+                        } else if let Some(error) = &s.http.graphql_schema_error {
+                            row()
+                                .key("http-graphql-schema-error")
+                                .h(24.0)
+                                .px(8.0)
+                                .center_y()
+                                .child(
+                                    text(format!("Schema introspection failed: {error}"))
+                                        .font(type_::LABEL)
+                                        .color(MC.faint),
+                                )
+                                .into()
+                        } else {
+                            row().key("http-graphql-schema-empty").h(0.0).into()
+                        })
                         .into()
                 } else {
                     http_wrapped_editor(
@@ -5991,5 +6025,147 @@ pub(crate) fn http_space(s: &State) -> El {
         })
         .child(dock)
         .child(http_devtools_footer(s))
+        .into()
+}
+
+/// upstream v6.5.0 GraphqlSchemaExplorer, reduced to rune layout idioms:
+/// type list on the left, selected type's fields/input-values on the right.
+fn http_graphql_schema_panel(s: &State) -> El {
+    let Some(schema) = &s.http.graphql_schema else {
+        return row().key("http-graphql-schema-none").h(0.0).into();
+    };
+    let mut type_list = col()
+        .key("http-graphql-schema-types")
+        .w(170.0)
+        .h_full()
+        .py(3.0)
+        .scroll(ScrollSpec::default());
+    let mut visible: Vec<_> = schema.visible_types().collect();
+    visible.sort_by_key(|t| (t.kind != "OBJECT", t.name.clone()));
+    let mut rows = col().key("http-graphql-schema-type-rows").w_full();
+    for (position, gql_type) in visible.iter().enumerate() {
+        let name = gql_type.name.clone();
+        let kind = gql_type.kind.clone();
+        let selected = s.http.graphql_schema_selected_type.as_deref() == Some(name.as_str());
+        rows = rows.child(
+            row()
+                .key(format!("http-graphql-type-{position}"))
+                .role("button")
+                .label(format!("{name} ({kind})"))
+                .focusable(true)
+                .h(20.0)
+                .px(7.0)
+                .center_y()
+                .fill(if selected { MC.selected } else { MC.hover.alpha(0.0) })
+                .hover(MC.hover)
+                .on_press(move |s: &mut State, _tx: &mut Tx| {
+                    s.http.graphql_schema_selected_type = Some(name.clone());
+                })
+                .child(
+                    text(gql_type.name.clone())
+                        .font(type_::LABEL)
+                        .color(if selected { MC.text_strong } else { MC.text }),
+                )
+                .child(
+                    text(kind.clone())
+                        .font(type_::LABEL)
+                        .color(MC.faint),
+                ),
+        );
+    }
+    type_list = type_list.child(rows);
+
+    let detail = if let Some(selected_name) = &s.http.graphql_schema_selected_type {
+        if let Some(gql_type) = schema.type_named(selected_name) {
+            let mut detail_rows = col().key("http-graphql-schema-fields").grow(1.0).h_full().py(3.0).scroll(ScrollSpec::default());
+            let mut inner = col().key("http-graphql-schema-field-rows").w_full();
+            for field in &gql_type.fields {
+                let type_display = field.type_ref.as_ref().map(|t| t.display()).unwrap_or_default();
+                let args_display = if field.args.is_empty() {
+                    String::new()
+                } else {
+                    let joined = field
+                        .args
+                        .iter()
+                        .map(|arg| {
+                            format!(
+                                "{}: {}",
+                                arg.name,
+                                arg.type_ref.as_ref().map(|t| t.display()).unwrap_or_default()
+                            )
+                        })
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    format!("({joined})")
+                };
+                inner = inner.child(
+                    row()
+                        .key(format!("http-graphql-field-{}", field.name))
+                        .h(18.0)
+                        .px(7.0)
+                        .center_y()
+                        .child(
+                            text(format!("{}{args_display}: {type_display}", field.name))
+                                .font(type_::LABEL.mono())
+                                .color(if field.is_deprecated { MC.faint } else { MC.text }),
+                        ),
+                );
+            }
+            for input in &gql_type.input_fields {
+                let type_display = input.type_ref.as_ref().map(|t| t.display()).unwrap_or_default();
+                inner = inner.child(
+                    row()
+                        .key(format!("http-graphql-input-{}", input.name))
+                        .h(18.0)
+                        .px(7.0)
+                        .center_y()
+                        .child(
+                            text(format!("{}: {type_display}", input.name))
+                                .font(type_::LABEL.mono())
+                                .color(if input.is_deprecated { MC.faint } else { MC.text }),
+                        ),
+                );
+            }
+            for value in &gql_type.enum_values {
+                inner = inner.child(
+                    row()
+                        .key(format!("http-graphql-enum-{}", value.name))
+                        .h(18.0)
+                        .px(7.0)
+                        .center_y()
+                        .child(
+                            text(value.name.clone())
+                                .font(type_::LABEL.mono())
+                                .color(if value.is_deprecated { MC.faint } else { MC.text }),
+                        ),
+                );
+            }
+            detail_rows = detail_rows.child(inner);
+            detail_rows.into()
+        } else {
+            row().key("http-graphql-schema-detail-empty").h(0.0).into()
+        }
+    } else {
+        row()
+            .key("http-graphql-schema-detail-hint")
+            .grow(1.0)
+            .px(8.0)
+            .center_y()
+            .child(text("Select a type").font(type_::LABEL).color(MC.faint))
+            .into()
+    };
+
+    row()
+        .key("http-graphql-schema-panel")
+        .h(130.0)
+        .w_full()
+        .fill(MC.editor)
+        .child(type_list)
+        .child(
+            col()
+                .key("http-graphql-schema-detail-wrap")
+                .grow(1.0)
+                .child(detail),
+        )
         .into()
 }

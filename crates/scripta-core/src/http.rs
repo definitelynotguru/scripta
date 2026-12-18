@@ -1813,6 +1813,7 @@ pub struct HttpVault {
     history_limit: u32,
     session_variables: BTreeMap<String, String>,
     oauth2_tokens: BTreeMap<String, crate::oauth2::OAuth2TokenRecord>,
+    graphql_schemas: BTreeMap<Id, crate::graphql_introspect::GraphqlSchemaIndex>,
     session_environment_id: Option<Id>,
 }
 
@@ -1878,6 +1879,7 @@ impl HttpVault {
             history_limit: HTTP_HISTORY_DEFAULT_LIMIT,
             session_variables: BTreeMap::new(),
             oauth2_tokens: BTreeMap::new(),
+            graphql_schemas: BTreeMap::new(),
             session_environment_id: None,
         };
         vault.reload()?;
@@ -2906,6 +2908,100 @@ impl HttpVault {
         Ok(token_data.access_token)
     }
 
+    /// upstream massCode v6.5.0 `introspectGraphqlSchema`: POST the
+    /// introspection query to the request's own URL with its own auth,
+    /// retry legacy when the server rejects extended fields, cache the
+    /// parsed schema index per request.
+    pub fn introspect_graphql(&mut self, id: Id) -> std::result::Result<crate::graphql_introspect::GraphqlSchemaIndex, String> {
+        let request = self
+            .request(id)
+            .cloned()
+            .ok_or_else(|| "request not found".to_string())?;
+        let mut variables = self.active_environment_variables();
+        if request.auth.kind == "oauth2" {
+            match self.resolve_oauth2_token(&request, &mut variables) {
+                Ok(token) => {
+                    let mut authed = request.clone();
+                    authed.auth.token = Some(token);
+                    return self.introspect_with_request(&authed, &variables, id);
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        self.introspect_with_request(&request, &variables, id)
+    }
+
+    fn introspect_with_request(
+        &mut self,
+        request: &HttpRequest,
+        variables: &BTreeMap<String, String>,
+        id: Id,
+    ) -> std::result::Result<crate::graphql_introspect::GraphqlSchemaIndex, String> {
+        use crate::graphql_introspect::{
+            parse_introspection_response, should_fallback_to_legacy, GraphqlSchemaIndex,
+            INTROSPECTION_QUERY_EXTENDED, INTROSPECTION_QUERY_LEGACY,
+        };
+        let cookie_scope = self.root.to_string_lossy().into_owned();
+        let run_query = |query: &str| {
+            let mut probe = request.clone();
+            probe.method = "POST".into();
+            probe.body_type = "raw".into();
+            probe.body = Some(
+                serde_json::json!({ "query": query, "operationName": "IntrospectionQuery" })
+                    .to_string(),
+            );
+            // introspection always speaks json — upstream forces the content
+            // type and strips anything user-defined that conflicts
+            probe.headers.retain(|header| {
+                !header.key.eq_ignore_ascii_case("content-type")
+                    && !header.key.eq_ignore_ascii_case("accept")
+            });
+            probe.headers.push(crate::http::HttpKeyValue {
+                key: "Content-Type".into(),
+                value: "application/json".into(),
+                enabled: Some(true),
+                description: None,
+            });
+            probe.headers.push(crate::http::HttpKeyValue {
+                key: "Accept".into(),
+                value: "application/json".into(),
+                enabled: Some(true),
+                description: None,
+            });
+            execute_http_request_with_cookie_control(&probe, variables, &cookie_scope, true)
+        };
+
+        let (response, _, _) = run_query(INTROSPECTION_QUERY_EXTENDED);
+        if let Some(error) = &response.error {
+            return Err(error.clone());
+        }
+        let status = response.status.unwrap_or_default();
+        let body = if should_fallback_to_legacy(status, &response.body) {
+            let (retry, _, _) = run_query(INTROSPECTION_QUERY_LEGACY);
+            if let Some(error) = &retry.error {
+                return Err(error.clone());
+            }
+            retry.body
+        } else {
+            response.body
+        };
+        let data = parse_introspection_response(&body)?;
+        let index = GraphqlSchemaIndex::from_introspection(&data)?;
+        self.graphql_schemas.insert(id, index.clone());
+        Ok(index)
+    }
+
+    /// cached schema index for a request, if introspection has run
+    #[must_use]
+    pub fn graphql_schema(&self, id: Id) -> Option<&crate::graphql_introspect::GraphqlSchemaIndex> {
+        self.graphql_schemas.get(&id)
+    }
+
+    /// drop the cached schema (upstream re-introspects on demand)
+    pub fn clear_graphql_schema(&mut self, id: Id) {
+        self.graphql_schemas.remove(&id);
+    }
+
     /// Variables from the active environment, or an empty map when none is active.
     #[must_use]
     pub fn active_environment_variables(&self) -> BTreeMap<String, String> {
@@ -2965,6 +3061,7 @@ impl HttpVault {
     pub fn adopt_runtime_state(&mut self, previous: &Self) {
         self.session_variables = previous.session_variables.clone();
         self.oauth2_tokens = previous.oauth2_tokens.clone();
+        self.graphql_schemas = previous.graphql_schemas.clone();
         self.session_environment_id = previous.session_environment_id;
         self.history_limit = previous.history_limit;
     }

@@ -1328,6 +1328,37 @@ impl State {
     }
 
 
+    /// upstream v6.5.0 schema introspection action: runs the extended query
+    /// through the vault's execution machinery on a worker thread, falling
+    /// back to the legacy query when the server rejects extended fields.
+    pub(crate) fn introspect_http_schema(&mut self) {
+        if self.http.dirty {
+            self.save_http_current();
+        }
+        let Some(id) = self.http.selected else {
+            return;
+        };
+        if self.http.graphql_introspect_receiver.is_some() {
+            self.status = "Introspection already in flight".into();
+            return;
+        }
+        let service = self.service();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let result = service.with_http(|v| {
+                v.introspect_graphql(id).map_err(|error| scripta_core::CoreError::InvalidInput(Box::leak(error.into_boxed_str())))
+            });
+            let flattened = match result {
+                Ok(index) => Ok(index),
+                Err(error) => Err(error.to_string()),
+            };
+            let _ = sender.send((id, flattened));
+        });
+        self.http.graphql_introspect_receiver = Some(receiver);
+        self.http.graphql_schema_error = None;
+        self.status = "Introspecting schema…".into();
+    }
+
     /// See [`State::svc_vault`].
     pub(crate) fn svc_http<T>(
         &mut self,

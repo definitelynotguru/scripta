@@ -262,3 +262,14 @@ Documented residual divergences, all cosmetic-depth:
 Community theme browsing includes upstream's search field and All/Dark/Light/Installed filter tabs, and per-mode system theme slots are implemented with upstream's exact `lightTheme`/`darkTheme` preference-key semantics (the slot matching the theme's own type is assigned when applying while following the system, slots reconcile to built-in when uninstalled, and the pickers appear only in system mode).
 
 The JSON generator is now upstream's field-row editor verbatim: rows of name input + grouped type select + delete, Add Field, row count clamped 1-1000, and the manual Generate action, driven by faker-js's verbatim en locale datasets (1000 first names, 473 last names, city/company/commerce composition arrays) with faker's own composition patterns; credit cards carry valid Luhn digits. Rows drag-reorder through grip handles in row-height steps with immediate output regeneration. With this the DevTools space has no remaining documented feature gaps.
+
+## massCode v6.5.0 evaluation notes (2025-12)
+
+- OAuth 2.0 client-credentials — ported (execution + session cache + UI). PKCE authorization-code pending: needs deep-link/loopback callback handling.
+- AWS Sig v4 — ported byte-exact to the official AWS test vectors.
+- 7 devtools (JWT, RegEx, Cron, Text Diff, Timestamp, HTML Entities, JSON Formatter) — ported with upstream-verified semantics.
+- fix(ai) normalizeToolParameters 0e872eab — N/A: scripta's tool schemas are handwritten JSON Schema with no root unions; the zod-derived-schema bug class does not exist. Revisit if the http action tool is ever ported.
+- fix(editor) code image overflow 65130dbf — N/A-by-architecture: upstream bug is CSS line overflow inside a Vue DOM frame; scripta renders code images on the rune canvas. Analogous overflow needs visual verification, not a port.
+- fix(global-picker) theme sync 06e946a2 — N/A-by-architecture: upstream fix syncs theme across Electron windows over IPC; scripta's picker is same-process and shares state directly.
+- GraphQL schema introspection/autocomplete/explorer (3777ee90) — pending, largest remaining v6.5.0 item.
+- SSE/cURL wire-exactness parity diff — pending.

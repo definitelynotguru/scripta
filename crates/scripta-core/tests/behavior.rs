@@ -7823,4 +7823,108 @@ fn http_oauth2_client_credentials_fetches_token_and_sends_bearer() {
     );
 }
 
+#[test]
+fn http_graphql_introspection_fetches_and_indexes_schema() {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    let schema_body = serde_json::json!({
+        "data": {
+            "__schema": {
+                "queryType": {"name": "Query"},
+                "mutationType": null,
+                "subscriptionType": null,
+                "types": [
+                    {
+                        "kind": "OBJECT", "name": "Query", "description": "root",
+                        "fields": [{"name": "hello", "description": null, "args": [], "type": {"kind": "SCALAR", "name": "String", "ofType": null}, "isDeprecated": false, "deprecationReason": null}],
+                        "inputFields": null, "interfaces": [], "enumValues": null, "possibleTypes": null
+                    },
+                    {"kind": "SCALAR", "name": "String", "description": null}
+                ],
+                "directives": []
+            }
+        }
+    })
+    .to_string();
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let server = std::thread::spawn(move || {
+        let mut bodies = Vec::new();
+        for _ in 0..2 {
+            let Ok((mut stream, _)) = listener.accept() else { break };
+            stream
+                .set_read_timeout(Some(std::time::Duration::from_millis(1500)))
+                .unwrap();
+            let mut buffer = [0_u8; 16384];
+            let mut request = Vec::new();
+            loop {
+                match stream.read(&mut buffer) {
+                    Ok(0) | Err(_) => break,
+                    Ok(read) => {
+                        request.extend_from_slice(&buffer[..read]);
+                        let text = String::from_utf8_lossy(&request);
+                        if let Some((head, body)) = text.split_once("\r\n\r\n") {
+                            let declared = head
+                                .lines()
+                                .find_map(|line| {
+                                    line.to_lowercase()
+                                        .strip_prefix("content-length: ")
+                                        .and_then(|v| v.trim().parse::<usize>().ok())
+                                })
+                                .unwrap_or(0);
+                            if body.len() >= declared {
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            let text = String::from_utf8_lossy(&request).to_string();
+            bodies.push(text.clone());
+            // first connection claims the extended query is unsupported
+            let response_body = if bodies.len() == 1 {
+                serde_json::json!({"errors": [{"message": "Cannot query field \"specifiedByURL\" on type \"__Type\"."}]}).to_string()
+            } else {
+                schema_body.clone()
+            };
+            let response = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
+                response_body.len(),
+                response_body,
+            );
+            stream.write_all(response.as_bytes()).unwrap();
+        }
+        bodies
+    });
+
+    let temp = tempfile::tempdir().unwrap();
+    let mut http = scripta_core::HttpVault::open(temp.path()).unwrap();
+    let request = http.create_request("GraphQL endpoint", None).unwrap();
+    http.update_request(
+        request,
+        scripta_core::HttpRequestPatch {
+            url: Some(format!("http://127.0.0.1:{port}/graphql")),
+            ..scripta_core::HttpRequestPatch::default()
+        },
+    )
+    .unwrap();
+
+    let index = http.introspect_graphql(request).unwrap();
+    assert_eq!(index.query_type.as_deref(), Some("Query"));
+    let query = index.type_named("Query").unwrap();
+    assert_eq!(query.fields[0].name, "hello");
+
+    // extended-first, legacy-retry: exactly two requests, the first carrying
+    // the extended-only field, the retry without it
+    let bodies = server.join().unwrap();
+    assert_eq!(bodies.len(), 2, "expected extended + legacy retry: {bodies:?}");
+    assert!(bodies[0].contains("specifiedByURL"), "first probe must be extended");
+    assert!(!bodies[1].contains("specifiedByURL"), "retry must be legacy");
+    assert!(bodies[0].contains("content-type: application/json") || bodies[0].contains("Content-Type: application/json"));
+
+    // cached for subsequent reads
+    assert!(http.graphql_schema(request).is_some());
+}
 

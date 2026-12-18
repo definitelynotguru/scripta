@@ -679,6 +679,27 @@ pub(crate) fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             tx.wake_at(clock + 0.2);
         }
     }
+    let introspected = s
+        .http
+        .graphql_introspect_receiver
+        .as_ref()
+        .and_then(|receiver| receiver.try_recv().ok());
+    if let Some((_id, result)) = introspected {
+        s.http.graphql_introspect_receiver = None;
+        match result {
+            Ok(index) => {
+                let type_count = index.types.len();
+                s.http.graphql_schema = Some(index);
+                s.http.graphql_schema_error = None;
+                s.http.graphql_schema_open = true;
+                s.status = format!("Schema introspected: {type_count} types");
+            }
+            Err(error) => {
+                s.http.graphql_schema_error = Some(error.clone());
+                s.status = format!("Introspection failed: {error}");
+            }
+        }
+    }
     let received = s
         .http.response_receiver
         .as_ref()

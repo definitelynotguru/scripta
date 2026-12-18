@@ -115,6 +115,13 @@ pub(crate) struct HttpUiState {
     pub(crate) response_size_bytes: Option<u64>,
     pub(crate) runtime_evaluation: Option<HttpRuntimeEvaluation>,
     pub(crate) response_receiver: Option<std::sync::mpsc::Receiver<HttpJobResult>>,
+    /// graphql schema introspection: in-flight worker channel, last result,
+    /// and the explorer panel toggle (upstream v6.5.0 GraphqlSchemaExplorer)
+    pub(crate) graphql_introspect_receiver: Option<std::sync::mpsc::Receiver<(scripta_core::Id, std::result::Result<scripta_core::graphql_introspect::GraphqlSchemaIndex, String>)>>,
+    pub(crate) graphql_schema: Option<scripta_core::graphql_introspect::GraphqlSchemaIndex>,
+    pub(crate) graphql_schema_error: Option<String>,
+    pub(crate) graphql_schema_open: bool,
+    pub(crate) graphql_schema_selected_type: Option<String>,
     pub(crate) cancel: Option<Arc<AtomicBool>>,
     pub(crate) sse: Option<Arc<scripta_core::SseStreamState>>,
     pub(crate) sse_format_json: bool,
