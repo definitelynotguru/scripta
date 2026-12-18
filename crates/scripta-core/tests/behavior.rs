@@ -7520,3 +7520,44 @@ fn move_vault_no_silent_write_loss_fault_injection() {
         "source vault content must be removed"
     );
 }
+
+#[test]
+fn space_writes_rebuild_only_their_own_snapshot() {
+    // measured cost of the process-wide epoch on the bench corpus: 26 ms
+    // vault + 7 ms notes + 8 ms http deep copies after every mutation,
+    // 15 ms of it rebuilding spaces that did not change. Per-space
+    // generations must leave unrelated snapshot Arcs untouched.
+    let temp = tempfile::tempdir().unwrap();
+    seed_service_vault(&temp);
+    let service = scripta_core::vault_service::shared_vault_service(temp.path()).unwrap();
+    let vault_before = service.vault_snapshot();
+    let notes_before = service.notes_snapshot();
+    let http_before = service.http_snapshot();
+    let id = service.with_vault(|vault| Ok(vault.snippets()[0].id)).unwrap();
+    service
+        .with_vault(|vault| {
+            vault.update_snippet(
+                id,
+                SnippetPatch {
+                    name: Some("vault-only mutation".into()),
+                    ..SnippetPatch::default()
+                },
+            )
+        })
+        .unwrap();
+    let vault_after = service.vault_snapshot();
+    let notes_after = service.notes_snapshot();
+    let http_after = service.http_snapshot();
+    assert!(
+        !Arc::ptr_eq(&vault_before, &vault_after),
+        "the mutated space must republish"
+    );
+    assert!(
+        Arc::ptr_eq(&notes_before, &notes_after),
+        "notes snapshot must not rebuild for a vault mutation"
+    );
+    assert!(
+        Arc::ptr_eq(&http_before, &http_after),
+        "http snapshot must not rebuild for a vault mutation"
+    );
+}

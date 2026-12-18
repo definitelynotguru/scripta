@@ -55,19 +55,127 @@ fn in_service() -> bool {
 /// bumps the epoch exactly once per actual write.
 static SERVICE_WRITE_EPOCH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
+/// Vault spaces whose writes are tracked independently. Snapshot publication
+/// is per-space: a snippet mutation must not force deep copies of the notes
+/// and HTTP workspaces — measured at 7-8 ms each on the 1000-entry bench
+/// corpus, paid after every write-through funnel call when the epoch was
+/// process-wide.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Space {
+    Vault,
+    Notes,
+    Http,
+    Drawings,
+    /// Writes outside any registered space directory. Untracked conservatively
+    /// bumps every space epoch, so uncertain classification can never go stale.
+    Other,
+}
+
+static SPACE_EPOCHS: [std::sync::atomic::AtomicU64; 5] = [
+    std::sync::atomic::AtomicU64::new(0),
+    std::sync::atomic::AtomicU64::new(0),
+    std::sync::atomic::AtomicU64::new(0),
+    std::sync::atomic::AtomicU64::new(0),
+    std::sync::atomic::AtomicU64::new(0),
+];
+
+fn space_index(space: Space) -> usize {
+    match space {
+        Space::Vault => 0,
+        Space::Notes => 1,
+        Space::Http => 2,
+        Space::Drawings => 3,
+        Space::Other => 4,
+    }
+}
+
+/// Current generation of one space's canonical memory.
+#[must_use]
+pub fn space_epoch(space: Space) -> u64 {
+    SPACE_EPOCHS[space_index(space)].load(std::sync::atomic::Ordering::SeqCst)
+}
+
+fn bump_space(space: Space) {
+    SPACE_EPOCHS[space_index(space)].fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Force one space's epoch forward without a write. Memory-only mutations
+/// (HTTP session variables) and memory replacements (reloads) produce no
+/// filesystem writes, but snapshot consumers must still rebuild.
+pub fn bump_space_epoch(space: Space) {
+    bump_space(space);
+    SERVICE_WRITE_EPOCH.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Registered vault roots used to classify writes into spaces. VaultService
+/// registers on open; the classification key is the first path component
+/// under the root, so a folder named like a space inside another space
+/// cannot confuse it.
+static ROOTS: OnceLock<Mutex<Vec<PathBuf>>> = OnceLock::new();
+
+fn roots() -> &'static Mutex<Vec<PathBuf>> {
+    ROOTS.get_or_init(|| Mutex::new(Vec::new()))
+}
+
+pub fn register_root(root: &Path) {
+    if let Ok(mut roots) = roots().lock()
+        && !roots.iter().any(|known| known == root)
+    {
+        roots.push(root.to_path_buf());
+    }
+}
+
+pub fn unregister_root(root: &Path) {
+    if let Ok(mut roots) = roots().lock() {
+        roots.retain(|known| known != root);
+    }
+}
+
+fn classify(path: &Path) -> Space {
+    let Ok(roots) = roots().lock() else {
+        return Space::Other;
+    };
+    for root in roots.iter() {
+        let Ok(rest) = path.strip_prefix(root) else {
+            continue;
+        };
+        return match rest.components().next() {
+            Some(std::path::Component::Normal(name)) if name == "code" => Space::Vault,
+            Some(std::path::Component::Normal(name)) if name == "notes" => Space::Notes,
+            Some(std::path::Component::Normal(name)) if name == "http" => Space::Http,
+            Some(std::path::Component::Normal(name)) if name == "drawings" => Space::Drawings,
+            _ => Space::Other,
+        };
+    }
+    Space::Other
+}
+
 #[must_use]
 pub fn service_write_epoch() -> u64 {
     SERVICE_WRITE_EPOCH.load(std::sync::atomic::Ordering::SeqCst)
 }
 
-/// Force the epoch forward without a write. External-edit reloads replace
-/// vault memory without writing anything, and snapshots must still rebuild.
+/// Force every space epoch forward without a write. External-edit reloads
+/// replace vault memory without writing anything, and snapshots must still
+/// rebuild.
 pub fn bump_service_write_epoch() {
+    for space in [Space::Vault, Space::Notes, Space::Http, Space::Drawings, Space::Other] {
+        bump_space(space);
+    }
     SERVICE_WRITE_EPOCH.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
 }
 
-fn note_service_write() {
+fn note_service_write(path: &Path) {
     if in_service() {
+        let space = classify(path);
+        if space == Space::Other {
+            // conservative: an unclassifiable write may belong to any space
+            for every in [Space::Vault, Space::Notes, Space::Http, Space::Drawings] {
+                bump_space(every);
+            }
+        } else {
+            bump_space(space);
+        }
         SERVICE_WRITE_EPOCH.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     }
 }
@@ -142,7 +250,7 @@ fn insert(path: &Path, record: WriteRecord) {
 /// Record a file the engine just wrote. Call after the rename lands so the
 /// stat reflects the final committed state.
 pub fn record_write(path: &Path) {
-    note_service_write();
+    note_service_write(path);
     note_external_write(path);
     let Ok(meta) = std::fs::metadata(path) else {
         return;
@@ -159,7 +267,7 @@ pub fn record_write(path: &Path) {
 
 /// Record a file or directory the engine just deleted.
 pub fn record_delete(path: &Path) {
-    note_service_write();
+    note_service_write(path);
     note_external_write(path);
     insert(path, WriteRecord::Deleted { by_service: in_service() });
 }

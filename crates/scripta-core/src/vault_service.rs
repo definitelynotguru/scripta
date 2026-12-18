@@ -123,6 +123,7 @@ impl VaultService {
     pub fn open(root: &Path) -> Result<Self> {
         // scan-repair writes during the initial scan are service writes;
         // without the scope they would look like external edits later.
+        crate::writetrack::register_root(root);
         let scope = crate::writetrack::service_write_scope();
         let service = Self {
             root: root.to_path_buf(),
@@ -167,7 +168,7 @@ impl VaultService {
     /// so no call site has to declare itself a writer.
     pub fn vault_snapshot(&self) -> Arc<crate::vault::VaultSnapshot> {
         self.check_external();
-        let epoch = crate::writetrack::service_write_epoch();
+        let epoch = crate::writetrack::space_epoch(crate::writetrack::Space::Vault);
         let mut cache = match self.vault_snap.lock() {
             Ok(cache) => cache,
             Err(_) => {
@@ -189,7 +190,7 @@ impl VaultService {
     /// Copy-on-read snapshot of the notes vault. See [`VaultService::vault_snapshot`].
     pub fn notes_snapshot(&self) -> Arc<crate::notes::NotesSnapshot> {
         self.check_external();
-        let epoch = crate::writetrack::service_write_epoch();
+        let epoch = crate::writetrack::space_epoch(crate::writetrack::Space::Notes);
         let mut cache = match self.notes_snap.lock() {
             Ok(cache) => cache,
             Err(_) => {
@@ -211,7 +212,7 @@ impl VaultService {
     /// Copy-on-read snapshot of the HTTP vault. See [`VaultService::vault_snapshot`].
     pub fn http_snapshot(&self) -> Arc<crate::http::HttpSnapshot> {
         self.check_external();
-        let epoch = crate::writetrack::service_write_epoch();
+        let epoch = crate::writetrack::space_epoch(crate::writetrack::Space::Http);
         let mut cache = match self.http_snap.lock() {
             Ok(cache) => cache,
             Err(_) => {
@@ -539,6 +540,7 @@ pub fn evict_vault_service(root: &Path) {
     if let Ok(mut registry) = registry().lock() {
         registry.remove(root);
     }
+    crate::writetrack::unregister_root(root);
 }
 
 /// Mutex guard bundled with the relocation read guard it must not

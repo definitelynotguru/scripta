@@ -2782,7 +2782,7 @@ impl HttpVault {
         // session state is memory-only by design, so no filesystem write
         // records it — but canonical memory did change, and snapshot
         // consumers (previews, session-variable readouts) must rebuild.
-        crate::writetrack::bump_service_write_epoch();
+        crate::writetrack::bump_space_epoch(crate::writetrack::Space::Http);
     }
 
     /// Adopt volatile runtime state from a previous instance after a staged
