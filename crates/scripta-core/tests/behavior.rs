@@ -7561,3 +7561,65 @@ fn space_writes_rebuild_only_their_own_snapshot() {
         "http snapshot must not rebuild for a vault mutation"
     );
 }
+
+#[test]
+fn move_vault_never_silently_loses_concurrent_source_writes() {
+    // fault injection: a background thread rewrites a source file for the
+    // whole duration of the move, simulating an external editor racing the
+    // removal stage. The invariant under test is the no-silent-loss
+    // guarantee: whatever the outcome, some version of the data survives
+    // either at the destination or — if the move errored — at the source.
+    use scripta_core::move_vault::move_vault_contents;
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("source-vault");
+    let target = temp.path().join("target-vault");
+    std::fs::create_dir_all(&source).unwrap();
+    // enough files that the move takes measurable time
+    for index in 0..200 {
+        std::fs::write(source.join(format!("file{index}.md")), format!("content {index}")).unwrap();
+    }
+    std::fs::write(source.join("raced.md"), "version 0").unwrap();
+    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let stop_clone = stop.clone();
+    let raced = source.join("raced.md");
+    let writer = std::thread::spawn(move || {
+        let mut version = 1u32;
+        while !stop_clone.load(std::sync::atomic::Ordering::SeqCst) {
+            let _ = std::fs::write(&raced, format!("version {version}"));
+            version += 1;
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        version
+    });
+    let outcome = move_vault_contents(&source, &target);
+    stop.store(true, std::sync::atomic::Ordering::SeqCst);
+    writer.join().unwrap();
+    match outcome {
+        Ok(()) => {
+            // move succeeded: the destination must hold SOME version of the
+            // raced file — never zero bytes, never missing
+            let content = std::fs::read_to_string(target.join("raced.md"))
+                .expect("raced file must exist at the destination after a successful move");
+            assert!(
+                content.starts_with("version"),
+                "destination must hold a real version of the data, got: {content:?}"
+            );
+            for index in 0..200 {
+                assert!(
+                    target.join(format!("file{index}.md")).exists(),
+                    "file{index} must exist at the destination"
+                );
+            }
+        }
+        Err(_) => {
+            // move failed: recovery information or the original data must
+            // still exist somewhere — nothing may silently disappear
+            let source_survives = source.join("raced.md").exists();
+            let target_has = target.join("raced.md").exists();
+            assert!(
+                source_survives || target_has,
+                "neither source nor destination holds the raced file — silent data loss"
+            );
+        }
+    }
+}

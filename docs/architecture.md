@@ -182,6 +182,29 @@ regression batch green before the next begins.
 5. Decompose `main.rs` into cohesive view modules along feature-state
    lines, then `api.rs`, `mcp.rs`, and `http.rs` equivalently.
 
+## Single-consumer stores: drawings and math (audit outcome)
+
+Audited after the desktop migration: `MathNotebook` and the desktop-owned
+`DrawingsVault` instance are the only consumers of their data — neither REST
+nor MCP exposes math or drawings operations, so there is no competing source
+of truth and no cross-consumer staleness. They stay desktop-owned as an
+intentional exception: migrating them onto the service would buy nothing
+today. The service does scan a drawings vault at construction for future
+protocol parity; if protocol consumers never materialize, that scan is dead
+weight worth removing. External edits to math/drawings files are picked up
+on vault reopen rather than live — acceptable for single-consumer stores,
+worth revisiting if collaboration becomes a feature.
+
+The HTTP execution path duplication is two-way, not three-way as first
+scoped: REST never executes requests, only MCP (`mcp_execute_http_scripted`)
+and the interactive UI (`execute_http_job` callers) do. Both now live in
+`crates/scripta/src/http_execution.rs`, the first vertical extraction from
+main.rs. The remaining preparation sequence (collection resolution,
+inheritance merge, runtime merge) is repeated with per-call-site variations
+(preview deliberately skips the runtime merge, MCP overlays transport caps);
+centralizing it requires normalizing those variations first, which is the
+next extraction's design work.
+
 ## Step 3 scoping: REST/MCP domain centralization
 
 Measured state after the desktop migration: `api.rs` is 4128 lines with 84

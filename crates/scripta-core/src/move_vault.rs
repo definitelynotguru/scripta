@@ -449,6 +449,20 @@ fn run_stages(
         if journal.entries[name].source_removed {
             continue;
         }
+        // the source may have been modified between the stage-5 verification
+        // and this removal — the in-process relocation lock cannot stop an
+        // external editor. Re-verify immediately before deleting; a mismatch
+        // rolls the modification forward into the target so no acknowledged
+        // or external write is silently deleted with the source.
+        if source.join(name).exists() && verify_tree(&source.join(name), &target.join(name)).is_err() {
+            copy_verified(&source.join(name), &target.join(name))?;
+            verify_tree(&source.join(name), &target.join(name)).map_err(|error| {
+                format!(
+                    "source {} changed during relocation and could not be rolled forward: {error}",
+                    source.join(name).display()
+                )
+            })?;
+        }
         remove_entry(&source.join(name))?;
         journal.entries.get_mut(name).expect("entry").source_removed = true;
         save_journal(target, journal)?;
