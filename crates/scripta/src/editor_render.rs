@@ -1,6 +1,6 @@
 //! Code editor rendering: fragment tabs, description/tags editors, code-image SVG generation, HTML preview compose/export, editor detail views. Extracted from main.rs.
 
-pub(crate) use std::path::PathBuf;
+use std::path::PathBuf;
 use std::process::Command;
 use std::sync::atomic::Ordering;
 

@@ -1,6 +1,6 @@
 //! Note linking machinery: link picker matching/insertion, internal-link lookup, input transforms, outgoing/external link analysis and rows. Extracted from main.rs.
 
-pub(crate) use rune::tok::type_;
+use rune::tok::type_;
 use rune::*;
 use scripta_core::*;
 
