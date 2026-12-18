@@ -9606,8 +9606,22 @@ Current vault context:
     }
 
     fn perform_vault_move(&mut self, target: PathBuf) {
+        // Exclusive relocation guard: every in-flight REST/MCP/service write
+        // finishes before the first byte copies, and every new operation
+        // waits until the consumer switch below completes — otherwise a
+        // write landing in the source tree mid-move is silently deleted
+        // with it, and one landing after removal resurrects the old root.
+        let relocation = scripta_core::vault_service::begin_relocation();
         match scripta_core::move_vault::move_vault_contents(&self.root.clone(), &target) {
             Ok(()) => {
+                // retire before evicting: consumers that captured the service
+                // Arc before eviction still hold it, and must fail loudly
+                // rather than write into the abandoned tree
+                if let Ok(service) =
+                    scripta_core::vault_service::shared_vault_service(&self.root.clone())
+                {
+                    service.retire();
+                }
                 // release the abandoned root's scanned vaults before the path
                 // flips, so the registry neither pins their memory nor serves
                 // data whose files were just moved away

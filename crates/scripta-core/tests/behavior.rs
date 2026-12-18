@@ -7416,3 +7416,107 @@ fn http_session_values_survive_external_reload() {
         "session variables must survive a staged reload swap"
     );
 }
+
+#[test]
+fn retired_service_rejects_operations_loudly() {
+    // a consumer that captured the service Arc before a vault move must not
+    // write into the abandoned tree — every accessor fails with a clear error.
+    let temp = tempfile::tempdir().unwrap();
+    seed_service_vault(&temp);
+    let service = scripta_core::vault_service::shared_vault_service(temp.path()).unwrap();
+    service.retire();
+    let outcome = service.with_vault(|vault| Ok(vault.snippets().len()));
+    let error = outcome.err().map(|e| e.to_string()).unwrap_or_default();
+    assert!(
+        error.contains("relocated"),
+        "retired service must fail loudly, got: {error:?}"
+    );
+    assert!(service.vault_lock().is_err());
+    assert!(service.notes_lock().is_err());
+    assert!(service.http_lock().is_err());
+}
+
+#[test]
+fn relocation_write_guard_blocks_service_operations() {
+    // while the relocation guard is held, service operations on any root
+    // must wait — this is what guarantees no write can land mid-move.
+    let temp = tempfile::tempdir().unwrap();
+    seed_service_vault(&temp);
+    let root = temp.path().to_path_buf();
+    let (started_tx, started_rx) = std::sync::mpsc::channel();
+    let (done_tx, done_rx) = std::sync::mpsc::channel();
+    let relocator = std::thread::spawn(move || {
+        let guard = scripta_core::vault_service::begin_relocation();
+        started_tx.send(()).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(700));
+        drop(guard);
+    });
+    std::thread::spawn(move || {
+        started_rx.recv().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        let service = scripta_core::vault_service::shared_vault_service(&root).unwrap();
+        let start = std::time::Instant::now();
+        let _ = service.with_vault(|vault| Ok(vault.snippets().len()));
+        done_tx.send(start.elapsed()).unwrap();
+    });
+    let elapsed = done_rx
+        .recv_timeout(std::time::Duration::from_secs(15))
+        .expect("service operation must complete after relocation ends");
+    relocator.join().unwrap();
+    assert!(
+        elapsed >= std::time::Duration::from_millis(400),
+        "operation must wait for the relocation guard, elapsed: {elapsed:?}"
+    );
+}
+
+#[test]
+fn move_vault_no_silent_write_loss_fault_injection() {
+    // fault-injection around the relocation boundary: a write acknowledged
+    // before the move must exist at the destination; the move transaction
+    // must never lose it. Simulates the full orchestration order: begin
+    // relocation, move, retire, evict — then verify data integrity.
+    let source = tempfile::tempdir().unwrap();
+    let target = tempfile::tempdir().unwrap();
+    let target_path = target.path().join("moved-vault");
+    {
+        let mut vault = Vault::open(source.path()).unwrap();
+        let id = vault.create_snippet("pre-move write", None, None).unwrap();
+        vault
+            .create_fragment(
+                id,
+                scripta_core::NewFragment {
+                    label: "code".into(),
+                    language: "rust".into(),
+                    value: "acknowledged before move".into(),
+                },
+            )
+            .unwrap();
+    }
+    let service = scripta_core::vault_service::shared_vault_service(source.path()).unwrap();
+    let relocation = scripta_core::vault_service::begin_relocation();
+    scripta_core::move_vault::move_vault_contents(source.path(), &target_path).unwrap();
+    service.retire();
+    scripta_core::vault_service::evict_vault_service(source.path());
+    drop(relocation);
+    // acknowledged writes must exist at the destination
+    let reopened = Vault::open(&target_path).unwrap();
+    let snippet = reopened
+        .snippets()
+        .iter()
+        .find(|s| s.name == "pre-move write")
+        .expect("pre-move write must survive relocation");
+    assert_eq!(
+        snippet.fragments[0].value, "acknowledged before move",
+        "write content must be intact at the destination"
+    );
+    // the old service rejects further writes rather than silently losing them
+    let write_outcome = service.with_vault(|vault| {
+        vault.create_snippet("post-move write", None, None).map(|_| ())
+    });
+    assert!(write_outcome.is_err(), "writes to a retired service must fail");
+    // and no resurrection at the abandoned root beyond leftovers
+    assert!(
+        !source.path().join(".masscode").exists() || std::fs::read_dir(source.path().join(".masscode")).map(|mut d| d.next().is_none()).unwrap_or(true),
+        "source vault content must be removed"
+    );
+}

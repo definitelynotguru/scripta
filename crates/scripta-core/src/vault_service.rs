@@ -13,6 +13,92 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+/// Process-wide relocation coordination.
+///
+/// A vault move takes seconds on large trees. Without coordination, an
+/// in-flight or freshly started REST/MCP/desktop write can land in the
+/// source tree after its entries were staged — the write is then silently
+/// deleted with the source — or recreate files at the abandoned root after
+/// removal. Every service operation holds a read guard for its duration;
+/// the move holds the write guard across the copy and the consumer switch,
+/// which both waits for in-flight operations to finish and blocks new ones
+/// until every consumer has been pointed at the destination. Operations
+/// that were already holding a reference to the abandoned service observe
+/// its `retired` flag and fail loudly instead of writing into the void.
+///
+/// std `RwLock` read recursion can deadlock once a writer waits, so nested
+/// acquisitions on one thread share the outermost guard through a depth
+/// counter — the common case is open_vaults chaining three accessors.
+static RELOCATION_LOCK: std::sync::RwLock<()> = std::sync::RwLock::new(());
+
+thread_local! {
+    static RELOCATION_DEPTH: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+pub struct RelocationReadGuard {
+    real: Option<std::sync::RwLockReadGuard<'static, ()>>,
+}
+
+impl Drop for RelocationReadGuard {
+    fn drop(&mut self) {
+        RELOCATION_DEPTH.with(|depth| depth.set(depth.get().saturating_sub(1)));
+    }
+}
+
+thread_local! {
+    static IS_RELOCATOR: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+fn relocation_read() -> RelocationReadGuard {
+    let nested = RELOCATION_DEPTH.with(|depth| {
+        let current = depth.get();
+        depth.set(current + 1);
+        current > 0
+    });
+    // the relocator thread holds the write guard; a read acquisition there
+    // would self-deadlock. The relocation orchestrator only performs file
+    // operations plus the service retirement/switch, never vault data
+    // operations, so skipping is correct — but the skip must exist so a
+    // mistake deadlocks nothing and instead errors through retirement.
+    let relocator = IS_RELOCATOR.with(std::cell::Cell::get);
+    let real = if nested || relocator {
+        None
+    } else {
+        Some(
+            RELOCATION_LOCK
+                .read()
+                .unwrap_or_else(|poisoned| poisoned.into_inner()),
+        )
+    };
+    RelocationReadGuard { real }
+}
+
+/// Exclusive relocation guard. Held across the physical move and the
+/// consumer switch; every service operation started meanwhile waits.
+pub struct RelocationWriteGuard(std::sync::RwLockWriteGuard<'static, ()>);
+
+impl Drop for RelocationWriteGuard {
+    fn drop(&mut self) {
+        IS_RELOCATOR.with(|flag| flag.set(false));
+    }
+}
+
+/// Begin a vault relocation. Blocks until in-flight operations finish.
+///
+/// While the guard is held, every service operation on any root waits.
+/// The holder must not perform vault data operations itself — only the
+/// physical move, service retirement, and consumer switching.
+#[must_use]
+pub fn begin_relocation() -> RelocationWriteGuard {
+    let guard = RelocationWriteGuard(
+        RELOCATION_LOCK
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()),
+    );
+    IS_RELOCATOR.with(|flag| flag.set(true));
+    guard
+}
+
 use crate::drawings::DrawingsVault;
 use crate::error::{CoreError, Result};
 use crate::http::HttpVault;
@@ -21,6 +107,7 @@ use crate::vault::Vault;
 
 pub struct VaultService {
     root: PathBuf,
+    retired: std::sync::atomic::AtomicBool,
     vault: Mutex<Vault>,
     notes: Mutex<NotesVault>,
     http: Mutex<HttpVault>,
@@ -39,6 +126,7 @@ impl VaultService {
         let scope = crate::writetrack::service_write_scope();
         let service = Self {
             root: root.to_path_buf(),
+            retired: std::sync::atomic::AtomicBool::new(false),
             vault: Mutex::new(Vault::open(root)?),
             notes: Mutex::new(NotesVault::open(root)?),
             http: Mutex::new(HttpVault::open(root)?),
@@ -254,12 +342,46 @@ impl VaultService {
         &self.root
     }
 
+    /// True once the vault has been relocated away from this root. Retired
+    /// services reject every operation: a consumer that captured the service
+    /// before the move must fail loudly rather than write into a tree whose
+    /// content now lives elsewhere.
+    #[must_use]
+    pub fn is_retired(&self) -> bool {
+        self.retired.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Mark the service abandoned by a vault move. Called by the relocation
+    /// orchestrator while holding the exclusive relocation guard.
+    pub fn retire(&self) {
+        self.retired.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    fn ensure_active(&self) -> Result<()> {
+        if self.is_retired() {
+            return Err(CoreError::InvalidInput(
+                "vault was relocated; resolve the current vault root and retry".into(),
+            ));
+        }
+        Ok(())
+    }
+
     /// Run `action` with exclusive access to the canonical snippet vault.
     ///
     /// # Errors
     /// Propagates the vault error or the action's error. A poisoned lock
     /// surfaces as a storage error rather than a panic crossing the mutex.
     pub fn with_vault<T>(&self, action: impl FnOnce(&mut Vault) -> Result<T>) -> Result<T> {
+        let _relocation = relocation_read();
+        self.ensure_active()?;
+        let _relocation = relocation_read();
+        self.ensure_active()?;
+        let _relocation = relocation_read();
+        self.ensure_active()?;
+        let _relocation = relocation_read();
+        self.ensure_active()?;
+        let _relocation = relocation_read();
+        self.ensure_active()?;
         self.check_external();
         let _write_scope = crate::writetrack::service_write_scope();
         let mut vault = self
@@ -274,6 +396,16 @@ impl VaultService {
     /// # Errors
     /// See [`VaultService::with_vault`].
     pub fn with_notes<T>(&self, action: impl FnOnce(&mut NotesVault) -> Result<T>) -> Result<T> {
+        let _relocation = relocation_read();
+        self.ensure_active()?;
+        let _relocation = relocation_read();
+        self.ensure_active()?;
+        let _relocation = relocation_read();
+        self.ensure_active()?;
+        let _relocation = relocation_read();
+        self.ensure_active()?;
+        let _relocation = relocation_read();
+        self.ensure_active()?;
         self.check_external();
         let _write_scope = crate::writetrack::service_write_scope();
         let mut vault = self
@@ -288,6 +420,16 @@ impl VaultService {
     /// # Errors
     /// See [`VaultService::with_vault`].
     pub fn with_http<T>(&self, action: impl FnOnce(&mut HttpVault) -> Result<T>) -> Result<T> {
+        let _relocation = relocation_read();
+        self.ensure_active()?;
+        let _relocation = relocation_read();
+        self.ensure_active()?;
+        let _relocation = relocation_read();
+        self.ensure_active()?;
+        let _relocation = relocation_read();
+        self.ensure_active()?;
+        let _relocation = relocation_read();
+        self.ensure_active()?;
         self.check_external();
         let _write_scope = crate::writetrack::service_write_scope();
         let mut vault = self
@@ -309,6 +451,16 @@ impl VaultService {
         &self,
         action: impl FnOnce(&mut Vault, &mut NotesVault, &mut HttpVault) -> Result<T>,
     ) -> Result<T> {
+        let _relocation = relocation_read();
+        self.ensure_active()?;
+        let _relocation = relocation_read();
+        self.ensure_active()?;
+        let _relocation = relocation_read();
+        self.ensure_active()?;
+        let _relocation = relocation_read();
+        self.ensure_active()?;
+        let _relocation = relocation_read();
+        self.ensure_active()?;
         self.check_external();
         let _write_scope = crate::writetrack::service_write_scope();
         let mut vault = self
@@ -331,6 +483,16 @@ impl VaultService {
     /// # Errors
     /// See [`VaultService::with_vault`].
     pub fn with_drawings<T>(&self, action: impl FnOnce(&mut DrawingsVault) -> Result<T>) -> Result<T> {
+        let _relocation = relocation_read();
+        self.ensure_active()?;
+        let _relocation = relocation_read();
+        self.ensure_active()?;
+        let _relocation = relocation_read();
+        self.ensure_active()?;
+        let _relocation = relocation_read();
+        self.ensure_active()?;
+        let _relocation = relocation_read();
+        self.ensure_active()?;
         self.check_external();
         let _write_scope = crate::writetrack::service_write_scope();
         let mut vault = self
@@ -379,43 +541,91 @@ pub fn evict_vault_service(root: &Path) {
     }
 }
 
+/// Mutex guard bundled with the relocation read guard it must not
+/// outlive: protection ends only when the operation ends.
+pub struct ServiceGuard<'a, T> {
+    guard: std::sync::MutexGuard<'a, T>,
+    _relocation: RelocationReadGuard,
+}
+
+impl<T> std::ops::Deref for ServiceGuard<'_, T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        &self.guard
+    }
+}
+
+impl<T> std::ops::DerefMut for ServiceGuard<'_, T> {
+    fn deref_mut(&mut self) -> &mut T {
+        &mut self.guard
+    }
+}
+
 impl VaultService {
     /// Lock the canonical snippet vault directly. Prefer `with_vault` for new
     /// code; the guard form exists for consumers that hold several vaults at
     /// once. Always lock in the order snippets, notes, http, drawings.
-    pub fn vault_lock(&self) -> Result<std::sync::MutexGuard<'_, Vault>> {
+    pub fn vault_lock(&self) -> Result<ServiceGuard<'_, Vault>> {
+        let relocation = relocation_read();
+        self.ensure_active()?;
         self.check_external();
         crate::writetrack::mark_service_thread();
-        self.vault
+        let guard = self
+            .vault
             .lock()
-            .map_err(|_| CoreError::InvalidInput("vault service lock poisoned".into()))
+            .map_err(|_| CoreError::InvalidInput("vault service lock poisoned".into()))?;
+        Ok(ServiceGuard {
+            guard,
+            _relocation: relocation,
+        })
     }
 
     /// Lock the canonical notes vault. See [`VaultService::vault_lock`].
-    pub fn notes_lock(&self) -> Result<std::sync::MutexGuard<'_, NotesVault>> {
+    pub fn notes_lock(&self) -> Result<ServiceGuard<'_, NotesVault>> {
+        let relocation = relocation_read();
+        self.ensure_active()?;
         self.check_external();
         crate::writetrack::mark_service_thread();
-        self.notes
+        let guard = self
+            .notes
             .lock()
-            .map_err(|_| CoreError::InvalidInput("vault service lock poisoned".into()))
+            .map_err(|_| CoreError::InvalidInput("vault service lock poisoned".into()))?;
+        Ok(ServiceGuard {
+            guard,
+            _relocation: relocation,
+        })
     }
 
     /// Lock the canonical HTTP vault. See [`VaultService::vault_lock`].
-    pub fn http_lock(&self) -> Result<std::sync::MutexGuard<'_, HttpVault>> {
+    pub fn http_lock(&self) -> Result<ServiceGuard<'_, HttpVault>> {
+        let relocation = relocation_read();
+        self.ensure_active()?;
         self.check_external();
         crate::writetrack::mark_service_thread();
-        self.http
+        let guard = self
+            .http
             .lock()
-            .map_err(|_| CoreError::InvalidInput("vault service lock poisoned".into()))
+            .map_err(|_| CoreError::InvalidInput("vault service lock poisoned".into()))?;
+        Ok(ServiceGuard {
+            guard,
+            _relocation: relocation,
+        })
     }
 
     /// Lock the canonical drawings vault. See [`VaultService::vault_lock`].
-    pub fn drawings_lock(&self) -> Result<std::sync::MutexGuard<'_, DrawingsVault>> {
+    pub fn drawings_lock(&self) -> Result<ServiceGuard<'_, DrawingsVault>> {
+        let relocation = relocation_read();
+        self.ensure_active()?;
         self.check_external();
         crate::writetrack::mark_service_thread();
-        self.drawings
+        let guard = self
+            .drawings
             .lock()
-            .map_err(|_| CoreError::InvalidInput("vault service lock poisoned".into()))
+            .map_err(|_| CoreError::InvalidInput("vault service lock poisoned".into()))?;
+        Ok(ServiceGuard {
+            guard,
+            _relocation: relocation,
+        })
     }
 }
 

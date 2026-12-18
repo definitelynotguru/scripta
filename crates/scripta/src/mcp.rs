@@ -339,9 +339,9 @@ fn open_vaults<'a>(
     service: &'a scripta_core::vault_service::VaultService,
 ) -> Result<
     (
-        std::sync::MutexGuard<'a, Vault>,
-        std::sync::MutexGuard<'a, NotesVault>,
-        std::sync::MutexGuard<'a, HttpVault>,
+        scripta_core::vault_service::ServiceGuard<'a, Vault>,
+        scripta_core::vault_service::ServiceGuard<'a, NotesVault>,
+        scripta_core::vault_service::ServiceGuard<'a, HttpVault>,
     ),
     Value,
 > {
