@@ -1,0 +1,70 @@
+{
+  "counters": {
+    "folderId": 0,
+    "noteId": 14,
+    "tagId": 0
+  },
+  "folderUi": {},
+  "folderIdByPath": {},
+  "folders": [],
+  "notes": [
+    {
+      "filePath": ".masscode/inbox/note1.md",
+      "id": 1
+    },
+    {
+      "filePath": ".masscode/inbox/note2.md",
+      "id": 2
+    },
+    {
+      "filePath": ".masscode/inbox/note3.md",
+      "id": 3
+    },
+    {
+      "filePath": ".masscode/inbox/note4.md",
+      "id": 4
+    },
+    {
+      "filePath": ".masscode/inbox/note5.md",
+      "id": 5
+    },
+    {
+      "filePath": ".masscode/inbox/note6.md",
+      "id": 6
+    },
+    {
+      "filePath": ".masscode/inbox/note7.md",
+      "id": 7
+    },
+    {
+      "filePath": ".masscode/inbox/note8.md",
+      "id": 8
+    },
+    {
+      "filePath": ".masscode/inbox/note9.md",
+      "id": 9
+    },
+    {
+      "filePath": ".masscode/inbox/note10.md",
+      "id": 10
+    },
+    {
+      "filePath": ".masscode/inbox/note11.md",
+      "id": 11
+    },
+    {
+      "filePath": ".masscode/inbox/note12.md",
+      "id": 12
+    },
+    {
+      "filePath": ".masscode/inbox/note13.md",
+      "id": 13
+    },
+    {
+      "filePath": ".masscode/inbox/note14.md",
+      "id": 14
+    }
+  ],
+  "tags": [],
+  "version": 2
+}

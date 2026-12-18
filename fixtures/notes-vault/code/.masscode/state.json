@@ -1,0 +1,84 @@
+{
+  "counters": {
+    "contentId": 2,
+    "folderId": 1,
+    "snippetId": 2,
+    "tagId": 1
+  },
+  "folderUi": {},
+  "folderIdByPath": {
+    "Rust": 1
+  },
+  "folders": [
+    {
+      "id": 1,
+      "name": "Rust",
+      "createdAt": 1796940308243,
+      "updatedAt": 1796940308243,
+      "icon": null,
+      "parentId": null,
+      "isOpen": 1,
+      "defaultLanguage": "plain_text",
+      "orderIndex": 0
+    }
+  ],
+  "snippets": [
+    {
+      "filePath": ".masscode/inbox/SQL index audit.md",
+      "id": 2,
+      "meta": {
+        "contents": [
+          {
+            "id": 2,
+            "label": "Missing indexes",
+            "language": "sql"
+          }
+        ],
+        "createdAt": 1796940308244,
+        "description": null,
+        "isDeleted": 0,
+        "isFavorites": 0,
+        "mtimeMs": 1796940308244,
+        "name": "SQL index audit",
+        "size": 379,
+        "tags": [
+          1
+        ],
+        "updatedAt": 1796940308245
+      }
+    },
+    {
+      "filePath": "Rust/HTTP client.md",
+      "id": 1,
+      "meta": {
+        "contents": [
+          {
+            "id": 1,
+            "label": "Client",
+            "language": "rust"
+          }
+        ],
+        "createdAt": 1796940308244,
+        "description": null,
+        "isDeleted": 0,
+        "isFavorites": 0,
+        "mtimeMs": 1796940308243,
+        "name": "HTTP client",
+        "size": 388,
+        "tags": [
+          1
+        ],
+        "updatedAt": 1796940308244
+      }
+    }
+  ],
+  "tags": [
+    {
+      "id": 1,
+      "name": "backend",
+      "createdAt": 1796940308244,
+      "updatedAt": 1796940308244
+    }
+  ],
+  "version": 3
+}
