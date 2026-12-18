@@ -2697,7 +2697,18 @@ fn http_detail(s: &State) -> El {
                                 .spans(query_spans)
                                 .on_edit(|s: &mut State| &mut s.http.graphql_query_edit)
                                 .on_input_change(|s: &mut State, tx: &mut Tx| {
-                                    s.mark_http_dirty(tx)
+                                    s.mark_http_dirty(tx);
+                                    crate::http_actions::refresh_graphql_completion(s);
+                                })
+                                .on_input_selection(|s: &mut State, _tx: &mut Tx| {
+                                    // upstream completion updates the filter as the caret
+                                    // moves inside the word and closes when it leaves
+                                    if s.http.graphql_completion.is_some() {
+                                        crate::http_actions::refresh_graphql_completion(s);
+                                    }
+                                })
+                                .chain_on_input_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
+                                    crate::http_actions::graphql_completion_key(s, ev, tx)
                                 }),
                             s.preferences.preferences().http_wrap_lines,
                         ))

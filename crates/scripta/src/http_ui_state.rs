@@ -11,6 +11,12 @@ use crate::*;
 use crate::http_scripts;
 use crate::http_execution::HttpJobResult;
 
+pub(crate) struct GraphqlCompletionState {
+    pub(crate) candidates: Vec<scripta_core::graphql_completion::CompletionCandidate>,
+    pub(crate) selected: usize,
+    pub(crate) word_start: usize,
+}
+
 pub(crate) struct HttpUiState {
     pub(crate) snap: Arc<scripta_core::HttpSnapshot>,
     pub(crate) selected: Option<Id>,
@@ -122,6 +128,9 @@ pub(crate) struct HttpUiState {
     pub(crate) oauth_pkce_receiver: Option<std::sync::mpsc::Receiver<std::result::Result<String, String>>>,
     pub(crate) graphql_introspect_receiver: Option<std::sync::mpsc::Receiver<(scripta_core::Id, std::result::Result<scripta_core::graphql_introspect::GraphqlSchemaIndex, String>)>>,
     pub(crate) graphql_schema: Option<scripta_core::graphql_introspect::GraphqlSchemaIndex>,
+    /// completion session for the query editor (upstream codemirror-graphql):
+    /// live candidates at the caret, selection, and the replacement offset
+    pub(crate) graphql_completion: Option<GraphqlCompletionState>,
     pub(crate) graphql_schema_error: Option<String>,
     pub(crate) graphql_schema_open: bool,
     pub(crate) graphql_schema_selected_type: Option<String>,

@@ -3973,3 +3973,86 @@ log: {log}"
         self.http.ws_dropped = 0;
     }
 }
+
+/// upstream codemirror-graphql completion: recompute candidates at the caret
+/// after edits or caret moves; the session closes when the context yields
+/// nothing (caret outside a selection set, unresolvable path, no matches)
+pub(crate) fn refresh_graphql_completion(s: &mut State) {
+    let (text, focus) = {
+        let edit = &s.http.graphql_query_edit;
+        (edit.text.clone(), edit.focus.min(edit.text.len()))
+    };
+    let candidates = s
+        .http
+        .graphql_schema
+        .as_ref()
+        .and_then(|schema| scripta_core::graphql_completion::complete(schema, &text, focus));
+    match candidates {
+        Some((candidates, word_start)) if !candidates.is_empty() => {
+            let len = candidates.len();
+            let session = s.http.graphql_completion.get_or_insert(
+                crate::http_ui_state::GraphqlCompletionState {
+                    candidates: Vec::new(),
+                    selected: 0,
+                    word_start,
+                },
+            );
+            session.candidates = candidates;
+            session.word_start = word_start;
+            if session.selected >= len {
+                session.selected = 0;
+            }
+        }
+        _ => s.http.graphql_completion = None,
+    }
+}
+
+/// accept the active candidate: replace the partial word with the field name
+pub(crate) fn accept_graphql_completion(s: &mut State, tx: &mut Tx) {
+    let Some(session) = s.http.graphql_completion.take() else {
+        return;
+    };
+    let Some(candidate) = session.candidates.get(session.selected) else {
+        return;
+    };
+    let name = candidate.name.clone();
+    let edit = &mut s.http.graphql_query_edit;
+    let focus = edit.focus.min(edit.text.len());
+    if session.word_start <= focus {
+        edit.set_selection(session.word_start, focus);
+        edit.insert(&name);
+    }
+    s.mark_http_dirty(tx);
+}
+
+/// key routing while the completion popup is open: navigation, accept,
+/// dismiss — returns true when the key was consumed, mirroring upstream's
+/// completion keymap (Down/Up/Enter/Tab/Escape)
+pub(crate) fn graphql_completion_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    let Some(session) = &mut s.http.graphql_completion else {
+        return false;
+    };
+    let len = session.candidates.len();
+    if len == 0 {
+        return false;
+    }
+    match ev.key {
+        Key::Down => {
+            session.selected = (session.selected + 1) % len;
+            true
+        }
+        Key::Up => {
+            session.selected = if session.selected == 0 { len - 1 } else { session.selected - 1 };
+            true
+        }
+        Key::Enter | Key::Tab => {
+            accept_graphql_completion(s, tx);
+            true
+        }
+        Key::Escape => {
+            s.http.graphql_completion = None;
+            true
+        }
+        _ => false,
+    }
+}

@@ -1,0 +1,12 @@
+[
+  {"t":0.1,"type":"tap","key":"space-http"},
+  {"t":1.6,"type":"tap","key":"http-request-2"},
+  {"t":2.4,"type":"tap","key":"http-tab-body"},
+  {"t":3.2,"type":"tap","key":"http-graphql-introspect"},
+  {"t":5.4,"type":"tap","key":"http-graphql-query-editor"},
+  {"t":5.7,"type":"key","name":"a","ctrl":true},
+  {"t":5.9,"type":"key","name":"Backspace"},
+  {"t":6.2,"type":"type","text":"query { u","every":0.03},
+  {"t":7.4,"type":"tap","key":"graphql-completion-option-gc-users"},
+  {"t":8.2,"type":"mark","name":"done"}
+]

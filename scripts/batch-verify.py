@@ -18,15 +18,24 @@ def ensure_vault_move_target_clean():
 
 def ensure_sse_server():
     """http-sse-flow.json needs a live SSE server on 127.0.0.1:8471."""
+    return ensure_fixture_server("sse_server.py", 8471)
+
+
+def ensure_graphql_mock_server():
+    """http-graphql-completion-flow.json needs a live introspection server on 127.0.0.1:8931."""
+    return ensure_fixture_server("graphql_mock_server.py", 8931)
+
+
+def ensure_fixture_server(script_name, port):
     import socket, subprocess, sys
     probe = socket.socket()
     try:
-        probe.connect(("127.0.0.1", 8471))
+        probe.connect(("127.0.0.1", port))
         probe.close()
         return None
     except OSError:
         pass
-    server = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "fixtures", "sse_server.py")
+    server = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "fixtures", script_name)
     proc = subprocess.Popen(
         [sys.executable, server],
         stdout=subprocess.DEVNULL,
@@ -36,7 +45,7 @@ def ensure_sse_server():
     for _ in range(40):
         try:
             probe = socket.socket()
-            probe.connect(("127.0.0.1", 8471))
+            probe.connect(("127.0.0.1", port))
             probe.close()
             break
         except OSError:
@@ -84,6 +93,7 @@ FLOW_VAULTS = {
     "vault-doctor-apply-flow.json": "fixtures/doctor-vault",
     "http-runner-context-flow.json": "fixtures/http-runner-context-vault",
     "nav-route-scroll-flow.json": "fixtures/notes-vault",
+    "http-graphql-completion-flow.json": "fixtures/http-graphql-completion-vault",
 }
 
 # flows whose expectations predate the current demo vault or harness behavior,
@@ -253,6 +263,7 @@ def main() -> int:
 ensure_fixture_assets()
 ensure_vault_move_target_clean()
 ensure_sse_server()
+ensure_graphql_mock_server()
 
 if __name__ == "__main__":
     sys.exit(main())

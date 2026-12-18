@@ -1,0 +1,58 @@
+version: 2
+counters:
+  folderId: 3
+  requestId: 4
+  environmentId: 2
+folders:
+- id: 1
+  name: E-commerce store
+  icon: null
+  parentId: null
+  isOpen: 1
+  orderIndex: 0
+  createdAt: 1797274866790
+  updatedAt: 1797274866790
+- id: 2
+  name: Marketing site
+  icon: null
+  parentId: null
+  isOpen: 1
+  orderIndex: 1
+  createdAt: 1797274866790
+  updatedAt: 1797274866790
+- id: 3
+  name: Internal admin
+  icon: null
+  parentId: null
+  isOpen: 1
+  orderIndex: 2
+  createdAt: 1797274866790
+  updatedAt: 1797274866790
+requests:
+- filePath: E-commerce store/Create product.md
+  id: 2
+- filePath: E-commerce store/Products list.md
+  id: 1
+- filePath: E-commerce store/Store events.md
+  id: 4
+- filePath: Marketing site/Campaign metrics.md
+  id: 3
+environments:
+- id: 1
+  secretStorageId: '1'
+  name: Demo API
+  variables:
+    baseUrl: https://api.masscode.io
+    wsBase: wss://echo.websocket.org
+  secretKeys: []
+  createdAt: 1797274869916
+  updatedAt: 1797274869916
+- id: 2
+  secretStorageId: '2'
+  name: Staging
+  variables:
+    baseUrl: https://staging.example.com
+  secretKeys: []
+  createdAt: 1797274869917
+  updatedAt: 1797274869917
+activeEnvironmentId: 2

@@ -158,7 +158,8 @@ use rune::{
 };
 use rune_highlights::{Highlighter, Lang};
 use rune_kit::{
-    InputEdit, InputTransform, Kit, Markdown, MarkdownStyle, Menu, MenubarState, native_menu_bar,
+    InputEdit, InputTransform, Kit, Markdown, MarkdownStyle, Menu, MenubarState, PopupList,
+    native_menu_bar,
 };
 use scripta_core::{
     ContentSortField, ContentSortOrder, FolderPatch, FragmentPatch, HttpAuth, HttpHistorySnapshot,
@@ -1657,6 +1658,7 @@ impl State {
             oauth_pkce_receiver: None,
             graphql_introspect_receiver: None,
             graphql_schema: None,
+            graphql_completion: None,
             graphql_schema_error: None,
             graphql_schema_open: false,
             graphql_schema_selected_type: None,
@@ -2625,6 +2627,50 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     if let Some(toasts) = toast_overlay(s, window_width, window_height) {
         overlays.push(toasts);
     }
+    // upstream codemirror-graphql completion popup: anchored to the editor caret,
+    // floating above the content while typing continues in the editor
+    if s.active_space == Space::Http {
+        if let Some(session) = &s.http.graphql_completion {
+            if let Some(caret) = cx.caret("http-graphql-query-editor") {
+                let items: Vec<rune_kit::PopupItem> = session
+                    .candidates
+                    .iter()
+                    .take(50)
+                    .map(|candidate| {
+                        rune_kit::PopupItem::new(
+                            format!("gc-{}", candidate.name),
+                            candidate.name.clone(),
+                        )
+                    })
+                    .collect();
+                let mut list = PopupList::<State>::new("graphql-completion", "http-graphql-query-editor")
+                    .open(true)
+                    .width(260.0)
+                    .max_height(240.0)
+                    .active(Some(session.selected.min(items.len().saturating_sub(1))))
+                    .items(items)
+                    .on_choose(|s: &mut State, id, tx: &mut Tx| {
+                        if let Some(name) = id.strip_prefix("gc-") {
+                            let name = name.to_string();
+                            if let Some(session) = s.http.graphql_completion.as_mut() {
+                                if let Some(index) =
+                                    session.candidates.iter().position(|c| c.name == name)
+                                {
+                                    session.selected = index;
+                                }
+                            }
+                            crate::http_actions::accept_graphql_completion(s, tx);
+                        }
+                    })
+                    .on_close(|s: &mut State| {
+                        s.http.graphql_completion = None;
+                    });
+                list = list.anchored_rect([caret[0], caret[1], caret[2], caret[3]], rune::Side::Bottom, rune::Align::Start, 2.0);
+                list.build(&KIT, &mut overlays);
+            }
+        }
+    }
+
     if let Some(request) = &s.popup_menu {
         let _ = Menu::from_popup_menu(
             "masscode-popup-menu",
