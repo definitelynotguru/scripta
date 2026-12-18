@@ -18,6 +18,8 @@ mod icons;
 mod languages;
 mod lorem_words;
 mod markdown_render;
+mod theme;
+use theme::{apply_community_theme, apply_community_theme_tracked, channel, mc_is_dark, rgb, scripta_config_dir, Mc, MC, APPLIED_COMMUNITY_THEME, EDITOR_TOKEN_OVERRIDE, HIGHLIGHT_GENERATION, MC_IS_DARK};
 use markdown_render::{drawing_image_pixels, embedded_note_image_for_source, folder_icon_el, internal_link_pill_spans, markdown_editor_span_styles, markdown_editor_spans, markdown_external_url_at, markdown_live_blocks, markdown_live_image_widget, markdown_live_line_active, markdown_live_mermaid_widget, markdown_live_preview_projection, markdown_live_table_widget, markdown_task_marker_at, percent_decode_path, write_notes_asset_png, MarkdownLiveBlock, MarkdownLiveBlockKind, REMOTE_IMAGE_WAKER};
 use markdown_render::emoji_catalog;
 mod mcp;
@@ -14036,217 +14038,6 @@ log: {log}"
     }
 }
 
-#[derive(Clone, Copy)]
-struct Mc {
-    app_bg: Color,
-    rail: Color,
-    sidebar: Color,
-    list: Color,
-    editor: Color,
-    border: Color,
-    hover: Color,
-    selected: Color,
-    text: Color,
-    text_strong: Color,
-    muted: Color,
-    faint: Color,
-    accent: Color,
-    success: Color,
-    danger: Color,
-}
-
-fn channel(v: u8) -> f32 {
-    let v = v as f32 / 255.0;
-    if v <= 0.04045 {
-        v / 12.92
-    } else {
-        ((v + 0.055) / 1.055).powf(2.4)
-    }
-}
-
-pub(crate) fn rgb(r: u8, g: u8, b: u8) -> Color {
-    Color {
-        r: channel(r),
-        g: channel(g),
-        b: channel(b),
-        a: 1.0,
-    }
-}
-
-// massCode's exact dark palette: upstream styles.css oklch tokens converted to
-// sRGB — background oklch(24.78%), foreground 75%, primary oklch(50% .19 260),
-// muted-foreground 60%, accent 32%, border 30%, destructive/success verbatim.
-static MC_DARK: LazyLock<Mc> = LazyLock::new(|| Mc {
-    app_bg: rgb(33, 33, 33),
-    rail: rgb(33, 33, 33),
-    sidebar: rgb(33, 33, 33),
-    list: rgb(38, 38, 38),
-    editor: rgb(33, 33, 33),
-    border: rgb(46, 46, 46),
-    hover: rgb(42, 42, 42),
-    selected: rgb(51, 51, 51),
-    text: rgb(174, 174, 174),
-    text_strong: rgb(238, 238, 238),
-    muted: rgb(128, 128, 128),
-    faint: rgb(105, 105, 105),
-    accent: rgb(17, 91, 205),
-    success: rgb(101, 226, 135),
-    danger: rgb(255, 100, 103),
-});
-
-// massCode's exact light palette: foreground oklch(20%), accent 92%,
-// border 90%, muted 97%, destructive/success verbatim oklch conversions.
-static MC_LIGHT: LazyLock<Mc> = LazyLock::new(|| Mc {
-    app_bg: rgb(255, 255, 255),
-    rail: rgb(255, 255, 255),
-    sidebar: rgb(255, 255, 255),
-    list: rgb(250, 250, 250),
-    editor: rgb(255, 255, 255),
-    border: rgb(222, 222, 222),
-    hover: rgb(242, 242, 242),
-    selected: rgb(228, 228, 228),
-    text: rgb(22, 22, 22),
-    text_strong: rgb(22, 22, 22),
-    muted: rgb(128, 128, 128),
-    faint: rgb(165, 165, 165),
-    accent: rgb(17, 91, 205),
-    success: rgb(64, 216, 114),
-    danger: rgb(231, 0, 11),
-});
-
-static MC_IS_DARK: AtomicBool = AtomicBool::new(true);
-
-fn mc_is_dark() -> bool {
-    MC_IS_DARK.load(Ordering::Relaxed)
-}
-
-struct McDispatch;
-
-/// A community theme overrides the built-in palette wholesale: the override
-/// palette is derived from the base matching the theme's type (light/dark)
-/// with the theme's CSS tokens mapped onto MC's fields, then leaked so the
-/// static dispatch can return plain references. Themes apply at most a handful
-/// of times per session, so the leak is bounded and trivial.
-static MC_OVERRIDE: std::sync::Mutex<Option<&'static Mc>> = std::sync::Mutex::new(None);
-static EDITOR_TOKEN_OVERRIDE: std::sync::Mutex<Option<std::collections::HashMap<String, Color>>> =
-    std::sync::Mutex::new(None);
-static HIGHLIGHT_GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
-fn scripta_config_dir() -> Option<PathBuf> {
-    std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .map(|home| home.join(".config/scripta"))
-}
-
-fn build_override_palette(
-    theme_type: &str,
-    colors: &std::collections::BTreeMap<String, String>,
-) -> Mc {
-    let base = if theme_type == "light" {
-        &*MC_LIGHT
-    } else {
-        &*MC_DARK
-    };
-    let mut palette = Mc {
-        app_bg: base.app_bg,
-        rail: base.rail,
-        sidebar: base.sidebar,
-        list: base.list,
-        editor: base.editor,
-        border: base.border,
-        hover: base.hover,
-        selected: base.selected,
-        text: base.text,
-        text_strong: base.text_strong,
-        muted: base.muted,
-        faint: base.faint,
-        accent: base.accent,
-        success: base.success,
-        danger: base.danger,
-    };
-    let color = |key: &str| -> Option<Color> {
-        colors
-            .get(key)
-            .and_then(|value| scripta_core::community_themes::css_color_to_rgba(value))
-            .map(|(r, g, b, _)| rgb(r, g, b))
-    };
-    if let Some(background) = color("background") {
-        palette.app_bg = background;
-        palette.rail = background;
-        palette.sidebar = background;
-        palette.editor = background;
-    }
-    if let Some(card) = color("card") {
-        palette.list = card;
-        palette.hover = card;
-    }
-    if let Some(popover) = color("popover") {
-        palette.selected = popover;
-    } else if let Some(card) = color("card") {
-        palette.selected = card;
-    }
-    if let Some(foreground) = color("foreground") {
-        palette.text = foreground;
-        palette.text_strong = foreground;
-    }
-    if let Some(muted) = color("mutedForeground").or_else(|| color("muted-foreground")) {
-        palette.muted = muted;
-        palette.faint = muted;
-    }
-    if let Some(primary) = color("primary") {
-        palette.accent = primary;
-    }
-    if let Some(border) = color("border") {
-        palette.border = border;
-    }
-    palette
-}
-
-static APPLIED_COMMUNITY_THEME: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
-fn apply_community_theme_tracked(id: Option<&str>) {
-    apply_community_theme(id);
-    *APPLIED_COMMUNITY_THEME.lock().unwrap() = id.map(str::to_string);
-}
-fn apply_community_theme(id: Option<&str>) {
-    let palette = id.and_then(|id| {
-        let dir = scripta_config_dir()?.join("themes");
-        let themes = scripta_core::community_themes::CommunityThemes::open(dir).ok()?;
-        let meta = themes.installed().into_iter().find(|meta| meta.id == id)?;
-        let colors = themes.colors(id)?;
-        if let Some(editor_colors) = themes.editor_colors(id) {
-            let parsed: std::collections::HashMap<String, Color> = editor_colors
-                .iter()
-                .filter_map(|(token, value)| {
-                    let key = token.strip_prefix("editor-")?;
-                    parse_hex_rgb(value).map(|color| (key.to_string(), color))
-                })
-                .collect();
-            *EDITOR_TOKEN_OVERRIDE.lock().unwrap() = (!parsed.is_empty()).then_some(parsed);
-        } else {
-            *EDITOR_TOKEN_OVERRIDE.lock().unwrap() = None;
-        }
-        Some(build_override_palette(&meta.theme_type, &colors))
-    });
-    if palette.is_none() {
-        *EDITOR_TOKEN_OVERRIDE.lock().unwrap() = None;
-    }
-    let leaked: Option<&'static Mc> = palette.map(|palette| &*Box::leak(Box::new(palette)));
-    *MC_OVERRIDE.lock().unwrap() = leaked;
-    HIGHLIGHT_GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-}
-
-impl std::ops::Deref for McDispatch {
-    type Target = Mc;
-
-    fn deref(&self) -> &Mc {
-        if let Some(override_palette) = *MC_OVERRIDE.lock().unwrap() {
-            return override_palette;
-        }
-        if mc_is_dark() { &MC_DARK } else { &MC_LIGHT }
-    }
-}
-
-pub(crate) static MC: McDispatch = McDispatch;
 
 fn resize_handle(key: &'static str, sidebar: bool) -> El {
     row()
@@ -31453,7 +31244,7 @@ fn community_themes_section(s: &State) -> El {
         .into()
 }
 
-fn parse_hex_rgb(value: &str) -> Option<Color> {
+pub(crate) fn parse_hex_rgb(value: &str) -> Option<Color> {
     let value = value.trim();
     if let Some((prefix, inner)) = value.to_lowercase().split_once('(') {
         let inner = inner.trim_end_matches(')');
