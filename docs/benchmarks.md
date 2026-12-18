@@ -74,21 +74,21 @@ Debug binary, 100-snippet vault created through the API itself.
 
 | operation | p50 | p95 |
 | --- | --- | --- |
-| REST list folders | 13.7 ms | 13.9 ms |
-| REST list snippets | 16.2 ms | 16.6 ms |
-| REST get snippet | 13.8 ms | 14.0 ms |
-| REST create snippet | 20.5 ms | 23.6 ms |
-| MCP list items | 26.1 ms | 28.2 ms |
-| MCP search vault | 2.7 ms | 2.7 ms |
+| REST list folders | 0.52 ms | 0.62 ms |
+| REST list snippets | 2.96 ms | 3.04 ms |
+| REST get snippet | 0.57 ms | 0.65 ms |
+| REST create snippet | 5.81 ms | 25.18 ms |
+| MCP list items | 6.20 ms | 6.62 ms |
+| MCP search vault | 3.09 ms | 3.18 ms |
 
-The flat 13-14 ms floor on every REST read is architectural, not load-dependent:
-each REST request reopens the vault from disk (`with_vault` in api.rs), paying a
-full directory scan plus parse per request. MCP search is fast because it runs
-against a different access path. The remedy is the planned shared vault service:
-one set of vault instances per process, shared by the desktop UI, REST, and MCP
-behind a serialized mutation coordinator, with external-change folding through
-the existing fingerprint watcher. That refactor is tracked as part of the
-architecture program; these numbers are its baseline.
+The pre-service baseline had a flat 13-14 ms floor on every REST read because
+each request reopened the vault from disk. The shared vault service removed
+that floor entirely: reads are now sub-millisecond to low-single-digit
+milliseconds, and writes pay only their own fsync cost. Snapshot publication
+is per-space: measured on the 1000-entry bench corpus, a snippet mutation
+rebuilds the vault snapshot (26 ms) but leaves notes (7 ms) and http (8 ms)
+snapshots untouched, where the process-wide epoch previously forced all
+three after every write.
 
 ## Regression tracking
 
