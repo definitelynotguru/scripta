@@ -2059,6 +2059,9 @@ pub(crate) fn notes_dashboard(s: &State) -> El {
                 .grow(1.0)
                 .min_h(0.0)
                 .scroll(ScrollSpec::default())
+                .on_scroll_offset(|pos: rune::ScrollPos| {
+                    crate::track_list_scroll("notes-dashboard-scroll", pos.offset[1]);
+                })
                 .child(content),
         )
 }
@@ -2139,6 +2142,9 @@ pub(crate) fn notes_graph_view(s: &State) -> El {
                 .grow(1.0)
                 .min_h(0.0)
                 .scroll(ScrollSpec::default())
+                .on_scroll_offset(|pos: rune::ScrollPos| {
+                    crate::track_list_scroll("notes-graph-scroll", pos.offset[1]);
+                })
                 .child(
                     row()
                         .key("notes-graph-center")

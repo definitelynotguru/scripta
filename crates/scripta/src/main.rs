@@ -317,7 +317,7 @@ thread_local! {
     static NAV_LIST_SCROLLS: RefCell<BTreeMap<&'static str, f32>> = RefCell::new(BTreeMap::new());
 }
 
-fn track_list_scroll(key: &'static str, y: f32) {
+pub(crate) fn track_list_scroll(key: &'static str, y: f32) {
     NAV_LIST_SCROLLS.with(|map| {
         map.borrow_mut().insert(key, y);
     });
@@ -331,6 +331,10 @@ fn nav_list_scroll_key(entry: &NavEntry) -> Option<&'static str> {
     match entry {
         NavEntry::Snippet(_) => Some("snippet-rows"),
         NavEntry::Note(_) => Some("note-rows"),
+        // upstream route scroll capture: the notes dashboard/graph subroutes
+        // restore their own viewport positions on history replay
+        NavEntry::NotesDashboard => Some("notes-dashboard-scroll"),
+        NavEntry::NotesGraph => Some("notes-graph-scroll"),
         _ => None,
     }
 }

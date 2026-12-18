@@ -1,0 +1,9 @@
+[
+  {"t":0.1,"type":"tap","key":"space-notes"},
+  {"t":0.45,"type":"tap","key":"notes-dashboard-open"},
+  {"t":1.0,"type":"wheel","key":"notes-dashboard-scroll","x":1200,"y":500,"dy":-400},
+  {"t":1.5,"type":"wheel","key":"notes-dashboard-scroll","x":1200,"y":500,"dy":-400},
+  {"t":2.1,"type":"tap","key":"notes-dashboard-recent-1"},
+  {"t":2.8,"type":"key","name":"[","cmd":true},
+  {"t":3.6,"type":"mark","name":"done"}
+]
