@@ -1329,6 +1329,7 @@ impl State {
             error: String::new(),
             },
             tools: ToolsUiState {
+                html_decode: false,
             selected: 0,
             input: TextEdit::new(""),
             secret_input: TextEdit::new(""),
@@ -2321,6 +2322,13 @@ const DEV_TOOLS: &[&str] = &[
     "JSON Generator",
     "Lorem Ipsum Generator",
     "JSON Diff",
+    "Text Diff",
+    "Cron Expression Parser",
+    "Timestamp Converter",
+    "JSON Formatter",
+    "JWT Decoder",
+    "RegEx Tester",
+    "HTML Entities",
 ];
 
 const DEV_TOOL_DESCRIPTIONS: &[&str] = &[
@@ -2343,6 +2351,13 @@ const DEV_TOOL_DESCRIPTIONS: &[&str] = &[
     "Generate placeholder text",
     "Generate random JSON data with various field types",
     "Compare and visualize differences between two JSON documents",
+    "Compare two plain text blocks side by side or inline",
+    "Explain cron expressions in plain English and preview upcoming runs",
+    "Convert Unix timestamps and ISO/date strings across Local, UTC, and relative time",
+    "Format, minify, sort keys, escape, or unescape JSON payloads",
+    "Decode JWT header, payload, signature, and timestamp claims locally",
+    "Test regular expressions with live match highlighting and capture groups",
+    "Encode or decode HTML character entities",
 ];
 fn view(s: &State, cx: &mut Cx<State>) -> El {
     sync_date_format_prefs(s);

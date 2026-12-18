@@ -1,9 +1,50 @@
 [
-  {"t":0.2,"type":"tap","key":"space-tools"},
-  {"t":0.5,"type":"tap","key":"tool-18"},
-  {"t":0.8,"type":"tap","key":"tool-input"},
-  {"t":1.0,"type":"paste","text":"{\"name\":\"scripta\",\"version\":1,\"tags\":[\"a\",\"b\",\"c\"],\"meta\":{\"author\":\"dev\",\"stable\":true}}"},
-  {"t":1.5,"type":"tap","key":"tool-secret-input"},
-  {"t":1.7,"type":"paste","text":"{\"name\":\"scripta\",\"version\":2,\"tags\":[\"a\",\"c\",\"d\"],\"meta\":{\"author\":\"dev\"},\"extra\":true}"},
-  {"t":2.6,"type":"mark","name":"done"}
+ {
+  "t": 0.2,
+  "type": "tap",
+  "key": "space-tools"
+ },
+ {
+  "t": 0.3,
+  "type": "move",
+  "x": 130,
+  "y": 400
+ },
+ {
+  "t": 0.4,
+  "type": "wheel",
+  "x": 130,
+  "y": 400,
+  "dy": -600
+ },
+ {
+  "t": 0.5,
+  "type": "tap",
+  "key": "tool-18"
+ },
+ {
+  "t": 0.8,
+  "type": "tap",
+  "key": "tool-input"
+ },
+ {
+  "t": 1.0,
+  "type": "paste",
+  "text": "{\"name\":\"scripta\",\"version\":1,\"tags\":[\"a\",\"b\",\"c\"],\"meta\":{\"author\":\"dev\",\"stable\":true}}"
+ },
+ {
+  "t": 1.5,
+  "type": "tap",
+  "key": "tool-secret-input"
+ },
+ {
+  "t": 1.7,
+  "type": "paste",
+  "text": "{\"name\":\"scripta\",\"version\":2,\"tags\":[\"a\",\"c\",\"d\"],\"meta\":{\"author\":\"dev\"},\"extra\":true}"
+ },
+ {
+  "t": 2.6,
+  "type": "mark",
+  "name": "done"
+ }
 ]

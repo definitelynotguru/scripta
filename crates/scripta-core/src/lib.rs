@@ -32,6 +32,7 @@ mod http_import;
 mod http_ws;
 mod i18n;
 mod internal_links;
+pub mod devtools_extra;
 pub mod json_canon;
 pub mod json_diff;
 pub mod json_generator;

@@ -546,14 +546,24 @@ fn json_generator_input_panel(s: &State) -> El {
 }
 
 pub(crate) fn tools_space(s: &State) -> El {
+    // upstream's exact section grouping and ordering (v6.5.0): display order is a
+    // permutation of the internal dispatch indices so flows/keys stay stable
+    const TOOL_DISPLAY_ORDER: &[usize] = &[
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 20, 21, 22, // converters
+        9, 10, 11, 12, 23, // cryptography / security
+        13, 14, 15, 24, 25, // web
+        16, 17, // generators
+        18, 19, // compare
+    ];
     let mut tool_rows = col().key("tool-rows").w_full().gap(1.0);
-    for (index, name) in DEV_TOOLS.iter().enumerate() {
-        let section = match index {
+    for (position, index) in TOOL_DISPLAY_ORDER.iter().copied().enumerate() {
+        let name = &DEV_TOOLS[index];
+        let section = match position {
             0 => Some("CONVERTERS"),
-            9 => Some("CRYPTOGRAPHY / SECURITY"),
-            13 => Some("WEB"),
-            16 => Some("GENERATORS"),
-            18 => Some("COMPARE"),
+            12 => Some("CRYPTOGRAPHY / SECURITY"),
+            17 => Some("WEB"),
+            22 => Some("GENERATORS"),
+            24 => Some("COMPARE"),
             _ => None,
         };
         if let Some(section) = section {
@@ -627,7 +637,7 @@ pub(crate) fn tools_space(s: &State) -> El {
                     .on_input_change(|s: &mut State, _: &mut Tx| s.run_tool()),
             )
             .into()
-    } else if s.tools.selected == 18 {
+    } else if matches!(s.tools.selected, 18 | 19 | 24) {
         col()
             .key("tool-diff-right-panel")
             .w_full()
@@ -640,13 +650,21 @@ pub(crate) fn tools_space(s: &State) -> El {
                     .h(24.0)
                     .px(10.0)
                     .center_y()
-                    .child(text("RIGHT JSON").font(type_::SECTION).color(MC.faint)),
+                    .child(text(match s.tools.selected {
+                        19 => "RIGHT TEXT",
+                        24 => "TEST TEXT",
+                        _ => "RIGHT JSON",
+                    }).font(type_::SECTION).color(MC.faint)),
             )
             .child(
                 text_input(&s.tools.secret_input, type_::BODY.mono())
                     .key("tool-secret-input")
-                    .label("Right JSON input")
-                    .placeholder("Enter right JSON", MC.faint)
+                    .label("Secondary input")
+                    .placeholder(match s.tools.selected {
+                        19 => "Enter right text",
+                        24 => "Enter text to test against",
+                        _ => "Enter right JSON",
+                    }, MC.faint)
                     .color(MC.text_strong)
                     .w_full()
                     .grow(1.0)
@@ -1000,17 +1018,19 @@ pub(crate) fn tools_space(s: &State) -> El {
                 } else {
                     col().key("lorem-options-empty").w(0.0).into()
                 })
-                .child(if matches!(s.tools.selected, 1 | 2 | 4 | 14) {
+                .child(if matches!(s.tools.selected, 1 | 2 | 4 | 14 | 25) {
                     let (encode_label, decode_label) = match s.tools.selected {
                         1 => ("Text → Unicode", "Unicode → Text"),
                         2 => ("Text → ASCII", "ASCII → Text"),
                         4 => ("Text → Base64", "Base64 → Text"),
+                        25 => ("Encode Entities", "Decode Entities"),
                         _ => ("URL Encode", "URL Decode"),
                     };
                     let decode = match s.tools.selected {
                         1 => s.tools.unicode_decode,
                         2 => s.tools.ascii_decode,
                         4 => s.tools.base64_decode,
+                        25 => s.tools.html_decode,
                         _ => s.tools.url_decode,
                     };
                     let mut mode_row = row()
@@ -1043,6 +1063,7 @@ pub(crate) fn tools_space(s: &State) -> El {
                                         1 => s.tools.unicode_decode = is_decode,
                                         2 => s.tools.ascii_decode = is_decode,
                                         4 => s.tools.base64_decode = is_decode,
+                                        25 => s.tools.html_decode = is_decode,
                                         _ => s.tools.url_decode = is_decode,
                                     }
                                     s.run_tool();

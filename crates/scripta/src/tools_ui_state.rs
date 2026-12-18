@@ -26,6 +26,7 @@ pub(crate) struct ToolsUiState {
     pub(crate) ascii_decode: bool,
     pub(crate) base64_decode: bool,
     pub(crate) url_decode: bool,
+    pub(crate) html_decode: bool,
     pub(crate) color_hex: TextEdit,
     pub(crate) color_rgb: TextEdit,
     pub(crate) color_hsl: TextEdit,

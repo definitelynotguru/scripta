@@ -152,6 +152,7 @@ impl State {
                     2 => self.tools.ascii_decode,
                     4 => self.tools.base64_decode,
                     14 => self.tools.url_decode,
+                    25 => self.tools.html_decode,
                     _ => false,
                 },
             )

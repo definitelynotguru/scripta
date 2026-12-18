@@ -1,8 +1,45 @@
 [
-  {"t":0.1,"type":"tap","key":"space-tools"},
-  {"t":0.4,"type":"tap","key":"tool-13"},
-  {"t":0.7,"type":"tap","key":"tool-input"},
-  {"t":0.9,"type":"paste","text":"https://example.com:8080/path?q=1#frag"},
-  {"t":1.4,"type":"tap","key":"tool-copy-origin"},
-  {"t":1.9,"type":"mark","name":"done"}
+ {
+  "t": 0.1,
+  "type": "tap",
+  "key": "space-tools"
+ },
+ {
+  "t": 0.2,
+  "type": "move",
+  "x": 130,
+  "y": 400
+ },
+ {
+  "t": 0.3,
+  "type": "wheel",
+  "x": 130,
+  "y": 400,
+  "dy": -600
+ },
+ {
+  "t": 0.4,
+  "type": "tap",
+  "key": "tool-13"
+ },
+ {
+  "t": 0.7,
+  "type": "tap",
+  "key": "tool-input"
+ },
+ {
+  "t": 0.9,
+  "type": "paste",
+  "text": "https://example.com:8080/path?q=1#frag"
+ },
+ {
+  "t": 1.4,
+  "type": "tap",
+  "key": "tool-copy-origin"
+ },
+ {
+  "t": 1.9,
+  "type": "mark",
+  "name": "done"
+ }
 ]

@@ -798,6 +798,204 @@ pub(crate) fn lorem_tool_output(count: usize, lorem_type: LoremType) -> String {
     }
 }
 
+
+fn text_diff_tool_output(left: &str, right: &str) -> String {
+    use scripta_core::devtools_extra::*;
+    let stats = compute_text_diff_stats(left, right, TextDiffOptions::default());
+    if !stats.has_changes {
+        return "No changes: the inputs are identical".to_string();
+    }
+    // inline line-level diff through LCS backtrace, +/- prefixed per massCode's inline mode
+    let a_lines: Vec<&str> = left.split('\n').collect();
+    let b_lines: Vec<&str> = right.split('\n').collect();
+    let (m, n) = (a_lines.len(), b_lines.len());
+    let mut table = vec![vec![0usize; n + 1]; m + 1];
+    for i in (0..m).rev() {
+        for j in (0..n).rev() {
+            table[i][j] = if a_lines[i] == b_lines[j] {
+                table[i + 1][j + 1] + 1
+            } else {
+                table[i + 1][j].max(table[i][j + 1])
+            };
+        }
+    }
+    let mut body = String::new();
+    let (mut i, mut j) = (0usize, 0usize);
+    while i < m && j < n {
+        if a_lines[i] == b_lines[j] {
+            body.push_str(&format!("  {}\n", a_lines[i]));
+            i += 1;
+            j += 1;
+        } else if table[i + 1][j] >= table[i][j + 1] {
+            body.push_str(&format!("- {}\n", a_lines[i]));
+            i += 1;
+        } else {
+            body.push_str(&format!("+ {}\n", b_lines[j]));
+            j += 1;
+        }
+    }
+    while i < m {
+        body.push_str(&format!("- {}\n", a_lines[i]));
+        i += 1;
+    }
+    while j < n {
+        body.push_str(&format!("+ {}\n", b_lines[j]));
+        j += 1;
+    }
+    format!(
+        "+{} added, -{} removed\n\n{}",
+        stats.added_lines,
+        stats.removed_lines,
+        body.trim_end()
+    )
+}
+
+fn cron_tool_output(input: &str) -> String {
+    use scripta_core::devtools_extra::*;
+    let CronParseResult::Ok(parsed) = parse_cron_expression(input) else {
+        let code = match parse_cron_expression(input) {
+            CronParseResult::Error(code) => code,
+            CronParseResult::Ok(_) => unreachable!(),
+        };
+        let label = match code {
+            CronErrorCode::InvalidFieldCount => "invalid field count: cron expressions have exactly 5 fields",
+            CronErrorCode::InvalidField => "invalid field",
+            CronErrorCode::InvalidStep => "invalid step",
+            CronErrorCode::InvalidRange => "invalid range",
+            CronErrorCode::OutOfBounds => "value out of bounds",
+        };
+        return format!("Cron error: {label}");
+    };
+    let description = describe_cron(&parsed);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0);
+    let runs = get_next_cron_runs(&parsed, 5, now);
+    let mut out = format!(
+        "{}\n\nMinute: {}\nHour: {}\nDay of month: {}\nMonth: {}\nDay of week: {}",
+        description.summary,
+        description.field_minute,
+        description.field_hour,
+        description.field_day_of_month,
+        description.field_month,
+        description.field_day_of_week,
+    );
+    if !runs.is_empty() {
+        out.push_str("\n\nNext runs:");
+        for run in runs {
+            let local: chrono::DateTime<chrono::Local> = chrono::DateTime::from_timestamp_millis(run).unwrap_or_default().into();
+            out.push_str(&format!("\n{}", local.format("%Y-%m-%d %H:%M:%S")));
+        }
+    }
+    out
+}
+
+fn timestamp_tool_output(input: &str) -> String {
+    use scripta_core::devtools_extra::*;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0);
+    match parse_timestamp_input(input, TimestampUnitMode::Auto, now) {
+        TimestampParseResult::Invalid => "Invalid timestamp or date string".to_string(),
+        TimestampParseResult::Ok(parsed) => format!(
+            "Detected: {}\n\nUnix seconds:\n{}\n\nUnix milliseconds:\n{}\n\nISO 8601 (UTC):\n{}\n\nLocal:\n{}\n\nUTC:\n{}\n\nRelative:\n{}",
+            parsed.detected, parsed.unix_seconds, parsed.unix_milliseconds, parsed.iso_utc, parsed.local, parsed.utc, parsed.relative,
+        ),
+    }
+}
+
+fn json_formatter_tool_output(input: &str) -> String {
+    use scripta_core::devtools_extra::*;
+    match format_json(input, &JsonFormatOptions { mode: JsonFormatMode::Pretty, indent: JsonIndent::Two, sort_keys: false }) {
+        JsonFormatResult::Ok(output) => output,
+        JsonFormatResult::InvalidJson => "Invalid JSON".to_string(),
+        JsonFormatResult::InvalidEscapedString => "Invalid escaped string".to_string(),
+    }
+}
+
+fn jwt_tool_output(input: &str) -> String {
+    use scripta_core::devtools_extra::*;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0);
+    match decode_jwt(input, now) {
+        JwtDecodeResult::InvalidFormat => "Invalid JWT format: expected three dot-separated segments".to_string(),
+        JwtDecodeResult::InvalidBase64 => "Invalid Base64URL encoding in header or payload".to_string(),
+        JwtDecodeResult::InvalidHeaderJson => "Invalid JSON in the JWT header".to_string(),
+        JwtDecodeResult::InvalidPayloadJson => "Invalid JSON in the JWT payload".to_string(),
+        JwtDecodeResult::Ok(decoded) => {
+            let mut out = format!(
+                "Status: {}\nAlgorithm: {}\nType: {}\n\nHeader:\n{}\n\nPayload:\n{}",
+                decoded.status,
+                decoded.algorithm.as_deref().unwrap_or("none"),
+                decoded.token_type.as_deref().unwrap_or("none"),
+                decoded.header_json,
+                decoded.payload_json,
+            );
+            if !decoded.timestamps.is_empty() {
+                out.push_str("\n\nTimestamps:");
+                for claim in &decoded.timestamps {
+                    out.push_str(&format!(
+                        "\n{}: {} ({}) — {}",
+                        claim.key, claim.unix as i64, claim.utc, claim.relative
+                    ));
+                }
+            }
+            out.push_str(&format!("\n\nSignature:\n{}", decoded.signature));
+            out
+        }
+    }
+}
+
+fn regex_tool_output(pattern: &str, text: &str) -> String {
+    use scripta_core::devtools_extra::*;
+    let result = evaluate_regex(pattern, "g", text);
+    if !result.error.is_empty() {
+        return format!("Regex error: {}", result.error);
+    }
+    if result.matches.is_empty() {
+        return "No matches".to_string();
+    }
+    let mut out = format!(
+        "{} match{}{}",
+        result.matches.len(),
+        if result.matches.len() == 1 { "" } else { "es" },
+        if result.truncated { " (truncated at 1000)" } else { "" },
+    );
+    for item in result.matches.iter().take(50) {
+        out.push_str(&format!(
+            "\n\n#{} [{}..{}]: {}",
+            item.index + 1,
+            item.start,
+            item.end,
+            item.value.replace('\n', "\\n")
+        ));
+        for (group_index, group) in item.groups.iter().enumerate() {
+            if let Some(group) = group {
+                out.push_str(&format!("\n  group {}: {}", group_index + 1, group));
+            }
+        }
+        for (name, value) in &item.named_groups {
+            if let Some(value) = value {
+                out.push_str(&format!("\n  {name}: {value}"));
+            }
+        }
+    }
+    out
+}
+
+fn html_entities_tool_output(input: &str, decode_mode: bool) -> String {
+    use scripta_core::devtools_extra::*;
+    if decode_mode {
+        decode_html_entities(input)
+    } else {
+        encode_html_entities(input, true)
+    }
+}
+
 pub(crate) fn transform_tool(tool: usize, input: &str, secret: &str, decode_mode: bool) -> String {
     use base64::Engine as _;
     match tool {
@@ -976,6 +1174,13 @@ pub(crate) fn transform_tool(tool: usize, input: &str, secret: &str, decode_mode
         16 => json_generator_tool_output(input),
         17 => lorem_tool_output(10, LoremType::Sentences),
         18 => json_diff_tool_output(input, secret),
+        19 => text_diff_tool_output(input, secret),
+        20 => cron_tool_output(input),
+        21 => timestamp_tool_output(input),
+        22 => json_formatter_tool_output(input),
+        23 => jwt_tool_output(input),
+        24 => regex_tool_output(input, secret),
+        25 => html_entities_tool_output(input, decode_mode),
         _ => String::new(),
     }
 }

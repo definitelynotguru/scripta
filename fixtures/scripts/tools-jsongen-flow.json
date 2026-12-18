@@ -1,6 +1,35 @@
 [
-  {"t":0.2,"type":"tap","key":"space-tools"},
-  {"t":0.5,"type":"tap","key":"tool-16"},
-  {"t":0.9,"type":"tap","key":"tool-generate"},
-  {"t":1.6,"type":"mark","name":"done"}
+ {
+  "t": 0.2,
+  "type": "tap",
+  "key": "space-tools"
+ },
+ {
+  "t": 0.3,
+  "type": "move",
+  "x": 130,
+  "y": 400
+ },
+ {
+  "t": 0.4,
+  "type": "wheel",
+  "x": 130,
+  "y": 400,
+  "dy": -600
+ },
+ {
+  "t": 0.5,
+  "type": "tap",
+  "key": "tool-16"
+ },
+ {
+  "t": 0.9,
+  "type": "tap",
+  "key": "tool-generate"
+ },
+ {
+  "t": 1.6,
+  "type": "mark",
+  "name": "done"
+ }
 ]
