@@ -70,7 +70,7 @@ impl State {
                 "note", note.id, &note.name, &text,
             ));
         }
-        for request in self.http_snap.requests() {
+        for request in self.http.snap.requests() {
             let text = format!(
                 "{} {} {}",
                 request.method,

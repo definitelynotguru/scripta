@@ -250,7 +250,7 @@ impl State {
             })
             .collect();
         let http: Vec<serde_json::Value> = self
-            .http_snap
+            .http.snap
             .requests()
             .iter()
             .map(|request| {

@@ -2204,7 +2204,7 @@ pub(crate) fn note_link_hover_content(s: &State, url: &str) -> Option<(String, S
         .strip_prefix("masscode-http:")
         .and_then(|id| id.parse::<Id>().ok())
     {
-        let request = s.http_snap.request(id)?;
+        let request = s.http.snap.request(id)?;
         let body = [
             format!("{} {}", request.method, request.url),
             request.description.trim().to_string(),

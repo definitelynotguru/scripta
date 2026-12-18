@@ -56,7 +56,7 @@ fn http_editor_tab_button(
             Color::TRANSPARENT
         })
         .hover(MC.hover)
-        .on_press(move |s: &mut State, _: &mut Tx| s.http_editor_tab = tab)
+        .on_press(move |s: &mut State, _: &mut Tx| s.http.editor_tab = tab)
         .child(text(label).font(type_::LABEL).color(if active {
             MC.text_strong
         } else {
@@ -101,7 +101,7 @@ fn http_response_tab_button(
             Color::TRANSPARENT
         })
         .hover(MC.hover)
-        .on_press(move |s: &mut State, _: &mut Tx| s.http_response_tab = tab)
+        .on_press(move |s: &mut State, _: &mut Tx| s.http.response_tab = tab)
         .child(text(label_string).font(type_::LABEL).color(if active {
             MC.text_strong
         } else {
@@ -141,7 +141,7 @@ fn http_response_section_button(
             Color::TRANSPARENT
         })
         .hover(MC.hover)
-        .on_press(move |s: &mut State, _: &mut Tx| s.http_response_section = section)
+        .on_press(move |s: &mut State, _: &mut Tx| s.http.response_section = section)
         .child(
             text(label)
                 .font(type_::LABEL)
@@ -151,19 +151,19 @@ fn http_response_section_button(
 
 fn http_response_result_counts(s: &State) -> (usize, usize, usize, usize) {
     let script_results = s
-        .http_script_results
+        .http.script_results
         .iter()
         .map(|(_, execution)| {
             usize::from(execution.error.is_none() && execution.tests.iter().all(|test| test.ok))
         })
         .sum::<usize>();
-    let runtime_total = s.http_script_results.len()
-        + s.http_runtime_evaluation
+    let runtime_total = s.http.script_results.len()
+        + s.http.runtime_evaluation
             .as_ref()
             .map(|evaluation| evaluation.extractions.len() + evaluation.assertions.len())
             .unwrap_or_default();
     let runtime_passed = script_results
-        + s.http_runtime_evaluation
+        + s.http.runtime_evaluation
             .as_ref()
             .map(|evaluation| {
                 evaluation
@@ -175,7 +175,7 @@ fn http_response_result_counts(s: &State) -> (usize, usize, usize, usize) {
             })
             .unwrap_or_default();
     let assertion_total = s
-        .http_script_results
+        .http.script_results
         .iter()
         .map(|(_, execution)| {
             if execution.error.is_some() {
@@ -185,17 +185,17 @@ fn http_response_result_counts(s: &State) -> (usize, usize, usize, usize) {
             }
         })
         .sum::<usize>()
-        + s.http_runtime_evaluation
+        + s.http.runtime_evaluation
             .as_ref()
             .map(|evaluation| evaluation.assertions.len())
             .unwrap_or_default();
     let assertion_passed = s
-        .http_script_results
+        .http.script_results
         .iter()
         .flat_map(|(_, execution)| execution.tests.iter())
         .filter(|test| test.ok)
         .count()
-        + s.http_runtime_evaluation
+        + s.http.runtime_evaluation
             .as_ref()
             .map(|evaluation| {
                 evaluation
@@ -219,7 +219,7 @@ fn http_response_tests_view(s: &State) -> El {
     // phase results, then grouped Assertions / Variable extraction sections.
     let mut script_passed = 0usize;
     let mut script_total = 0usize;
-    for (_, execution) in &s.http_script_results {
+    for (_, execution) in &s.http.script_results {
         if execution.error.is_some() {
             script_total += 1;
         } else {
@@ -231,7 +231,7 @@ fn http_response_tests_view(s: &State) -> El {
             }
         }
     }
-    let evaluation = s.http_runtime_evaluation.as_ref();
+    let evaluation = s.http.runtime_evaluation.as_ref();
     let assertions: &[scripta_core::HttpRuntimeResult] = evaluation
         .map(|evaluation| evaluation.assertions.as_slice())
         .unwrap_or(&[]);
@@ -292,7 +292,7 @@ fn http_response_tests_view(s: &State) -> El {
                     )),
             );
     }
-    for (phase_index, (phase, execution)) in s.http_script_results.iter().enumerate() {
+    for (phase_index, (phase, execution)) in s.http.script_results.iter().enumerate() {
         let mut card = col()
             .key(format!("http-response-script-{phase_index}"))
             .w_full()
@@ -465,8 +465,8 @@ fn http_response_body_view(s: &State, response: &HttpResponseSnapshot) -> El {
     } else {
         "text"
     };
-    let spans = syntax_spans(&s.http_response_body_edit.text, language);
-    let input = text_input(&s.http_response_body_edit, type_::BODY.mono().lh(20.0))
+    let spans = syntax_spans(&s.http.response_body_edit.text, language);
+    let input = text_input(&s.http.response_body_edit, type_::BODY.mono().lh(20.0))
         .key("http-response-body-viewer")
         .label("HTTP response body")
         .placeholder("", MC.faint)
@@ -494,7 +494,7 @@ fn http_response_body_view(s: &State, response: &HttpResponseSnapshot) -> El {
                 .line_number_color(MC.faint)
                 .gutter_divider(Color::TRANSPARENT),
         )
-        .on_edit(|s: &mut State| &mut s.http_response_body_edit);
+        .on_edit(|s: &mut State| &mut s.http.response_body_edit);
     http_wrapped_editor(input, s.preferences.preferences().http_wrap_lines).into()
 }
 
@@ -535,7 +535,7 @@ fn http_response_headers_view(response: &HttpResponseSnapshot) -> El {
 }
 
 fn http_rename_input(s: &State) -> El {
-    text_input(&s.http_rename_edit, type_::BODY)
+    text_input(&s.http.rename_edit, type_::BODY)
         .key("http-rename-input")
         .label("Rename")
         .single_line()
@@ -545,11 +545,11 @@ fn http_rename_input(s: &State) -> El {
         .px(4.0)
         .fill(MC.list)
         .radius(3.0)
-        .on_edit(|s: &mut State| &mut s.http_rename_edit)
+        .on_edit(|s: &mut State| &mut s.http.rename_edit)
         .on_submit(|s: &mut State, _: &mut Tx| s.submit_http_rename())
         .on_input_key(|s: &mut State, ev: &KeyEvent, _: &mut Tx| {
             if ev.key == Key::Escape {
-                s.http_rename_target = None;
+                s.http.rename_target = None;
                 true
             } else {
                 false
@@ -566,10 +566,10 @@ fn http_tree_active() -> Color {
 
 fn http_request_sidebar_row(s: &State, request: &HttpRequest, depth: f32) -> El {
     let id = request.id;
-    let selected = s.http_selected == Some(id);
+    let selected = s.http.selected == Some(id);
     let in_trash = request.is_deleted == 1;
     let is_favorite = request.is_favorites == 1;
-    let editing = s.http_rename_target == Some((false, id));
+    let editing = s.http.rename_target == Some((false, id));
     let row_el: El = row()
         .key(format!("http-request-{id}"))
         .role("listitem")
@@ -624,7 +624,7 @@ fn http_request_sidebar_row(s: &State, request: &HttpRequest, depth: f32) -> El 
                     Some("favorite") => s.toggle_http_favorite(id),
                     Some("reveal") => s.reveal_http_request_in_file_manager(id),
                     Some("copy-request") => {
-                        if let Some(request) = s.http_snap.request(id) {
+                        if let Some(request) = s.http.snap.request(id) {
                             let variables = s.active_http_preview_variables();
                             let url =
                                 scripta_core::interpolate_http_variables(&request.url, &variables);
@@ -724,7 +724,7 @@ fn http_request_sidebar_row(s: &State, request: &HttpRequest, depth: f32) -> El 
 
 fn http_folder_rows(s: &State, parent: Option<Id>, depth: f32) -> Vec<El> {
     let mut folders = s
-        .http_snap
+        .http.snap
         .folders()
         .iter()
         .filter(|folder| folder.parent_id == parent)
@@ -734,7 +734,7 @@ fn http_folder_rows(s: &State, parent: Option<Id>, depth: f32) -> Vec<El> {
     let mut rows = Vec::new();
     for folder in folders {
         let id = folder.id;
-        let selected = s.http_selected_folder == Some(id);
+        let selected = s.http.selected_folder == Some(id);
         let folder_icon_value = folder.icon.clone();
         rows.push(
             row()
@@ -841,7 +841,7 @@ fn http_folder_rows(s: &State, parent: Option<Id>, depth: f32) -> Vec<El> {
                     13.0,
                     MC.faint,
                 ))
-                .child(if s.http_rename_target == Some((true, id)) {
+                .child(if s.http.rename_target == Some((true, id)) {
                     http_rename_input(s).into()
                 } else {
                     text(folder.name.clone())
@@ -852,7 +852,7 @@ fn http_folder_rows(s: &State, parent: Option<Id>, depth: f32) -> Vec<El> {
                         .into()
                 }),
         );
-        if s.http_rename_target == Some((true, id)) {
+        if s.http.rename_target == Some((true, id)) {
             if let Some(message) = s.http_rename_validation() {
                 rows.push(
                     row()
@@ -872,7 +872,7 @@ fn http_folder_rows(s: &State, parent: Option<Id>, depth: f32) -> Vec<El> {
         }
         if folder.is_open == 1 {
             let mut requests = s
-                .http_snap
+                .http.snap
                 .requests()
                 .iter()
                 .filter(|request| {
@@ -882,8 +882,8 @@ fn http_folder_rows(s: &State, parent: Option<Id>, depth: f32) -> Vec<El> {
                 .collect::<Vec<_>>();
             requests.sort_by(|left, right| {
                 sort_pair_cmp(
-                    s.http_sort,
-                    s.http_order,
+                    s.http.sort,
+                    s.http.order,
                     left,
                     right,
                     |request| request.name.as_str(),
@@ -906,20 +906,20 @@ fn http_sidebar(s: &State) -> El {
         collection_rows = collection_rows.child(row_el);
     }
     let mut unfiled = s
-        .http_snap
+        .http.snap
         .requests()
         .iter()
         .filter(|request| {
             request.folder_id.is_none()
-                && s.http_selected_folder.is_none()
+                && s.http.selected_folder.is_none()
                 && s.http_request_matches(request)
         })
         .cloned()
         .collect::<Vec<_>>();
     unfiled.sort_by(|left, right| {
         sort_pair_cmp(
-            s.http_sort,
-            s.http_order,
+            s.http.sort,
+            s.http.order,
             left,
             right,
             |request| request.name.as_str(),
@@ -934,7 +934,7 @@ fn http_sidebar(s: &State) -> El {
     let mut environment_rows = col().key("http-environment-rows").w_full().gap(1.0);
     {
         // upstream always lists a "No environment" row above the environments
-        let active = s.http_snap.active_environment_id().is_none();
+        let active = s.http.snap.active_environment_id().is_none();
         environment_rows = environment_rows.child(
             row()
                 .key("http-environment-none")
@@ -969,7 +969,7 @@ fn http_sidebar(s: &State) -> El {
                 ),
         );
     }
-    if s.http_snap.environments().is_empty() {
+    if s.http.snap.environments().is_empty() {
         environment_rows = environment_rows.child(
             text("No environments yet")
                 .font(type_::LABEL)
@@ -978,9 +978,9 @@ fn http_sidebar(s: &State) -> El {
                 .h(20.0),
         );
     }
-    for environment in s.http_snap.environments() {
+    for environment in s.http.snap.environments() {
         let id = environment.id;
-        let active = s.http_snap.active_environment_id() == Some(id);
+        let active = s.http.snap.active_environment_id() == Some(id);
         environment_rows = environment_rows.child(
             row()
                 .key(format!("http-environment-{id}"))
@@ -1044,7 +1044,7 @@ fn http_sidebar(s: &State) -> El {
                 .gap(5.0)
                 .child(icon(&icons::SEARCH, 13.0).color(MC.faint))
                 .child(
-                    text_input(&s.http_query, type_::BODY)
+                    text_input(&s.http.query, type_::BODY)
                         .key("http-search")
                         .label("Search HTTP requests")
                         .placeholder("Search", MC.faint)
@@ -1053,17 +1053,17 @@ fn http_sidebar(s: &State) -> El {
                         .grow(1.0)
                         .h(27.0)
                         .fill(Color::TRANSPARENT)
-                        .on_edit(|s: &mut State| &mut s.http_query)
+                        .on_edit(|s: &mut State| &mut s.http.query)
                         .on_input_change(|s: &mut State, tx: &mut Tx| {
                             let deadline = tx.clock() + 0.2;
-                            s.http_search_deadline = Some(deadline);
+                            s.http.search_deadline = Some(deadline);
                             tx.wake_at(deadline);
                         }),
                 )
                 .child({
                     // upstream: the star in the search header toggles the
                     // favorites-only filter; it is a filter, not a library row
-                    let favorites_on = s.http_library_mode == LibraryMode::Favorites;
+                    let favorites_on = s.http.library_mode == LibraryMode::Favorites;
                     row()
                         .key("http-favorites-toggle")
                         .role("button")
@@ -1081,7 +1081,7 @@ fn http_sidebar(s: &State) -> El {
                         .hover(MC.hover)
                         .on_press(|s: &mut State, _: &mut Tx| {
                             s.select_http_library(
-                                if s.http_library_mode == LibraryMode::Favorites {
+                                if s.http.library_mode == LibraryMode::Favorites {
                                     LibraryMode::All
                                 } else {
                                     LibraryMode::Favorites
@@ -1116,7 +1116,7 @@ fn http_sidebar(s: &State) -> El {
                             tx.popup_menu(menu, rune::PointerPress { x, y: 30.0 }, |s: &mut State, picked, _: &mut Tx| {
                                 match picked.as_deref() {
                                     Some("new-collection") => {
-                                        let parent = s.http_selected_folder;
+                                        let parent = s.http.selected_folder;
                                         match s.svc_http(|v| v.create_folder(
                                             "New collection",
                                             parent,
@@ -1202,9 +1202,9 @@ fn http_sidebar(s: &State) -> El {
         .child({
             // upstream: trash is a collapsible section pinned to the sidebar bottom
             let mut trash_rows = col().key("http-trash-rows").w_full().gap(1.0);
-            if s.http_trash_open {
+            if s.http.trash_open {
                 let mut deleted = s
-                    .http_snap
+                    .http.snap
                     .requests()
                     .iter()
                     .filter(|request| request.is_deleted == 1)
@@ -1230,10 +1230,10 @@ fn http_sidebar(s: &State) -> El {
                         .px(8.0)
                         .center_y()
                         .on_press(|s: &mut State, _: &mut Tx| {
-                            s.http_trash_open = !s.http_trash_open;
+                            s.http.trash_open = !s.http.trash_open;
                         })
                         .child(
-                            text(if s.http_trash_open { "\u{25be}" } else { "\u{25b8}" })
+                            text(if s.http.trash_open { "\u{25be}" } else { "\u{25b8}" })
                                 .font(type_::LABEL)
                                 .color(MC.faint)
                                 .w(12.0),
@@ -1284,7 +1284,7 @@ fn http_auth_editor_panel(s: &State) -> El {
                         .hover(MC.selected)
                         .on_press(|s: &mut State, tx: &mut Tx| s.cycle_http_auth_kind(tx))
                         .child(
-                            text(s.http_auth_kind.clone())
+                            text(s.http.auth_kind.clone())
                                 .font(type_::LABEL)
                                 .color(MC.text),
                         ),
@@ -1295,7 +1295,7 @@ fn http_auth_editor_panel(s: &State) -> El {
                         .color(MC.faint),
                 ),
         );
-    match s.http_auth_kind.as_str() {
+    match s.http.auth_kind.as_str() {
         "bearer" => {
             panel = panel.child(
                 row()
@@ -1305,7 +1305,7 @@ fn http_auth_editor_panel(s: &State) -> El {
                     .gap(7.0)
                     .child(text("Token").font(type_::LABEL).color(MC.faint).w(70.0))
                     .child(
-                        text_input(&s.http_auth_token_edit, type_::BODY.mono())
+                        text_input(&s.http.auth_token_edit, type_::BODY.mono())
                             .key("http-auth-token")
                             .label("Bearer token")
                             .placeholder("token", MC.faint)
@@ -1315,7 +1315,7 @@ fn http_auth_editor_panel(s: &State) -> El {
                             .h(28.0)
                             .px(5.0)
                             .fill(MC.hover.alpha(0.35))
-                            .on_edit(|s: &mut State| &mut s.http_auth_token_edit)
+                            .on_edit(|s: &mut State| &mut s.http.auth_token_edit)
                             .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx)),
                     ),
             );
@@ -1330,7 +1330,7 @@ fn http_auth_editor_panel(s: &State) -> El {
                         .gap(7.0)
                         .child(text("Username").font(type_::LABEL).color(MC.faint).w(70.0))
                         .child(
-                            text_input(&s.http_auth_username_edit, type_::BODY.mono())
+                            text_input(&s.http.auth_username_edit, type_::BODY.mono())
                                 .key("http-auth-username")
                                 .label("Basic auth username")
                                 .single_line()
@@ -1339,7 +1339,7 @@ fn http_auth_editor_panel(s: &State) -> El {
                                 .h(28.0)
                                 .px(5.0)
                                 .fill(MC.hover.alpha(0.35))
-                                .on_edit(|s: &mut State| &mut s.http_auth_username_edit)
+                                .on_edit(|s: &mut State| &mut s.http.auth_username_edit)
                                 .on_input_change(|s: &mut State, tx: &mut Tx| {
                                     s.mark_http_dirty(tx)
                                 }),
@@ -1353,7 +1353,7 @@ fn http_auth_editor_panel(s: &State) -> El {
                         .gap(7.0)
                         .child(text("Password").font(type_::LABEL).color(MC.faint).w(70.0))
                         .child(
-                            text_input(&s.http_auth_password_edit, type_::BODY.mono())
+                            text_input(&s.http.auth_password_edit, type_::BODY.mono())
                                 .key("http-auth-password")
                                 .label("Basic auth password")
                                 .single_line()
@@ -1362,7 +1362,7 @@ fn http_auth_editor_panel(s: &State) -> El {
                                 .h(28.0)
                                 .px(5.0)
                                 .fill(MC.hover.alpha(0.35))
-                                .on_edit(|s: &mut State| &mut s.http_auth_password_edit)
+                                .on_edit(|s: &mut State| &mut s.http.auth_password_edit)
                                 .on_input_change(|s: &mut State, tx: &mut Tx| {
                                     s.mark_http_dirty(tx)
                                 }),
@@ -1379,7 +1379,7 @@ fn http_auth_editor_panel(s: &State) -> El {
                         .gap(7.0)
                         .child(text("Key").font(type_::LABEL).color(MC.faint).w(70.0))
                         .child(
-                            text_input(&s.http_auth_key_edit, type_::BODY.mono())
+                            text_input(&s.http.auth_key_edit, type_::BODY.mono())
                                 .key("http-auth-key")
                                 .label("API key name")
                                 .single_line()
@@ -1388,13 +1388,13 @@ fn http_auth_editor_panel(s: &State) -> El {
                                 .h(28.0)
                                 .px(5.0)
                                 .fill(MC.hover.alpha(0.35))
-                                .on_edit(|s: &mut State| &mut s.http_auth_key_edit)
+                                .on_edit(|s: &mut State| &mut s.http.auth_key_edit)
                                 .on_input_change(|s: &mut State, tx: &mut Tx| {
                                     s.mark_http_dirty(tx)
                                 }),
                         )
                         .child(
-                            text_input(&s.http_auth_value_edit, type_::BODY.mono())
+                            text_input(&s.http.auth_value_edit, type_::BODY.mono())
                                 .key("http-auth-value")
                                 .label("API key value")
                                 .single_line()
@@ -1403,7 +1403,7 @@ fn http_auth_editor_panel(s: &State) -> El {
                                 .h(28.0)
                                 .px(5.0)
                                 .fill(MC.hover.alpha(0.35))
-                                .on_edit(|s: &mut State| &mut s.http_auth_value_edit)
+                                .on_edit(|s: &mut State| &mut s.http.auth_value_edit)
                                 .on_input_change(|s: &mut State, tx: &mut Tx| {
                                     s.mark_http_dirty(tx)
                                 }),
@@ -1425,7 +1425,7 @@ fn http_auth_editor_panel(s: &State) -> El {
                         .on_press(|s: &mut State, tx: &mut Tx| s.toggle_http_auth_location(tx))
                         .child(text("in").font(type_::LABEL).color(MC.faint))
                         .child(
-                            text(if s.http_auth_location_query {
+                            text(if s.http.auth_location_query {
                                 "query"
                             } else {
                                 "header"
@@ -1456,26 +1456,26 @@ fn http_editable_key_value_rows(s: &State, kind: HttpTableKind) -> El {
 fn http_editable_key_value_rows_height(s: &State, kind: HttpTableKind, height: f32) -> El {
     let (key_edits, value_edits, enabled, description_edits, prefix, empty_label) = match kind {
         HttpTableKind::Params => (
-            &s.http_param_key_edits,
-            &s.http_param_value_edits,
-            &s.http_param_enabled,
-            &s.http_param_description_edits,
+            &s.http.param_key_edits,
+            &s.http.param_value_edits,
+            &s.http.param_enabled,
+            &s.http.param_description_edits,
             "http-param-edit",
             "Add row",
         ),
         HttpTableKind::Headers => (
-            &s.http_header_key_edits,
-            &s.http_header_value_edits,
-            &s.http_header_enabled,
-            &s.http_header_description_edits,
+            &s.http.header_key_edits,
+            &s.http.header_value_edits,
+            &s.http.header_enabled,
+            &s.http.header_description_edits,
             "http-header-edit",
             "Add row",
         ),
         HttpTableKind::FormData => (
-            &s.http_form_key_edits,
-            &s.http_form_value_edits,
-            &s.http_form_enabled,
-            &s.http_form_description_edits,
+            &s.http.form_key_edits,
+            &s.http.form_value_edits,
+            &s.http.form_enabled,
+            &s.http.form_description_edits,
             "http-form-edit",
             "Add row",
         ),
@@ -1501,7 +1501,7 @@ fn http_editable_key_value_rows_height(s: &State, kind: HttpTableKind, height: f
                     .hover(MC.hover)
                     .on_press(move |s: &mut State, tx: &mut Tx| s.toggle_http_bulk_edit(kind, tx))
                     .child(
-                        text(if s.http_bulk_edit_kind == Some(kind) {
+                        text(if s.http.bulk_edit_kind == Some(kind) {
                             "Done editing"
                         } else {
                             "Bulk Edit"
@@ -1511,10 +1511,10 @@ fn http_editable_key_value_rows_height(s: &State, kind: HttpTableKind, height: f
                     ),
             ),
     );
-    if s.http_bulk_edit_kind == Some(kind) {
+    if s.http.bulk_edit_kind == Some(kind) {
         return panel
             .child(
-                text_input(&s.http_bulk_edit, type_::BODY.mono().lh(18.0))
+                text_input(&s.http.bulk_edit, type_::BODY.mono().lh(18.0))
                     .key(format!("{prefix}-bulk-editor"))
                     .label("Bulk edit entries")
                     .placeholder("key:value per line, // disables a row", MC.faint)
@@ -1526,7 +1526,7 @@ fn http_editable_key_value_rows_height(s: &State, kind: HttpTableKind, height: f
                     .py(6.0)
                     .fill(MC.editor)
                     .return_inserts_newline(true)
-                    .on_edit(|s: &mut State| &mut s.http_bulk_edit),
+                    .on_edit(|s: &mut State| &mut s.http.bulk_edit),
             )
             .into();
     }
@@ -1614,11 +1614,11 @@ fn http_editable_key_value_rows_height(s: &State, kind: HttpTableKind, height: f
                         .fill(Color::TRANSPARENT)
                         .on_edit(move |s: &mut State| {
                             let edits = match kind {
-                                HttpTableKind::Params => &mut s.http_param_key_edits,
-                                HttpTableKind::Headers => &mut s.http_header_key_edits,
-                                HttpTableKind::FormData => &mut s.http_form_key_edits,
+                                HttpTableKind::Params => &mut s.http.param_key_edits,
+                                HttpTableKind::Headers => &mut s.http.header_key_edits,
+                                HttpTableKind::FormData => &mut s.http.form_key_edits,
                             };
-                            edits.get_mut(index).unwrap_or(&mut s.http_editor_scratch)
+                            edits.get_mut(index).unwrap_or(&mut s.http.editor_scratch)
                         })
                         .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx)),
                 )
@@ -1635,11 +1635,11 @@ fn http_editable_key_value_rows_height(s: &State, kind: HttpTableKind, height: f
                         .fill(Color::TRANSPARENT)
                         .on_edit(move |s: &mut State| {
                             let edits = match kind {
-                                HttpTableKind::Params => &mut s.http_param_value_edits,
-                                HttpTableKind::Headers => &mut s.http_header_value_edits,
-                                HttpTableKind::FormData => &mut s.http_form_value_edits,
+                                HttpTableKind::Params => &mut s.http.param_value_edits,
+                                HttpTableKind::Headers => &mut s.http.header_value_edits,
+                                HttpTableKind::FormData => &mut s.http.form_value_edits,
                             };
-                            edits.get_mut(index).unwrap_or(&mut s.http_editor_scratch)
+                            edits.get_mut(index).unwrap_or(&mut s.http.editor_scratch)
                         })
                         .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx)),
                 )
@@ -1656,11 +1656,11 @@ fn http_editable_key_value_rows_height(s: &State, kind: HttpTableKind, height: f
                         .fill(Color::TRANSPARENT)
                         .on_edit(move |s: &mut State| {
                             let edits = match kind {
-                                HttpTableKind::Params => &mut s.http_param_description_edits,
-                                HttpTableKind::Headers => &mut s.http_header_description_edits,
-                                HttpTableKind::FormData => &mut s.http_form_description_edits,
+                                HttpTableKind::Params => &mut s.http.param_description_edits,
+                                HttpTableKind::Headers => &mut s.http.header_description_edits,
+                                HttpTableKind::FormData => &mut s.http.form_description_edits,
                             };
-                            edits.get_mut(index).unwrap_or(&mut s.http_editor_scratch)
+                            edits.get_mut(index).unwrap_or(&mut s.http.editor_scratch)
                         })
                         .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx)),
                 )
@@ -1680,7 +1680,7 @@ fn http_editable_key_value_rows_height(s: &State, kind: HttpTableKind, height: f
                             s.toggle_http_form_file(index, tx)
                         })
                         .child(
-                            text(if s.http_form_file.get(index).copied().unwrap_or(false) {
+                            text(if s.http.form_file.get(index).copied().unwrap_or(false) {
                                 "file"
                             } else {
                                 "text"
@@ -1748,9 +1748,9 @@ fn http_operator_needs_expected(operator: &str) -> bool {
 
 fn http_extraction_editor_rows(s: &State) -> El {
     let mut rows = col().key("http-extraction-editor-rows").w_full().gap(3.0);
-    for index in 0..s.http_extraction_name_edits.len() {
+    for index in 0..s.http.extraction_name_edits.len() {
         let source = s
-            .http_extraction_source
+            .http.extraction_source
             .get(index)
             .cloned()
             .unwrap_or_else(|| "json".into());
@@ -1767,7 +1767,7 @@ fn http_extraction_editor_rows(s: &State) -> El {
                     Color::TRANSPARENT
                 })
                 .child(
-                    text_input(&s.http_extraction_name_edits[index], type_::BODY.mono())
+                    text_input(&s.http.extraction_name_edits[index], type_::BODY.mono())
                         .key(format!("http-extraction-name-{index}"))
                         .label("Extraction variable name")
                         .placeholder("variableName", MC.faint)
@@ -1778,9 +1778,9 @@ fn http_extraction_editor_rows(s: &State) -> El {
                         .px(4.0)
                         .fill(Color::TRANSPARENT)
                         .on_edit(move |s: &mut State| {
-                            s.http_extraction_name_edits
+                            s.http.extraction_name_edits
                                 .get_mut(index)
-                                .unwrap_or(&mut s.http_editor_scratch)
+                                .unwrap_or(&mut s.http.editor_scratch)
                         })
                         .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx)),
                 )
@@ -1802,7 +1802,7 @@ fn http_extraction_editor_rows(s: &State) -> El {
                         .child(text(source).font(type_::LABEL).color(MC.text)),
                 )
                 .child(
-                    text_input(&s.http_extraction_path_edits[index], type_::BODY.mono())
+                    text_input(&s.http.extraction_path_edits[index], type_::BODY.mono())
                         .key(format!("http-extraction-path-{index}"))
                         .label("Extraction path")
                         .placeholder("/json/pointer or x-header", MC.faint)
@@ -1813,9 +1813,9 @@ fn http_extraction_editor_rows(s: &State) -> El {
                         .px(4.0)
                         .fill(Color::TRANSPARENT)
                         .on_edit(move |s: &mut State| {
-                            s.http_extraction_path_edits
+                            s.http.extraction_path_edits
                                 .get_mut(index)
-                                .unwrap_or(&mut s.http_editor_scratch)
+                                .unwrap_or(&mut s.http.editor_scratch)
                         })
                         .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx)),
                 )
@@ -1855,14 +1855,14 @@ fn http_extraction_editor_rows(s: &State) -> El {
 
 fn http_assertion_editor_rows(s: &State) -> El {
     let mut rows = col().key("http-assertion-editor-rows").w_full().gap(4.0);
-    for index in 0..s.http_assertion_name_edits.len() {
+    for index in 0..s.http.assertion_name_edits.len() {
         let source = s
-            .http_assertion_source
+            .http.assertion_source
             .get(index)
             .cloned()
             .unwrap_or_else(|| "status".into());
         let operator = s
-            .http_assertion_operator
+            .http.assertion_operator
             .get(index)
             .cloned()
             .unwrap_or_else(|| "eq".into());
@@ -1884,7 +1884,7 @@ fn http_assertion_editor_rows(s: &State) -> El {
                         .center_y()
                         .gap(4.0)
                         .child(
-                            text_input(&s.http_assertion_name_edits[index], type_::BODY.mono())
+                            text_input(&s.http.assertion_name_edits[index], type_::BODY.mono())
                                 .key(format!("http-assertion-name-{index}"))
                                 .label("Assertion name")
                                 .placeholder("assertion name", MC.faint)
@@ -1895,9 +1895,9 @@ fn http_assertion_editor_rows(s: &State) -> El {
                                 .px(4.0)
                                 .fill(Color::TRANSPARENT)
                                 .on_edit(move |s: &mut State| {
-                                    s.http_assertion_name_edits
+                                    s.http.assertion_name_edits
                                         .get_mut(index)
-                                        .unwrap_or(&mut s.http_editor_scratch)
+                                        .unwrap_or(&mut s.http.editor_scratch)
                                 })
                                 .on_input_change(|s: &mut State, tx: &mut Tx| {
                                     s.mark_http_dirty(tx)
@@ -1943,7 +1943,7 @@ fn http_assertion_editor_rows(s: &State) -> El {
                                 .child(text(source.clone()).font(type_::LABEL).color(MC.text)),
                         )
                         .child(if needs_path {
-                            text_input(&s.http_assertion_path_edits[index], type_::BODY.mono())
+                            text_input(&s.http.assertion_path_edits[index], type_::BODY.mono())
                                 .key(format!("http-assertion-path-{index}"))
                                 .label("Assertion path")
                                 .placeholder("/pointer or x-header", MC.faint)
@@ -1954,9 +1954,9 @@ fn http_assertion_editor_rows(s: &State) -> El {
                                 .px(4.0)
                                 .fill(Color::TRANSPARENT)
                                 .on_edit(move |s: &mut State| {
-                                    s.http_assertion_path_edits
+                                    s.http.assertion_path_edits
                                         .get_mut(index)
-                                        .unwrap_or(&mut s.http_editor_scratch)
+                                        .unwrap_or(&mut s.http.editor_scratch)
                                 })
                                 .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx))
                         } else {
@@ -1983,7 +1983,7 @@ fn http_assertion_editor_rows(s: &State) -> El {
                                 .child(text(operator.clone()).font(type_::LABEL).color(MC.text)),
                         )
                         .child(if needs_expected {
-                            text_input(&s.http_assertion_expected_edits[index], type_::BODY.mono())
+                            text_input(&s.http.assertion_expected_edits[index], type_::BODY.mono())
                                 .key(format!("http-assertion-expected-{index}"))
                                 .label("Assertion expected JSON value")
                                 .placeholder(r#"200, "ok", true, [200, 201]"#, MC.faint)
@@ -1994,9 +1994,9 @@ fn http_assertion_editor_rows(s: &State) -> El {
                                 .px(4.0)
                                 .fill(Color::TRANSPARENT)
                                 .on_edit(move |s: &mut State| {
-                                    s.http_assertion_expected_edits
+                                    s.http.assertion_expected_edits
                                         .get_mut(index)
-                                        .unwrap_or(&mut s.http_editor_scratch)
+                                        .unwrap_or(&mut s.http.editor_scratch)
                                 })
                                 .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx))
                         } else {
@@ -2026,14 +2026,14 @@ fn http_assertion_editor_rows(s: &State) -> El {
 }
 
 fn http_websocket_panel(s: &State) -> El {
-    let state_color = match s.http_ws_state.as_str() {
+    let state_color = match s.http.ws_state.as_str() {
         "open" => rgb(78, 178, 112),
         "connecting" | "closing" => rgb(225, 164, 54),
         "error" => rgb(215, 91, 91),
         _ => MC.faint,
     };
     let mut rows = col().key("http-ws-message-rows").w_full().gap(2.0);
-    if s.http_ws_messages.is_empty() {
+    if s.http.ws_messages.is_empty() {
         rows = rows.child(
             row()
                 .key("http-ws-empty")
@@ -2047,7 +2047,7 @@ fn http_websocket_panel(s: &State) -> El {
                 ),
         );
     }
-    for (index, message) in s.http_ws_messages.iter().enumerate() {
+    for (index, message) in s.http.ws_messages.iter().enumerate() {
         let time = chrono::Local
             .timestamp_millis_opt(message.time_ms as i64)
             .single()
@@ -2137,22 +2137,22 @@ fn http_websocket_panel(s: &State) -> El {
                 .fill(MC.list)
                 .child(text("●").font(type_::LABEL).color(state_color))
                 .child(
-                    text(match s.http_ws_close_code {
-                        Some(code) => format!("{} · {code}", s.http_ws_state),
-                        None => s.http_ws_state.clone(),
+                    text(match s.http.ws_close_code {
+                        Some(code) => format!("{} · {code}", s.http.ws_state),
+                        None => s.http.ws_state.clone(),
                     })
                     .font(type_::LABEL)
                     .color(MC.text)
                     .grow(1.0),
                 )
                 .child(
-                    text(s.http_ws_error.clone().unwrap_or_default())
+                    text(s.http.ws_error.clone().unwrap_or_default())
                         .font(type_::LABEL)
                         .color(rgb(215, 91, 91))
                         .truncate(),
                 )
-                .child(if s.http_ws_dropped > 0 {
-                    text(format!("{} dropped", s.http_ws_dropped))
+                .child(if s.http.ws_dropped > 0 {
+                    text(format!("{} dropped", s.http.ws_dropped))
                         .font(type_::LABEL)
                         .color(MC.faint)
                 } else {
@@ -2272,7 +2272,7 @@ fn http_detail(s: &State) -> El {
                 .child(icon(&icons::CHEVRON_DOWN, 10.0).color(http_method_color(&http_method_label(&request)))),
         )
         .child(
-            text_input(&s.http_url_edit, type_::BODY.mono())
+            text_input(&s.http.url_edit, type_::BODY.mono())
                 .key("http-url-editor")
                 .label("Request URL")
                 .placeholder("https://api.example.com", MC.faint)
@@ -2283,7 +2283,7 @@ fn http_detail(s: &State) -> El {
                 .h(32.0)
                 .px(7.0)
                 .fill(MC.hover.alpha(0.35))
-                .on_edit(|s: &mut State| &mut s.http_url_edit)
+                .on_edit(|s: &mut State| &mut s.http.url_edit)
                 .on_input_paste(|s: &mut State, content, tx| s.paste_curl_into_request(content, tx))
                 .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx)),
         )
@@ -2292,7 +2292,7 @@ fn http_detail(s: &State) -> El {
                 .key("http-send")
                 .role("button")
                 .label(if is_websocket {
-                    if matches!(s.http_ws_state.as_str(), "connecting" | "open") {
+                    if matches!(s.http.ws_state.as_str(), "connecting" | "open") {
                         "Disconnect WebSocket"
                     } else {
                         "Connect WebSocket"
@@ -2311,7 +2311,7 @@ fn http_detail(s: &State) -> El {
                     // no accent button, no label
                     if is_websocket {
                         s.toggle_http_websocket();
-                    } else if s.http_response_receiver.is_some() {
+                    } else if s.http.response_receiver.is_some() {
                         s.cancel_http_request();
                     } else {
                         s.send_http_request();
@@ -2342,28 +2342,28 @@ fn http_detail(s: &State) -> El {
         .child(small_icon_button(
             "http-inspector-toggle".into(),
             &icons::BRACES,
-            if s.http_inspector_open {
+            if s.http.inspector_open {
                 "Close variables inspector"
             } else {
                 "Open variables inspector"
             },
             |s: &mut State, _: &mut Tx| {
-                s.http_inspector_open = !s.http_inspector_open;
+                s.http.inspector_open = !s.http.inspector_open;
             },
         ));
 
     let param_count = s
-        .http_param_key_edits
+        .http.param_key_edits
         .iter()
         .filter(|edit| !edit.text.trim().is_empty())
         .count();
     let header_count = s
-        .http_header_key_edits
+        .http.header_key_edits
         .iter()
         .filter(|edit| !edit.text.trim().is_empty())
         .count();
     let assertion_count = s
-        .http_assertion_name_edits
+        .http.assertion_name_edits
         .iter()
         .filter(|edit| !edit.text.trim().is_empty())
         .count();
@@ -2378,7 +2378,7 @@ fn http_detail(s: &State) -> El {
             "http-tab-message",
             "Message",
             HttpEditorTab::Message,
-            s.http_editor_tab == HttpEditorTab::Message,
+            s.http.editor_tab == HttpEditorTab::Message,
             0,
         ));
     }
@@ -2387,14 +2387,14 @@ fn http_detail(s: &State) -> El {
             "http-tab-params",
             "Params",
             HttpEditorTab::Params,
-            s.http_editor_tab == HttpEditorTab::Params,
+            s.http.editor_tab == HttpEditorTab::Params,
             param_count,
         ))
         .child(http_editor_tab_button(
             "http-tab-headers",
             "Headers",
             HttpEditorTab::Headers,
-            s.http_editor_tab == HttpEditorTab::Headers,
+            s.http.editor_tab == HttpEditorTab::Headers,
             header_count,
         ));
     if !is_websocket {
@@ -2402,7 +2402,7 @@ fn http_detail(s: &State) -> El {
             "http-tab-body",
             "Body",
             HttpEditorTab::Body,
-            s.http_editor_tab == HttpEditorTab::Body,
+            s.http.editor_tab == HttpEditorTab::Body,
             0,
         ));
     }
@@ -2410,7 +2410,7 @@ fn http_detail(s: &State) -> El {
         "http-tab-auth",
         "Auth",
         HttpEditorTab::Auth,
-        s.http_editor_tab == HttpEditorTab::Auth,
+        s.http.editor_tab == HttpEditorTab::Auth,
         0,
     ));
     if !is_websocket {
@@ -2419,21 +2419,21 @@ fn http_detail(s: &State) -> El {
                 "http-tab-variables",
                 "Variables",
                 HttpEditorTab::Variables,
-                s.http_editor_tab == HttpEditorTab::Variables,
+                s.http.editor_tab == HttpEditorTab::Variables,
                 0,
             ))
             .child(http_editor_tab_button(
                 "http-tab-scripts",
                 "Scripts",
                 HttpEditorTab::Scripts,
-                s.http_editor_tab == HttpEditorTab::Scripts,
+                s.http.editor_tab == HttpEditorTab::Scripts,
                 0,
             ))
             .child(http_editor_tab_button(
                 "http-tab-assertions",
                 "Assertions",
                 HttpEditorTab::Assertions,
-                s.http_editor_tab == HttpEditorTab::Assertions,
+                s.http.editor_tab == HttpEditorTab::Assertions,
                 assertion_count,
             ));
     }
@@ -2441,7 +2441,7 @@ fn http_detail(s: &State) -> El {
         "http-tab-description",
         "Description",
         HttpEditorTab::Description,
-        s.http_editor_tab == HttpEditorTab::Description,
+        s.http.editor_tab == HttpEditorTab::Description,
         0,
     ));
     if !is_websocket {
@@ -2449,12 +2449,12 @@ fn http_detail(s: &State) -> El {
             "http-tab-settings",
             "Settings",
             HttpEditorTab::Settings,
-            s.http_editor_tab == HttpEditorTab::Settings,
+            s.http.editor_tab == HttpEditorTab::Settings,
             0,
         ));
     }
 
-    let editor_content: El = match s.http_editor_tab {
+    let editor_content: El = match s.http.editor_tab {
         HttpEditorTab::Message => col()
             .key("http-ws-message-panel")
             .w_full()
@@ -2472,7 +2472,7 @@ fn http_detail(s: &State) -> El {
                     ),
             )
             .child(
-                text_input(&s.http_body_edit, type_::BODY.mono().lh(18.0))
+                text_input(&s.http.body_edit, type_::BODY.mono().lh(18.0))
                     .key("http-ws-message-editor")
                     .label("WebSocket message")
                     .placeholder("Message", MC.faint)
@@ -2484,7 +2484,7 @@ fn http_detail(s: &State) -> El {
                     .py(8.0)
                     .fill(MC.editor)
                     .return_inserts_newline(true)
-                    .on_edit(|s: &mut State| &mut s.http_body_edit)
+                    .on_edit(|s: &mut State| &mut s.http.body_edit)
                     .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx)),
             )
             .child(
@@ -2538,13 +2538,13 @@ fn http_detail(s: &State) -> El {
                             .hover(MC.selected)
                             .on_press(|s: &mut State, tx: &mut Tx| s.cycle_http_body_type(tx))
                             .child(
-                                text(s.http_body_type.clone())
+                                text(s.http.body_type.clone())
                                     .font(type_::LABEL)
                                     .color(MC.text),
                             ),
                     )
                     .child(
-                        text(match s.http_body_type.as_str() {
+                        text(match s.http.body_type.as_str() {
                             "binary" => "Path to a binary file",
                             "graphql" => "GraphQL query, operation, and variables editors",
                             "form-urlencoded" | "multipart" => {
@@ -2557,11 +2557,11 @@ fn http_detail(s: &State) -> El {
                     ),
             )
             .child(
-                if matches!(s.http_body_type.as_str(), "form-urlencoded" | "multipart") {
+                if matches!(s.http.body_type.as_str(), "form-urlencoded" | "multipart") {
                     http_editable_key_value_rows_height(s, HttpTableKind::FormData, 145.0)
-                } else if s.http_body_type == "graphql" && !s.http_graphql_raw_invalid {
-                    let query_spans = syntax_spans(&s.http_graphql_query_edit.text, "graphql");
-                    let variables_spans = syntax_spans(&s.http_graphql_variables_edit.text, "json");
+                } else if s.http.body_type == "graphql" && !s.http.graphql_raw_invalid {
+                    let query_spans = syntax_spans(&s.http.graphql_query_edit.text, "graphql");
+                    let variables_spans = syntax_spans(&s.http.graphql_variables_edit.text, "json");
                     col()
                         .key("http-graphql-editor")
                         .w_full()
@@ -2570,7 +2570,7 @@ fn http_detail(s: &State) -> El {
                         .py(5.0)
                         .gap(4.0)
                         .child(http_wrapped_editor(
-                            text_input(&s.http_graphql_query_edit, type_::BODY.mono().lh(17.0))
+                            text_input(&s.http.graphql_query_edit, type_::BODY.mono().lh(17.0))
                                 .key("http-graphql-query-editor")
                                 .label("GraphQL query")
                                 .placeholder("query NamedOperation { field }", MC.faint)
@@ -2583,7 +2583,7 @@ fn http_detail(s: &State) -> El {
                                 .fill(MC.editor)
                                 .return_inserts_newline(true)
                                 .spans(query_spans)
-                                .on_edit(|s: &mut State| &mut s.http_graphql_query_edit)
+                                .on_edit(|s: &mut State| &mut s.http.graphql_query_edit)
                                 .on_input_change(|s: &mut State, tx: &mut Tx| {
                                     s.mark_http_dirty(tx)
                                 }),
@@ -2597,7 +2597,7 @@ fn http_detail(s: &State) -> El {
                                 .gap(6.0)
                                 .child(text("Operation").font(type_::LABEL).color(MC.faint).w(58.0))
                                 .child(
-                                    text_input(&s.http_graphql_operation_edit, type_::LABEL.mono())
+                                    text_input(&s.http.graphql_operation_edit, type_::LABEL.mono())
                                         .key("http-graphql-operation-editor")
                                         .label("GraphQL operation name")
                                         .placeholder("auto", MC.faint)
@@ -2608,7 +2608,7 @@ fn http_detail(s: &State) -> El {
                                         .h(22.0)
                                         .px(6.0)
                                         .fill(MC.editor)
-                                        .on_edit(|s: &mut State| &mut s.http_graphql_operation_edit)
+                                        .on_edit(|s: &mut State| &mut s.http.graphql_operation_edit)
                                         .on_input_change(|s: &mut State, tx: &mut Tx| {
                                             s.mark_http_dirty(tx)
                                         }),
@@ -2632,7 +2632,7 @@ fn http_detail(s: &State) -> El {
                                 ),
                         )
                         .child(http_wrapped_editor(
-                            text_input(&s.http_graphql_variables_edit, type_::BODY.mono().lh(16.0))
+                            text_input(&s.http.graphql_variables_edit, type_::BODY.mono().lh(16.0))
                                 .key("http-graphql-variables-editor")
                                 .label("GraphQL variables JSON")
                                 .placeholder("{}", MC.faint)
@@ -2645,7 +2645,7 @@ fn http_detail(s: &State) -> El {
                                 .fill(MC.editor)
                                 .return_inserts_newline(true)
                                 .spans(variables_spans)
-                                .on_edit(|s: &mut State| &mut s.http_graphql_variables_edit)
+                                .on_edit(|s: &mut State| &mut s.http.graphql_variables_edit)
                                 .on_input_change(|s: &mut State, tx: &mut Tx| {
                                     s.mark_http_dirty(tx)
                                 }),
@@ -2654,7 +2654,7 @@ fn http_detail(s: &State) -> El {
                         .into()
                 } else {
                     http_wrapped_editor(
-                        text_input(&s.http_body_edit, type_::BODY.mono().lh(18.0))
+                        text_input(&s.http.body_edit, type_::BODY.mono().lh(18.0))
                             .key("http-body-editor")
                             .label("Request body")
                             .placeholder("Request body", MC.faint)
@@ -2666,7 +2666,7 @@ fn http_detail(s: &State) -> El {
                             .py(8.0)
                             .fill(MC.editor)
                             .return_inserts_newline(true)
-                            .on_edit(|s: &mut State| &mut s.http_body_edit)
+                            .on_edit(|s: &mut State| &mut s.http.body_edit)
                             .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx)),
                         s.preferences.preferences().http_wrap_lines,
                     )
@@ -2674,7 +2674,7 @@ fn http_detail(s: &State) -> El {
             )
             .into(),
         HttpEditorTab::Description => {
-            text_input(&s.http_description_edit, type_::BODY.mono().lh(18.0))
+            text_input(&s.http.description_edit, type_::BODY.mono().lh(18.0))
                 .key("http-description-editor")
                 .label("Request description")
                 .placeholder("Markdown description", MC.faint)
@@ -2686,13 +2686,13 @@ fn http_detail(s: &State) -> El {
                 .py(8.0)
                 .fill(MC.editor)
                 .return_inserts_newline(true)
-                .on_edit(|s: &mut State| &mut s.http_description_edit)
+                .on_edit(|s: &mut State| &mut s.http.description_edit)
                 .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx))
         }
         HttpEditorTab::Auth => http_auth_editor_panel(s),
         HttpEditorTab::Variables => {
-            let active = s.http_snap.active_environment_id().and_then(|id| {
-                s.http_snap
+            let active = s.http.snap.active_environment_id().and_then(|id| {
+                s.http.snap
                     .environments()
                     .iter()
                     .find(|environment| environment.id == id)
@@ -2714,7 +2714,7 @@ fn http_detail(s: &State) -> El {
                         .center_y()
                         .gap(6.0)
                         .child(
-                            text_input(&s.http_env_name_edit, type_::BODY)
+                            text_input(&s.http.env_name_edit, type_::BODY)
                                 .key("http-environment-name")
                                 .label("Environment name")
                                 .placeholder("Environment name", MC.faint)
@@ -2724,7 +2724,7 @@ fn http_detail(s: &State) -> El {
                                 .h(27.0)
                                 .px(5.0)
                                 .fill(Color::TRANSPARENT)
-                                .on_edit(|s: &mut State| &mut s.http_env_name_edit)
+                                .on_edit(|s: &mut State| &mut s.http.env_name_edit)
                                 .on_input_change(|s: &mut State, _: &mut Tx| {
                                     s.write_http_environment_editor()
                                 }),
@@ -2753,8 +2753,8 @@ fn http_detail(s: &State) -> El {
                                 .child(icon(&icons::TRASH, 11.0).color(MC.danger)),
                         ),
                 );
-                for index in 0..s.http_env_key_edits.len() {
-                    let is_secret = s.http_env_secret.get(index).copied().unwrap_or(false);
+                for index in 0..s.http.env_key_edits.len() {
+                    let is_secret = s.http.env_secret.get(index).copied().unwrap_or(false);
                     rows = rows.child(
                         row()
                             .key(format!("http-variable-row-{index}"))
@@ -2768,7 +2768,7 @@ fn http_detail(s: &State) -> El {
                                 Color::TRANSPARENT
                             })
                             .child(if is_secret {
-                                text(s.http_env_key_edits[index].text.clone())
+                                text(s.http.env_key_edits[index].text.clone())
                                     .font(type_::BODY.mono())
                                     .color(MC.muted)
                                     .w(130.0)
@@ -2776,7 +2776,7 @@ fn http_detail(s: &State) -> El {
                                     .px(5.0)
                                     .truncate()
                             } else {
-                                text_input(&s.http_env_key_edits[index], type_::BODY.mono())
+                                text_input(&s.http.env_key_edits[index], type_::BODY.mono())
                                     .key(format!("http-env-key-{index}"))
                                     .label("Environment variable key")
                                     .placeholder("key", MC.faint)
@@ -2786,13 +2786,13 @@ fn http_detail(s: &State) -> El {
                                     .h(27.0)
                                     .px(5.0)
                                     .fill(Color::TRANSPARENT)
-                                    .on_edit(move |s: &mut State| &mut s.http_env_key_edits[index])
+                                    .on_edit(move |s: &mut State| &mut s.http.env_key_edits[index])
                                     .on_input_change(|s: &mut State, _: &mut Tx| {
                                         s.write_http_environment_editor()
                                     })
                             })
                             .child(if is_secret {
-                                secret_input(&s.http_env_secret_edits[index], type_::BODY.mono())
+                                secret_input(&s.http.env_secret_edits[index], type_::BODY.mono())
                                     .key(format!("http-env-secret-{index}"))
                                     .label("Secret environment variable value")
                                     .placeholder("stored secret", MC.faint)
@@ -2802,13 +2802,13 @@ fn http_detail(s: &State) -> El {
                                     .px(5.0)
                                     .fill(Color::TRANSPARENT)
                                     .on_secret_edit(move |s: &mut State| {
-                                        &mut s.http_env_secret_edits[index]
+                                        &mut s.http.env_secret_edits[index]
                                     })
                                     .on_input_change(|s: &mut State, _: &mut Tx| {
                                         s.write_http_environment_editor()
                                     })
                             } else {
-                                text_input(&s.http_env_value_edits[index], type_::BODY.mono())
+                                text_input(&s.http.env_value_edits[index], type_::BODY.mono())
                                     .key(format!("http-env-value-{index}"))
                                     .label("Environment variable value")
                                     .placeholder("value", MC.faint)
@@ -2819,7 +2819,7 @@ fn http_detail(s: &State) -> El {
                                     .px(5.0)
                                     .fill(Color::TRANSPARENT)
                                     .on_edit(move |s: &mut State| {
-                                        &mut s.http_env_value_edits[index]
+                                        &mut s.http.env_value_edits[index]
                                     })
                                     .on_input_change(|s: &mut State, _: &mut Tx| {
                                         s.write_http_environment_editor()
@@ -2909,7 +2909,7 @@ fn http_detail(s: &State) -> El {
                                 .color(MC.muted),
                         ),
                 );
-                for (key, value) in s.http_snap.session_variables() {
+                for (key, value) in s.http.snap.session_variables() {
                     rows = rows.child(
                         row()
                             .key(format!("http-session-variable-{key}"))
@@ -2963,7 +2963,7 @@ fn http_detail(s: &State) -> El {
                     .h(20.0)
                     .px(8.0),
             );
-            if let Some(evaluation) = &s.http_runtime_evaluation {
+            if let Some(evaluation) = &s.http.runtime_evaluation {
                 for result in evaluation.assertions.iter().chain(&evaluation.extractions) {
                     rows = rows.child(
                         row()
@@ -3024,22 +3024,22 @@ fn http_detail(s: &State) -> El {
         }
         HttpEditorTab::Scripts => {
             let mut results = col().key("http-script-results").w_full().gap(3.0);
-            if s.http_script_results.is_empty() {
+            if s.http.script_results.is_empty() {
                 results = results.child(
-                    text(if s.http_script_trusted {
+                    text(if s.http.script_trusted {
                         "Trusted scripts run with Send"
                     } else {
                         "Scripts are untrusted and will not run"
                     })
                     .font(type_::LABEL)
-                    .color(if s.http_script_trusted {
+                    .color(if s.http.script_trusted {
                         MC.success
                     } else {
                         MC.danger
                     }),
                 );
             } else {
-                for (phase, execution) in &s.http_script_results {
+                for (phase, execution) in &s.http.script_results {
                     let mut line = format!("{phase}: ");
                     if let Some(error) = &execution.error {
                         line.push_str(error);
@@ -3089,13 +3089,13 @@ fn http_detail(s: &State) -> El {
                                 .px(8.0)
                                 .center()
                                 .radius(4.0)
-                                .fill(if s.http_script_post_phase {
+                                .fill(if s.http.script_post_phase {
                                     MC.hover
                                 } else {
                                     MC.selected
                                 })
                                 .on_press(|s: &mut State, _: &mut Tx| {
-                                    s.http_script_post_phase = false
+                                    s.http.script_post_phase = false
                                 })
                                 .child(text("Pre-request").font(type_::LABEL).color(MC.text)),
                         )
@@ -3109,13 +3109,13 @@ fn http_detail(s: &State) -> El {
                                 .px(8.0)
                                 .center()
                                 .radius(4.0)
-                                .fill(if s.http_script_post_phase {
+                                .fill(if s.http.script_post_phase {
                                     MC.selected
                                 } else {
                                     MC.hover
                                 })
                                 .on_press(|s: &mut State, _: &mut Tx| {
-                                    s.http_script_post_phase = true
+                                    s.http.script_post_phase = true
                                 })
                                 .child(text("Post-response").font(type_::LABEL).color(MC.text)),
                         )
@@ -3130,21 +3130,21 @@ fn http_detail(s: &State) -> El {
                                 .px(8.0)
                                 .center()
                                 .radius(4.0)
-                                .fill(if s.http_script_trusted {
+                                .fill(if s.http.script_trusted {
                                     MC.success.alpha(0.18)
                                 } else {
                                     MC.danger.alpha(0.18)
                                 })
                                 .on_press(|s: &mut State, _: &mut Tx| s.toggle_http_script_trust())
                                 .child(
-                                    text(if s.http_script_trusted {
+                                    text(if s.http.script_trusted {
                                         "Trusted"
                                     } else {
                                         "Trust scripts"
                                     })
                                     .font(type_::LABEL)
                                     .color(
-                                        if s.http_script_trusted {
+                                        if s.http.script_trusted {
                                             MC.success
                                         } else {
                                             MC.danger
@@ -3155,14 +3155,14 @@ fn http_detail(s: &State) -> El {
                 )
                 .child(
                     text_input(
-                        if s.http_script_post_phase {
-                            &s.http_post_script_edit
+                        if s.http.script_post_phase {
+                            &s.http.post_script_edit
                         } else {
-                            &s.http_pre_script_edit
+                            &s.http.pre_script_edit
                         },
                         type_::BODY.mono().lh(16.0),
                     )
-                    .key(if s.http_script_post_phase {
+                    .key(if s.http.script_post_phase {
                         "http-post-script-editor"
                     } else {
                         "http-pre-script-editor"
@@ -3178,10 +3178,10 @@ fn http_detail(s: &State) -> El {
                     .fill(MC.editor)
                     .return_inserts_newline(true)
                     .on_edit(|s: &mut State| {
-                        if s.http_script_post_phase {
-                            &mut s.http_post_script_edit
+                        if s.http.script_post_phase {
+                            &mut s.http.post_script_edit
                         } else {
-                            &mut s.http_pre_script_edit
+                            &mut s.http.pre_script_edit
                         }
                     })
                     .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx)),
@@ -3220,9 +3220,9 @@ fn http_detail(s: &State) -> El {
                             .px(5.0)
                             .fill(MC.editor)
                             .on_edit(move |s: &mut State| match key {
-                                "http-transport-timeout" => &mut s.http_transport_timeout_edit,
-                                "http-transport-size" => &mut s.http_transport_max_response_edit,
-                                _ => &mut s.http_transport_max_redirects_edit,
+                                "http-transport-timeout" => &mut s.http.transport_timeout_edit,
+                                "http-transport-size" => &mut s.http.transport_max_response_edit,
+                                _ => &mut s.http.transport_max_redirects_edit,
                             })
                             .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx)),
                     )
@@ -3253,35 +3253,35 @@ fn http_detail(s: &State) -> El {
                             .on_press(move |s: &mut State, tx: &mut Tx| {
                                 match key {
                                     "http-transport-follow" => State::cycle_http_transport_option(
-                                        &mut s.http_transport_follow_redirects,
+                                        &mut s.http.transport_follow_redirects,
                                     ),
                                     "http-transport-original-method" => {
                                         State::cycle_http_transport_option(
-                                            &mut s.http_transport_follow_original_method,
+                                            &mut s.http.transport_follow_original_method,
                                         );
                                     }
                                     "http-transport-authorization" => {
                                         State::cycle_http_transport_option(
-                                            &mut s.http_transport_follow_authorization_header,
+                                            &mut s.http.transport_follow_authorization_header,
                                         );
                                     }
                                     "http-transport-skip-certificate" => {
                                         State::cycle_http_transport_option(
-                                            &mut s.http_transport_skip_certificate_verification,
+                                            &mut s.http.transport_skip_certificate_verification,
                                         );
                                     }
                                     "http-transport-encode-url" => {
                                         State::cycle_http_transport_option(
-                                            &mut s.http_transport_encode_url,
+                                            &mut s.http.transport_encode_url,
                                         );
                                     }
                                     "http-transport-protocol" => {
                                         State::cycle_http_transport_option(
-                                            &mut s.http_transport_protocol_version,
+                                            &mut s.http.transport_protocol_version,
                                         );
                                     }
                                     _ => State::cycle_http_transport_option(
-                                        &mut s.http_transport_remove_referer_header,
+                                        &mut s.http.transport_remove_referer_header,
                                     ),
                                 }
                                 s.mark_http_dirty(tx);
@@ -3316,58 +3316,58 @@ fn http_detail(s: &State) -> El {
                 .child(input_row(
                     "http-transport-timeout",
                     "Timeout",
-                    &s.http_transport_timeout_edit,
+                    &s.http.transport_timeout_edit,
                     "ms",
                     82.0,
                 ))
                 .child(input_row(
                     "http-transport-size",
                     "Max response",
-                    &s.http_transport_max_response_edit,
+                    &s.http.transport_max_response_edit,
                     "MiB",
                     82.0,
                 ))
                 .child(input_row(
                     "http-transport-redirects",
                     "Max redirects",
-                    &s.http_transport_max_redirects_edit,
+                    &s.http.transport_max_redirects_edit,
                     "hops",
                     62.0,
                 ))
                 .child(transport_bool_row(
                     "http-transport-follow",
                     "Follow redirects",
-                    s.http_transport_follow_redirects,
+                    s.http.transport_follow_redirects,
                     "Redirect behavior is persisted in frontmatter",
                 ))
                 .child(transport_bool_row(
                     "http-transport-original-method",
                     "Original method",
-                    s.http_transport_follow_original_method,
+                    s.http.transport_follow_original_method,
                     "Preserve POST on 301/302 when enabled",
                 ))
                 .child(transport_bool_row(
                     "http-transport-authorization",
                     "Forward auth",
-                    s.http_transport_follow_authorization_header,
+                    s.http.transport_follow_authorization_header,
                     "Authorization across cross-origin redirects",
                 ))
                 .child(transport_bool_row(
                     "http-transport-skip-certificate",
                     "Skip TLS verify",
-                    s.http_transport_skip_certificate_verification,
+                    s.http.transport_skip_certificate_verification,
                     "Disable certificate verification for this request",
                 ))
                 .child(transport_bool_row(
                     "http-transport-encode-url",
                     "Encode URL",
-                    s.http_transport_encode_url,
+                    s.http.transport_encode_url,
                     "Percent-encode query keys and values",
                 ))
                 .child(transport_bool_row(
                     "http-transport-referer",
                     "Remove referer",
-                    s.http_transport_remove_referer_header,
+                    s.http.transport_remove_referer_header,
                     "Strip Referer after every redirect",
                 ))
                 .child(
@@ -3391,12 +3391,12 @@ fn http_detail(s: &State) -> El {
                                 .hover(MC.selected)
                                 .on_press(|s: &mut State, tx: &mut Tx| {
                                     State::cycle_http_transport_option(
-                                        &mut s.http_transport_protocol_version,
+                                        &mut s.http.transport_protocol_version,
                                     );
                                     s.mark_http_dirty(tx);
                                 })
                                 .child(
-                                    text(match s.http_transport_protocol_version {
+                                    text(match s.http.transport_protocol_version {
                                         1 => "http1",
                                         2 => "http2",
                                         _ => "inherit",
@@ -3473,7 +3473,7 @@ fn http_detail(s: &State) -> El {
     };
 
     let history_count = s
-        .http_selected
+        .http.selected
         .map_or(0, |selected| s.service().with_http(|v| Ok(v.history_entries(selected))).unwrap_or_default().len());
     let mut response_tabs = row()
         .key("http-response-tabs")
@@ -3485,14 +3485,14 @@ fn http_detail(s: &State) -> El {
             "http-response-preview",
             "Preview",
             HttpResponseTab::Preview,
-            s.http_response_tab == HttpResponseTab::Preview,
+            s.http.response_tab == HttpResponseTab::Preview,
             0,
         ))
         .child(http_response_tab_button(
             "http-response-response",
             if is_websocket { "Messages" } else { "Response" },
             HttpResponseTab::Response,
-            s.http_response_tab == HttpResponseTab::Response,
+            s.http.response_tab == HttpResponseTab::Response,
             0,
         ));
     if !is_websocket {
@@ -3501,25 +3501,25 @@ fn http_detail(s: &State) -> El {
                 "http-response-cookies",
                 "Cookies",
                 HttpResponseTab::Cookies,
-                s.http_response_tab == HttpResponseTab::Cookies,
+                s.http.response_tab == HttpResponseTab::Cookies,
                 0,
             ))
             .child(http_response_tab_button(
                 "http-response-history",
                 "History",
                 HttpResponseTab::History,
-                s.http_response_tab == HttpResponseTab::History,
+                s.http.response_tab == HttpResponseTab::History,
                 history_count,
             ));
         // upstream #1032: the Events tab appears once the response headers
         // identify the stream, even before the first event lands
         let sse_status = s
-            .http_sse
+            .http.sse
             .as_ref()
             .map(|state| state.status.load(std::sync::atomic::Ordering::Relaxed))
             .unwrap_or(0);
         let sse_live = sse_status > 0
-            || s.http_response
+            || s.http.response
                 .as_ref()
                 .is_some_and(|response| response.body_kind == "sse");
         if sse_live {
@@ -3527,15 +3527,15 @@ fn http_detail(s: &State) -> El {
                 "http-response-events",
                 "Events",
                 HttpResponseTab::Events,
-                s.http_response_tab == HttpResponseTab::Events,
+                s.http.response_tab == HttpResponseTab::Events,
                 0,
             ));
         }
     }
     if !is_websocket {
         response_tabs = response_tabs.child(spacer());
-        if s.http_response_tab == HttpResponseTab::Response
-            && let Some(response) = &s.http_response
+        if s.http.response_tab == HttpResponseTab::Response
+            && let Some(response) = &s.http.response
         {
             let status = response
                 .status
@@ -3565,7 +3565,7 @@ fn http_detail(s: &State) -> El {
                 .child(response_meta_text(
                     format!(
                         "Time: {}",
-                        s.http_response_duration_ms
+                        s.http.response_duration_ms
                             .map(|duration| format!("{duration} ms"))
                             .unwrap_or_else(|| "—".into())
                     ),
@@ -3574,7 +3574,7 @@ fn http_detail(s: &State) -> El {
                 .child(response_meta_text(
                     format!(
                         "Size: {}",
-                        s.http_response_size_bytes
+                        s.http.response_size_bytes
                             .map(format_http_size)
                             .unwrap_or_else(|| "—".into())
                     ),
@@ -3588,7 +3588,7 @@ fn http_detail(s: &State) -> El {
     }
 
     static KIT: LazyLock<Kit> = LazyLock::new(|| Kit::neutral(true));
-    let response_body: El = match s.http_response_tab {
+    let response_body: El = match s.http.response_tab {
         HttpResponseTab::Preview => {
             let format = match s.preferences.preferences().http_preview_format.as_str() {
                 "curl" | "fetch" | "axios" => {
@@ -3607,7 +3607,7 @@ fn http_detail(s: &State) -> El {
                 } else {
                     Some(automatic_cookie.as_str())
                 };
-                let variables = if s.http_preview_interpolate {
+                let variables = if s.http.preview_interpolate {
                     variables
                 } else {
                     BTreeMap::new()
@@ -3700,17 +3700,17 @@ fn http_detail(s: &State) -> El {
                     .px(7.0)
                     .center()
                     .radius(4.0)
-                    .fill(if s.http_preview_interpolate {
+                    .fill(if s.http.preview_interpolate {
                         MC.editor
                     } else {
                         Color::TRANSPARENT
                     })
                     .hover(MC.hover)
                     .on_press(|s: &mut State, _: &mut Tx| {
-                        s.http_preview_interpolate = !s.http_preview_interpolate;
+                        s.http.preview_interpolate = !s.http.preview_interpolate;
                     })
                     .child(
-                        text(if s.http_preview_interpolate {
+                        text(if s.http.preview_interpolate {
                             "☑"
                         } else {
                             "☐"
@@ -3797,16 +3797,16 @@ fn http_detail(s: &State) -> El {
         HttpResponseTab::Response => {
             if is_websocket {
                 http_websocket_panel(s)
-            } else if let Some(response) = &s.http_response {
+            } else if let Some(response) = &s.http.response {
                 let (runtime_total, _, assertion_total, assertion_passed) =
                     http_response_result_counts(s);
                 let has_runtime_results = runtime_total > 0;
-                let section = if s.http_response_section == HttpResponseSection::Tests
+                let section = if s.http.response_section == HttpResponseSection::Tests
                     && !has_runtime_results
                 {
                     HttpResponseSection::Body
                 } else {
-                    s.http_response_section
+                    s.http.response_section
                 };
                 let mut section_tabs = row()
                     .key("http-response-section-tabs")
@@ -3923,7 +3923,7 @@ fn http_detail(s: &State) -> El {
         HttpResponseTab::Cookies => {
             let mut rows = col().key("http-cookie-rows").w_full().gap(1.0);
             let cookies = s
-                .http_response
+                .http.response
                 .as_ref()
                 .map(|response| {
                     response
@@ -4124,7 +4124,7 @@ fn http_detail(s: &State) -> El {
                 .into()
         }
         HttpResponseTab::Events => {
-            let state = s.http_sse.clone();
+            let state = s.http.sse.clone();
             let mut panel = col().key("http-sse-events").w_full().h_full();
             if let Some(state) = state {
                 let done = state.done.load(std::sync::atomic::Ordering::Relaxed);
@@ -4176,7 +4176,7 @@ fn http_detail(s: &State) -> El {
                             .fill(MC.hover)
                             .hover(MC.selected)
                             .on_press(|s: &mut State, _: &mut Tx| {
-                                if let Some(state) = &s.http_sse {
+                                if let Some(state) = &s.http.sse {
                                     state
                                         .cancel
                                         .store(true, std::sync::atomic::Ordering::Relaxed);
@@ -4195,14 +4195,14 @@ fn http_detail(s: &State) -> El {
                         .px(8.0)
                         .center_y()
                         .radius(4.0)
-                        .fill(if s.http_sse_format_json {
+                        .fill(if s.http.sse_format_json {
                             MC.selected
                         } else {
                             MC.hover
                         })
                         .hover(MC.selected)
                         .on_press(|s: &mut State, _: &mut Tx| {
-                            s.http_sse_format_json = !s.http_sse_format_json;
+                            s.http.sse_format_json = !s.http.sse_format_json;
                         })
                         .child(text("JSON").font(type_::LABEL).color(MC.text)),
                 );
@@ -4212,7 +4212,7 @@ fn http_detail(s: &State) -> El {
                     .lock()
                     .map(|events| events.clone())
                     .unwrap_or_default();
-                let format_json = s.http_sse_format_json;
+                let format_json = s.http.sse_format_json;
                 let mut list = col().key("http-sse-event-list").w_full().gap(1.0);
                 if events.is_empty() {
                     list = list.child(
@@ -4269,7 +4269,7 @@ fn http_detail(s: &State) -> El {
                             ),
                     );
                 }
-                let scroll_spec = if s.http_sse_auto_scroll {
+                let scroll_spec = if s.http.sse_auto_scroll {
                     ScrollSpec::stick_bottom()
                 } else {
                     ScrollSpec::default()
@@ -4415,7 +4415,7 @@ fn http_detail(s: &State) -> El {
                 }
             }
             name_row.child(
-                    text_input(&s.http_name_edit, type_::BODY)
+                    text_input(&s.http.name_edit, type_::BODY)
                         .key("http-name-editor")
                         .label("Request name")
                         .placeholder("Request name", MC.faint)
@@ -4426,7 +4426,7 @@ fn http_detail(s: &State) -> El {
                         .min_w(0.0)
                         .h(30.0)
                         .px(2.0)
-                        .on_edit(|s: &mut State| &mut s.http_name_edit)
+                        .on_edit(|s: &mut State| &mut s.http.name_edit)
                         .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx)),
             )
         })
@@ -4445,14 +4445,14 @@ fn http_collection_tab_strip(s: &State) -> El {
     // upstream CollectionEditor tabs with row counts: headers, variables plus
     // extractions, and assertions carry their entry counts
     let config = s
-        .http_selected_folder
-        .and_then(|id| s.http_snap.folders().iter().find(|folder| folder.id == id))
+        .http.selected_folder
+        .and_then(|id| s.http.snap.folders().iter().find(|folder| folder.id == id))
         .and_then(|folder| folder.collection_config.clone())
         .and_then(|value| serde_yaml::from_value::<scripta_core::HttpCollectionConfig>(value).ok());
     let _ = config;
-    let header_count = s.http_header_key_edits.len();
-    let vars_count = s.http_param_key_edits.len() + s.http_extraction_name_edits.len();
-    let tests_count = s.http_assertion_name_edits.len();
+    let header_count = s.http.header_key_edits.len();
+    let vars_count = s.http.param_key_edits.len() + s.http.extraction_name_edits.len();
+    let tests_count = s.http.assertion_name_edits.len();
     let tabs: [(&str, usize, usize); 6] = [
         ("Overview", 0, 0),
         ("Headers", 1, header_count),
@@ -4469,7 +4469,7 @@ fn http_collection_tab_strip(s: &State) -> El {
         .gap(4.0)
         .fill(MC.list);
     for (label, index, count) in tabs {
-        let active = s.http_collection_tab == index;
+        let active = s.http.collection_tab == index;
         strip = strip.child(
             row()
                 .key(format!("http-collection-tab-{index}"))
@@ -4487,7 +4487,7 @@ fn http_collection_tab_strip(s: &State) -> El {
                     Color::TRANSPARENT
                 })
                 .hover(MC.hover)
-                .on_press(move |s: &mut State, _: &mut Tx| s.http_collection_tab = index)
+                .on_press(move |s: &mut State, _: &mut Tx| s.http.collection_tab = index)
                 .child(text(label).font(type_::LABEL).color(if active {
                     MC.text_strong
                 } else {
@@ -4511,7 +4511,7 @@ fn http_collection_tab_strip(s: &State) -> El {
 }
 
 fn http_collection_tab_content(s: &State) -> El {
-    match s.http_collection_tab {
+    match s.http.collection_tab {
         1 => http_editable_key_value_rows(s, HttpTableKind::Headers),
         2 => http_auth_editor_panel(s),
         3 => col()
@@ -4548,7 +4548,7 @@ fn http_collection_tab_content(s: &State) -> El {
                     .h(18.0),
             )
             .child(
-                text_input(&s.http_pre_script_edit, type_::BODY.mono().lh(16.0))
+                text_input(&s.http.pre_script_edit, type_::BODY.mono().lh(16.0))
                     .key("http-collection-pre-script-editor")
                     .label("Collection pre-request script")
                     .placeholder("mc.variables.set('token', 'value');", MC.faint)
@@ -4562,7 +4562,7 @@ fn http_collection_tab_content(s: &State) -> El {
                     .border(1.0, MC.border)
                     .radius(5.0)
                     .return_inserts_newline(true)
-                    .on_edit(|s: &mut State| &mut s.http_pre_script_edit)
+                    .on_edit(|s: &mut State| &mut s.http.pre_script_edit)
                     .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx)),
             )
             .child(
@@ -4572,7 +4572,7 @@ fn http_collection_tab_content(s: &State) -> El {
                     .h(18.0),
             )
             .child(
-                text_input(&s.http_post_script_edit, type_::BODY.mono().lh(16.0))
+                text_input(&s.http.post_script_edit, type_::BODY.mono().lh(16.0))
                     .key("http-collection-post-script-editor")
                     .label("Collection post-response script")
                     .placeholder("mc.test('status ok', () => ...);", MC.faint)
@@ -4586,7 +4586,7 @@ fn http_collection_tab_content(s: &State) -> El {
                     .border(1.0, MC.border)
                     .radius(5.0)
                     .return_inserts_newline(true)
-                    .on_edit(|s: &mut State| &mut s.http_post_script_edit)
+                    .on_edit(|s: &mut State| &mut s.http.post_script_edit)
                     .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx)),
             )
             .into(),
@@ -4601,11 +4601,11 @@ fn http_collection_tab_content(s: &State) -> El {
 }
 
 fn http_collection_panel(s: &State) -> El {
-    let Some(folder_id) = s.http_selected_folder else {
+    let Some(folder_id) = s.http.selected_folder else {
         return col().key("http-collection-empty").into();
     };
     let folder = s
-        .http_snap
+        .http.snap
         .folders()
         .iter()
         .find(|folder| folder.id == folder_id);
@@ -4618,7 +4618,7 @@ fn http_collection_panel(s: &State) -> El {
         let parent = folder_ids[cursor];
         cursor += 1;
         folder_ids.extend(
-            s.http_snap
+            s.http.snap
                 .folders()
                 .iter()
                 .filter(|folder| folder.parent_id == Some(parent))
@@ -4626,7 +4626,7 @@ fn http_collection_panel(s: &State) -> El {
         );
     }
     let request_count = s
-        .http_snap
+        .http.snap
         .requests()
         .iter()
         .filter(|request| {
@@ -4635,7 +4635,7 @@ fn http_collection_panel(s: &State) -> El {
         .count();
     let folder_count = folder_ids.len().saturating_sub(1);
     let method_counts = s
-        .http_snap
+        .http.snap
         .requests()
         .iter()
         .filter(|request| {
@@ -4654,26 +4654,26 @@ fn http_collection_panel(s: &State) -> El {
         .http_collection_scripts(folder_id)
         .is_some_and(|(_, (pre, post))| !pre.trim().is_empty() || !post.trim().is_empty());
     let scripts_trusted = scripts_present && s.http_collection_scripts_are_trusted(folder_id);
-    let runner_section: El = if s.http_runner_prepared.is_empty()
-        && s.http_runner_results.is_empty()
+    let runner_section: El = if s.http.runner_prepared.is_empty()
+        && s.http.runner_results.is_empty()
     {
         col().key("http-runner-empty").into()
     } else {
-        let running = s.http_runner_receiver.is_some();
+        let running = s.http.runner_receiver.is_some();
         let ready =
-            !s.http_runner_prepared.is_empty() && !running && s.http_runner_results.is_empty();
+            !s.http.runner_prepared.is_empty() && !running && s.http.runner_results.is_empty();
         let passed = s
-            .http_runner_results
+            .http.runner_results
             .iter()
             .filter(|result| !http_runner_result_failed(result))
             .count();
-        let failed = s.http_runner_results.len().saturating_sub(passed);
+        let failed = s.http.runner_results.len().saturating_sub(passed);
         let mut rows = col().key("http-runner-rows").w_full().gap(2.0);
-        for (index, request) in s.http_runner_prepared.iter().enumerate() {
+        for (index, request) in s.http.runner_prepared.iter().enumerate() {
             let id = request.id;
-            let result = s.http_runner_results.iter().find(|result| result.id == id);
+            let result = s.http.runner_results.iter().find(|result| result.id == id);
             let result_failed = result.map(http_runner_result_failed).unwrap_or(false);
-            let running_step = running && result.is_none() && s.http_runner_results.len() == index;
+            let running_step = running && result.is_none() && s.http.runner_results.len() == index;
             let state_label = if result.is_some() {
                 if result_failed { "failed" } else { "passed" }
             } else if running_step {
@@ -4683,7 +4683,7 @@ fn http_collection_panel(s: &State) -> El {
             };
             let method = request.method.clone();
             let folder_path = s.http_folder_path(request.folder_id);
-            let step_count = s.http_runner_prepared.len();
+            let step_count = s.http.runner_prepared.len();
             let mut head = row()
                 .key(format!("http-runner-step-{id}"))
                 .w_full()
@@ -4884,7 +4884,7 @@ fn http_collection_panel(s: &State) -> El {
                 .hover(MC.selected)
                 .on_press(|s: &mut State, _: &mut Tx| s.run_http_collection())
                 .child(
-                    text(format!("Start {} requests", s.http_runner_prepared.len()))
+                    text(format!("Start {} requests", s.http.runner_prepared.len()))
                         .font(type_::LABEL)
                         .color(rgb(20, 24, 28)),
                 )
@@ -4933,8 +4933,8 @@ fn http_collection_panel(s: &State) -> El {
                     .child(
                         text(format!(
                             "{}/{} · {passed} passed · {failed} failed",
-                            s.http_runner_results.len(),
-                            s.http_runner_prepared.len().max(s.http_runner_total)
+                            s.http.runner_results.len(),
+                            s.http.runner_prepared.len().max(s.http.runner_total)
                         ))
                         .font(type_::LABEL)
                         .color(MC.faint),
@@ -5023,13 +5023,13 @@ fn http_collection_panel(s: &State) -> El {
                         ),
                 )
                 .child(
-                    text(if s.http_collection_dirty {
+                    text(if s.http.collection_dirty {
                         "Saving…"
                     } else {
                         "Saved"
                     })
                     .font(type_::LABEL)
-                    .color(if s.http_collection_dirty {
+                    .color(if s.http.collection_dirty {
                         MC.accent
                     } else {
                         MC.success
@@ -5045,7 +5045,7 @@ fn http_collection_panel(s: &State) -> El {
                 .grow(1.0)
                 .min_h(0.0)
                 .scroll(ScrollSpec::default())
-                .child(if s.http_collection_tab == 0 {
+                .child(if s.http.collection_tab == 0 {
                     col()
                         .key("http-collection-content")
                         .w_full()
@@ -5107,25 +5107,25 @@ fn http_collection_panel(s: &State) -> El {
                                 .center_y()
                                 .gap(6.0)
                                 .radius(4.0)
-                                .fill(if s.http_runner_continue_on_failure {
+                                .fill(if s.http.runner_continue_on_failure {
                                     MC.selected
                                 } else {
                                     Color::TRANSPARENT
                                 })
                                 .hover(MC.hover)
                                 .on_press(|s: &mut State, _: &mut Tx| {
-                                    s.http_runner_continue_on_failure =
-                                        !s.http_runner_continue_on_failure;
+                                    s.http.runner_continue_on_failure =
+                                        !s.http.runner_continue_on_failure;
                                 })
                                 .child(
-                                    text(if s.http_runner_continue_on_failure {
+                                    text(if s.http.runner_continue_on_failure {
                                         "☑"
                                     } else {
                                         "☐"
                                     })
                                     .font(type_::LABEL)
                                     .color(
-                                        if s.http_runner_continue_on_failure {
+                                        if s.http.runner_continue_on_failure {
                                             MC.accent
                                         } else {
                                             MC.faint
@@ -5145,7 +5145,7 @@ fn http_collection_panel(s: &State) -> El {
                                 .color(MC.text_strong),
                         )
                         .child(
-                            text_input(&s.http_collection_doc_edit, type_::BODY.mono().lh(17.0))
+                            text_input(&s.http.collection_doc_edit, type_::BODY.mono().lh(17.0))
                                 .key("http-collection-doc-editor")
                                 .label("Collection documentation")
                                 .placeholder("Describe this collection with markdown", MC.faint)
@@ -5159,7 +5159,7 @@ fn http_collection_panel(s: &State) -> El {
                                 .border(1.0, MC.border)
                                 .radius(5.0)
                                 .return_inserts_newline(true)
-                                .on_edit(|s: &mut State| &mut s.http_collection_doc_edit)
+                                .on_edit(|s: &mut State| &mut s.http.collection_doc_edit)
                                 .on_input_change(|s: &mut State, tx: &mut Tx| {
                                     s.mark_http_collection_dirty(tx)
                                 }),
@@ -5178,7 +5178,7 @@ fn http_collection_panel(s: &State) -> El {
 }
 
 fn http_devtools_panel(s: &State) -> El {
-    let filter = s.http_console_filter.text.to_lowercase();
+    let filter = s.http.console_filter.text.to_lowercase();
     let visible = console_entries()
         .into_iter()
         .filter(|entry| {
@@ -5187,9 +5187,9 @@ fn http_devtools_panel(s: &State) -> El {
                 || entry.details.to_lowercase().contains(&filter)
         })
         .collect::<Vec<_>>();
-    let content: El = if s.http_devtools_tab == 1 {
+    let content: El = if s.http.devtools_tab == 1 {
         let terminal_lines = s
-            .http_terminal
+            .http.terminal
             .as_ref()
             .map(|session| {
                 let mut lines = session
@@ -5208,7 +5208,7 @@ fn http_devtools_panel(s: &State) -> El {
                     // The visible tail scales with the dock height: the output
                     // area is the dock minus the resize handle, tabs, controls,
                     // and panel padding, at the mono line height.
-                    let visible = (((s.http_devtools_height - 85.0) / 15.0) as usize).clamp(2, 30);
+                    let visible = (((s.http.devtools_height - 85.0) / 15.0) as usize).clamp(2, 30);
                     lines
                         .into_iter()
                         .rev()
@@ -5245,7 +5245,7 @@ fn http_devtools_panel(s: &State) -> El {
                     .on_wheel(|s: &mut State, ev: rune::WheelEvent, tx: &mut Tx| {
                         // xterm-style scrollback: the wheel moves the viewport
                         // through vt100's own scrollback, three lines per notch.
-                        if let Some(session) = &mut s.http_terminal {
+                        if let Some(session) = &mut s.http.terminal {
                             let screen = session.parser.screen_mut();
                             let pos = screen.scrollback();
                             let max = screen.scrollback_len();
@@ -5277,7 +5277,7 @@ fn http_devtools_panel(s: &State) -> El {
                             return false;
                         };
                         s.start_http_terminal();
-                        if let Some(session) = &mut s.http_terminal {
+                        if let Some(session) = &mut s.http.terminal {
                             // xterm snaps the viewport to the live tail on input
                             session.parser.screen_mut().set_scrollback(0);
                             let write_result = session
@@ -5317,7 +5317,7 @@ fn http_devtools_panel(s: &State) -> El {
                     .gap(6.0)
                     .center_y()
                     .child(
-                        text_input(&s.http_terminal_input, type_::LABEL)
+                        text_input(&s.http.terminal_input, type_::LABEL)
                             .key("http-terminal-input")
                             .label("Terminal command")
                             .single_line()
@@ -5327,7 +5327,7 @@ fn http_devtools_panel(s: &State) -> El {
                             .px(6.0)
                             .fill(MC.list)
                             .radius(4.0)
-                            .on_edit(|s: &mut State| &mut s.http_terminal_input)
+                            .on_edit(|s: &mut State| &mut s.http.terminal_input)
                             .on_submit(|s: &mut State, _: &mut Tx| {
                                 s.submit_http_terminal_command()
                             }),
@@ -5378,7 +5378,7 @@ fn http_devtools_panel(s: &State) -> El {
         }
         for entry in &visible {
             let id = entry.id;
-            let expanded = s.http_console_selected == Some(id);
+            let expanded = s.http.console_selected == Some(id);
             let level_color = match entry.level.as_str() {
                 "error" => MC.danger,
                 "warn" => rgb(218, 165, 72),
@@ -5401,7 +5401,7 @@ fn http_devtools_panel(s: &State) -> El {
                 })
                 .hover(MC.hover)
                 .on_press(move |s: &mut State, _: &mut Tx| {
-                    s.http_console_selected = if s.http_console_selected == Some(id) {
+                    s.http.console_selected = if s.http.console_selected == Some(id) {
                         None
                     } else {
                         Some(id)
@@ -5482,7 +5482,7 @@ fn http_devtools_panel(s: &State) -> El {
                     .center_y()
                     .gap(6.0)
                     .child(
-                        text_input(&s.http_console_filter, type_::LABEL)
+                        text_input(&s.http.console_filter, type_::LABEL)
                             .key("http-console-filter")
                             .label("Filter HTTP console")
                             .placeholder("Filter", MC.faint)
@@ -5492,7 +5492,7 @@ fn http_devtools_panel(s: &State) -> El {
                             .px(6.0)
                             .fill(MC.editor)
                             .color(MC.text)
-                            .on_edit(|s: &mut State| &mut s.http_console_filter),
+                            .on_edit(|s: &mut State| &mut s.http.console_filter),
                     )
                     .child(spacer())
                     .child(
@@ -5557,11 +5557,11 @@ fn http_devtools_panel(s: &State) -> El {
             .into()
     };
     let mut dock_shell = col().key("http-devtools-dock").w_full().fill(MC.list);
-    dock_shell = if s.http_dock_maximized {
+    dock_shell = if s.http.dock_maximized {
         // upstream: the maximized dock is flex-1 and the main content hides
         dock_shell.grow(1.0).min_h(0.0)
     } else {
-        dock_shell.h(s.http_devtools_height)
+        dock_shell.h(s.http.devtools_height)
     };
     dock_shell
         .child(
@@ -5576,18 +5576,18 @@ fn http_devtools_panel(s: &State) -> El {
                 .on_drag(|s: &mut State, d: &mut rune::Drag, tx: &mut Tx| {
                     tx.instant();
                     match d.phase {
-                        Phase::Down => d.data = s.http_devtools_height,
+                        Phase::Down => d.data = s.http.devtools_height,
                         Phase::Move => {
                             // The dock is bottom-anchored: dragging the top edge
                             // up (negative dy) grows it.
-                            s.http_devtools_height = (d.data - d.dy).clamp(120.0, 480.0).round();
+                            s.http.devtools_height = (d.data - d.dy).clamp(120.0, 480.0).round();
                         }
-                        Phase::Up if d.cancelled() => s.http_devtools_height = d.data,
+                        Phase::Up if d.cancelled() => s.http.devtools_height = d.data,
                         _ => {}
                     }
                 })
                 .on_double_press(|s: &mut State, _: &mut Tx| {
-                    s.http_devtools_height = 190.0;
+                    s.http.devtools_height = 190.0;
                 }),
         )
         .child(
@@ -5607,12 +5607,12 @@ fn http_devtools_panel(s: &State) -> El {
                         .px(8.0)
                         .center()
                         .radius(4.0)
-                        .fill(if s.http_devtools_tab == 0 {
+                        .fill(if s.http.devtools_tab == 0 {
                             MC.selected
                         } else {
                             MC.hover
                         })
-                        .on_press(|s: &mut State, _: &mut Tx| s.http_devtools_tab = 0)
+                        .on_press(|s: &mut State, _: &mut Tx| s.http.devtools_tab = 0)
                         .child(text("Console").font(type_::LABEL).color(MC.text)),
                 )
                 .child(
@@ -5625,12 +5625,12 @@ fn http_devtools_panel(s: &State) -> El {
                         .px(8.0)
                         .center()
                         .radius(4.0)
-                        .fill(if s.http_devtools_tab == 1 {
+                        .fill(if s.http.devtools_tab == 1 {
                             MC.selected
                         } else {
                             MC.hover
                         })
-                        .on_press(|s: &mut State, _: &mut Tx| s.http_devtools_tab = 1)
+                        .on_press(|s: &mut State, _: &mut Tx| s.http.devtools_tab = 1)
                         .child(text("Terminal").font(type_::LABEL).color(MC.text)),
                 )
                 .child(spacer())
@@ -5644,17 +5644,17 @@ fn http_devtools_panel(s: &State) -> El {
                         .px(8.0)
                         .center()
                         .radius(4.0)
-                        .fill(if s.http_dock_maximized {
+                        .fill(if s.http.dock_maximized {
                             MC.selected
                         } else {
                             MC.hover
                         })
                         .hover(MC.border)
                         .on_press(|s: &mut State, _: &mut Tx| {
-                            s.http_dock_maximized = !s.http_dock_maximized;
+                            s.http.dock_maximized = !s.http.dock_maximized;
                         })
                         .child(
-                            text(if s.http_dock_maximized {
+                            text(if s.http.dock_maximized {
                                 "\u{1f5d9}"
                             } else {
                                 "\u{1f5d6}"
@@ -5675,7 +5675,7 @@ fn http_devtools_panel(s: &State) -> El {
                         .radius(4.0)
                         .fill(MC.hover)
                         .hover(MC.selected)
-                        .on_press(|s: &mut State, _: &mut Tx| s.http_devtools_open = false)
+                        .on_press(|s: &mut State, _: &mut Tx| s.http.devtools_open = false)
                         .child(text("×").font(type_::LABEL).color(MC.text)),
                 ),
         )
@@ -5702,7 +5702,7 @@ fn http_devtools_footer(s: &State) -> El {
                 .px(7.0)
                 .center()
                 .radius(4.0)
-                .fill(if s.http_devtools_open && s.http_devtools_tab == 0 {
+                .fill(if s.http.devtools_open && s.http.devtools_tab == 0 {
                     MC.selected
                 } else {
                     Color::TRANSPARENT
@@ -5721,7 +5721,7 @@ fn http_devtools_footer(s: &State) -> El {
                 .px(7.0)
                 .center()
                 .radius(4.0)
-                .fill(if s.http_devtools_open && s.http_devtools_tab == 1 {
+                .fill(if s.http.devtools_open && s.http.devtools_tab == 1 {
                     MC.selected
                 } else {
                     Color::TRANSPARENT
@@ -5755,7 +5755,7 @@ fn http_inspector_panel(s: &State) -> El {
     let layers = s.http_variable_layers();
     let used = s.http_used_variables();
     let variables = scripta_core::http_variable_inspection::inspect_variables(&layers, &used);
-    let query = s.http_inspector_query.text.trim().to_lowercase();
+    let query = s.http.inspector_query.text.trim().to_lowercase();
 
     let mut list = col().key("http-inspector-rows").w_full().gap(2.0);
     let mut shown = 0usize;
@@ -5818,14 +5818,14 @@ fn http_inspector_panel(s: &State) -> El {
         );
     }
 
-    let search = text_input(&s.http_inspector_query, type_::BODY)
+    let search = text_input(&s.http.inspector_query, type_::BODY)
         .key("http-inspector-search")
         .placeholder("Search variables", MC.faint)
         .single_line()
         .color(MC.text_strong)
         .h(26.0)
         .w_full()
-        .on_edit(|s: &mut State| &mut s.http_inspector_query);
+        .on_edit(|s: &mut State| &mut s.http.inspector_query);
 
     col()
         .key("http-inspector")
@@ -5853,7 +5853,7 @@ fn http_inspector_panel(s: &State) -> El {
                         .hover(MC.hover)
                         .press(MC.selected)
                         .on_press(|s: &mut State, _: &mut Tx| {
-                            s.http_inspector_open = false;
+                            s.http.inspector_open = false;
                         })
                         .child(text("×").font(type_::LABEL).color(MC.faint)),
                 ),
@@ -5871,7 +5871,7 @@ fn http_inspector_panel(s: &State) -> El {
 }
 
 pub(crate) fn http_space(s: &State) -> El {
-    let dock: El = if s.http_devtools_open {
+    let dock: El = if s.http.devtools_open {
         http_devtools_panel(s)
     } else {
         col().key("http-devtools-hidden").h(0.0).into()
@@ -5883,22 +5883,22 @@ pub(crate) fn http_space(s: &State) -> El {
         .min_h(0.0)
         .child({
             let mut space = row().key("http-space").w_full().min_h(0.0);
-            space = if s.http_dock_maximized && s.http_devtools_open {
+            space = if s.http.dock_maximized && s.http.devtools_open {
                 space.h(0.0)
             } else {
                 space.grow(1.0)
             };
-            if s.http_layout_mode == LayoutMode::AllPanels {
+            if s.http.layout_mode == LayoutMode::AllPanels {
                 space = space
                     .child(http_sidebar(s))
                     .child(resize_handle("sidebar-resize", true));
             }
-            space = space.child(if s.http_folder_panel_open {
+            space = space.child(if s.http.folder_panel_open {
                 http_collection_panel(s)
             } else {
                 http_detail(s)
             });
-            if s.http_inspector_open {
+            if s.http.inspector_open {
                 space = space.child(http_inspector_panel(s));
             }
             space

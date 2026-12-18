@@ -443,14 +443,14 @@ fn cookie_table_header() -> El {
 }
 
 pub(crate) fn http_history_dialog_overlay(s: &State, window_width: f32, window_height: f32) -> Option<El> {
-    let (entry, snapshot) = s.http_history_dialog.as_ref()?;
-    let request_tab = s.http_history_dialog_request_tab;
+    let (entry, snapshot) = s.http.history_dialog.as_ref()?;
+    let request_tab = s.http.history_dialog_request_tab;
     let truncated = if request_tab {
         snapshot.request.truncated
     } else {
         snapshot.response.truncated
     };
-    let active_content = &s.http_history_dialog_edit.text;
+    let active_content = &s.http.history_dialog_edit.text;
     let spans = syntax_spans(active_content, "text");
 
     let tab_button = |key: &'static str, label: &'static str, active: bool, value: bool| {
@@ -551,7 +551,7 @@ pub(crate) fn http_history_dialog_overlay(s: &State, window_width: f32, window_h
                         .radius(4.0)
                         .fill(MC.hover)
                         .hover(MC.border)
-                        .on_press(|s: &mut State, _: &mut Tx| s.http_history_dialog = None)
+                        .on_press(|s: &mut State, _: &mut Tx| s.http.history_dialog = None)
                         .child(text("×").font(type_::BODY).color(MC.text)),
                 ),
         )
@@ -583,7 +583,7 @@ pub(crate) fn http_history_dialog_overlay(s: &State, window_width: f32, window_h
         )
         .child(notices)
         .child(
-            text_input(&s.http_history_dialog_edit, type_::BODY.mono().lh(20.0))
+            text_input(&s.http.history_dialog_edit, type_::BODY.mono().lh(20.0))
                 .key("http-history-dialog-viewer")
                 .label("HTTP history snapshot")
                 .placeholder("", MC.faint)
@@ -612,7 +612,7 @@ pub(crate) fn http_history_dialog_overlay(s: &State, window_width: f32, window_h
                         .line_number_color(MC.faint)
                         .gutter_divider(Color::TRANSPARENT),
                 )
-                .on_edit(|s: &mut State| &mut s.http_history_dialog_edit),
+                .on_edit(|s: &mut State| &mut s.http.history_dialog_edit),
         );
 
     Some(
@@ -623,7 +623,7 @@ pub(crate) fn http_history_dialog_overlay(s: &State, window_width: f32, window_h
             .h(window_height)
             .fill(rgb(0, 0, 0).alpha(0.45))
             .center()
-            .on_press(|s: &mut State, _: &mut Tx| s.http_history_dialog = None)
+            .on_press(|s: &mut State, _: &mut Tx| s.http.history_dialog = None)
             .child(dialog),
     )
 }
@@ -1615,7 +1615,7 @@ pub(crate) fn snippet_import_dialog_overlay(s: &State, window_width: f32, window
 }
 
 pub(crate) fn http_import_dialog_overlay(s: &State, window_width: f32, window_height: f32) -> Option<El> {
-    let dialog = s.http_import_dialog.as_ref()?;
+    let dialog = s.http.import_dialog.as_ref()?;
     let file_names = dialog
         .files
         .iter()
@@ -2072,8 +2072,8 @@ fn http_cookie_cell(
     width: f32,
     color: Color,
 ) -> El {
-    if s.http_cookie_editing_cell == Some((index, column)) {
-        return text_input(&s.http_cookie_cell_edit, type_::LABEL)
+    if s.http.cookie_editing_cell == Some((index, column)) {
+        return text_input(&s.http.cookie_cell_edit, type_::LABEL)
             .key("http-cookie-cell-input")
             .label("Edit cookie field")
             .single_line()
@@ -2083,12 +2083,12 @@ fn http_cookie_cell(
             .px(2.0)
             .fill(MC.app_bg)
             .radius(3.0)
-            .on_edit(|s: &mut State| &mut s.http_cookie_cell_edit)
+            .on_edit(|s: &mut State| &mut s.http.cookie_cell_edit)
             .on_submit(|s: &mut State, _: &mut Tx| s.commit_http_cookie_cell())
             .on_focus_change(|s: &mut State, focused, _: &mut Tx| {
                 // upstream's editable table commits on blur; Escape-level
                 // cancellation stays available through the input itself
-                if !focused && s.http_cookie_editing_cell.is_some() {
+                if !focused && s.http.cookie_editing_cell.is_some() {
                     s.commit_http_cookie_cell();
                 }
             })
@@ -2105,8 +2105,8 @@ fn http_cookie_cell(
         .w(width)
         .center_y()
         .on_press(move |s: &mut State, tx: &mut Tx| {
-            s.http_cookie_cell_edit.replace_text(edit_value.clone());
-            s.http_cookie_editing_cell = Some((index, column));
+            s.http.cookie_cell_edit.replace_text(edit_value.clone());
+            s.http.cookie_editing_cell = Some((index, column));
             tx.focus("http-cookie-cell-input", true);
         })
         .child(
@@ -2119,12 +2119,12 @@ fn http_cookie_cell(
 }
 
 pub(crate) fn http_cookie_dialog_overlay(s: &State, window_width: f32, window_height: f32) -> Option<El> {
-    if !s.http_cookie_dialog_open {
+    if !s.http.cookie_dialog_open {
         return None;
     }
     let scope = s.root.to_string_lossy().into_owned();
     let records = scripta_core::list_http_cookie_records(&scope);
-    let query = s.http_cookie_query.text.to_lowercase();
+    let query = s.http.cookie_query.text.to_lowercase();
     let visible = records
         .iter()
         .enumerate()
@@ -2150,7 +2150,7 @@ pub(crate) fn http_cookie_dialog_overlay(s: &State, window_width: f32, window_he
     }
     for (index, record) in visible {
         let (name, value, domain, path, expires, secure, http_only) = cookie_display_fields(record);
-        if s.http_cookie_edit_index == Some(index) {
+        if s.http.cookie_edit_index == Some(index) {
             rows = rows.child(
                 col()
                     .key(format!("http-cookie-editor-{index}"))
@@ -2175,7 +2175,7 @@ pub(crate) fn http_cookie_dialog_overlay(s: &State, window_width: f32, window_he
                                     .px(8.0)
                                     .center()
                                     .radius(4.0)
-                                    .fill(if s.http_cookie_raw_mode {
+                                    .fill(if s.http.cookie_raw_mode {
                                         Color::TRANSPARENT
                                     } else {
                                         MC.hover
@@ -2196,7 +2196,7 @@ pub(crate) fn http_cookie_dialog_overlay(s: &State, window_width: f32, window_he
                                     .px(8.0)
                                     .center()
                                     .radius(4.0)
-                                    .fill(if s.http_cookie_raw_mode {
+                                    .fill(if s.http.cookie_raw_mode {
                                         MC.hover
                                     } else {
                                         Color::TRANSPARENT
@@ -2208,8 +2208,8 @@ pub(crate) fn http_cookie_dialog_overlay(s: &State, window_width: f32, window_he
                                     .child(text("Raw").font(type_::LABEL).color(MC.text)),
                             ),
                     )
-                    .child(if s.http_cookie_raw_mode {
-                        text_input(&s.http_cookie_raw_edit, type_::LABEL)
+                    .child(if s.http.cookie_raw_mode {
+                        text_input(&s.http.cookie_raw_edit, type_::LABEL)
                             .key("http-cookie-raw-editor")
                             .label("Raw cookie")
                             .single_line()
@@ -2219,7 +2219,7 @@ pub(crate) fn http_cookie_dialog_overlay(s: &State, window_width: f32, window_he
                             .px(6.0)
                             .fill(MC.app_bg)
                             .radius(4.0)
-                            .on_edit(|s: &mut State| &mut s.http_cookie_raw_edit)
+                            .on_edit(|s: &mut State| &mut s.http.cookie_raw_edit)
                             .into()
                     } else {
                         col()
@@ -2232,25 +2232,25 @@ pub(crate) fn http_cookie_dialog_overlay(s: &State, window_width: f32, window_he
                                     .w_full()
                                     .gap(5.0)
                                     .child(cookie_editor_input(
-                                        &s.http_cookie_name_edit,
+                                        &s.http.cookie_name_edit,
                                         "http-cookie-name-editor",
                                         "Cookie name",
                                         112.0,
-                                        |s: &mut State| &mut s.http_cookie_name_edit,
+                                        |s: &mut State| &mut s.http.cookie_name_edit,
                                     ))
                                     .child(cookie_editor_input(
-                                        &s.http_cookie_value_edit,
+                                        &s.http.cookie_value_edit,
                                         "http-cookie-value-editor",
                                         "Cookie value",
                                         150.0,
-                                        |s: &mut State| &mut s.http_cookie_value_edit,
+                                        |s: &mut State| &mut s.http.cookie_value_edit,
                                     ))
                                     .child(cookie_editor_input(
-                                        &s.http_cookie_domain_edit,
+                                        &s.http.cookie_domain_edit,
                                         "http-cookie-domain-editor",
                                         "Cookie domain",
                                         145.0,
-                                        |s: &mut State| &mut s.http_cookie_domain_edit,
+                                        |s: &mut State| &mut s.http.cookie_domain_edit,
                                     )),
                             )
                             .child(
@@ -2260,18 +2260,18 @@ pub(crate) fn http_cookie_dialog_overlay(s: &State, window_width: f32, window_he
                                     .center_y()
                                     .gap(5.0)
                                     .child(cookie_editor_input(
-                                        &s.http_cookie_path_edit,
+                                        &s.http.cookie_path_edit,
                                         "http-cookie-path-editor",
                                         "Cookie path",
                                         78.0,
-                                        |s: &mut State| &mut s.http_cookie_path_edit,
+                                        |s: &mut State| &mut s.http.cookie_path_edit,
                                     ))
                                     .child(cookie_editor_input(
-                                        &s.http_cookie_expires_edit,
+                                        &s.http.cookie_expires_edit,
                                         "http-cookie-expires-editor",
                                         "Cookie expiry",
                                         176.0,
-                                        |s: &mut State| &mut s.http_cookie_expires_edit,
+                                        |s: &mut State| &mut s.http.cookie_expires_edit,
                                     ))
                                     .child(
                                         row()
@@ -2283,14 +2283,14 @@ pub(crate) fn http_cookie_dialog_overlay(s: &State, window_width: f32, window_he
                                             .px(8.0)
                                             .center()
                                             .radius(4.0)
-                                            .fill(if s.http_cookie_secure {
+                                            .fill(if s.http.cookie_secure {
                                                 MC.selected
                                             } else {
                                                 MC.app_bg
                                             })
                                             .hover(MC.border)
                                             .on_press(|s: &mut State, _: &mut Tx| {
-                                                s.http_cookie_secure = !s.http_cookie_secure;
+                                                s.http.cookie_secure = !s.http.cookie_secure;
                                             })
                                             .child(
                                                 text("Secure").font(type_::LABEL).color(MC.text),
@@ -2306,14 +2306,14 @@ pub(crate) fn http_cookie_dialog_overlay(s: &State, window_width: f32, window_he
                                             .px(8.0)
                                             .center()
                                             .radius(4.0)
-                                            .fill(if s.http_cookie_http_only {
+                                            .fill(if s.http.cookie_http_only {
                                                 MC.selected
                                             } else {
                                                 MC.app_bg
                                             })
                                             .hover(MC.border)
                                             .on_press(|s: &mut State, _: &mut Tx| {
-                                                s.http_cookie_http_only = !s.http_cookie_http_only;
+                                                s.http.cookie_http_only = !s.http.cookie_http_only;
                                             })
                                             .child(
                                                 text("HttpOnly").font(type_::LABEL).color(MC.text),
@@ -2341,8 +2341,8 @@ pub(crate) fn http_cookie_dialog_overlay(s: &State, window_width: f32, window_he
                                     .fill(MC.hover)
                                     .hover(MC.border)
                                     .on_press(|s: &mut State, _: &mut Tx| {
-                                        s.http_cookie_edit_index = None;
-                                        s.http_cookie_error = None;
+                                        s.http.cookie_edit_index = None;
+                                        s.http.cookie_error = None;
                                     })
                                     .child(text("Cancel").font(type_::LABEL).color(MC.text)),
                             )
@@ -2458,12 +2458,12 @@ pub(crate) fn http_cookie_dialog_overlay(s: &State, window_width: f32, window_he
                         .radius(4.0)
                         .fill(MC.hover)
                         .hover(MC.border)
-                        .on_press(|s: &mut State, _: &mut Tx| s.http_cookie_dialog_open = false)
+                        .on_press(|s: &mut State, _: &mut Tx| s.http.cookie_dialog_open = false)
                         .child(text("×").font(type_::BODY).color(MC.text)),
                 ),
         )
         .child(
-            text_input(&s.http_cookie_query, type_::BODY)
+            text_input(&s.http.cookie_query, type_::BODY)
                 .key("http-cookie-search")
                 .label("Search cookies")
                 .single_line()
@@ -2473,10 +2473,10 @@ pub(crate) fn http_cookie_dialog_overlay(s: &State, window_width: f32, window_he
                 .px(8.0)
                 .fill(MC.app_bg)
                 .radius(4.0)
-                .on_edit(|s: &mut State| &mut s.http_cookie_query),
+                .on_edit(|s: &mut State| &mut s.http.cookie_query),
         );
 
-    if let Some(error) = &s.http_cookie_error {
+    if let Some(error) = &s.http.cookie_error {
         dialog = dialog.child(
             row()
                 .key("http-cookie-error")
@@ -2565,7 +2565,7 @@ pub(crate) fn http_cookie_dialog_overlay(s: &State, window_width: f32, window_he
             .h(window_height)
             .fill(rgb(0, 0, 0).alpha(0.45))
             .center()
-            .on_press(|s: &mut State, _: &mut Tx| s.http_cookie_dialog_open = false)
+            .on_press(|s: &mut State, _: &mut Tx| s.http.cookie_dialog_open = false)
             .child(dialog),
     )
 }

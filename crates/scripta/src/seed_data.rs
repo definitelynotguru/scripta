@@ -142,7 +142,7 @@ References: [massCode documentation](https://example.com/masscode-docs) and the 
 }
 
 fn seed_http_demo(s: &mut State) {
-    if !s.http_snap.requests().is_empty() {
+    if !s.http.snap.requests().is_empty() {
         return;
     }
     let store = s
@@ -248,7 +248,7 @@ fn seed_http_demo(s: &mut State) {
                     },
                 ));
             }
-            s.http_selected = Some(id);
+            s.http.selected = Some(id);
             s.load_http_editor();
         }
     }
@@ -274,7 +274,7 @@ fn seed_http_demo(s: &mut State) {
         .expect("demo websocket request patch");
     // Deterministic history entry so the history dialog has content on first
     // open: written directly because record_history stamps time-based ids.
-    if let Some(first) = s.http_snap.requests().first().map(|request| request.id) {
+    if let Some(first) = s.http.snap.requests().first().map(|request| request.id) {
         let directory = s.svc_http(|v| Ok(v.http_root().to_path_buf())).unwrap_or_default().join(".history").join(first.to_string());
         if std::fs::create_dir_all(&directory).is_ok() {
             let record = serde_yaml::to_string(&vec![scripta_core::HttpHistoryRecord {

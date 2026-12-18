@@ -88,7 +88,7 @@ impl State {
                 })
             }
             CommandPaletteTarget::HttpRequest(id) => {
-                self.http_snap.request(*id).map(|request| CommandPaletteResult {
+                self.http.snap.request(*id).map(|request| CommandPaletteResult {
                     title: request.name.clone(),
                     subtitle: format!("{} · HTTP client", request.method),
                     target: target.clone(),
@@ -377,12 +377,12 @@ impl State {
                     )
                 }))
                 .collect::<Vec<_>>();
-            folder_options.extend(self.http_snap.folders().iter().map(|folder| {
+            folder_options.extend(self.http.snap.folders().iter().map(|folder| {
                 (
                     Space::Http,
                     folder.id,
                     folder.name.to_lowercase(),
-                    http_palette_folder_path(self.http_snap.folders(), folder).to_lowercase(),
+                    http_palette_folder_path(self.http.snap.folders(), folder).to_lowercase(),
                 )
             }));
             let mut query_words = Vec::new();
@@ -510,13 +510,13 @@ impl State {
         // upstream getHttpCommands: folder-scoped commands appear only inside a
         // collection, the runner hides while preparing or in flight, and request
         // settings only for a non-websocket current request
-        if self.active_space == Space::Http && self.http_selected_folder.is_some() {
+        if self.active_space == Space::Http && self.http.selected_folder.is_some() {
             for target in [CommandPaletteTarget::NewHttpFolder] {
                 if let Some(result) = self.command_palette_result_for_target(&target) {
                     push(result, &mut scored);
                 }
             }
-            if self.http_runner_receiver.is_none() && self.http_runner_prepared_folder.is_none() {
+            if self.http.runner_receiver.is_none() && self.http.runner_prepared_folder.is_none() {
                 if let Some(result) =
                     self.command_palette_result_for_target(&CommandPaletteTarget::OpenHttpRunner)
                 {
@@ -525,7 +525,7 @@ impl State {
             }
         }
         if self.active_space == Space::Http
-            && let Some(request) = self.http_selected.and_then(|id| self.http_snap.request(id))
+            && let Some(request) = self.http.selected.and_then(|id| self.http.snap.request(id))
             && request.protocol.as_deref() != Some("websocket")
         {
             if let Some(result) = self
@@ -592,7 +592,7 @@ impl State {
                 &mut scored,
             );
         }
-        for request in self.http_snap.requests().iter().filter(|request| {
+        for request in self.http.snap.requests().iter().filter(|request| {
             request.is_deleted == 0
                 && !command_mode
                 && scope_space.is_none_or(|space| space == Space::Http)
@@ -838,7 +838,7 @@ impl State {
             }
             CommandPaletteTarget::NewHttpRequestWithTitle(title) => {
                 self.select_space(Space::Http);
-                let folder = self.http_selected_folder;
+                let folder = self.http.selected_folder;
                 match self.svc_http(|v| v.create_request(&title, folder)) {
                     Ok(id) => {
                         self.select_http_request(id);
@@ -854,7 +854,7 @@ impl State {
             CommandPaletteTarget::NewHttpCollection => {
                 self.select_space(Space::Http);
                 match self
-                    .service().with_http(|v| v.create_folder("New collection", self.http_selected_folder))
+                    .service().with_http(|v| v.create_folder("New collection", self.http.selected_folder))
                 {
                     Ok(id) => self.select_http_folder(Some(id)),
                     Err(error) => self.status = format!("Create collection failed: {error}"),
@@ -875,8 +875,8 @@ impl State {
             }
             CommandPaletteTarget::OpenHttpEnvironments => {
                 self.select_space(Space::Http);
-                if self.http_snap.active_environment_id().is_none()
-                    && let Some(environment) = self.http_snap.environments().first()
+                if self.http.snap.active_environment_id().is_none()
+                    && let Some(environment) = self.http.snap.environments().first()
                 {
                     let id = environment.id;
                     if let Err(error) = self.svc_http(|v| v.select_environment(Some(id))) {
@@ -890,19 +890,19 @@ impl State {
             }
             CommandPaletteTarget::OpenHttpConsole => {
                 self.select_space(Space::Http);
-                if !self.http_devtools_open || self.http_devtools_tab != 0 {
+                if !self.http.devtools_open || self.http.devtools_tab != 0 {
                     self.toggle_http_devtools(0);
                 }
             }
             CommandPaletteTarget::OpenHttpTerminal => {
                 self.select_space(Space::Http);
-                if !self.http_devtools_open || self.http_devtools_tab != 1 {
+                if !self.http.devtools_open || self.http.devtools_tab != 1 {
                     self.toggle_http_devtools(1);
                 }
             }
             CommandPaletteTarget::NewHttpFolder => {
                 self.select_space(Space::Http);
-                let parent = self.http_selected_folder;
+                let parent = self.http.selected_folder;
                 match self.svc_http(|v| v.create_folder("New folder", parent)) {
                     Ok(id) => {
                         self.select_http_folder(Some(id));
@@ -921,7 +921,7 @@ impl State {
             }
             CommandPaletteTarget::OpenHttpRequestSettings => {
                 self.select_space(Space::Http);
-                self.http_editor_tab = HttpEditorTab::Settings;
+                self.http.editor_tab = HttpEditorTab::Settings;
             }
             CommandPaletteTarget::OpenHttpCookies => {
                 self.select_space(Space::Http);

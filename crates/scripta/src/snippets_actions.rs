@@ -709,7 +709,7 @@ impl State {
                 .map(|snippet| snippet.name.clone())
                 .collect::<Vec<_>>(),
             InternalLinkTargetKind::HttpRequest => self
-                .http_snap
+                .http.snap
                 .requests()
                 .iter()
                 .filter(|request| request.is_deleted == 0 && request.folder_id == http_folder_id)
@@ -1694,7 +1694,7 @@ impl State {
             ),
             ConfirmAction::DeleteHttpEnvironment(id) => {
                 let name = self
-                    .http_snap
+                    .http.snap
                     .environments()
                     .iter()
                     .find(|environment| environment.id == *id)

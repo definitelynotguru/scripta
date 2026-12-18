@@ -1986,8 +1986,8 @@ impl State {
                 self.active_space = Space::Http;
                 self.select_http_request(id);
                 tx.focus_when_shown("http-name-editor", false);
-                let len = self.http_name_edit.text.len();
-                self.http_name_edit.set_selection(0, len);
+                let len = self.http.name_edit.text.len();
+                self.http.name_edit.set_selection(0, len);
             }
         }
         self.status = format!("Created planned {kind_name} {name}");

@@ -487,7 +487,7 @@ pub(crate) fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             return true;
         }
     }
-    if s.http_devtools_open && s.http_devtools_tab == 1 {
+    if s.http.devtools_open && s.http.devtools_tab == 1 {
         tx.wake_at(clock + 0.1);
         if s.poll_http_terminal() {
             return true;
@@ -556,24 +556,24 @@ pub(crate) fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         s.refresh_note_visible();
         return true;
     }
-    if let Some(deadline) = s.http_search_deadline
+    if let Some(deadline) = s.http.search_deadline
         && clock >= deadline
     {
-        s.http_search_deadline = None;
+        s.http.search_deadline = None;
         s.ensure_http_selection();
         return true;
     }
-    let current_http_environment_key = format!("{:?}", s.http_snap.active_environment_id());
-    if s.http_ws_connection.is_some()
-        && (s.http_ws_environment_key.as_deref() != Some(current_http_environment_key.as_str())
-            || s.http_ws_vault_root.as_ref() != Some(&s.root))
+    let current_http_environment_key = format!("{:?}", s.http.snap.active_environment_id());
+    if s.http.ws_connection.is_some()
+        && (s.http.ws_environment_key.as_deref() != Some(current_http_environment_key.as_str())
+            || s.http.ws_vault_root.as_ref() != Some(&s.root))
     {
         s.close_http_websocket();
-        s.http_ws_error = Some("contextChanged".into());
+        s.http.ws_error = Some("contextChanged".into());
         s.status = "WebSocket closed: environment changed".into();
     }
     let mut websocket_events = Vec::new();
-    if let Some(connection) = s.http_ws_connection.as_ref() {
+    if let Some(connection) = s.http.ws_connection.as_ref() {
         loop {
             match connection.try_recv() {
                 Ok(event) => websocket_events.push(event),
@@ -592,8 +592,8 @@ pub(crate) fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         for event in websocket_events {
             match event {
                 scripta_core::HttpWebSocketEvent::Connected => {
-                    s.http_ws_state = "open".into();
-                    s.http_ws_error = None;
+                    s.http.ws_state = "open".into();
+                    s.http.ws_error = None;
                     s.status = "WebSocket connected".into();
                 }
                 scripta_core::HttpWebSocketEvent::Sent {
@@ -601,7 +601,7 @@ pub(crate) fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
                     bytes,
                     time_ms,
                 } => {
-                    s.http_ws_messages.push(HttpWsMessageView {
+                    s.http.ws_messages.push(HttpWsMessageView {
                         outgoing: true,
                         body,
                         binary: false,
@@ -617,7 +617,7 @@ pub(crate) fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
                     truncated,
                     time_ms,
                 } => {
-                    s.http_ws_messages.push(HttpWsMessageView {
+                    s.http.ws_messages.push(HttpWsMessageView {
                         outgoing: false,
                         body,
                         binary,
@@ -627,8 +627,8 @@ pub(crate) fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
                     });
                 }
                 scripta_core::HttpWebSocketEvent::Closed { code, reason } => {
-                    s.http_ws_state = "closed".into();
-                    s.http_ws_close_code = code;
+                    s.http.ws_state = "closed".into();
+                    s.http.ws_close_code = code;
                     s.status = match code {
                         Some(code) if reason.is_empty() => format!("WebSocket closed ({code})"),
                         Some(code) => format!("WebSocket closed ({code}): {reason}"),
@@ -637,57 +637,57 @@ pub(crate) fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
                     };
                 }
                 scripta_core::HttpWebSocketEvent::HandshakeError { status } => {
-                    s.http_ws_state = "error".into();
-                    s.http_ws_error = Some(format!("handshake ({status})"));
+                    s.http.ws_state = "error".into();
+                    s.http.ws_error = Some(format!("handshake ({status})"));
                     s.status = format!("WebSocket handshake failed ({status})");
                     let toast_message = s.status.clone();
                     s.toast(ToastKind::Error, toast_message);
                 }
                 scripta_core::HttpWebSocketEvent::Error(error) => {
-                    s.http_ws_state = "error".into();
-                    s.http_ws_error = Some(error.clone());
+                    s.http.ws_state = "error".into();
+                    s.http.ws_error = Some(error.clone());
                     s.status = format!("WebSocket error: {error}");
                     let toast_message = s.status.clone();
                     s.toast(ToastKind::Error, toast_message);
                 }
             }
         }
-        if s.http_ws_messages.len() > 100 {
-            let excess = s.http_ws_messages.len() - 100;
-            s.http_ws_messages.drain(0..excess);
-            s.http_ws_dropped += excess;
+        if s.http.ws_messages.len() > 100 {
+            let excess = s.http.ws_messages.len() - 100;
+            s.http.ws_messages.drain(0..excess);
+            s.http.ws_dropped += excess;
         }
         return true;
     }
     // upstream #1032: the response panel switches to the Events tab when an SSE
     // stream's first events arrive, and the UI repaints promptly while streaming
-    if let Some(sse) = &s.http_sse {
+    if let Some(sse) = &s.http.sse {
         let streaming = sse.status.load(std::sync::atomic::Ordering::Relaxed) > 0
             && !sse.done.load(std::sync::atomic::Ordering::Relaxed);
         let has_events = sse.total_events.load(std::sync::atomic::Ordering::Relaxed) > 0;
         if has_events
-            && !s.http_sse_switched
+            && !s.http.sse_switched
             && matches!(
-                s.http_response_tab,
+                s.http.response_tab,
                 HttpResponseTab::Preview | HttpResponseTab::Response
             )
         {
-            s.http_sse_switched = true;
-            s.http_response_tab = HttpResponseTab::Events;
+            s.http.sse_switched = true;
+            s.http.response_tab = HttpResponseTab::Events;
         }
         if streaming {
             tx.wake_at(clock + 0.2);
         }
     }
     let received = s
-        .http_response_receiver
+        .http.response_receiver
         .as_ref()
         .and_then(|receiver| receiver.try_recv().ok());
     if let Some((id, request, (response, final_url, duration_ms), evaluation, script_runs)) =
         received
     {
-        s.http_response_receiver = None;
-        s.http_cancel = None;
+        s.http.response_receiver = None;
+        s.http.cancel = None;
         let secret_values = s.active_http_secret_values();
         let mut history_request = request.clone();
         let mut history_url = final_url.clone();
@@ -722,41 +722,41 @@ pub(crate) fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             s.svc_http(|v| Ok(v.commit_session_write_values(writes)));
         }
         s.record_http_console_execution(&request, &response, &final_url, duration_ms, &script_runs);
-        s.http_script_results = script_runs;
-        if s.http_selected == Some(id) {
+        s.http.script_results = script_runs;
+        if s.http.selected == Some(id) {
             // upstream #1032: SSE streams stay on the Events tab at completion —
             // the auto-switch-to-response preference applies to plain responses only
             if s.preferences.preferences().http_auto_switch_to_response
                 && response.body_kind != "sse"
             {
-                s.http_response_tab = HttpResponseTab::Response;
+                s.http.response_tab = HttpResponseTab::Response;
             }
-            s.http_response_size_bytes = Some(response.body.len() as u64);
-            s.http_response_duration_ms = Some(duration_ms);
+            s.http.response_size_bytes = Some(response.body.len() as u64);
+            s.http.response_duration_ms = Some(duration_ms);
             let response_body = formatted_http_response_body(&response);
             let response_lines = 1 + response_body.bytes().filter(|byte| *byte == b'\n').count();
-            s.http_response_body_edit.replace_text(response_body);
-            s.http_response_body_edit
+            s.http.response_body_edit.replace_text(response_body);
+            s.http.response_body_edit
                 .set_blocks(vec![Block::Code; response_lines]);
-            s.http_response = Some(response);
-            s.http_runtime_evaluation = Some(evaluation);
+            s.http.response = Some(response);
+            s.http.runtime_evaluation = Some(evaluation);
         }
         return true;
     }
     // upstream runner.ts: the run aborts when the captured context (vault path,
     // active environment) drifts mid-run — checked here on the frame heartbeat
-    if s.http_runner_receiver.is_some()
-        && let Some((root, environment)) = &s.http_runner_context
+    if s.http.runner_receiver.is_some()
+        && let Some((root, environment)) = &s.http.runner_context
     {
         let context_current =
-            *root == s.root && *environment == s.http_snap.active_environment_id();
-        if !context_current && let Some(cancel) = &s.http_runner_cancel {
+            *root == s.root && *environment == s.http.snap.active_environment_id();
+        if !context_current && let Some(cancel) = &s.http.runner_cancel {
             cancel.store(true, Ordering::Relaxed);
         }
     }
     let mut runner_results = Vec::new();
     let mut runner_finished = false;
-    if let Some(receiver) = s.http_runner_receiver.as_ref() {
+    if let Some(receiver) = s.http.runner_receiver.as_ref() {
         loop {
             match receiver.try_recv() {
                 Ok(result) => runner_results.push(result),
@@ -806,18 +806,18 @@ pub(crate) fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
                 }
                 s.svc_http(|v| Ok(v.commit_session_write_values(writes)));
             }
-            s.http_runner_results.push(result);
+            s.http.runner_results.push(result);
         }
         if runner_finished {
-            s.http_runner_receiver = None;
+            s.http.runner_receiver = None;
             let cancelled = s
-                .http_runner_cancel
+                .http.runner_cancel
                 .take()
                 .is_some_and(|cancel| cancel.load(Ordering::Relaxed));
-            let count = s.http_runner_results.len();
-            let total = s.http_runner_total;
+            let count = s.http.runner_results.len();
+            let total = s.http.runner_total;
             let failures = s
-                .http_runner_results
+                .http.runner_results
                 .iter()
                 .filter(|result| http_runner_result_failed(result))
                 .count();
@@ -831,22 +831,22 @@ pub(crate) fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         } else {
             s.status = format!(
                 "Running collection: {}/{} requests",
-                s.http_runner_results.len(),
-                s.http_runner_total
+                s.http.runner_results.len(),
+                s.http.runner_total
             );
         }
         return true;
     }
 
-    if s.http_collection_dirty
-        && s.http_collection_dirty_deadline
+    if s.http.collection_dirty
+        && s.http.collection_dirty_deadline
             .is_some_and(|deadline| clock >= deadline)
     {
         s.save_http_collection_config();
         return true;
     }
-    if s.http_dirty
-        && s.http_dirty_deadline
+    if s.http.dirty
+        && s.http.dirty_deadline
             .is_some_and(|deadline| clock >= deadline)
     {
         s.save_http_current();

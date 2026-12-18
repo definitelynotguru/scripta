@@ -40,16 +40,16 @@ impl State {
     pub(crate) fn http_variable_layers(&self) -> Vec<scripta_core::http_variable_inspection::VariableLayer> {
         use scripta_core::http_variable_inspection::{VariableLayer, VariableScope};
         let mut layers = Vec::new();
-        let folder_context = if self.http_folder_panel_open {
-            self.http_selected_folder
+        let folder_context = if self.http.folder_panel_open {
+            self.http.selected_folder
         } else {
-            self.http_selected
-                .and_then(|id| self.http_snap.request(id))
+            self.http.selected
+                .and_then(|id| self.http.snap.request(id))
                 .and_then(|request| request.folder_id)
         };
         if let Ok(Some(resolution)) = self.service().with_http(|v| v.resolve_collection(folder_context)) {
             for scope in &resolution.scopes {
-                let folder = self.http_snap.folders().iter().find(|folder| folder.id == scope.id);
+                let folder = self.http.snap.folders().iter().find(|folder| folder.id == scope.id);
                 let Some(folder) = folder else { continue };
                 let values = scope
                     .config
@@ -75,8 +75,8 @@ impl State {
                 });
             }
         }
-        if let Some(active_id) = self.http_snap.active_environment_id() {
-            if let Some(environment) = self.http_snap.environments().iter().find(|env| env.id == active_id) {
+        if let Some(active_id) = self.http.snap.active_environment_id() {
+            if let Some(environment) = self.http.snap.environments().iter().find(|env| env.id == active_id) {
                 let values = environment
                     .variables
                     .iter()
@@ -103,7 +103,7 @@ impl State {
             folder_id: None,
             // upstream masks every session value in the inspector
             values: self
-                .http_snap
+                .http.snap
                 .session_variables()
                 .keys()
                 .map(|key| (key.clone(), "••••••".to_string()))
@@ -117,11 +117,11 @@ impl State {
     /// auth credential fields
     pub(crate) fn http_used_variables(&self) -> Vec<String> {
         let mut inputs: Vec<String> = vec![
-            self.http_url_edit.text.clone(),
-            self.http_body_edit.text.clone(),
-            self.http_auth_token_edit.text.clone(),
-            self.http_auth_username_edit.text.clone(),
-            self.http_auth_password_edit.text.clone(),
+            self.http.url_edit.text.clone(),
+            self.http.body_edit.text.clone(),
+            self.http.auth_token_edit.text.clone(),
+            self.http.auth_username_edit.text.clone(),
+            self.http.auth_password_edit.text.clone(),
         ];
         for kind in [HttpTableKind::Params, HttpTableKind::Headers, HttpTableKind::FormData] {
             for entry in self.http_table_entries(kind) {
@@ -136,7 +136,7 @@ impl State {
 
     pub(crate) fn set_http_folder_icon(&mut self, id: Id, icon: Option<String>) {
         let previous = self
-            .http_snap
+            .http.snap
             .folders()
             .iter()
             .find(|folder| folder.id == id)
@@ -201,11 +201,11 @@ impl State {
     }
 
     pub(crate) fn http_request_matches(&self, request: &HttpRequest) -> bool {
-        let needle = self.http_query.text.trim().to_lowercase();
+        let needle = self.http.query.text.trim().to_lowercase();
         let search_matches = needle.is_empty()
             || request.name.to_lowercase().contains(&needle)
             || request.url.to_lowercase().contains(&needle);
-        let mode_matches = match self.http_library_mode {
+        let mode_matches = match self.http.library_mode {
             LibraryMode::None => request.is_deleted == 0,
             LibraryMode::Trash => request.is_deleted == 1,
             LibraryMode::Favorites => request.is_deleted == 0 && request.is_favorites == 1,
@@ -213,17 +213,17 @@ impl State {
             LibraryMode::All => request.is_deleted == 0,
         };
         let folder_matches = self
-            .http_selected_folder
+            .http.selected_folder
             .is_none_or(|id| request.folder_id == Some(id));
         search_matches && mode_matches && folder_matches
     }
 
     pub(crate) fn http_request_tree_matches(&self, request: &HttpRequest) -> bool {
-        let needle = self.http_query.text.trim().to_lowercase();
+        let needle = self.http.query.text.trim().to_lowercase();
         let search_matches = needle.is_empty()
             || request.name.to_lowercase().contains(&needle)
             || request.url.to_lowercase().contains(&needle);
-        let mode_matches = match self.http_library_mode {
+        let mode_matches = match self.http.library_mode {
             LibraryMode::None => request.is_deleted == 0,
             LibraryMode::Trash => request.is_deleted == 1,
             LibraryMode::Favorites => request.is_deleted == 0 && request.is_favorites == 1,
@@ -235,9 +235,9 @@ impl State {
 
     pub(crate) fn load_http_editor(&mut self) {
         self.refresh_snapshots();
-        if self.http_selected.is_none() {
-            self.http_selected = self
-                .http_snap
+        if self.http.selected.is_none() {
+            self.http.selected = self
+                .http.snap
                 .requests()
                 .iter()
                 .find(|request| request.is_deleted == 0)
@@ -245,42 +245,42 @@ impl State {
         }
         if let Some(request) = self.selected_http_request().cloned() {
             let script_trusted = self.http_request_scripts_are_trusted(&request);
-            self.http_name_edit.replace_text(request.name.clone());
-            self.http_url_edit.replace_text(request.url);
-            self.http_body_edit
+            self.http.name_edit.replace_text(request.name.clone());
+            self.http.url_edit.replace_text(request.url);
+            self.http.body_edit
                 .replace_text(request.body.clone().unwrap_or_default());
-            self.http_description_edit
+            self.http.description_edit
                 .replace_text(request.description.clone());
-            self.http_body_type = request.body_type.clone();
+            self.http.body_type = request.body_type.clone();
             self.load_http_graphql_draft_fields();
-            self.http_auth_kind = request.auth.kind.clone();
-            self.http_auth_token_edit
+            self.http.auth_kind = request.auth.kind.clone();
+            self.http.auth_token_edit
                 .replace_text(request.auth.token.unwrap_or_default());
-            self.http_auth_username_edit
+            self.http.auth_username_edit
                 .replace_text(request.auth.username.unwrap_or_default());
-            self.http_auth_password_edit
+            self.http.auth_password_edit
                 .replace_text(request.auth.password.unwrap_or_default());
-            self.http_auth_key_edit
+            self.http.auth_key_edit
                 .replace_text(request.auth.key.unwrap_or_default());
-            self.http_auth_value_edit
+            self.http.auth_value_edit
                 .replace_text(request.auth.value.unwrap_or_default());
-            self.http_auth_location_query = request.auth.location.as_deref() == Some("query");
+            self.http.auth_location_query = request.auth.location.as_deref() == Some("query");
             let (pre_script, post_script) =
                 scripta_core::read_http_runtime_scripts(request.runtime.as_ref());
-            self.http_pre_script_edit.replace_text(pre_script);
-            self.http_post_script_edit.replace_text(post_script);
-            self.http_script_trusted = script_trusted;
+            self.http.pre_script_edit.replace_text(pre_script);
+            self.http.post_script_edit.replace_text(post_script);
+            self.http.script_trusted = script_trusted;
             let transport = request
                 .runtime
                 .as_ref()
                 .and_then(|runtime| runtime.get("transport"));
-            self.http_transport_timeout_edit.replace_text(
+            self.http.transport_timeout_edit.replace_text(
                 transport
                     .and_then(|transport| transport.get("timeoutMs"))
                     .and_then(serde_yaml::Value::as_u64)
                     .map_or_else(String::new, |value| value.to_string()),
             );
-            self.http_transport_max_response_edit.replace_text(
+            self.http.transport_max_response_edit.replace_text(
                 transport
                     .and_then(|transport| transport.get("maxResponseBytes"))
                     .and_then(serde_yaml::Value::as_u64)
@@ -288,92 +288,92 @@ impl State {
                         format!("{}", value as f64 / 1024.0 / 1024.0)
                     }),
             );
-            self.http_transport_max_redirects_edit.replace_text(
+            self.http.transport_max_redirects_edit.replace_text(
                 transport
                     .and_then(|transport| transport.get("maxRedirects"))
                     .and_then(serde_yaml::Value::as_u64)
                     .map_or_else(String::new, |value| value.to_string()),
             );
-            self.http_transport_follow_redirects = transport
+            self.http.transport_follow_redirects = transport
                 .and_then(|transport| transport.get("followRedirects"))
                 .and_then(serde_yaml::Value::as_bool)
                 .map_or(0, |value| if value { 1 } else { 2 });
-            self.http_transport_skip_certificate_verification = transport
+            self.http.transport_skip_certificate_verification = transport
                 .and_then(|transport| transport.get("skipCertificateVerification"))
                 .and_then(serde_yaml::Value::as_bool)
                 .map_or(0, |value| if value { 1 } else { 2 });
-            self.http_transport_encode_url = transport
+            self.http.transport_encode_url = transport
                 .and_then(|transport| transport.get("encodeUrl"))
                 .and_then(serde_yaml::Value::as_bool)
                 .map_or(0, |value| if value { 1 } else { 2 });
-            self.http_transport_protocol_version = transport
+            self.http.transport_protocol_version = transport
                 .and_then(|transport| transport.get("protocolVersion"))
                 .and_then(serde_yaml::Value::as_str)
                 .map_or(0, |value| if value == "http2" { 2 } else { 1 });
-            self.http_transport_follow_original_method = transport
+            self.http.transport_follow_original_method = transport
                 .and_then(|transport| transport.get("followOriginalHttpMethod"))
                 .and_then(serde_yaml::Value::as_bool)
                 .map_or(0, |value| if value { 1 } else { 2 });
-            self.http_transport_follow_authorization_header = transport
+            self.http.transport_follow_authorization_header = transport
                 .and_then(|transport| transport.get("followAuthorizationHeader"))
                 .and_then(serde_yaml::Value::as_bool)
                 .map_or(0, |value| if value { 1 } else { 2 });
-            self.http_transport_remove_referer_header = transport
+            self.http.transport_remove_referer_header = transport
                 .and_then(|transport| transport.get("removeRefererHeaderOnRedirect"))
                 .and_then(serde_yaml::Value::as_bool)
                 .map_or(0, |value| if value { 1 } else { 2 });
-            self.http_form_key_edits = request
+            self.http.form_key_edits = request
                 .form_data
                 .iter()
                 .map(|entry| TextEdit::new(entry.key.clone()))
                 .collect();
-            self.http_form_value_edits = request
+            self.http.form_value_edits = request
                 .form_data
                 .iter()
                 .map(|entry| TextEdit::new(entry.value.clone()))
                 .collect();
-            self.http_form_enabled = request
+            self.http.form_enabled = request
                 .form_data
                 .iter()
                 .map(|entry| entry.enabled.unwrap_or(true))
                 .collect();
-            self.http_form_description_edits = request
+            self.http.form_description_edits = request
                 .form_data
                 .iter()
                 .map(|entry| TextEdit::new(entry.description.clone().unwrap_or_default()))
                 .collect();
-            self.http_form_file = request
+            self.http.form_file = request
                 .form_data
                 .iter()
                 .map(|entry| entry.kind.as_deref() == Some("file"))
                 .collect();
             let (extractions, assertions) =
                 scripta_core::read_http_runtime_rules(request.runtime.as_ref());
-            self.http_extraction_name_edits = extractions
+            self.http.extraction_name_edits = extractions
                 .iter()
                 .map(|rule| TextEdit::new(rule.name.clone()))
                 .collect();
-            self.http_extraction_source =
+            self.http.extraction_source =
                 extractions.iter().map(|rule| rule.source.clone()).collect();
-            self.http_extraction_path_edits = extractions
+            self.http.extraction_path_edits = extractions
                 .iter()
                 .map(|rule| TextEdit::new(rule.path.clone()))
                 .collect();
-            self.http_assertion_name_edits = assertions
+            self.http.assertion_name_edits = assertions
                 .iter()
                 .map(|rule| TextEdit::new(rule.name.clone()))
                 .collect();
-            self.http_assertion_source =
+            self.http.assertion_source =
                 assertions.iter().map(|rule| rule.source.clone()).collect();
-            self.http_assertion_path_edits = assertions
+            self.http.assertion_path_edits = assertions
                 .iter()
                 .map(|rule| TextEdit::new(rule.path.clone().unwrap_or_default()))
                 .collect();
-            self.http_assertion_operator = assertions
+            self.http.assertion_operator = assertions
                 .iter()
                 .map(|rule| rule.operator.clone())
                 .collect();
-            self.http_assertion_expected_edits = assertions
+            self.http.assertion_expected_edits = assertions
                 .iter()
                 .map(|rule| {
                     TextEdit::new(
@@ -384,42 +384,42 @@ impl State {
                     )
                 })
                 .collect();
-            self.http_param_key_edits = request
+            self.http.param_key_edits = request
                 .query
                 .iter()
                 .map(|entry| TextEdit::new(entry.key.clone()))
                 .collect();
-            self.http_param_value_edits = request
+            self.http.param_value_edits = request
                 .query
                 .iter()
                 .map(|entry| TextEdit::new(entry.value.clone()))
                 .collect();
-            self.http_param_enabled = request
+            self.http.param_enabled = request
                 .query
                 .iter()
                 .map(|entry| entry.enabled.unwrap_or(true))
                 .collect();
-            self.http_param_description_edits = request
+            self.http.param_description_edits = request
                 .query
                 .iter()
                 .map(|entry| TextEdit::new(entry.description.clone().unwrap_or_default()))
                 .collect();
-            self.http_header_key_edits = request
+            self.http.header_key_edits = request
                 .headers
                 .iter()
                 .map(|entry| TextEdit::new(entry.key.clone()))
                 .collect();
-            self.http_header_value_edits = request
+            self.http.header_value_edits = request
                 .headers
                 .iter()
                 .map(|entry| TextEdit::new(entry.value.clone()))
                 .collect();
-            self.http_header_enabled = request
+            self.http.header_enabled = request
                 .headers
                 .iter()
                 .map(|entry| entry.enabled.unwrap_or(true))
                 .collect();
-            self.http_header_description_edits = request
+            self.http.header_description_edits = request
                 .headers
                 .iter()
                 .map(|entry| TextEdit::new(entry.description.clone().unwrap_or_default()))
@@ -427,7 +427,7 @@ impl State {
             let websocket = request.protocol.as_deref() == Some("websocket");
             if websocket
                 && matches!(
-                    self.http_editor_tab,
+                    self.http.editor_tab,
                     HttpEditorTab::Body
                         | HttpEditorTab::Variables
                         | HttpEditorTab::Scripts
@@ -435,94 +435,94 @@ impl State {
                         | HttpEditorTab::Settings
                 )
             {
-                self.http_editor_tab = HttpEditorTab::Message;
-            } else if !websocket && self.http_editor_tab == HttpEditorTab::Message {
-                self.http_editor_tab = HttpEditorTab::Params;
+                self.http.editor_tab = HttpEditorTab::Message;
+            } else if !websocket && self.http.editor_tab == HttpEditorTab::Message {
+                self.http.editor_tab = HttpEditorTab::Params;
             }
         } else {
-            self.http_url_edit.replace_text("");
-            self.http_body_edit.replace_text("");
-            self.http_graphql_query_edit.replace_text("");
-            self.http_graphql_variables_edit.replace_text("{}");
-            self.http_graphql_operation_edit.replace_text("");
-            self.http_graphql_raw_invalid = false;
-            self.http_description_edit.replace_text("");
-            self.http_body_type = "none".into();
-            self.http_auth_kind = "none".into();
-            self.http_auth_token_edit.replace_text("");
-            self.http_auth_username_edit.replace_text("");
-            self.http_auth_password_edit.replace_text("");
-            self.http_auth_key_edit.replace_text("");
-            self.http_auth_value_edit.replace_text("");
-            self.http_auth_location_query = false;
-            self.http_pre_script_edit.replace_text("");
-            self.http_post_script_edit.replace_text("");
-            self.http_script_trusted = false;
-            self.http_script_results.clear();
-            self.http_transport_timeout_edit.replace_text("");
-            self.http_transport_max_response_edit.replace_text("");
-            self.http_transport_max_redirects_edit.replace_text("");
-            self.http_transport_follow_redirects = 0;
-            self.http_transport_skip_certificate_verification = 0;
-            self.http_transport_encode_url = 0;
-            self.http_transport_follow_original_method = 0;
-            self.http_transport_follow_authorization_header = 0;
-            self.http_transport_remove_referer_header = 0;
-            self.http_form_key_edits.clear();
-            self.http_form_value_edits.clear();
-            self.http_form_enabled.clear();
-            self.http_form_file.clear();
-            self.http_extraction_name_edits.clear();
-            self.http_extraction_source.clear();
-            self.http_extraction_path_edits.clear();
-            self.http_assertion_name_edits.clear();
-            self.http_assertion_source.clear();
-            self.http_assertion_path_edits.clear();
-            self.http_assertion_operator.clear();
-            self.http_assertion_expected_edits.clear();
-            self.http_param_key_edits.clear();
-            self.http_param_value_edits.clear();
-            self.http_header_key_edits.clear();
-            self.http_header_value_edits.clear();
-            self.http_param_enabled.clear();
-            self.http_header_enabled.clear();
-            self.http_param_description_edits.clear();
-            self.http_header_description_edits.clear();
-            self.http_form_description_edits.clear();
+            self.http.url_edit.replace_text("");
+            self.http.body_edit.replace_text("");
+            self.http.graphql_query_edit.replace_text("");
+            self.http.graphql_variables_edit.replace_text("{}");
+            self.http.graphql_operation_edit.replace_text("");
+            self.http.graphql_raw_invalid = false;
+            self.http.description_edit.replace_text("");
+            self.http.body_type = "none".into();
+            self.http.auth_kind = "none".into();
+            self.http.auth_token_edit.replace_text("");
+            self.http.auth_username_edit.replace_text("");
+            self.http.auth_password_edit.replace_text("");
+            self.http.auth_key_edit.replace_text("");
+            self.http.auth_value_edit.replace_text("");
+            self.http.auth_location_query = false;
+            self.http.pre_script_edit.replace_text("");
+            self.http.post_script_edit.replace_text("");
+            self.http.script_trusted = false;
+            self.http.script_results.clear();
+            self.http.transport_timeout_edit.replace_text("");
+            self.http.transport_max_response_edit.replace_text("");
+            self.http.transport_max_redirects_edit.replace_text("");
+            self.http.transport_follow_redirects = 0;
+            self.http.transport_skip_certificate_verification = 0;
+            self.http.transport_encode_url = 0;
+            self.http.transport_follow_original_method = 0;
+            self.http.transport_follow_authorization_header = 0;
+            self.http.transport_remove_referer_header = 0;
+            self.http.form_key_edits.clear();
+            self.http.form_value_edits.clear();
+            self.http.form_enabled.clear();
+            self.http.form_file.clear();
+            self.http.extraction_name_edits.clear();
+            self.http.extraction_source.clear();
+            self.http.extraction_path_edits.clear();
+            self.http.assertion_name_edits.clear();
+            self.http.assertion_source.clear();
+            self.http.assertion_path_edits.clear();
+            self.http.assertion_operator.clear();
+            self.http.assertion_expected_edits.clear();
+            self.http.param_key_edits.clear();
+            self.http.param_value_edits.clear();
+            self.http.header_key_edits.clear();
+            self.http.header_value_edits.clear();
+            self.http.param_enabled.clear();
+            self.http.header_enabled.clear();
+            self.http.param_description_edits.clear();
+            self.http.header_description_edits.clear();
+            self.http.form_description_edits.clear();
         }
-        self.http_dirty = false;
-        self.http_dirty_deadline = None;
+        self.http.dirty = false;
+        self.http.dirty_deadline = None;
     }
 
     pub(crate) fn select_http_request(&mut self, id: Id) {
-        if self.http_ws_request_id.is_some_and(|active| active != id) {
+        if self.http.ws_request_id.is_some_and(|active| active != id) {
             self.close_http_websocket();
         }
-        if self.http_collection_dirty {
+        if self.http.collection_dirty {
             self.save_http_collection_config();
         }
-        if self.http_dirty {
+        if self.http.dirty {
             self.save_http_current();
         }
-        self.http_folder_panel_open = false;
-        self.http_selected = Some(id);
+        self.http.folder_panel_open = false;
+        self.http.selected = Some(id);
         self.load_http_editor();
         self.persist_ui();
     }
 
     pub(crate) fn select_http_folder(&mut self, id: Option<Id>) {
-        if self.http_collection_dirty {
+        if self.http.collection_dirty {
             self.save_http_collection_config();
         }
-        self.http_selected_folder = id;
-        self.http_library_mode = LibraryMode::All;
-        self.http_folder_panel_open = id.is_some();
+        self.http.selected_folder = id;
+        self.http.library_mode = LibraryMode::All;
+        self.http.folder_panel_open = id.is_some();
         // upstream useHttpCollection: the editor always reopens on the overview tab
-        self.http_collection_tab = 0;
-        self.http_runner_prepared_folder = None;
-        self.http_runner_prepared.clear();
-        self.http_runner_context = None;
-        self.http_runner_results.clear();
+        self.http.collection_tab = 0;
+        self.http.runner_prepared_folder = None;
+        self.http.runner_prepared.clear();
+        self.http.runner_context = None;
+        self.http.runner_results.clear();
         self.load_http_collection_editor();
         self.ensure_http_selection();
         self.persist_ui();
@@ -531,26 +531,26 @@ impl State {
     // Upstream `validation()` in http/tree/Live.vue: entry-name validation first,
     // then a case-insensitive sibling conflict across requests and folders.
     pub(crate) fn http_rename_validation(&self) -> Option<String> {
-        let (is_folder, id) = self.http_rename_target?;
-        let text = self.http_rename_edit.text.trim();
+        let (is_folder, id) = self.http.rename_target?;
+        let text = self.http.rename_edit.text.trim();
         if let Some(message) = scripta_core::entry_name::validate_entry_name_message(text) {
             return Some(message);
         }
         let parent = if is_folder {
-            self.http_snap
+            self.http.snap
                 .folders()
                 .iter()
                 .find(|folder| folder.id == id)
                 .map(|folder| folder.parent_id)?
         } else {
-            self.http_snap.request(id)?.folder_id
+            self.http.snap.request(id)?.folder_id
         };
         let lower = text.to_lowercase();
-        let conflict = self.http_snap.folders().iter().any(|folder| {
+        let conflict = self.http.snap.folders().iter().any(|folder| {
             !(is_folder && folder.id == id)
                 && folder.parent_id == parent
                 && folder.name.trim().to_lowercase() == lower
-        }) || self.http_snap.requests().iter().any(|request| {
+        }) || self.http.snap.requests().iter().any(|request| {
             !(!is_folder && request.id == id)
                 && request.is_deleted == 0
                 && request.folder_id == parent
@@ -565,16 +565,16 @@ impl State {
     }
 
     pub(crate) fn select_http_library(&mut self, mode: LibraryMode) {
-        if self.http_collection_dirty {
+        if self.http.collection_dirty {
             self.save_http_collection_config();
         }
-        self.http_library_mode = mode;
-        self.http_selected_folder = None;
-        self.http_folder_panel_open = false;
-        self.http_runner_prepared_folder = None;
-        self.http_runner_prepared.clear();
-        self.http_runner_context = None;
-        self.http_runner_results.clear();
+        self.http.library_mode = mode;
+        self.http.selected_folder = None;
+        self.http.folder_panel_open = false;
+        self.http.runner_prepared_folder = None;
+        self.http.runner_prepared.clear();
+        self.http.runner_context = None;
+        self.http.runner_results.clear();
         self.ensure_http_selection();
     }
 
@@ -582,8 +582,8 @@ impl State {
         // upstream useHttpCollection: the structured collection editor edits a
         // draft of the folder's collection config; scripta reuses the request
         // editing scratch vectors since the two editors never show at once
-        let folder = self.http_selected_folder.and_then(|id| {
-            self.http_snap
+        let folder = self.http.selected_folder.and_then(|id| {
+            self.http.snap
                 .folders()
                 .iter()
                 .find(|folder| folder.id == id)
@@ -622,76 +622,76 @@ impl State {
         let empty: Vec<scripta_core::HttpKeyValue> = Vec::new();
         let headers = config.as_ref().map_or(&empty, |config| &config.headers);
         let (keys, values, enabled, descriptions) = load_entries(headers);
-        self.http_header_key_edits = keys;
-        self.http_header_value_edits = values;
-        self.http_header_enabled = enabled;
-        self.http_header_description_edits = descriptions;
+        self.http.header_key_edits = keys;
+        self.http.header_value_edits = values;
+        self.http.header_enabled = enabled;
+        self.http.header_description_edits = descriptions;
         let variables = config.as_ref().map_or(&empty, |config| &config.variables);
         let (keys, values, enabled, descriptions) = load_entries(variables);
-        self.http_param_key_edits = keys;
-        self.http_param_value_edits = values;
-        self.http_param_enabled = enabled;
-        self.http_param_description_edits = descriptions;
+        self.http.param_key_edits = keys;
+        self.http.param_value_edits = values;
+        self.http.param_enabled = enabled;
+        self.http.param_description_edits = descriptions;
         let auth = config.as_ref().map(|config| config.auth.clone());
-        self.http_auth_kind = auth
+        self.http.auth_kind = auth
             .as_ref()
             .map(|auth| auth.kind.clone())
             .unwrap_or_else(|| default_auth.into());
-        self.http_auth_token_edit.replace_text(
+        self.http.auth_token_edit.replace_text(
             auth.as_ref()
                 .and_then(|auth| auth.token.clone())
                 .unwrap_or_default(),
         );
-        self.http_auth_username_edit.replace_text(
+        self.http.auth_username_edit.replace_text(
             auth.as_ref()
                 .and_then(|auth| auth.username.clone())
                 .unwrap_or_default(),
         );
-        self.http_auth_password_edit.replace_text(
+        self.http.auth_password_edit.replace_text(
             auth.as_ref()
                 .and_then(|auth| auth.password.clone())
                 .unwrap_or_default(),
         );
-        self.http_auth_key_edit.replace_text(
+        self.http.auth_key_edit.replace_text(
             auth.as_ref()
                 .and_then(|auth| auth.key.clone())
                 .unwrap_or_default(),
         );
-        self.http_auth_value_edit.replace_text(
+        self.http.auth_value_edit.replace_text(
             auth.as_ref()
                 .and_then(|auth| auth.value.clone())
                 .unwrap_or_default(),
         );
-        self.http_auth_location_query =
+        self.http.auth_location_query =
             auth.as_ref().and_then(|auth| auth.location.as_deref()) == Some("query");
         let runtime = config.as_ref().and_then(|config| config.runtime.clone());
         let (pre_script, post_script) = scripta_core::read_http_runtime_scripts(runtime.as_ref());
-        self.http_pre_script_edit.replace_text(pre_script);
-        self.http_post_script_edit.replace_text(post_script);
+        self.http.pre_script_edit.replace_text(pre_script);
+        self.http.post_script_edit.replace_text(post_script);
         let (extractions, assertions) = scripta_core::read_http_runtime_rules(runtime.as_ref());
-        self.http_extraction_name_edits = extractions
+        self.http.extraction_name_edits = extractions
             .iter()
             .map(|rule| TextEdit::new(rule.name.clone()))
             .collect();
-        self.http_extraction_source = extractions.iter().map(|rule| rule.source.clone()).collect();
-        self.http_extraction_path_edits = extractions
+        self.http.extraction_source = extractions.iter().map(|rule| rule.source.clone()).collect();
+        self.http.extraction_path_edits = extractions
             .iter()
             .map(|rule| TextEdit::new(rule.path.clone()))
             .collect();
-        self.http_assertion_name_edits = assertions
+        self.http.assertion_name_edits = assertions
             .iter()
             .map(|rule| TextEdit::new(rule.name.clone()))
             .collect();
-        self.http_assertion_source = assertions.iter().map(|rule| rule.source.clone()).collect();
-        self.http_assertion_path_edits = assertions
+        self.http.assertion_source = assertions.iter().map(|rule| rule.source.clone()).collect();
+        self.http.assertion_path_edits = assertions
             .iter()
             .map(|rule| TextEdit::new(rule.path.clone().unwrap_or_default()))
             .collect();
-        self.http_assertion_operator = assertions
+        self.http.assertion_operator = assertions
             .iter()
             .map(|rule| rule.operator.clone())
             .collect();
-        self.http_assertion_expected_edits = assertions
+        self.http.assertion_expected_edits = assertions
             .iter()
             .map(|rule| {
                 TextEdit::new(
@@ -702,7 +702,7 @@ impl State {
                 )
             })
             .collect();
-        self.http_collection_doc_edit.replace_text(
+        self.http.collection_doc_edit.replace_text(
             config
                 .as_ref()
                 .map(|config| config.documentation.clone())
@@ -714,17 +714,17 @@ impl State {
             .and_then(|folder| folder.collection_config.as_ref())
             .and_then(|config| serde_yaml::to_string(config).ok())
             .unwrap_or_default();
-        self.http_collection_config_edit.replace_text(source);
-        self.http_collection_dirty = false;
-        self.http_collection_dirty_deadline = None;
+        self.http.collection_config_edit.replace_text(source);
+        self.http.collection_dirty = false;
+        self.http.collection_dirty_deadline = None;
     }
 
     pub(crate) fn load_http_graphql_draft_fields(&mut self) {
-        if self.http_body_type != "graphql" {
-            self.http_graphql_raw_invalid = false;
+        if self.http.body_type != "graphql" {
+            self.http.graphql_raw_invalid = false;
             return;
         }
-        let source = self.http_body_edit.text.clone();
+        let source = self.http.body_edit.text.clone();
         let parsed = serde_json::from_str::<serde_json::Value>(&source).ok();
         let text_field = |value: Option<&serde_json::Value>, fallback: &str| {
             value
@@ -747,16 +747,16 @@ impl State {
                         .and_then(|value| value.as_str())
                         .is_some()
             });
-        self.http_graphql_raw_invalid = !valid;
-        self.http_graphql_query_edit.replace_text(text_field(
+        self.http.graphql_raw_invalid = !valid;
+        self.http.graphql_query_edit.replace_text(text_field(
             parsed.as_ref().and_then(|value| value.get("query")),
             "",
         ));
-        self.http_graphql_variables_edit.replace_text(text_field(
+        self.http.graphql_variables_edit.replace_text(text_field(
             parsed.as_ref().and_then(|value| value.get("variables")),
             "{}",
         ));
-        self.http_graphql_operation_edit.replace_text(text_field(
+        self.http.graphql_operation_edit.replace_text(text_field(
             parsed.as_ref().and_then(|value| value.get("operationName")),
             "",
         ));
@@ -765,16 +765,16 @@ impl State {
     pub(crate) fn http_table_entries(&self, kind: HttpTableKind) -> Vec<scripta_core::HttpKeyValue> {
         match kind {
             HttpTableKind::Params => Self::collect_http_entries(
-                &self.http_param_key_edits,
-                &self.http_param_value_edits,
-                &self.http_param_enabled,
-                &self.http_param_description_edits,
+                &self.http.param_key_edits,
+                &self.http.param_value_edits,
+                &self.http.param_enabled,
+                &self.http.param_description_edits,
             ),
             HttpTableKind::Headers => Self::collect_http_entries(
-                &self.http_header_key_edits,
-                &self.http_header_value_edits,
-                &self.http_header_enabled,
-                &self.http_header_description_edits,
+                &self.http.header_key_edits,
+                &self.http.header_value_edits,
+                &self.http.header_enabled,
+                &self.http.header_description_edits,
             ),
             HttpTableKind::FormData => self
                 .collect_http_form_entries()
@@ -872,7 +872,7 @@ impl State {
     }
 
     pub(crate) fn http_collection_scripts(&self, id: Id) -> Option<(u64, (String, String))> {
-        let folder = self.http_snap.folders().iter().find(|folder| folder.id == id)?;
+        let folder = self.http.snap.folders().iter().find(|folder| folder.id == id)?;
         let config = folder.collection_config.as_ref()?;
         Some((
             folder.created_at,
@@ -896,7 +896,7 @@ impl State {
         let mut current = folder_id;
         for _ in 0..64 {
             let Some(id) = current else { break };
-            let Some(folder) = self.http_snap.folders().iter().find(|folder| folder.id == id) else {
+            let Some(folder) = self.http.snap.folders().iter().find(|folder| folder.id == id) else {
                 break;
             };
             parts.push(folder.name.clone());
@@ -907,7 +907,7 @@ impl State {
     }
 
     pub(crate) fn cancel_http_collection(&mut self) {
-        if let Some(cancel) = &self.http_runner_cancel {
+        if let Some(cancel) = &self.http.runner_cancel {
             cancel.store(true, Ordering::Relaxed);
             self.status = "Cancelling collection run…".into();
         } else {
@@ -917,15 +917,15 @@ impl State {
 
     pub(crate) fn load_http_environment_editor(&mut self) {
         self.refresh_snapshots();
-        let environment = self.http_snap.active_environment_id().and_then(|id| {
-            self.http_snap
+        let environment = self.http.snap.active_environment_id().and_then(|id| {
+            self.http.snap
                 .environments()
                 .iter()
                 .find(|environment| environment.id == id)
                 .cloned()
         });
         if let Some(environment) = environment {
-            self.http_env_name_edit
+            self.http.env_name_edit
                 .replace_text(environment.name.clone());
             let mut entries = environment
                 .variables
@@ -942,32 +942,32 @@ impl State {
                     entry.2 = true;
                 }
             }
-            self.http_env_key_edits = entries
+            self.http.env_key_edits = entries
                 .iter()
                 .map(|(key, _, _)| TextEdit::new(key.clone()))
                 .collect();
-            self.http_env_value_edits = entries
+            self.http.env_value_edits = entries
                 .iter()
                 .map(|(_, value, _)| TextEdit::new(value.clone()))
                 .collect();
-            self.http_env_secret = entries.iter().map(|(_, _, secret)| *secret).collect();
-            self.http_env_secret_edits = entries.iter().map(|_| SecretInput::empty()).collect();
+            self.http.env_secret = entries.iter().map(|(_, _, secret)| *secret).collect();
+            self.http.env_secret_edits = entries.iter().map(|_| SecretInput::empty()).collect();
         } else {
-            self.http_env_name_edit.replace_text("");
-            self.http_env_key_edits.clear();
-            self.http_env_value_edits.clear();
-            self.http_env_secret.clear();
-            self.http_env_secret_edits.clear();
+            self.http.env_name_edit.replace_text("");
+            self.http.env_key_edits.clear();
+            self.http.env_value_edits.clear();
+            self.http.env_secret.clear();
+            self.http.env_secret_edits.clear();
         }
     }
 
     pub(crate) fn http_secret_entry(&self, key: &str) -> std::result::Result<keyring::Entry, String> {
         let id = self
-            .http_snap
+            .http.snap
             .active_environment_id()
             .ok_or_else(|| "no active environment".to_string())?;
         let environment = self
-            .http_snap
+            .http.snap
             .environments()
             .iter()
             .find(|environment| environment.id == id)
@@ -995,9 +995,9 @@ impl State {
     }
 
     pub(crate) fn select_http_history_dialog_tab(&mut self, request_tab: bool) {
-        self.http_history_dialog_request_tab = request_tab;
-        if let Some((_, snapshot)) = &self.http_history_dialog {
-            self.http_history_dialog_edit
+        self.http.history_dialog_request_tab = request_tab;
+        if let Some((_, snapshot)) = &self.http.history_dialog {
+            self.http.history_dialog_edit
                 .replace_text(http_history_snapshot_content(request_tab, snapshot));
         }
     }
@@ -1028,8 +1028,8 @@ impl State {
     pub(crate) fn delete_http_folder(&mut self, id: Id) {
         match self.svc_http(|v| v.delete_folder(id)) {
             Ok(()) => {
-                if self.http_selected_folder == Some(id) {
-                    self.http_selected_folder = None;
+                if self.http.selected_folder == Some(id) {
+                    self.http.selected_folder = None;
                 }
                 self.ensure_http_selection();
                 self.status = "Collection deleted; requests moved to trash".into();
@@ -1053,8 +1053,8 @@ impl State {
     }
 
     pub(crate) fn http_preview_source(&self) -> Option<(HttpRequest, BTreeMap<String, String>)> {
-        let id = self.http_selected?;
-        let request = self.http_snap.request(id)?.clone();
+        let id = self.http.selected?;
+        let request = self.http.snap.request(id)?.clone();
         let collection = self.service().with_http(|v| v.resolve_collection(request.folder_id)).ok()?;
         let collection_config = collection
             .as_ref()
@@ -1078,10 +1078,10 @@ impl State {
         ),
         String,
     > {
-        let Some(id) = self.http_selected else {
+        let Some(id) = self.http.selected else {
             return Err("Select a WebSocket request".into());
         };
-        let Some(request) = self.http_snap.request(id).cloned() else {
+        let Some(request) = self.http.snap.request(id).cloned() else {
             return Err("Select a WebSocket request".into());
         };
         let collection = self
@@ -1101,44 +1101,44 @@ impl State {
 
     pub(crate) fn http_cookie_fields_from_editor(&self) -> scripta_core::HttpCookieFields {
         scripta_core::HttpCookieFields {
-            name: self.http_cookie_name_edit.text.clone(),
-            value: self.http_cookie_value_edit.text.clone(),
-            domain: self.http_cookie_domain_edit.text.clone(),
-            path: self.http_cookie_path_edit.text.clone(),
-            expires: self.http_cookie_expires_edit.text.clone(),
-            max_age: self.http_cookie_max_age.clone(),
-            secure: self.http_cookie_secure,
-            http_only: self.http_cookie_http_only,
-            host_only: self.http_cookie_host_only,
-            extra: self.http_cookie_extra.clone(),
+            name: self.http.cookie_name_edit.text.clone(),
+            value: self.http.cookie_value_edit.text.clone(),
+            domain: self.http.cookie_domain_edit.text.clone(),
+            path: self.http.cookie_path_edit.text.clone(),
+            expires: self.http.cookie_expires_edit.text.clone(),
+            max_age: self.http.cookie_max_age.clone(),
+            secure: self.http.cookie_secure,
+            http_only: self.http.cookie_http_only,
+            host_only: self.http.cookie_host_only,
+            extra: self.http.cookie_extra.clone(),
         }
     }
 
     pub(crate) fn set_http_cookie_raw_mode(&mut self, raw_mode: bool) {
-        if self.http_cookie_raw_mode == raw_mode {
+        if self.http.cookie_raw_mode == raw_mode {
             return;
         }
         if raw_mode {
             let fields = self.http_cookie_fields_from_editor();
             match scripta_core::serialize_http_cookie_fields(&fields) {
                 Ok(raw) => {
-                    self.http_cookie_raw_edit.replace_text(raw);
-                    self.http_cookie_raw_mode = true;
-                    self.http_cookie_error = None;
+                    self.http.cookie_raw_edit.replace_text(raw);
+                    self.http.cookie_raw_mode = true;
+                    self.http.cookie_error = None;
                 }
-                Err(_) => self.http_cookie_error = Some("Invalid structured cookie fields".into()),
+                Err(_) => self.http.cookie_error = Some("Invalid structured cookie fields".into()),
             }
         } else {
-            let fallback = self.http_cookie_domain_edit.text.clone();
-            match scripta_core::parse_http_cookie_fields(&self.http_cookie_raw_edit.text, &fallback)
+            let fallback = self.http.cookie_domain_edit.text.clone();
+            match scripta_core::parse_http_cookie_fields(&self.http.cookie_raw_edit.text, &fallback)
             {
                 Ok(fields) => {
-                    let raw = self.http_cookie_raw_edit.text.clone();
+                    let raw = self.http.cookie_raw_edit.text.clone();
                     let domain = fields.domain.clone();
                     self.populate_http_cookie_editor(&raw, &domain);
-                    self.http_cookie_error = None;
+                    self.http.cookie_error = None;
                 }
-                Err(_) => self.http_cookie_error = Some("Invalid raw cookie".into()),
+                Err(_) => self.http.cookie_error = Some("Invalid raw cookie".into()),
             }
         }
     }
@@ -1146,25 +1146,25 @@ impl State {
     pub(crate) fn delete_http_cookie(&mut self, index: usize) {
         let scope = self.root.to_string_lossy().into_owned();
         if scripta_core::delete_http_cookie_record(&scope, index) {
-            if self.http_cookie_edit_index == Some(index) {
-                self.http_cookie_edit_index = None;
+            if self.http.cookie_edit_index == Some(index) {
+                self.http.cookie_edit_index = None;
             }
             self.status = "Cookie deleted".into();
         } else {
-            self.http_cookie_error = Some("Cookie was not found".into());
+            self.http.cookie_error = Some("Cookie was not found".into());
         }
     }
 
     pub(crate) fn send_http_websocket_message(&mut self) {
-        if self.http_ws_state != "open" {
+        if self.http.ws_state != "open" {
             self.status = "WebSocket is not open".into();
             return;
         }
-        let Some(connection) = self.http_ws_connection.as_ref() else {
+        let Some(connection) = self.http.ws_connection.as_ref() else {
             self.status = "WebSocket is not connected".into();
             return;
         };
-        let draft = self.http_body_edit.text.clone();
+        let draft = self.http.body_edit.text.clone();
         if draft.trim().is_empty() {
             return;
         }
@@ -1185,27 +1185,27 @@ impl State {
     }
 
     pub(crate) fn cancel_http_request(&mut self) {
-        if let Some(flag) = self.http_cancel.take() {
+        if let Some(flag) = self.http.cancel.take() {
             flag.store(true, std::sync::atomic::Ordering::Relaxed);
         }
         // abandon the worker: its late result is discarded through the dropped
         // receiver, so the UI can fire new requests immediately
-        self.http_response_receiver = None;
+        self.http.response_receiver = None;
         self.status = "Request cancelled".into();
     }
 
     pub(crate) fn send_http_request(&mut self) {
-        if self.http_dirty {
+        if self.http.dirty {
             self.save_http_current();
         }
-        let Some(id) = self.http_selected else {
+        let Some(id) = self.http.selected else {
             return;
         };
-        if self.http_response_receiver.is_some() {
+        if self.http.response_receiver.is_some() {
             self.status = "Request already in flight".into();
             return;
         }
-        let Some(request) = self.http_snap.request(id).cloned() else {
+        let Some(request) = self.http.snap.request(id).cloned() else {
             return;
         };
         let collection = match self.svc_http(|v| v.resolve_collection(request.folder_id)) {
@@ -1236,7 +1236,7 @@ impl State {
         );
         self.apply_http_preferences(&mut effective_request);
         let trusted = self.http_scripts_are_trusted(&request);
-        self.http_script_trusted = trusted;
+        self.http.script_trusted = trusted;
         let subjects = self
             .http_script_subjects(&request)
             .into_iter()
@@ -1245,14 +1245,14 @@ impl State {
         let mut variables = collection_variables.clone();
         variables.extend(self.active_http_execution_variables());
         let mut environment = self
-            .http_snap
+            .http.snap
             .environments()
             .iter()
-            .find(|environment| Some(environment.id) == self.http_snap.active_environment_id())
+            .find(|environment| Some(environment.id) == self.http.snap.active_environment_id())
             .map(|environment| environment.variables.clone())
             .unwrap_or_default();
-        if let Some(active) = self.http_snap.active_environment_id().and_then(|id| {
-            self.http_snap
+        if let Some(active) = self.http.snap.active_environment_id().and_then(|id| {
+            self.http.snap
                 .environments()
                 .iter()
                 .find(|environment| environment.id == id)
@@ -1267,7 +1267,7 @@ impl State {
         let cookies_enabled =
             scripta_core::http_cookies_enabled(&cookie_scope, &request.id.to_string());
         let cancel = Arc::new(AtomicBool::new(false));
-        self.http_cancel = Some(cancel.clone());
+        self.http.cancel = Some(cancel.clone());
         // upstream increments the sent counter as the execution starts
         self.donation_sent();
         // upstream's network capture: the console entry appears the moment the
@@ -1281,10 +1281,10 @@ impl State {
             None,
             true,
         );
-        self.http_pending_console_entry = (pending_entry != 0).then_some(pending_entry);
+        self.http.pending_console_entry = (pending_entry != 0).then_some(pending_entry);
         let sse_state = Arc::new(scripta_core::SseStreamState::default());
-        self.http_sse = Some(sse_state.clone());
-        self.http_sse_switched = false;
+        self.http.sse = Some(sse_state.clone());
+        self.http.sse_switched = false;
         let (sender, receiver) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let request = effective_request.clone();
@@ -1304,10 +1304,10 @@ impl State {
             let (result, evaluation, script_runs, _) = execute_http_job(input);
             let _ = sender.send((id, request, result, evaluation, script_runs));
         });
-        self.http_response_receiver = Some(receiver);
-        self.http_script_results.clear();
+        self.http.response_receiver = Some(receiver);
+        self.http.script_results.clear();
         if self.preferences.preferences().http_auto_switch_to_response {
-            self.http_response_tab = HttpResponseTab::Response;
+            self.http.response_tab = HttpResponseTab::Response;
         }
         self.status = "Sending request…".into();
     }
@@ -1330,7 +1330,7 @@ impl State {
     /// what upstream's draft mutation produces. Multi-command pastes apply the first
     /// command and report the count, upstream's curlMultipleNotice semantics.
     pub(crate) fn paste_curl_into_request(&mut self, content: &rune::ClipboardContent, tx: &mut Tx) -> bool {
-        if self.active_space != Space::Http || self.http_selected.is_none() {
+        if self.active_space != Space::Http || self.http.selected.is_none() {
             return false;
         }
         if !content.has_plain() {
@@ -1340,7 +1340,7 @@ impl State {
         if !scripta_core::curl_import::looks_like_curl_command(&text) {
             return false;
         }
-        let Some(id) = self.http_selected else {
+        let Some(id) = self.http.selected else {
             return false;
         };
         match scripta_core::curl_import::parse_curl_command_list(&text, "cURL") {
@@ -1361,8 +1361,8 @@ impl State {
                 };
                 match self.svc_http(|v| v.update_request(id, patch)) {
                     Ok(()) => {
-                        self.http_dirty = false;
-                        self.http_dirty_deadline = None;
+                        self.http.dirty = false;
+                        self.http.dirty_deadline = None;
                         self.load_http_editor();
                         let warning_count = parsed.warnings.len();
                         let message = if parsed.requests.len() > 1 {
@@ -1404,7 +1404,7 @@ impl State {
 
     pub(crate) fn ensure_planned_http_collection(&mut self) -> scripta_core::Result<Id> {
         if let Some(id) = self
-            .http_snap
+            .http.snap
             .folders()
             .iter()
             .find(|folder| folder.parent_id.is_none() && folder.name == "Inbox")
@@ -1416,11 +1416,11 @@ impl State {
     }
 
     pub(crate) fn selected_http_request(&self) -> Option<&HttpRequest> {
-        self.http_selected.and_then(|id| self.http_snap.request(id))
+        self.http.selected.and_then(|id| self.http.snap.request(id))
     }
 
     pub(crate) fn first_http_request(&self) -> Option<Id> {
-        self.http_snap
+        self.http.snap
             .requests()
             .iter()
             .find(|request| self.http_request_matches(request))
@@ -1428,31 +1428,31 @@ impl State {
     }
 
     pub(crate) fn ensure_http_selection(&mut self) {
-        if self.http_selected.is_none_or(|id| {
-            self.http_snap
+        if self.http.selected.is_none_or(|id| {
+            self.http.snap
                 .request(id)
                 .is_none_or(|request| !self.http_request_matches(request))
         }) {
-            self.http_selected = self.first_http_request();
+            self.http.selected = self.first_http_request();
             self.load_http_editor();
         }
     }
 
     pub(crate) fn start_http_rename(&mut self, is_folder: bool, id: Id, tx: &mut Tx) {
         let current_name = if is_folder {
-            self.http_snap
+            self.http.snap
                 .folders()
                 .iter()
                 .find(|folder| folder.id == id)
                 .map(|folder| folder.name.clone())
         } else {
-            self.http_snap.request(id).map(|request| request.name.clone())
+            self.http.snap.request(id).map(|request| request.name.clone())
         };
         let Some(name) = current_name else {
             return;
         };
-        self.http_rename_target = Some((is_folder, id));
-        self.http_rename_edit.replace_text(name);
+        self.http.rename_target = Some((is_folder, id));
+        self.http.rename_edit.replace_text(name);
         tx.focus("http-rename-input", true);
     }
 
@@ -1460,10 +1460,10 @@ impl State {
         if self.http_rename_validation().is_some() {
             return;
         }
-        let Some((is_folder, id)) = self.http_rename_target else {
+        let Some((is_folder, id)) = self.http.rename_target else {
             return;
         };
-        let name = self.http_rename_edit.text.trim().to_string();
+        let name = self.http.rename_edit.text.trim().to_string();
         let result = if is_folder {
             self.svc_http(|v| v.update_folder(
                     id,
@@ -1485,7 +1485,7 @@ impl State {
         };
         match result {
             Ok(()) => {
-                self.http_rename_target = None;
+                self.http.rename_target = None;
                 self.status = format!("Renamed to {name}");
                 if !is_folder {
                     self.load_http_editor();
@@ -1505,8 +1505,8 @@ impl State {
         let now = tx.clock();
         let key = format!("{}{id}", if is_folder { "f" } else { "r" });
         let dblclick =
-            matches!(&self.http_last_row_click, Some((last, at)) if *last == key && now - at < 0.5);
-        self.http_last_row_click = Some((key, now));
+            matches!(&self.http.last_row_click, Some((last, at)) if *last == key && now - at < 0.5);
+        self.http.last_row_click = Some((key, now));
         if is_folder {
             self.select_http_folder(Some(id));
         } else {
@@ -1515,7 +1515,7 @@ impl State {
         if dblclick {
             let in_trash = !is_folder
                 && self
-                    .http_snap
+                    .http.snap
                     .request(id)
                     .is_some_and(|request| request.is_deleted == 1);
             if !in_trash {
@@ -1525,29 +1525,29 @@ impl State {
     }
 
     pub(crate) fn mark_http_collection_dirty(&mut self, tx: &mut Tx) {
-        self.http_collection_dirty = true;
+        self.http.collection_dirty = true;
         let deadline = tx.clock() + 0.5;
-        self.http_collection_dirty_deadline = Some(deadline);
+        self.http.collection_dirty_deadline = Some(deadline);
         tx.wake_at(deadline);
     }
 
     pub(crate) fn save_http_collection_config(&mut self) {
-        let Some(id) = self.http_selected_folder else {
-            self.http_collection_dirty = false;
-            self.http_collection_dirty_deadline = None;
+        let Some(id) = self.http.selected_folder else {
+            self.http.collection_dirty = false;
+            self.http.collection_dirty_deadline = None;
             return;
         };
         let headers = Self::collect_http_entries(
-            &self.http_header_key_edits,
-            &self.http_header_value_edits,
-            &self.http_header_enabled,
-            &self.http_header_description_edits,
+            &self.http.header_key_edits,
+            &self.http.header_value_edits,
+            &self.http.header_enabled,
+            &self.http.header_description_edits,
         );
         let variables = Self::collect_http_entries(
-            &self.http_param_key_edits,
-            &self.http_param_value_edits,
-            &self.http_param_enabled,
-            &self.http_param_description_edits,
+            &self.http.param_key_edits,
+            &self.http.param_value_edits,
+            &self.http.param_enabled,
+            &self.http.param_description_edits,
         );
         let (extractions, assertions) = match self.collect_http_runtime_rules() {
             Ok(rules) => rules,
@@ -1561,7 +1561,7 @@ impl State {
         // preserve unknown yaml keys (postResponseOrder, version, transport) by
         // editing the existing config mapping in place, upstream's update semantics
         let existing = self
-            .http_snap
+            .http.snap
             .folders()
             .iter()
             .find(|folder| folder.id == id)
@@ -1575,8 +1575,8 @@ impl State {
             .cloned();
         let runtime = scripta_core::write_http_runtime_scripts(
             runtime.as_ref(),
-            &self.http_pre_script_edit.text,
-            &self.http_post_script_edit.text,
+            &self.http.pre_script_edit.text,
+            &self.http.post_script_edit.text,
         );
         let runtime =
             scripta_core::write_http_runtime_rules(Some(&runtime), &extractions, &assertions);
@@ -1585,7 +1585,7 @@ impl State {
         };
         mapping.insert(
             serde_yaml::Value::String("documentation".into()),
-            self.http_collection_doc_edit.text.clone().into(),
+            self.http.collection_doc_edit.text.clone().into(),
         );
         mapping.insert(
             serde_yaml::Value::String("headers".into()),
@@ -1596,19 +1596,19 @@ impl State {
             entries_yaml(&variables),
         );
         let auth = HttpAuth {
-            kind: self.http_auth_kind.clone(),
-            token: (!self.http_auth_token_edit.text.is_empty())
-                .then(|| self.http_auth_token_edit.text.clone()),
-            username: (!self.http_auth_username_edit.text.is_empty())
-                .then(|| self.http_auth_username_edit.text.clone()),
-            password: (!self.http_auth_password_edit.text.is_empty())
-                .then(|| self.http_auth_password_edit.text.clone()),
-            key: (!self.http_auth_key_edit.text.is_empty())
-                .then(|| self.http_auth_key_edit.text.clone()),
-            value: (!self.http_auth_value_edit.text.is_empty())
-                .then(|| self.http_auth_value_edit.text.clone()),
-            location: (self.http_auth_kind == "apikey").then(|| {
-                if self.http_auth_location_query {
+            kind: self.http.auth_kind.clone(),
+            token: (!self.http.auth_token_edit.text.is_empty())
+                .then(|| self.http.auth_token_edit.text.clone()),
+            username: (!self.http.auth_username_edit.text.is_empty())
+                .then(|| self.http.auth_username_edit.text.clone()),
+            password: (!self.http.auth_password_edit.text.is_empty())
+                .then(|| self.http.auth_password_edit.text.clone()),
+            key: (!self.http.auth_key_edit.text.is_empty())
+                .then(|| self.http.auth_key_edit.text.clone()),
+            value: (!self.http.auth_value_edit.text.is_empty())
+                .then(|| self.http.auth_value_edit.text.clone()),
+            location: (self.http.auth_kind == "apikey").then(|| {
+                if self.http.auth_location_query {
                     "query".into()
                 } else {
                     "header".into()
@@ -1629,8 +1629,8 @@ impl State {
             },
         )) {
             Ok(()) => {
-                self.http_collection_dirty = false;
-                self.http_collection_dirty_deadline = None;
+                self.http.collection_dirty = false;
+                self.http.collection_dirty_deadline = None;
                 self.status = "Collection config saved".into();
             }
             Err(error) => {
@@ -1644,32 +1644,32 @@ impl State {
     pub(crate) fn mark_http_dirty(&mut self, tx: &mut Tx) {
         // the collection panel reuses the request editing scratch vectors, so
         // commits must route to the collection config while it is open
-        if self.http_folder_panel_open && self.http_selected_folder.is_some() {
+        if self.http.folder_panel_open && self.http.selected_folder.is_some() {
             self.mark_http_collection_dirty(tx);
             return;
         }
-        self.http_dirty = true;
+        self.http.dirty = true;
         let deadline = tx.clock() + 0.5;
-        self.http_dirty_deadline = Some(deadline);
+        self.http.dirty_deadline = Some(deadline);
         tx.wake_at(deadline);
     }
 
     pub(crate) fn compose_http_graphql_draft(&self) -> String {
         serde_json::json!({
-            "query": self.http_graphql_query_edit.text,
-            "variables": self.http_graphql_variables_edit.text,
-            "operationName": self.http_graphql_operation_edit.text,
+            "query": self.http.graphql_query_edit.text,
+            "variables": self.http.graphql_variables_edit.text,
+            "operationName": self.http.graphql_operation_edit.text,
         })
         .to_string()
     }
 
     pub(crate) fn cycle_http_graphql_operation(&mut self, tx: &mut Tx) {
-        let names = scripta_core::graphql_operation_names(&self.http_graphql_query_edit.text)
+        let names = scripta_core::graphql_operation_names(&self.http.graphql_query_edit.text)
             .unwrap_or_default();
         if names.is_empty() {
-            self.http_graphql_operation_edit.replace_text("");
+            self.http.graphql_operation_edit.replace_text("");
         } else {
-            let current = self.http_graphql_operation_edit.text.clone();
+            let current = self.http.graphql_operation_edit.text.clone();
             let index = names
                 .iter()
                 .position(|name| *name == current)
@@ -1679,7 +1679,7 @@ impl State {
             } else {
                 names[index].as_str()
             };
-            self.http_graphql_operation_edit.replace_text(next);
+            self.http.graphql_operation_edit.replace_text(next);
         }
         self.mark_http_dirty(tx);
     }
@@ -1696,10 +1696,10 @@ impl State {
         ];
         let index = TYPES
             .iter()
-            .position(|kind| *kind == self.http_body_type)
+            .position(|kind| *kind == self.http.body_type)
             .unwrap_or(0);
-        self.http_body_type = TYPES[(index + 1) % TYPES.len()].into();
-        if self.http_body_type == "graphql" {
+        self.http.body_type = TYPES[(index + 1) % TYPES.len()].into();
+        if self.http.body_type == "graphql" {
             self.load_http_graphql_draft_fields();
         }
         self.mark_http_dirty(tx);
@@ -1709,14 +1709,14 @@ impl State {
         const KINDS: [&str; 5] = ["inherit", "none", "bearer", "basic", "apikey"];
         let index = KINDS
             .iter()
-            .position(|kind| *kind == self.http_auth_kind)
+            .position(|kind| *kind == self.http.auth_kind)
             .unwrap_or(0);
-        self.http_auth_kind = KINDS[(index + 1) % KINDS.len()].into();
+        self.http.auth_kind = KINDS[(index + 1) % KINDS.len()].into();
         self.mark_http_dirty(tx);
     }
 
     pub(crate) fn toggle_http_auth_location(&mut self, tx: &mut Tx) {
-        self.http_auth_location_query = !self.http_auth_location_query;
+        self.http.auth_location_query = !self.http.auth_location_query;
         self.mark_http_dirty(tx);
     }
 
@@ -1766,67 +1766,67 @@ impl State {
             .collect();
         match kind {
             HttpTableKind::Params => {
-                self.http_param_key_edits = keys;
-                self.http_param_value_edits = values;
-                self.http_param_enabled = enabled;
-                self.http_param_description_edits = descriptions;
+                self.http.param_key_edits = keys;
+                self.http.param_value_edits = values;
+                self.http.param_enabled = enabled;
+                self.http.param_description_edits = descriptions;
             }
             HttpTableKind::Headers => {
-                self.http_header_key_edits = keys;
-                self.http_header_value_edits = values;
-                self.http_header_enabled = enabled;
-                self.http_header_description_edits = descriptions;
+                self.http.header_key_edits = keys;
+                self.http.header_value_edits = values;
+                self.http.header_enabled = enabled;
+                self.http.header_description_edits = descriptions;
             }
             HttpTableKind::FormData => {
-                self.http_form_key_edits = keys;
-                self.http_form_value_edits = values;
-                self.http_form_enabled = enabled;
-                self.http_form_description_edits = descriptions;
-                self.http_form_file = entries.iter().map(|_| false).collect();
+                self.http.form_key_edits = keys;
+                self.http.form_value_edits = values;
+                self.http.form_enabled = enabled;
+                self.http.form_description_edits = descriptions;
+                self.http.form_file = entries.iter().map(|_| false).collect();
             }
         }
     }
 
     pub(crate) fn toggle_http_bulk_edit(&mut self, kind: HttpTableKind, tx: &mut Tx) {
-        if self.http_bulk_edit_kind == Some(kind) {
+        if self.http.bulk_edit_kind == Some(kind) {
             let previous = self.http_table_entries(kind);
-            let parsed = scripta_core::parse_bulk_entries(&self.http_bulk_edit.text, &previous);
+            let parsed = scripta_core::parse_bulk_entries(&self.http.bulk_edit.text, &previous);
             self.apply_http_table_entries(kind, &parsed);
-            self.http_bulk_edit_kind = None;
+            self.http.bulk_edit_kind = None;
             self.mark_http_dirty(tx);
             return;
         }
-        if let Some(open) = self.http_bulk_edit_kind {
+        if let Some(open) = self.http.bulk_edit_kind {
             let previous = self.http_table_entries(open);
-            let parsed = scripta_core::parse_bulk_entries(&self.http_bulk_edit.text, &previous);
+            let parsed = scripta_core::parse_bulk_entries(&self.http.bulk_edit.text, &previous);
             self.apply_http_table_entries(open, &parsed);
         }
         let entries = self.http_table_entries(kind);
-        self.http_bulk_edit
+        self.http.bulk_edit
             .replace_text(scripta_core::serialize_bulk_entries(&entries));
-        self.http_bulk_edit_kind = Some(kind);
+        self.http.bulk_edit_kind = Some(kind);
     }
 
     pub(crate) fn add_http_table_row(&mut self, kind: HttpTableKind, tx: &mut Tx) {
         match kind {
             HttpTableKind::Params => {
-                self.http_param_key_edits.push(TextEdit::new(""));
-                self.http_param_value_edits.push(TextEdit::new(""));
-                self.http_param_enabled.push(true);
-                self.http_param_description_edits.push(TextEdit::new(""));
+                self.http.param_key_edits.push(TextEdit::new(""));
+                self.http.param_value_edits.push(TextEdit::new(""));
+                self.http.param_enabled.push(true);
+                self.http.param_description_edits.push(TextEdit::new(""));
             }
             HttpTableKind::Headers => {
-                self.http_header_key_edits.push(TextEdit::new(""));
-                self.http_header_value_edits.push(TextEdit::new(""));
-                self.http_header_enabled.push(true);
-                self.http_header_description_edits.push(TextEdit::new(""));
+                self.http.header_key_edits.push(TextEdit::new(""));
+                self.http.header_value_edits.push(TextEdit::new(""));
+                self.http.header_enabled.push(true);
+                self.http.header_description_edits.push(TextEdit::new(""));
             }
             HttpTableKind::FormData => {
-                self.http_form_key_edits.push(TextEdit::new(""));
-                self.http_form_value_edits.push(TextEdit::new(""));
-                self.http_form_enabled.push(true);
-                self.http_form_file.push(false);
-                self.http_form_description_edits.push(TextEdit::new(""));
+                self.http.form_key_edits.push(TextEdit::new(""));
+                self.http.form_value_edits.push(TextEdit::new(""));
+                self.http.form_enabled.push(true);
+                self.http.form_file.push(false);
+                self.http.form_description_edits.push(TextEdit::new(""));
             }
         }
         self.mark_http_dirty(tx);
@@ -1835,33 +1835,33 @@ impl State {
     pub(crate) fn remove_http_table_row(&mut self, kind: HttpTableKind, index: usize, tx: &mut Tx) {
         match kind {
             HttpTableKind::Params => {
-                if index < self.http_param_key_edits.len() {
-                    self.http_param_key_edits.remove(index);
-                    self.http_param_value_edits.remove(index);
-                    if index < self.http_param_description_edits.len() {
-                        self.http_param_description_edits.remove(index);
+                if index < self.http.param_key_edits.len() {
+                    self.http.param_key_edits.remove(index);
+                    self.http.param_value_edits.remove(index);
+                    if index < self.http.param_description_edits.len() {
+                        self.http.param_description_edits.remove(index);
                     }
-                    self.http_param_enabled.remove(index);
+                    self.http.param_enabled.remove(index);
                 }
             }
             HttpTableKind::Headers => {
-                if index < self.http_header_key_edits.len() {
-                    self.http_header_key_edits.remove(index);
-                    self.http_header_value_edits.remove(index);
-                    self.http_header_enabled.remove(index);
-                    if index < self.http_header_description_edits.len() {
-                        self.http_header_description_edits.remove(index);
+                if index < self.http.header_key_edits.len() {
+                    self.http.header_key_edits.remove(index);
+                    self.http.header_value_edits.remove(index);
+                    self.http.header_enabled.remove(index);
+                    if index < self.http.header_description_edits.len() {
+                        self.http.header_description_edits.remove(index);
                     }
                 }
             }
             HttpTableKind::FormData => {
-                if index < self.http_form_key_edits.len() {
-                    self.http_form_key_edits.remove(index);
-                    self.http_form_value_edits.remove(index);
-                    self.http_form_enabled.remove(index);
-                    self.http_form_file.remove(index);
-                    if index < self.http_form_description_edits.len() {
-                        self.http_form_description_edits.remove(index);
+                if index < self.http.form_key_edits.len() {
+                    self.http.form_key_edits.remove(index);
+                    self.http.form_value_edits.remove(index);
+                    self.http.form_enabled.remove(index);
+                    self.http.form_file.remove(index);
+                    if index < self.http.form_description_edits.len() {
+                        self.http.form_description_edits.remove(index);
                     }
                 }
             }
@@ -1871,9 +1871,9 @@ impl State {
 
     pub(crate) fn toggle_http_table_row(&mut self, kind: HttpTableKind, index: usize, tx: &mut Tx) {
         let enabled = match kind {
-            HttpTableKind::Params => &mut self.http_param_enabled,
-            HttpTableKind::Headers => &mut self.http_header_enabled,
-            HttpTableKind::FormData => &mut self.http_form_enabled,
+            HttpTableKind::Params => &mut self.http.param_enabled,
+            HttpTableKind::Headers => &mut self.http.header_enabled,
+            HttpTableKind::FormData => &mut self.http.form_enabled,
         };
         if let Some(value) = enabled.get_mut(index) {
             *value = !*value;
@@ -1882,32 +1882,32 @@ impl State {
     }
 
     pub(crate) fn toggle_http_form_file(&mut self, index: usize, tx: &mut Tx) {
-        if let Some(value) = self.http_form_file.get_mut(index) {
+        if let Some(value) = self.http.form_file.get_mut(index) {
             *value = !*value;
             self.mark_http_dirty(tx);
         }
     }
 
     pub(crate) fn collect_http_form_entries(&self) -> Vec<scripta_core::HttpFormDataEntry> {
-        self.http_form_key_edits
+        self.http.form_key_edits
             .iter()
-            .zip(&self.http_form_value_edits)
+            .zip(&self.http.form_value_edits)
             .enumerate()
             .filter(|(_, (key, _))| !key.text.trim().is_empty())
             .map(|(index, (key, value))| scripta_core::HttpFormDataEntry {
                 key: key.text.trim().to_string(),
                 value: value.text.clone(),
                 kind: Some(
-                    if self.http_form_file.get(index).copied().unwrap_or(false) {
+                    if self.http.form_file.get(index).copied().unwrap_or(false) {
                         "file"
                     } else {
                         "text"
                     }
                     .into(),
                 ),
-                enabled: Some(self.http_form_enabled.get(index).copied().unwrap_or(true)),
+                enabled: Some(self.http.form_enabled.get(index).copied().unwrap_or(true)),
                 description: self
-                    .http_form_description_edits
+                    .http.form_description_edits
                     .get(index)
                     .map(|edit| edit.text.trim().to_string())
                     .filter(|text| !text.is_empty()),
@@ -1961,7 +1961,7 @@ impl State {
             .and_then(|json| std::fs::write(&path, json).map_err(|error| error.to_string()));
         match write {
             Ok(()) => {
-                self.http_script_trusted = !trusted;
+                self.http.script_trusted = !trusted;
                 self.status = if trusted {
                     "Scripts untrusted".into()
                 } else {
@@ -1973,7 +1973,7 @@ impl State {
     }
 
     pub(crate) fn toggle_http_collection_script_trust(&mut self) {
-        let Some(id) = self.http_selected_folder else {
+        let Some(id) = self.http.selected_folder else {
             return;
         };
         let Some((created_at, scripts)) = self.http_collection_scripts(id) else {
@@ -2085,7 +2085,7 @@ impl State {
     }
 
     pub(crate) fn open_http_import_dialog(&mut self) {
-        self.http_import_dialog = Some(HttpImportDialogState::default());
+        self.http.import_dialog = Some(HttpImportDialogState::default());
         self.status = "Choose HTTP import files".into();
     }
 
@@ -2110,7 +2110,7 @@ impl State {
         }
         match scripta_core::preview_http_import_files(&files) {
             Ok(preview) => {
-                self.http_import_dialog = Some(HttpImportDialogState { files, preview });
+                self.http.import_dialog = Some(HttpImportDialogState { files, preview });
                 self.status = "Import preview ready".into();
             }
             Err(error) => self.status = format!("HTTP import failed: {error}"),
@@ -2177,21 +2177,21 @@ impl State {
     }
 
     pub(crate) fn close_http_import_dialog(&mut self) {
-        self.http_import_dialog = None;
+        self.http.import_dialog = None;
     }
 
     pub(crate) fn apply_http_import_dialog(&mut self) {
-        let Some(dialog) = self.http_import_dialog.take() else {
+        let Some(dialog) = self.http.import_dialog.take() else {
             return;
         };
         match self.svc_http(|v| scripta_core::apply_http_import_files(v, &dialog.files)) {
             Ok(summary) => {
                 if let Some(root) = summary.root_folder {
-                    self.http_selected_folder = Some(root);
-                    self.http_folder_panel_open = true;
+                    self.http.selected_folder = Some(root);
+                    self.http.folder_panel_open = true;
                     self.load_http_collection_editor();
                 }
-                self.http_selected = summary.first_request;
+                self.http.selected = summary.first_request;
                 self.load_http_editor();
                 self.status = format!(
                     "Imported {} requests in {} collections{}{}",
@@ -2227,7 +2227,7 @@ impl State {
             return Err("collection folders contain a cycle");
         }
         let mut direct = self
-            .http_snap
+            .http.snap
             .requests()
             .iter()
             .filter(|request| {
@@ -2245,7 +2245,7 @@ impl State {
             output.push(request);
         }
         let mut children = self
-            .http_snap
+            .http.snap
             .folders()
             .iter()
             .filter(|folder| folder.parent_id == Some(folder_id))
@@ -2269,28 +2269,28 @@ impl State {
     }
 
     pub(crate) fn prepare_http_collection(&mut self) {
-        let Some(folder_id) = self.http_selected_folder else {
+        let Some(folder_id) = self.http.selected_folder else {
             return;
         };
-        if self.http_runner_receiver.is_some() {
+        if self.http.runner_receiver.is_some() {
             self.status = "Collection run already in flight".into();
             return;
         }
         match self.collect_http_run_requests(folder_id) {
             Ok(requests) => {
                 let count = requests.len();
-                self.http_runner_prepared_folder = Some(folder_id);
-                self.http_runner_prepared = requests;
-                self.http_runner_context =
-                    Some((self.root.clone(), self.http_snap.active_environment_id()));
-                self.http_runner_total = count;
-                self.http_runner_results.clear();
+                self.http.runner_prepared_folder = Some(folder_id);
+                self.http.runner_prepared = requests;
+                self.http.runner_context =
+                    Some((self.root.clone(), self.http.snap.active_environment_id()));
+                self.http.runner_total = count;
+                self.http.runner_results.clear();
                 self.status = format!("Collection run ready: {count} requests");
             }
             Err(error) => {
-                self.http_runner_prepared_folder = None;
-                self.http_runner_prepared.clear();
-                self.http_runner_results.clear();
+                self.http.runner_prepared_folder = None;
+                self.http.runner_prepared.clear();
+                self.http.runner_results.clear();
                 self.status = format!("Cannot prepare collection run: {error}");
                 let toast_message = self.status.clone();
                 self.toast(ToastKind::Error, toast_message);
@@ -2299,32 +2299,32 @@ impl State {
     }
 
     pub(crate) fn reorder_http_runner_step(&mut self, id: Id, target: usize) {
-        if self.http_runner_receiver.is_some() || !self.http_runner_results.is_empty() {
+        if self.http.runner_receiver.is_some() || !self.http.runner_results.is_empty() {
             return;
         }
         let Some(index) = self
-            .http_runner_prepared
+            .http.runner_prepared
             .iter()
             .position(|request| request.id == id)
         else {
             return;
         };
-        let request = self.http_runner_prepared.remove(index);
-        let target = target.min(self.http_runner_prepared.len());
-        self.http_runner_prepared.insert(target, request);
+        let request = self.http.runner_prepared.remove(index);
+        let target = target.min(self.http.runner_prepared.len());
+        self.http.runner_prepared.insert(target, request);
         self.status = "Collection run order updated".into();
     }
 
     pub(crate) fn run_http_collection(&mut self) {
-        let Some(folder_id) = self.http_selected_folder else {
+        let Some(folder_id) = self.http.selected_folder else {
             return;
         };
-        if self.http_runner_receiver.is_some() {
+        if self.http.runner_receiver.is_some() {
             self.status = "Collection run already in flight".into();
             return;
         }
-        if self.http_runner_prepared_folder != Some(folder_id)
-            || self.http_runner_prepared.is_empty()
+        if self.http.runner_prepared_folder != Some(folder_id)
+            || self.http.runner_prepared.is_empty()
         {
             self.prepare_http_collection();
             return;
@@ -2332,33 +2332,33 @@ impl State {
         // upstream startHttpRun: a prepared run whose context drifted (vault moved,
         // active environment switched) is refused rather than run stale
         let context_current = self
-            .http_runner_context
+            .http.runner_context
             .as_ref()
             .is_some_and(|(root, environment)| {
-                *root == self.root && *environment == self.http_snap.active_environment_id()
+                *root == self.root && *environment == self.http.snap.active_environment_id()
             });
         if !context_current {
             self.status = "Collection run context changed — prepare the run again".into();
             let toast_message = self.status.clone();
             self.toast(ToastKind::Error, toast_message);
-            self.http_runner_prepared_folder = None;
-            self.http_runner_prepared.clear();
-            self.http_runner_context = None;
+            self.http.runner_prepared_folder = None;
+            self.http.runner_prepared.clear();
+            self.http.runner_context = None;
             return;
         }
-        let prepared_requests = self.http_runner_prepared.clone();
+        let prepared_requests = self.http.runner_prepared.clone();
         let mut environment = self
-            .http_snap
+            .http.snap
             .environments()
             .iter()
-            .find(|environment| Some(environment.id) == self.http_snap.active_environment_id())
+            .find(|environment| Some(environment.id) == self.http.snap.active_environment_id())
             .map(|environment| environment.variables.clone())
             .unwrap_or_default();
         for (key, value) in self
-            .http_snap
+            .http.snap
             .active_environment_id()
             .and_then(|id| {
-                self.http_snap
+                self.http.snap
                     .environments()
                     .iter()
                     .find(|environment| environment.id == id)
@@ -2425,7 +2425,7 @@ impl State {
         let (sender, receiver) = std::sync::mpsc::channel();
         let cancel = Arc::new(AtomicBool::new(false));
         let thread_cancel = cancel.clone();
-        let continue_on_failure = self.http_runner_continue_on_failure;
+        let continue_on_failure = self.http.runner_continue_on_failure;
         std::thread::spawn(move || {
             let mut shared_variables = None;
             for mut input in jobs {
@@ -2460,10 +2460,10 @@ impl State {
                 }
             }
         });
-        self.http_runner_receiver = Some(receiver);
-        self.http_runner_cancel = Some(cancel);
-        self.http_runner_total = count;
-        self.http_runner_results.clear();
+        self.http.runner_receiver = Some(receiver);
+        self.http.runner_cancel = Some(cancel);
+        self.http.runner_total = count;
+        self.http.runner_results.clear();
         self.status = format!("Running {count} collection requests…");
     }
 
@@ -2484,17 +2484,17 @@ impl State {
     }
 
     pub(crate) fn write_http_environment_editor(&mut self) {
-        let Some(id) = self.http_snap.active_environment_id() else {
+        let Some(id) = self.http.snap.active_environment_id() else {
             return;
         };
         let mut variables = BTreeMap::new();
-        for index in 0..self.http_env_key_edits.len() {
-            let key = self.http_env_key_edits[index].text.trim();
+        for index in 0..self.http.env_key_edits.len() {
+            let key = self.http.env_key_edits[index].text.trim();
             if key.is_empty() {
                 continue;
             }
-            if self.http_env_secret.get(index).copied().unwrap_or(false) {
-                if let Some(secret) = self.http_env_secret_edits.get(index) {
+            if self.http.env_secret.get(index).copied().unwrap_or(false) {
+                if let Some(secret) = self.http.env_secret_edits.get(index) {
                     let write = secret.expose_secret(|value| {
                         if value.is_empty() {
                             Ok(())
@@ -2511,14 +2511,14 @@ impl State {
             } else {
                 variables.insert(
                     key.to_string(),
-                    self.http_env_value_edits
+                    self.http.env_value_edits
                         .get(index)
                         .map(|value| value.text.clone())
                         .unwrap_or_default(),
                 );
             }
         }
-        let name = self.http_env_name_edit.text.trim();
+        let name = self.http.env_name_edit.text.trim();
         let name = (!name.is_empty()).then(|| name.to_string());
         if let Err(error) = self.svc_http(|v| v.update_environment(id, name, Some(variables))) {
             self.status = format!("Environment save failed: {error}");
@@ -2528,43 +2528,43 @@ impl State {
     }
 
     pub(crate) fn add_http_environment_variable(&mut self) {
-        self.http_env_key_edits.push(TextEdit::new(""));
-        self.http_env_value_edits.push(TextEdit::new(""));
-        self.http_env_secret.push(false);
-        self.http_env_secret_edits.push(SecretInput::empty());
+        self.http.env_key_edits.push(TextEdit::new(""));
+        self.http.env_value_edits.push(TextEdit::new(""));
+        self.http.env_secret.push(false);
+        self.http.env_secret_edits.push(SecretInput::empty());
     }
 
     pub(crate) fn remove_http_environment_variable(&mut self, index: usize) {
         let key = self
-            .http_env_key_edits
+            .http.env_key_edits
             .get(index)
             .map(|key| key.text.trim().to_string())
             .unwrap_or_default();
-        let secret = self.http_env_secret.get(index).copied().unwrap_or(false);
+        let secret = self.http.env_secret.get(index).copied().unwrap_or(false);
         if secret && !key.is_empty() {
             self.delete_http_secret(&key);
         }
-        if index < self.http_env_key_edits.len() {
-            self.http_env_key_edits.remove(index);
+        if index < self.http.env_key_edits.len() {
+            self.http.env_key_edits.remove(index);
         }
-        if index < self.http_env_value_edits.len() {
-            self.http_env_value_edits.remove(index);
+        if index < self.http.env_value_edits.len() {
+            self.http.env_value_edits.remove(index);
         }
-        if index < self.http_env_secret.len() {
-            self.http_env_secret.remove(index);
+        if index < self.http.env_secret.len() {
+            self.http.env_secret.remove(index);
         }
-        if index < self.http_env_secret_edits.len() {
-            self.http_env_secret_edits.remove(index);
+        if index < self.http.env_secret_edits.len() {
+            self.http.env_secret_edits.remove(index);
         }
         self.write_http_environment_editor();
     }
 
     pub(crate) fn toggle_http_environment_secret(&mut self, index: usize) {
-        let Some(id) = self.http_snap.active_environment_id() else {
+        let Some(id) = self.http.snap.active_environment_id() else {
             return;
         };
         let key = self
-            .http_env_key_edits
+            .http.env_key_edits
             .get(index)
             .map(|key| key.text.trim().to_string())
             .unwrap_or_default();
@@ -2572,7 +2572,7 @@ impl State {
             self.status = "Enter a variable key before protecting it".into();
             return;
         }
-        let secret = self.http_env_secret.get(index).copied().unwrap_or(false);
+        let secret = self.http.env_secret.get(index).copied().unwrap_or(false);
         if !secret {
             if let Err(error) = keyring::Entry::store_status() {
                 self.status = format!("Secret storage unavailable: {error}");
@@ -2581,7 +2581,7 @@ impl State {
                 return;
             }
             let value = self
-                .http_env_value_edits
+                .http.env_value_edits
                 .get(index)
                 .map(|value| value.text.clone())
                 .unwrap_or_default();
@@ -2611,23 +2611,23 @@ impl State {
 
     pub(crate) fn toggle_http_environment_secret_reveal(&mut self, index: usize) {
         let key = self
-            .http_env_key_edits
+            .http.env_key_edits
             .get(index)
             .map(|key| key.text.trim().to_string())
             .unwrap_or_default();
         let revealed = self
-            .http_env_secret_edits
+            .http.env_secret_edits
             .get(index)
             .is_some_and(SecretInput::is_revealed);
         if revealed {
-            if let Some(secret) = self.http_env_secret_edits.get_mut(index) {
+            if let Some(secret) = self.http.env_secret_edits.get_mut(index) {
                 secret.clear_and_hide();
             }
             return;
         }
         match self.read_http_secret(&key) {
             Some(value) => {
-                if let Some(secret) = self.http_env_secret_edits.get_mut(index) {
+                if let Some(secret) = self.http.env_secret_edits.get_mut(index) {
                     secret.replace_str(&value);
                     secret.set_revealed(true);
                 }
@@ -2637,15 +2637,15 @@ impl State {
     }
 
     pub(crate) fn open_http_history_entry(&mut self, request_id: Id, entry: scripta_core::HttpHistoryRecord) {
-        if self.http_selected != Some(request_id) {
+        if self.http.selected != Some(request_id) {
             return;
         }
         match self.svc_http(|v| v.history_full_snapshot(&entry)) {
             Ok(snapshot) => {
-                self.http_history_dialog_request_tab = false;
-                self.http_history_dialog_edit
+                self.http.history_dialog_request_tab = false;
+                self.http.history_dialog_edit
                     .replace_text(http_history_snapshot_content(false, &snapshot));
-                self.http_history_dialog = Some((entry, snapshot));
+                self.http.history_dialog = Some((entry, snapshot));
             }
             Err(error) => self.status = format!("History snapshot failed: {error}"),
         }
@@ -2661,27 +2661,27 @@ impl State {
         String,
     > {
         let extractions = self
-            .http_extraction_name_edits
+            .http.extraction_name_edits
             .iter()
             .enumerate()
             .map(|(index, name)| scripta_core::HttpRuntimeExtraction {
                 name: name.text.trim().to_string(),
                 source: self
-                    .http_extraction_source
+                    .http.extraction_source
                     .get(index)
                     .cloned()
                     .unwrap_or_else(|| "json".into()),
                 path: self
-                    .http_extraction_path_edits
+                    .http.extraction_path_edits
                     .get(index)
                     .map(|path| path.text.trim().to_string())
                     .unwrap_or_default(),
             })
             .collect();
         let mut assertions = Vec::new();
-        for (index, name) in self.http_assertion_name_edits.iter().enumerate() {
+        for (index, name) in self.http.assertion_name_edits.iter().enumerate() {
             let expected_text = self
-                .http_assertion_expected_edits
+                .http.assertion_expected_edits
                 .get(index)
                 .map(|expected| expected.text.trim().to_string())
                 .unwrap_or_default();
@@ -2697,17 +2697,17 @@ impl State {
             assertions.push(scripta_core::HttpRuntimeAssertion {
                 name: name.text.trim().to_string(),
                 source: self
-                    .http_assertion_source
+                    .http.assertion_source
                     .get(index)
                     .cloned()
                     .unwrap_or_else(|| "status".into()),
                 path: self
-                    .http_assertion_path_edits
+                    .http.assertion_path_edits
                     .get(index)
                     .map(|path| path.text.trim().to_string())
                     .filter(|path| !path.is_empty()),
                 operator: self
-                    .http_assertion_operator
+                    .http.assertion_operator
                     .get(index)
                     .cloned()
                     .unwrap_or_else(|| "eq".into()),
@@ -2718,44 +2718,44 @@ impl State {
     }
 
     pub(crate) fn add_http_extraction(&mut self, tx: &mut Tx) {
-        if self.http_extraction_name_edits.len() >= 100 {
+        if self.http.extraction_name_edits.len() >= 100 {
             return;
         }
-        self.http_extraction_name_edits.push(TextEdit::new(""));
-        self.http_extraction_source.push("json".into());
-        self.http_extraction_path_edits.push(TextEdit::new(""));
+        self.http.extraction_name_edits.push(TextEdit::new(""));
+        self.http.extraction_source.push("json".into());
+        self.http.extraction_path_edits.push(TextEdit::new(""));
         self.mark_http_dirty(tx);
     }
 
     pub(crate) fn add_http_assertion(&mut self, tx: &mut Tx) {
-        if self.http_assertion_name_edits.len() >= 100 {
+        if self.http.assertion_name_edits.len() >= 100 {
             return;
         }
-        self.http_assertion_name_edits.push(TextEdit::new(""));
-        self.http_assertion_source.push("status".into());
-        self.http_assertion_path_edits.push(TextEdit::new(""));
-        self.http_assertion_operator.push("eq".into());
-        self.http_assertion_expected_edits
+        self.http.assertion_name_edits.push(TextEdit::new(""));
+        self.http.assertion_source.push("status".into());
+        self.http.assertion_path_edits.push(TextEdit::new(""));
+        self.http.assertion_operator.push("eq".into());
+        self.http.assertion_expected_edits
             .push(TextEdit::new("200"));
         self.mark_http_dirty(tx);
     }
 
     pub(crate) fn remove_http_extraction(&mut self, index: usize, tx: &mut Tx) {
-        if index < self.http_extraction_name_edits.len() {
-            self.http_extraction_name_edits.remove(index);
-            self.http_extraction_source.remove(index);
-            self.http_extraction_path_edits.remove(index);
+        if index < self.http.extraction_name_edits.len() {
+            self.http.extraction_name_edits.remove(index);
+            self.http.extraction_source.remove(index);
+            self.http.extraction_path_edits.remove(index);
             self.mark_http_dirty(tx);
         }
     }
 
     pub(crate) fn remove_http_assertion(&mut self, index: usize, tx: &mut Tx) {
-        if index < self.http_assertion_name_edits.len() {
-            self.http_assertion_name_edits.remove(index);
-            self.http_assertion_source.remove(index);
-            self.http_assertion_path_edits.remove(index);
-            self.http_assertion_operator.remove(index);
-            self.http_assertion_expected_edits.remove(index);
+        if index < self.http.assertion_name_edits.len() {
+            self.http.assertion_name_edits.remove(index);
+            self.http.assertion_source.remove(index);
+            self.http.assertion_path_edits.remove(index);
+            self.http.assertion_operator.remove(index);
+            self.http.assertion_expected_edits.remove(index);
             self.mark_http_dirty(tx);
         }
     }
@@ -2764,9 +2764,9 @@ impl State {
         const EXTRACTION: [&str; 2] = ["json", "header"];
         const ASSERTION: [&str; 4] = ["status", "json", "header", "durationMs"];
         let values = if extraction {
-            &self.http_extraction_source
+            &self.http.extraction_source
         } else {
-            &self.http_assertion_source
+            &self.http.assertion_source
         };
         let choices: &[&str] = if extraction { &EXTRACTION } else { &ASSERTION };
         let current = values.get(index).cloned().unwrap_or_default();
@@ -2777,10 +2777,10 @@ impl State {
                 choices[(position + 1) % choices.len()]
             });
         if extraction {
-            if let Some(value) = self.http_extraction_source.get_mut(index) {
+            if let Some(value) = self.http.extraction_source.get_mut(index) {
                 *value = next.into();
             }
-        } else if let Some(value) = self.http_assertion_source.get_mut(index) {
+        } else if let Some(value) = self.http.assertion_source.get_mut(index) {
             *value = next.into();
         }
         self.mark_http_dirty(tx);
@@ -2812,7 +2812,7 @@ impl State {
             "isObject",
             "isNull",
         ];
-        let Some(current) = self.http_assertion_operator.get(index).cloned() else {
+        let Some(current) = self.http.assertion_operator.get(index).cloned() else {
             return;
         };
         let next = OPERATORS
@@ -2821,7 +2821,7 @@ impl State {
             .map_or(OPERATORS[0], |position| {
                 OPERATORS[(position + 1) % OPERATORS.len()]
             });
-        if let Some(value) = self.http_assertion_operator.get_mut(index) {
+        if let Some(value) = self.http.assertion_operator.get_mut(index) {
             *value = next.into();
         }
         self.mark_http_dirty(tx);
@@ -2839,7 +2839,7 @@ impl State {
             Some(serde_yaml::Value::Mapping(mapping)) => mapping.clone(),
             _ => serde_yaml::Mapping::new(),
         };
-        let timeout = self.http_transport_timeout_edit.text.trim();
+        let timeout = self.http.transport_timeout_edit.text.trim();
         if timeout.is_empty() {
             transport.remove("timeoutMs");
         } else {
@@ -2848,7 +2848,7 @@ impl State {
                 .map_err(|_| "timeout must be a positive integer".to_string())?;
             transport.insert("timeoutMs".into(), value.into());
         }
-        let max_response = self.http_transport_max_response_edit.text.trim();
+        let max_response = self.http.transport_max_response_edit.text.trim();
         if max_response.is_empty() {
             transport.remove("maxResponseBytes");
         } else {
@@ -2863,7 +2863,7 @@ impl State {
                 ((value * 1024.0 * 1024.0).round().min(u64::MAX as f64) as u64).into(),
             );
         }
-        let max_redirects = self.http_transport_max_redirects_edit.text.trim();
+        let max_redirects = self.http.transport_max_redirects_edit.text.trim();
         if max_redirects.is_empty() {
             transport.remove("maxRedirects");
         } else {
@@ -2875,37 +2875,37 @@ impl State {
             }
             transport.insert("maxRedirects".into(), value.into());
         }
-        match self.http_transport_follow_redirects {
+        match self.http.transport_follow_redirects {
             1 => transport.insert("followRedirects".into(), true.into()),
             2 => transport.insert("followRedirects".into(), false.into()),
             _ => transport.remove("followRedirects"),
         };
-        match self.http_transport_skip_certificate_verification {
+        match self.http.transport_skip_certificate_verification {
             1 => transport.insert("skipCertificateVerification".into(), true.into()),
             2 => transport.insert("skipCertificateVerification".into(), false.into()),
             _ => transport.remove("skipCertificateVerification"),
         };
-        match self.http_transport_encode_url {
+        match self.http.transport_encode_url {
             1 => transport.insert("encodeUrl".into(), true.into()),
             2 => transport.insert("encodeUrl".into(), false.into()),
             _ => transport.remove("encodeUrl"),
         };
-        match self.http_transport_protocol_version {
+        match self.http.transport_protocol_version {
             1 => transport.insert("protocolVersion".into(), "http1".into()),
             2 => transport.insert("protocolVersion".into(), "http2".into()),
             _ => transport.remove("protocolVersion"),
         };
-        match self.http_transport_follow_original_method {
+        match self.http.transport_follow_original_method {
             1 => transport.insert("followOriginalHttpMethod".into(), true.into()),
             2 => transport.insert("followOriginalHttpMethod".into(), false.into()),
             _ => transport.remove("followOriginalHttpMethod"),
         };
-        match self.http_transport_follow_authorization_header {
+        match self.http.transport_follow_authorization_header {
             1 => transport.insert("followAuthorizationHeader".into(), true.into()),
             2 => transport.insert("followAuthorizationHeader".into(), false.into()),
             _ => transport.remove("followAuthorizationHeader"),
         };
-        match self.http_transport_remove_referer_header {
+        match self.http.transport_remove_referer_header {
             1 => transport.insert("removeRefererHeaderOnRedirect".into(), true.into()),
             2 => transport.insert("removeRefererHeaderOnRedirect".into(), false.into()),
             _ => transport.remove("removeRefererHeaderOnRedirect"),
@@ -2923,28 +2923,28 @@ impl State {
     }
 
     pub(crate) fn save_http_current(&mut self) {
-        let Some(id) = self.http_selected else {
-            self.http_dirty = false;
-            self.http_dirty_deadline = None;
+        let Some(id) = self.http.selected else {
+            self.http.dirty = false;
+            self.http.dirty_deadline = None;
             return;
         };
-        let body_type = self.http_body_type.clone();
-        let body_text = if body_type == "graphql" && !self.http_graphql_raw_invalid {
+        let body_type = self.http.body_type.clone();
+        let body_text = if body_type == "graphql" && !self.http.graphql_raw_invalid {
             self.compose_http_graphql_draft()
         } else {
-            self.http_body_edit.text.clone()
+            self.http.body_edit.text.clone()
         };
         let query = Self::collect_http_entries(
-            &self.http_param_key_edits,
-            &self.http_param_value_edits,
-            &self.http_param_enabled,
-            &self.http_param_description_edits,
+            &self.http.param_key_edits,
+            &self.http.param_value_edits,
+            &self.http.param_enabled,
+            &self.http.param_description_edits,
         );
         let headers = Self::collect_http_entries(
-            &self.http_header_key_edits,
-            &self.http_header_value_edits,
-            &self.http_header_enabled,
-            &self.http_header_description_edits,
+            &self.http.header_key_edits,
+            &self.http.header_value_edits,
+            &self.http.header_enabled,
+            &self.http.header_description_edits,
         );
         let (extractions, assertions) = match self.collect_http_runtime_rules() {
             Ok(rules) => rules,
@@ -2954,7 +2954,7 @@ impl State {
             }
         };
         let current_runtime = self
-            .http_snap
+            .http.snap
             .request(id)
             .and_then(|request| request.runtime.clone());
         let runtime_with_transport =
@@ -2967,36 +2967,36 @@ impl State {
             };
         let runtime_with_scripts = scripta_core::write_http_runtime_scripts(
             Some(&runtime_with_transport),
-            &self.http_pre_script_edit.text,
-            &self.http_post_script_edit.text,
+            &self.http.pre_script_edit.text,
+            &self.http.post_script_edit.text,
         );
         let runtime = scripta_core::write_http_runtime_rules(
             Some(&runtime_with_scripts),
             &extractions,
             &assertions,
         );
-        let patch_name = self.http_name_edit.text.trim().to_string();
-        let patch_url = self.http_url_edit.text.trim().to_string();
+        let patch_name = self.http.name_edit.text.trim().to_string();
+        let patch_url = self.http.url_edit.text.trim().to_string();
         let patch_form = self.collect_http_form_entries();
-        let patch_auth_kind = self.http_auth_kind.clone();
-        let patch_auth_token = (!self.http_auth_token_edit.text.is_empty())
-            .then(|| self.http_auth_token_edit.text.clone());
-        let patch_auth_username = (!self.http_auth_username_edit.text.is_empty())
-            .then(|| self.http_auth_username_edit.text.clone());
-        let patch_auth_password = (!self.http_auth_password_edit.text.is_empty())
-            .then(|| self.http_auth_password_edit.text.clone());
-        let patch_auth_key = (!self.http_auth_key_edit.text.is_empty())
-            .then(|| self.http_auth_key_edit.text.clone());
-        let patch_auth_value = (!self.http_auth_value_edit.text.is_empty())
-            .then(|| self.http_auth_value_edit.text.clone());
-        let patch_auth_location = (self.http_auth_kind == "apikey").then(|| {
-            if self.http_auth_location_query {
+        let patch_auth_kind = self.http.auth_kind.clone();
+        let patch_auth_token = (!self.http.auth_token_edit.text.is_empty())
+            .then(|| self.http.auth_token_edit.text.clone());
+        let patch_auth_username = (!self.http.auth_username_edit.text.is_empty())
+            .then(|| self.http.auth_username_edit.text.clone());
+        let patch_auth_password = (!self.http.auth_password_edit.text.is_empty())
+            .then(|| self.http.auth_password_edit.text.clone());
+        let patch_auth_key = (!self.http.auth_key_edit.text.is_empty())
+            .then(|| self.http.auth_key_edit.text.clone());
+        let patch_auth_value = (!self.http.auth_value_edit.text.is_empty())
+            .then(|| self.http.auth_value_edit.text.clone());
+        let patch_auth_location = (self.http.auth_kind == "apikey").then(|| {
+            if self.http.auth_location_query {
                 "query".into()
             } else {
                 "header".into()
             }
         });
-        let patch_description = self.http_description_edit.text.clone();
+        let patch_description = self.http.description_edit.text.clone();
         let patch = HttpRequestPatch {
             name: Some(patch_name),
             url: Some(patch_url),
@@ -3032,10 +3032,10 @@ impl State {
             patch,
         )) {
             Ok(()) => {
-                self.http_dirty = false;
-                self.http_dirty_deadline = None;
-                self.http_script_trusted = self
-                    .http_snap
+                self.http.dirty = false;
+                self.http.dirty_deadline = None;
+                self.http.script_trusted = self
+                    .http.snap
                     .request(id)
                     .is_some_and(|request| self.http_scripts_are_trusted(request));
                 self.status = "Request saved".into();
@@ -3046,7 +3046,7 @@ impl State {
 
     pub(crate) fn toggle_http_folder_open(&mut self, id: Id) {
         let Some(folder) = self
-            .http_snap
+            .http.snap
             .folders()
             .iter()
             .find(|folder| folder.id == id)
@@ -3078,7 +3078,7 @@ impl State {
     }
 
     pub(crate) fn reveal_http_request_in_file_manager(&mut self, id: Id) {
-        let Some(request) = self.http_snap.request(id) else {
+        let Some(request) = self.http.snap.request(id) else {
             return;
         };
         let request_path = request.path.clone();
@@ -3101,7 +3101,7 @@ impl State {
 
     pub(crate) fn new_http_request(&mut self) {
         match self
-            .service().with_http(|v| v.create_request("New request", self.http_selected_folder))
+            .service().with_http(|v| v.create_request("New request", self.http.selected_folder))
         {
             Ok(id) => {
                 self.select_http_request(id);
@@ -3114,7 +3114,7 @@ impl State {
 
     pub(crate) fn new_http_request_with_url(&mut self, url: String) {
         match self
-            .service().with_http(|v| v.create_request("New request", self.http_selected_folder))
+            .service().with_http(|v| v.create_request("New request", self.http.selected_folder))
         {
             Ok(id) => {
                 let result = self.svc_http(|v| v.update_request(
@@ -3138,7 +3138,7 @@ impl State {
 
     pub(crate) fn new_http_websocket_request(&mut self) {
         match self
-            .service().with_http(|v| v.create_request("New WebSocket", self.http_selected_folder))
+            .service().with_http(|v| v.create_request("New WebSocket", self.http.selected_folder))
         {
             Ok(id) => {
                 let result = self.svc_http(|v| v.update_request(
@@ -3195,7 +3195,7 @@ impl State {
     }
 
     pub(crate) fn toggle_http_favorite(&mut self, id: Id) {
-        let Some(request) = self.http_snap.request(id).cloned() else {
+        let Some(request) = self.http.snap.request(id).cloned() else {
             return;
         };
         if let Err(error) = self.svc_http(|v| v.update_request(
@@ -3228,8 +3228,8 @@ impl State {
     }
 
     pub(crate) fn active_http_execution_variables(&self) -> BTreeMap<String, String> {
-        let active = self.http_snap.active_environment_id().and_then(|id| {
-            self.http_snap
+        let active = self.http.snap.active_environment_id().and_then(|id| {
+            self.http.snap
                 .environments()
                 .iter()
                 .find(|environment| environment.id == id)
@@ -3244,16 +3244,16 @@ impl State {
                 }
             }
         }
-        variables.extend(self.http_snap.session_variables().clone());
+        variables.extend(self.http.snap.session_variables().clone());
         variables
     }
 
     pub(crate) fn active_http_secret_values(&self) -> Vec<String> {
         let mut values = self
-            .http_snap
+            .http.snap
             .active_environment_id()
             .and_then(|id| {
-                self.http_snap
+                self.http.snap
                     .environments()
                     .iter()
                     .find(|environment| environment.id == id)
@@ -3266,7 +3266,7 @@ impl State {
                     .collect::<Vec<_>>()
             })
             .unwrap_or_default();
-        values.extend(self.http_snap.session_variables().values().cloned());
+        values.extend(self.http.snap.session_variables().values().cloned());
         values.retain(|value| !value.is_empty());
         values.sort_by_key(|value| std::cmp::Reverse(value.len()));
         values.dedup();
@@ -3274,8 +3274,8 @@ impl State {
     }
 
     pub(crate) fn active_http_preview_variables(&self) -> BTreeMap<String, String> {
-        let active = self.http_snap.active_environment_id().and_then(|id| {
-            self.http_snap
+        let active = self.http.snap.active_environment_id().and_then(|id| {
+            self.http.snap
                 .environments()
                 .iter()
                 .find(|environment| environment.id == id)
@@ -3288,7 +3288,7 @@ impl State {
                 variables.insert(key.clone(), "••••••".into());
             }
         }
-        for key in self.http_snap.session_variables().keys() {
+        for key in self.http.snap.session_variables().keys() {
             variables.insert(key.clone(), "••••••".into());
         }
         variables
@@ -3343,22 +3343,22 @@ impl State {
     }
 
     pub(crate) fn close_http_websocket(&mut self) {
-        if let Some(connection) = self.http_ws_connection.take() {
+        if let Some(connection) = self.http.ws_connection.take() {
             connection.disconnect();
         }
-        self.http_ws_request_id = None;
-        self.http_ws_environment_key = None;
-        self.http_ws_vault_root = None;
-        self.http_ws_state = "closed".into();
+        self.http.ws_request_id = None;
+        self.http.ws_environment_key = None;
+        self.http.ws_vault_root = None;
+        self.http.ws_state = "closed".into();
     }
 
     pub(crate) fn toggle_http_websocket(&mut self) {
-        let Some(id) = self.http_selected else {
+        let Some(id) = self.http.selected else {
             return;
         };
-        if self.http_ws_request_id == Some(id)
+        if self.http.ws_request_id == Some(id)
             && matches!(
-                self.http_ws_state.as_str(),
+                self.http.ws_state.as_str(),
                 "connecting" | "open" | "closing"
             )
         {
@@ -3367,7 +3367,7 @@ impl State {
             return;
         }
         self.close_http_websocket();
-        if self.http_dirty {
+        if self.http.dirty {
             self.save_http_current();
         }
         let Ok((request, variables, _)) = self.http_websocket_materialize() else {
@@ -3376,25 +3376,25 @@ impl State {
         };
         match scripta_core::build_http_websocket_connect_input(&request, &variables) {
             Ok((url, headers)) => {
-                self.http_ws_connection = Some(scripta_core::connect_http_websocket_with_headers(
+                self.http.ws_connection = Some(scripta_core::connect_http_websocket_with_headers(
                     url, headers,
                 ));
-                self.http_ws_request_id = Some(id);
-                self.http_ws_environment_key =
-                    Some(format!("{:?}", self.http_snap.active_environment_id()));
-                self.http_ws_vault_root = Some(self.root.clone());
-                self.http_editor_tab = HttpEditorTab::Message;
-                self.http_ws_state = "connecting".into();
-                self.http_ws_close_code = None;
-                self.http_ws_error = None;
-                self.http_ws_messages.clear();
-                self.http_ws_dropped = 0;
-                self.http_response_tab = HttpResponseTab::Response;
+                self.http.ws_request_id = Some(id);
+                self.http.ws_environment_key =
+                    Some(format!("{:?}", self.http.snap.active_environment_id()));
+                self.http.ws_vault_root = Some(self.root.clone());
+                self.http.editor_tab = HttpEditorTab::Message;
+                self.http.ws_state = "connecting".into();
+                self.http.ws_close_code = None;
+                self.http.ws_error = None;
+                self.http.ws_messages.clear();
+                self.http.ws_dropped = 0;
+                self.http.response_tab = HttpResponseTab::Response;
                 self.status = "Connecting WebSocket…".into();
             }
             Err(error) => {
-                self.http_ws_state = "error".into();
-                self.http_ws_error = Some(error.clone());
+                self.http.ws_state = "error".into();
+                self.http.ws_error = Some(error.clone());
                 self.status = format!("WebSocket invalid: {error}");
                 let toast_message = self.status.clone();
                 self.toast(ToastKind::Error, toast_message);
@@ -3440,7 +3440,7 @@ error: {}",
                 response.error.as_deref().unwrap_or("none")
             );
             let status = response.status;
-            if let Some(pending_id) = self.http_pending_console_entry.take() {
+            if let Some(pending_id) = self.http.pending_console_entry.take() {
                 // the pending row flips to its final state in place, upstream's
                 // pending:false update
                 update_console_entry(pending_id, move |entry| {
@@ -3486,7 +3486,7 @@ log: {log}"
     }
 
     pub(crate) fn start_http_terminal(&mut self) {
-        if self.http_terminal.is_some() {
+        if self.http.terminal.is_some() {
             return;
         }
         let pty_system = portable_pty::native_pty_system();
@@ -3533,7 +3533,7 @@ log: {log}"
         })();
         match result {
             Ok(session) => {
-                self.http_terminal = Some(session);
+                self.http.terminal = Some(session);
                 self.status = "Terminal started".into();
             }
             Err(error) => self.status = format!("Terminal failed: {error}"),
@@ -3542,12 +3542,12 @@ log: {log}"
 
     pub(crate) fn submit_http_terminal_command(&mut self) {
         self.start_http_terminal();
-        let command = self.http_terminal_input.text.clone();
-        self.http_terminal_input.replace_text("");
+        let command = self.http.terminal_input.text.clone();
+        self.http.terminal_input.replace_text("");
         if command.trim().is_empty() {
             return;
         }
-        if let Some(session) = &mut self.http_terminal {
+        if let Some(session) = &mut self.http.terminal {
             if session
                 .writer
                 .write_all(command.as_bytes())
@@ -3561,23 +3561,23 @@ log: {log}"
     }
 
     pub(crate) fn interrupt_http_terminal(&mut self) {
-        if let Some(session) = &mut self.http_terminal {
+        if let Some(session) = &mut self.http.terminal {
             let _ = session.writer.write_all(b"");
             let _ = session.writer.flush();
         }
     }
 
     pub(crate) fn restart_http_terminal(&mut self) {
-        if let Some(session) = &mut self.http_terminal {
+        if let Some(session) = &mut self.http.terminal {
             let _ = session.child.kill();
         }
-        self.http_terminal = None;
+        self.http.terminal = None;
         self.start_http_terminal();
     }
 
     pub(crate) fn poll_http_terminal(&mut self) -> bool {
         let mut received = false;
-        if let Some(session) = &mut self.http_terminal {
+        if let Some(session) = &mut self.http.terminal {
             let (rows, cols) = terminal_dimensions();
             let nz = |value: u16| core::num::NonZeroU16::new(value).expect("terminal dimensions");
             if session.parser.screen().size() != (nz(rows), nz(cols)) {
@@ -3608,10 +3608,10 @@ log: {log}"
     }
 
     pub(crate) fn open_http_cookie_dialog(&mut self) {
-        self.http_cookie_dialog_open = true;
-        self.http_cookie_query.replace_text("");
-        self.http_cookie_edit_index = None;
-        self.http_cookie_error = None;
+        self.http.cookie_dialog_open = true;
+        self.http.cookie_query.replace_text("");
+        self.http.cookie_edit_index = None;
+        self.http.cookie_error = None;
     }
 
     pub(crate) fn add_http_cookie(&mut self) {
@@ -3639,51 +3639,51 @@ log: {log}"
         let raw = format!("Cookie_{index}=value; Path=/;");
         if scripta_core::save_http_cookie_record(&scope, &domain, &raw, None) {
             let records = scripta_core::list_http_cookie_records(&scope);
-            self.http_cookie_edit_index = records.iter().position(|record| record.cookie == raw);
+            self.http.cookie_edit_index = records.iter().position(|record| record.cookie == raw);
             self.populate_http_cookie_editor(&raw, &domain);
-            self.http_cookie_error = None;
+            self.http.cookie_error = None;
             self.status = "Cookie added".into();
         } else {
-            self.http_cookie_error = Some("Could not add cookie".into());
+            self.http.cookie_error = Some("Could not add cookie".into());
         }
     }
 
     pub(crate) fn populate_http_cookie_editor(&mut self, raw: &str, domain: &str) {
-        self.http_cookie_raw_edit.replace_text(raw.to_string());
-        self.http_cookie_raw_mode = false;
+        self.http.cookie_raw_edit.replace_text(raw.to_string());
+        self.http.cookie_raw_mode = false;
         if let Ok(fields) = scripta_core::parse_http_cookie_fields(raw, domain) {
-            self.http_cookie_name_edit.replace_text(fields.name);
-            self.http_cookie_value_edit.replace_text(fields.value);
-            self.http_cookie_domain_edit.replace_text(fields.domain);
-            self.http_cookie_path_edit.replace_text(fields.path);
-            self.http_cookie_expires_edit.replace_text(fields.expires);
-            self.http_cookie_max_age = fields.max_age;
-            self.http_cookie_secure = fields.secure;
-            self.http_cookie_http_only = fields.http_only;
-            self.http_cookie_host_only = fields.host_only;
-            self.http_cookie_extra = fields.extra;
+            self.http.cookie_name_edit.replace_text(fields.name);
+            self.http.cookie_value_edit.replace_text(fields.value);
+            self.http.cookie_domain_edit.replace_text(fields.domain);
+            self.http.cookie_path_edit.replace_text(fields.path);
+            self.http.cookie_expires_edit.replace_text(fields.expires);
+            self.http.cookie_max_age = fields.max_age;
+            self.http.cookie_secure = fields.secure;
+            self.http.cookie_http_only = fields.http_only;
+            self.http.cookie_host_only = fields.host_only;
+            self.http.cookie_extra = fields.extra;
         } else {
-            self.http_cookie_name_edit.replace_text("");
-            self.http_cookie_value_edit.replace_text("");
-            self.http_cookie_domain_edit
+            self.http.cookie_name_edit.replace_text("");
+            self.http.cookie_value_edit.replace_text("");
+            self.http.cookie_domain_edit
                 .replace_text(domain.to_string());
-            self.http_cookie_path_edit.replace_text("/");
-            self.http_cookie_expires_edit.replace_text("");
-            self.http_cookie_max_age.clear();
-            self.http_cookie_secure = false;
-            self.http_cookie_http_only = false;
-            self.http_cookie_host_only = true;
-            self.http_cookie_extra.clear();
+            self.http.cookie_path_edit.replace_text("/");
+            self.http.cookie_expires_edit.replace_text("");
+            self.http.cookie_max_age.clear();
+            self.http.cookie_secure = false;
+            self.http.cookie_http_only = false;
+            self.http.cookie_host_only = true;
+            self.http.cookie_extra.clear();
         }
     }
 
     pub(crate) fn edit_http_cookie(&mut self, index: usize) {
         let scope = self.root.to_string_lossy().into_owned();
         if let Some(record) = scripta_core::list_http_cookie_records(&scope).get(index) {
-            self.http_cookie_edit_index = Some(index);
+            self.http.cookie_edit_index = Some(index);
             let (_, _, domain, _, _, _, _) = cookie_display_fields(record);
             self.populate_http_cookie_editor(&record.cookie, &domain);
-            self.http_cookie_error = None;
+            self.http.cookie_error = None;
         }
     }
 
@@ -3691,13 +3691,13 @@ log: {log}"
     /// input, and committing (Enter) writes just that field through the same
     /// parse/serialize/save path the structured editor uses.
     pub(crate) fn commit_http_cookie_cell(&mut self) {
-        let Some((index, column)) = self.http_cookie_editing_cell else {
+        let Some((index, column)) = self.http.cookie_editing_cell else {
             return;
         };
         let scope = self.root.to_string_lossy().into_owned();
         let records = scripta_core::list_http_cookie_records(&scope);
         let Some(record) = records.get(index) else {
-            self.http_cookie_editing_cell = None;
+            self.http.cookie_editing_cell = None;
             return;
         };
         let fallback = record
@@ -3707,7 +3707,7 @@ log: {log}"
             .and_then(|url| url.host_str().map(str::to_owned))
             .unwrap_or_else(|| "localhost".into());
         if let Ok(mut fields) = scripta_core::parse_http_cookie_fields(&record.cookie, &fallback) {
-            let value = self.http_cookie_cell_edit.text.trim().to_string();
+            let value = self.http.cookie_cell_edit.text.trim().to_string();
             match column {
                 0 => fields.name = value,
                 1 => fields.value = value,
@@ -3733,7 +3733,7 @@ log: {log}"
                 Err(_) => self.status = "Invalid cookie fields".into(),
             }
         }
-        self.http_cookie_editing_cell = None;
+        self.http.cookie_editing_cell = None;
     }
 
     pub(crate) fn toggle_http_cookie_flag(&mut self, index: usize, secure_flag: bool) {
@@ -3764,13 +3764,13 @@ log: {log}"
     }
 
     pub(crate) fn save_http_cookie_edit(&mut self) {
-        let Some(index) = self.http_cookie_edit_index else {
+        let Some(index) = self.http.cookie_edit_index else {
             return;
         };
         let scope = self.root.to_string_lossy().into_owned();
         let records = scripta_core::list_http_cookie_records(&scope);
         let Some(record) = records.get(index) else {
-            self.http_cookie_error = Some("Cookie no longer exists".into());
+            self.http.cookie_error = Some("Cookie no longer exists".into());
             return;
         };
         let original_domain = record
@@ -3779,8 +3779,8 @@ log: {log}"
             .ok()
             .and_then(|url| url.host_str().map(str::to_owned))
             .unwrap_or_else(|| "localhost".into());
-        let (raw, domain) = if self.http_cookie_raw_mode {
-            let raw = self.http_cookie_raw_edit.text.clone();
+        let (raw, domain) = if self.http.cookie_raw_mode {
+            let raw = self.http.cookie_raw_edit.text.clone();
             let raw_domain = raw.split(';').skip(1).find_map(|attribute| {
                 let (key, value) = attribute.split_once('=')?;
                 key.trim()
@@ -3797,40 +3797,40 @@ log: {log}"
             match scripta_core::serialize_http_cookie_fields(&fields) {
                 Ok(raw) => (raw, domain),
                 Err(_) => {
-                    self.http_cookie_error = Some("Invalid cookie fields".into());
+                    self.http.cookie_error = Some("Invalid cookie fields".into());
                     return;
                 }
             }
         };
         if scripta_core::save_http_cookie_record(&scope, &domain, &raw, Some(index)) {
-            self.http_cookie_edit_index = None;
-            self.http_cookie_error = None;
+            self.http.cookie_edit_index = None;
+            self.http.cookie_error = None;
             self.status = "Cookie saved".into();
         } else {
-            self.http_cookie_error = Some("Invalid cookie string".into());
+            self.http.cookie_error = Some("Invalid cookie string".into());
         }
     }
 
     pub(crate) fn clear_http_cookie_dialog(&mut self) {
         let scope = self.root.to_string_lossy().into_owned();
         if scripta_core::clear_http_cookies(&scope) {
-            self.http_cookie_edit_index = None;
+            self.http.cookie_edit_index = None;
             self.status = "Cookies cleared".into();
         }
     }
 
     pub(crate) fn clear_http_console(&mut self) {
         clear_console_entries();
-        self.http_console_selected = None;
+        self.http.console_selected = None;
         self.status = "HTTP console cleared".into();
     }
 
     pub(crate) fn toggle_http_devtools(&mut self, tab: u8) {
-        if self.http_devtools_open && self.http_devtools_tab == tab {
-            self.http_devtools_open = false;
+        if self.http.devtools_open && self.http.devtools_tab == tab {
+            self.http.devtools_open = false;
         } else {
-            self.http_devtools_open = true;
-            self.http_devtools_tab = tab;
+            self.http.devtools_open = true;
+            self.http.devtools_tab = tab;
             if tab == 1 {
                 self.start_http_terminal();
             }
@@ -3838,7 +3838,7 @@ log: {log}"
     }
 
     pub(crate) fn clear_http_websocket_log(&mut self) {
-        self.http_ws_messages.clear();
-        self.http_ws_dropped = 0;
+        self.http.ws_messages.clear();
+        self.http.ws_dropped = 0;
     }
 }

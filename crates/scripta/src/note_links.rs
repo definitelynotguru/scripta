@@ -57,21 +57,21 @@ pub(crate) fn note_link_items(s: &State, query: &str) -> Vec<NoteLinkPickerItem>
         });
     }
     for request in s
-        .http_snap
+        .http.snap
         .requests()
         .iter()
         .filter(|request| request.is_deleted == 0 && matches(&request.name))
     {
         let location = request
             .folder_id
-            .and_then(|id| s.http_snap.folders().iter().find(|folder| folder.id == id))
+            .and_then(|id| s.http.snap.folders().iter().find(|folder| folder.id == id))
             .map_or("HTTP".into(), |folder| folder.name.clone());
         items.push(NoteLinkPickerItem {
             kind: NoteLinkItemKind::HttpRequest,
             id: Some(request.id),
             name: request.name.clone(),
             location,
-            folder_path: http_folder_path(&s.http_snap, request.folder_id),
+            folder_path: http_folder_path(&s.http.snap, request.folder_id),
         });
     }
     for note in s
@@ -280,7 +280,7 @@ pub(crate) fn internal_link_lookup_items(s: &State) -> Vec<InternalLinkLookupIte
         });
     }
     for request in s
-        .http_snap
+        .http.snap
         .requests()
         .iter()
         .filter(|request| request.is_deleted == 0)
@@ -289,7 +289,7 @@ pub(crate) fn internal_link_lookup_items(s: &State) -> Vec<InternalLinkLookupIte
             id: request.id,
             kind: InternalLinkTargetKind::HttpRequest,
             name: request.name.clone(),
-            folder_path: http_folder_path(&s.http_snap, request.folder_id),
+            folder_path: http_folder_path(&s.http.snap, request.folder_id),
         });
     }
     for note in s.notes_snap.notes().iter().filter(|note| note.is_deleted == 0) {

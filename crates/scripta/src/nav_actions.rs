@@ -44,10 +44,10 @@ impl State {
                 NotesView::Workspace => self.selected_note.map(NavEntry::Note),
             },
             Space::Http => {
-                if self.http_folder_panel_open {
-                    self.http_selected_folder.map(NavEntry::HttpFolder)
+                if self.http.folder_panel_open {
+                    self.http.selected_folder.map(NavEntry::HttpFolder)
                 } else {
-                    self.http_selected.map(NavEntry::HttpRequest)
+                    self.http.selected.map(NavEntry::HttpRequest)
                 }
             }
             Space::Drawings => self.drawing_selected.clone().map(NavEntry::Drawing),
@@ -161,13 +161,13 @@ impl State {
                 self.notes_view = NotesView::Graph;
             }
             NavEntry::HttpRequest(id) => {
-                if self.http_snap.request(*id).is_some() {
+                if self.http.snap.request(*id).is_some() {
                     self.select_space(Space::Http);
                     self.select_http_request(*id);
                 }
             }
             NavEntry::HttpFolder(id) => {
-                if self.http_snap.folders().iter().any(|folder| folder.id == *id) {
+                if self.http.snap.folders().iter().any(|folder| folder.id == *id) {
                     self.select_space(Space::Http);
                     self.select_http_folder(Some(*id));
                 }
