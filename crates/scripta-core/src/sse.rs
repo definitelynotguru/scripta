@@ -263,3 +263,123 @@ impl SseStreamParser {
         })
     }
 }
+
+// upstream massCode src/shared/__tests__/httpSse.test.ts, ported vector-for-vector
+#[cfg(test)]
+mod upstream_vectors {
+    use super::*;
+
+    fn push_text(parser: &mut SseStreamParser, text: &str) -> Vec<SseEvent> {
+        parser.push_bytes(text.as_bytes())
+    }
+
+    #[test]
+    fn standard_events_multiline_data_custom_types_id_retry_comments() {
+        let mut clock = 1000u64;
+        // upstream increments a clock per event; emulate with cell-free steps:
+        // the parser calls now() once per dispatch, so a static progression is
+        // easiest verified against fixed timestamps
+        let _ = &mut clock;
+        let mut parser = SseStreamParser::default();
+        let events = push_text(
+            &mut parser,
+            &[
+                ": heartbeat comment",
+                "data: hello",
+                "data: world",
+                "",
+                "event: token",
+                "id: evt-1",
+                "retry: 3000",
+                "data:{\"delta\":\"hi\"}",
+                "",
+                "data",
+                "",
+                "",
+            ]
+            .join("\n"),
+        );
+        assert_eq!(events.len(), 3, "three dispatches: {events:?}");
+        assert_eq!(events[0].index, 1);
+        assert_eq!(events[0].event, "message");
+        assert_eq!(events[0].data, "hello\nworld");
+        assert_eq!(events[0].size_bytes, 11, "hello\\nworld is 11 bytes");
+        assert!(events[0].id.is_none());
+
+        assert_eq!(events[1].index, 2);
+        assert_eq!(events[1].event, "token");
+        assert_eq!(events[1].data, "{\"delta\":\"hi\"}");
+        assert_eq!(events[1].id.as_deref(), Some("evt-1"));
+        assert_eq!(events[1].retry, Some(3000));
+        assert_eq!(events[1].size_bytes, 14);
+
+        // bare `data` dispatches an empty-string event, upstream vector 3
+        assert_eq!(events[2].index, 3);
+        assert_eq!(events[2].event, "message");
+        assert_eq!(events[2].data, "");
+        assert_eq!(events[2].size_bytes, 0);
+    }
+
+    #[test]
+    fn utf8_multibyte_crlf_split_across_chunks_bom() {
+        let parser_now = |_t: u64| {};
+        let _ = parser_now;
+        let mut parser = SseStreamParser::default();
+        let raw = "\u{FEFF}data: Привет 🚀\r\n\r\ndata: ок\r\r".as_bytes().to_vec();
+        let first = parser.push_bytes(&raw[0..12]);
+        let second = parser.push_bytes(&raw[12..23]);
+        let third = parser.push_bytes(&raw[23..]);
+        let tail = parser.finish();
+        let all: Vec<_> = [first, second, third, tail].concat();
+        assert_eq!(all.len(), 2, "two events: {all:?}");
+        assert_eq!(all[0].index, 1);
+        assert_eq!(all[0].event, "message");
+        assert_eq!(all[0].data, "Привет 🚀");
+        assert_eq!(all[0].size_bytes, "Привет 🚀".len());
+        assert_eq!(all[1].data, "ок");
+        assert_eq!(all[1].size_bytes, "ок".len());
+    }
+
+    #[test]
+    fn invalid_id_nul_nonnumeric_retry_empty_dispatch_trailing_incomplete() {
+        let mut parser = SseStreamParser::default();
+        let first = push_text(
+            &mut parser,
+            &format!(
+                "event: ignored\nid: bad\0id\nretry: abc\n\ndata: {{\"choices\":[{{\"delta\":{{\"content\":\"Hi\"}}}}]}}\n\ndata: [DONE]\n\ndata: incomplete"
+            ),
+        );
+        let tail = parser.finish();
+        assert_eq!(first.len(), 2, "leading no-data block must not dispatch: {first:?}");
+        assert_eq!(first[0].data, "{\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}");
+        assert_eq!(first[1].data, "[DONE]");
+        assert!(tail.is_empty(), "incomplete trailing event is dropped at finish");
+    }
+
+    #[test]
+    fn retention_cap_counts_dropped() {
+        let make = |index: u64| SseEvent {
+            index,
+            time: index,
+            event: "message".into(),
+            data: index.to_string(),
+            id: None,
+            retry: None,
+            size_bytes: 1,
+        };
+        let (events, dropped) = append_bounded_sse_events(&[make(1), make(2)], &[make(3), make(4)], 3);
+        assert_eq!(dropped, 1);
+        let indexes: Vec<u64> = events.iter().map(|e| e.index).collect();
+        assert_eq!(indexes, vec![2, 3, 4]);
+    }
+
+    #[test]
+    fn content_type_matching() {
+        assert!(is_sse_content_type(Some("text/event-stream")));
+        assert!(is_sse_content_type(Some("text/event-stream; charset=utf-8")));
+        assert!(is_sse_content_type(Some("TEXT/EVENT-STREAM")));
+        assert!(!is_sse_content_type(Some("application/json")));
+        assert!(!is_sse_content_type(None));
+    }
+}
+

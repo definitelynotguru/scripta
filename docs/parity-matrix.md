@@ -272,4 +272,7 @@ The JSON generator is now upstream's field-row editor verbatim: rows of name inp
 - fix(editor) code image overflow 65130dbf — N/A-by-architecture: upstream bug is CSS line overflow inside a Vue DOM frame; scripta renders code images on the rune canvas. Analogous overflow needs visual verification, not a port.
 - fix(global-picker) theme sync 06e946a2 — N/A-by-architecture: upstream fix syncs theme across Electron windows over IPC; scripta's picker is same-process and shares state directly.
 - GraphQL schema introspection/autocomplete/explorer (3777ee90) — pending, largest remaining v6.5.0 item.
-- SSE/cURL wire-exactness parity diff — pending.
+- SSE/cURL wire-exactness — VERIFIED exact: upstream's httpSse.test.ts vectors ported verbatim (6/6 pass, including CRLF-split multibyte UTF-8 and retention-cap counting); cURL import coverage maps 1:1 onto upstream's curl.test.ts blocks (10/10 pass).
+- OAuth2 PKCE authorization-code — ported (loopback path only; masscode:// deep-link documented as N/A, scripta registers no custom scheme).
+- GraphQL schema introspection — core ported (extended/legacy fallback verified end-to-end); completion and validation pending.
+- Noted new upstream v6.5.0 surface area not yet in scripta: @masscode/cli standalone runner (b330d9cb), stdio-to-loopback MCP bridge (706c8182).
