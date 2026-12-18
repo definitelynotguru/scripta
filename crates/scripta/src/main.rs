@@ -2807,6 +2807,7 @@ fn main() {
             on_key: Some(on_key),
             ..AppSpec::new("Scripta", (1180.0, 760.0), State::open, view)
         })
+        .app_menu_title("Scripta")
         .on_modifiers(note_link_modifiers)
         .on_popup_menu(|s: &mut State, request, _: &mut Tx| {
             s.popup_menu = Some(request);

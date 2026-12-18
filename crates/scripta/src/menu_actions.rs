@@ -359,6 +359,25 @@ fn menu_entry(
     item
 }
 
+/// app-menu entries keep MenuLocation::App (no .menu() call) so the slot-0 app menu
+/// collects them under the App::app_menu_title, per the upstream menubar contract
+fn app_menu_entry(
+    title: &str,
+    action: fn(&mut State, &mut Tx),
+    accel: Option<&str>,
+) -> MenuItem<State> {
+    let mut item = MenuItem::new(title, action).id(format!(
+        "scripta-app-{}",
+        title.to_lowercase().replace(' ', "-")
+    ));
+    if let Some(accel) = accel
+        && let Some(parsed) = shortcut(accel)
+    {
+        item = item.key_equivalent(parsed);
+    }
+    item
+}
+
 pub(crate) const SPONSOR_PROMPTS: [&str; 12] = [
     "Zero sponsors. Infinite snippets",
     "Free. Forever. Fueled by you",
@@ -897,28 +916,22 @@ pub(crate) fn app_menu_items(s: &State) -> Vec<MenuItem<State>> {
     let m_window = tr(s, "menu.window.label");
     let m_help = tr(s, "menu.help.label");
     vec![
-        menu_entry(&tr(s, "menu.app.about"), menu_about, "Scripta", None, None),
-        menu_entry(
+        app_menu_entry(&tr(s, "menu.app.about"), menu_about, None),
+        app_menu_entry(
             &tr(s, "menu.app.preferences"),
             menu_preferences,
-            "Scripta",
             Some("mod+comma"),
-            None,
         ),
-        menu_entry(
+        app_menu_entry(
             &tr(s, "menu.app.update"),
             menu_check_for_updates,
-            "Scripta",
-            None,
             None,
         ),
-        MenuItem::separator().menu("Scripta"),
-        menu_entry(
+        MenuItem::separator(),
+        app_menu_entry(
             &tr(s, "menu.app.quit"),
             menu_quit,
-            "Scripta",
             Some("mod+q"),
-            None,
         ),
         menu_entry(&primary, menu_new_primary, &m_file, Some("mod+n"), None),
         menu_entry(
