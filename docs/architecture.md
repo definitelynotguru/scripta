@@ -27,10 +27,21 @@ import/export, and the crash-safe vault relocation engine
 `create_snippet` or `trash_note` and never touch frontmatter, file
 placement, id allocation, or atomic writes.
 
-`scripta` is the desktop shell. `main.rs` is 45,235 lines and holds the
-`State` struct, every Rune view, and the wiring for every feature. `api.rs`
-(4,083 lines) is the REST server, `mcp.rs` (2,647 lines) the MCP interface,
-`http_scripts.rs` the JavaScript scripting runtime glue.
+`scripta` is the desktop shell, decomposed into cohesive modules.
+`main.rs` (~3,100 lines) keeps only the `State` struct definition, the core
+service accessors, the view root, event entry points, and `main()`.
+Everything else lives in feature modules: render layers (`sidebar`,
+`snippet_list_ui`, `editor_render`, `editor_chrome`, `notes_ui`,
+`note_links`, `notes_detail_ui`, `note_editor_ui`, `http_ui`,
+`drawings_ui`, `settings_ui`, `devtools_ui`, `overlays_ui`, `ai_panel_ui`,
+`markdown_render`, `syntax_highlight`, `theme`), behavior-preserving
+`impl State` action splits (`notes_actions`, `http_actions`,
+`snippets_actions`, `drawings_actions`, `settings_actions`, `math_actions`,
+`ai_actions`, `vault_actions`, `semantic_actions`, `pickers_actions`,
+`palette_actions`, `devtools_actions`, `misc_actions`, `nav_actions`,
+`menu_actions`), infrastructure (`poll_loop`, `tool_logic`, `seed_data`,
+`http_execution`), the REST server (`api.rs`), the MCP interface (`mcp.rs`),
+and the JavaScript scripting runtime glue (`http_scripts.rs`).
 
 Change detection is write-attributed. Every engine write travels through one
 durable atomic-write helper, which stat-records what it wrote and tags
@@ -50,7 +61,11 @@ These are confirmed by source inspection and tracked as remediation work.
 1. **The `State` struct is a god object.** Vault data, HTTP workspace
    editors, AI conversations, semantic search state, drawing controls,
    networking channels, and unrelated UI state live in one struct. Features
-   couple accidentally because everything can reach everything.
+   couple accidentally because everything can reach everything. The behavior
+   and render layers are now decomposed into feature modules (see above);
+   what remains is splitting the struct's fields themselves into independent
+   feature states, which requires untangling cross-feature field access in
+   the action modules.
 2. **Vault instances are opened per consumer.** The desktop keeps its own
    `Vault`, `NotesVault`, `HttpVault`, and `DrawingsVault`. The REST server
    opens a fresh instance from disk on every request, which costs a measured
@@ -181,6 +196,10 @@ regression batch green before the next begins.
 4. Replace the single-threaded request loop with bounded concurrency.
 5. Decompose `main.rs` into cohesive view modules along feature-state
    lines, then `api.rs`, `mcp.rs`, and `http.rs` equivalently.
+   Done for `main.rs` (December 18): 43,688 lines down to ~3,100 across
+   twenty-eight feature modules, verified by the full regression suite at
+   every step. The struct-field split into independent feature states and
+   the `api.rs`/`mcp.rs` equivalents remain.
 
 ## Single-consumer stores: drawings and math (audit outcome)
 
