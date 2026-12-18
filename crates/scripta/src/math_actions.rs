@@ -42,14 +42,14 @@ impl State {
             .map(|sheet| sheet.content.clone())
             .unwrap_or_default();
         let line_count = content.bytes().filter(|byte| *byte == b'\n').count() + 1;
-        self.math_editor.replace_text(content);
-        self.math_editor.set_blocks(vec![Block::Code; line_count]);
-        self.math_dirty = false;
-        self.math_dirty_deadline = None;
+        self.math_state.editor.replace_text(content);
+        self.math_state.editor.set_blocks(vec![Block::Code; line_count]);
+        self.math_state.dirty = false;
+        self.math_state.dirty_deadline = None;
     }
 
     pub(crate) fn new_math_sheet(&mut self) {
-        if self.math_dirty {
+        if self.math_state.dirty {
             self.save_math_current();
         }
         match self.math.create_sheet() {
@@ -62,7 +62,7 @@ impl State {
     }
 
     pub(crate) fn select_math_sheet(&mut self, id: String) {
-        if self.math_dirty {
+        if self.math_state.dirty {
             self.save_math_current();
         }
         match self.math.select_sheet(Some(id)) {
@@ -86,7 +86,7 @@ impl State {
             self.select_math_sheet(id.clone());
         }
         self.editing_math_sheet = Some(id);
-        self.math_name_edit.replace_text(sheet_name);
+        self.math_state.name_edit.replace_text(sheet_name);
         tx.focus("math-rename-input", true);
     }
 
@@ -94,7 +94,7 @@ impl State {
         let Some(id) = self.editing_math_sheet.clone() else {
             return;
         };
-        let name = self.math_name_edit.text.trim().to_string();
+        let name = self.math_state.name_edit.text.trim().to_string();
         match self.math.rename_sheet(&id, name.clone()) {
             Ok(()) => {
                 self.editing_math_sheet = None;
@@ -106,9 +106,9 @@ impl State {
     }
 
     pub(crate) fn mark_math_dirty(&mut self, tx: &mut Tx) {
-        self.math_dirty = true;
+        self.math_state.dirty = true;
         let deadline = tx.clock() + 0.5;
-        self.math_dirty_deadline = Some(deadline);
+        self.math_state.dirty_deadline = Some(deadline);
         tx.wake_at(deadline);
     }
 }

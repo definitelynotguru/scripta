@@ -185,21 +185,21 @@ pub(crate) fn space_rail(s: &State) -> El {
         ))
         .child(spacer())
         .child(
-            if s.semantic_status == "indexing"
-                || s.semantic_status == "loading"
-                || s.semantic_status.starts_with("error")
+            if s.semantic.status == "indexing"
+                || s.semantic.status == "loading"
+                || s.semantic.status.starts_with("error")
             {
-                let percent = if s.semantic_progress_total > 0 {
-                    (s.semantic_progress_done * 100) / s.semantic_progress_total
+                let percent = if s.semantic.progress_total > 0 {
+                    (s.semantic.progress_done * 100) / s.semantic.progress_total
                 } else {
                     0
                 };
-                let errored = s.semantic_status.starts_with("error");
+                let errored = s.semantic.status.starts_with("error");
                 col()
                     .key("rail-semantic")
                     .role("button")
                     .label("Semantic indexing")
-                    .help(s.semantic_status.clone())
+                    .help(s.semantic.status.clone())
                     .focusable(true)
                     .w(42.0)
                     .center()
@@ -224,7 +224,7 @@ pub(crate) fn space_rail(s: &State) -> El {
                     .child(
                         text(if errored {
                             "err".to_string()
-                        } else if s.semantic_status == "loading" {
+                        } else if s.semantic.status == "loading" {
                             "…".to_string()
                         } else {
                             format!("{percent}%")
@@ -297,7 +297,7 @@ pub(crate) fn space_rail(s: &State) -> El {
                 .size(42.0, 42.0)
                 .center()
                 .radius(10.0)
-                .fill(if s.ai_panel_open {
+                .fill(if s.ai.panel_open {
                     MC.selected
                 } else {
                     Color::TRANSPARENT
@@ -305,7 +305,7 @@ pub(crate) fn space_rail(s: &State) -> El {
                 .hover(MC.hover)
                 .press(MC.selected)
                 .on_press(|s: &mut State, _: &mut Tx| s.toggle_ai_panel())
-                .child(icon(&icons::ZAP, 19.0).color(if s.ai_panel_open {
+                .child(icon(&icons::ZAP, 19.0).color(if s.ai.panel_open {
                     MC.accent
                 } else {
                     MC.muted

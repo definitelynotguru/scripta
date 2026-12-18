@@ -117,15 +117,15 @@ pub(crate) fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             s.cloud_last_busy = busy;
         }
     }
-    if s.preferences.preferences().updates_auto_check && clock >= s.update_next_check {
-        s.update_next_check = clock + UPDATE_CHECK_INTERVAL;
+    if s.preferences.preferences().updates_auto_check && clock >= s.updates.next_check {
+        s.updates.next_check = clock + UPDATE_CHECK_INTERVAL;
         start_update_check(s, false);
     }
     let mut update_changed = false;
-    if let Some(receiver) = &s.update_receiver {
+    if let Some(receiver) = &s.updates.receiver {
         match receiver.try_recv() {
             Ok(result) => {
-                let manual = s.update_manual;
+                let manual = s.updates.manual;
                 match &result {
                     UpdateCheckResult::Available { version, .. } => {
                         // upstream notifications.lastNotifiedUpdateVersion: automatic
@@ -150,21 +150,21 @@ pub(crate) fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
                     }
                     _ => {}
                 }
-                s.update_manual = false;
-                s.update_result = Some(result);
-                s.update_receiver = None;
+                s.updates.manual = false;
+                s.updates.result = Some(result);
+                s.updates.receiver = None;
                 update_changed = true;
             }
             Err(std::sync::mpsc::TryRecvError::Empty) => {}
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                s.update_receiver = None;
+                s.updates.receiver = None;
                 update_changed = true;
             }
         }
     }
     let mut update_download_events = Vec::new();
     let mut update_download_disconnected = false;
-    if let Some(receiver) = &s.update_download_receiver {
+    if let Some(receiver) = &s.updates.download_receiver {
         loop {
             match receiver.try_recv() {
                 Ok(event) => update_download_events.push(event),
@@ -178,50 +178,50 @@ pub(crate) fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     }
     if update_download_disconnected || !update_download_events.is_empty() {
         if !update_download_events.is_empty() {
-            s.update_download_receiver = None;
+            s.updates.download_receiver = None;
         }
         if update_download_disconnected {
-            s.update_download_receiver = None;
+            s.updates.download_receiver = None;
         }
     }
     for event in update_download_events {
-        s.update_download_status = match event {
+        s.updates.download_status = match event {
             Ok(path) => format!("saved: {path}"),
             Err(error) => format!("error: {error}"),
         };
     }
     let mut semantic_changed = false;
-    if let Some(receiver) = &s.semantic_event_receiver {
+    if let Some(receiver) = &s.semantic.event_receiver {
         loop {
             match receiver.try_recv() {
                 Ok(event) => {
                     semantic_changed = true;
                     match event {
                         SemanticEvent::Loading => {
-                            s.semantic_status = "loading".into();
+                            s.semantic.status = "loading".into();
                         }
                         SemanticEvent::Indexing { done, total } => {
-                            s.semantic_status = "indexing".into();
-                            s.semantic_progress_done = done;
-                            s.semantic_progress_total = total;
+                            s.semantic.status = "indexing".into();
+                            s.semantic.progress_done = done;
+                            s.semantic.progress_total = total;
                         }
                         SemanticEvent::Ready { count } => {
-                            s.semantic_status = "ready".into();
-                            s.semantic_indexed = count;
+                            s.semantic.status = "ready".into();
+                            s.semantic.indexed = count;
                         }
                         SemanticEvent::Results { id, hits } => {
-                            if id == s.semantic_query_seq {
-                                s.semantic_palette_hits = hits;
+                            if id == s.semantic.query_seq {
+                                s.semantic.palette_hits = hits;
                             }
                         }
                         SemanticEvent::Error(error) => {
-                            s.semantic_status = format!("error: {error}");
+                            s.semantic.status = format!("error: {error}");
                         }
                     }
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => break,
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                    s.semantic_event_receiver = None;
+                    s.semantic.event_receiver = None;
                     break;
                 }
             }
@@ -229,7 +229,7 @@ pub(crate) fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     }
     let mut community_events = Vec::new();
     let mut community_disconnected = false;
-    if let Some(receiver) = &s.community_receiver {
+    if let Some(receiver) = &s.community.receiver {
         loop {
             match receiver.try_recv() {
                 Ok(event) => community_events.push(event),
@@ -242,16 +242,16 @@ pub(crate) fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         }
     }
     if community_disconnected {
-        s.community_receiver = None;
+        s.community.receiver = None;
     }
     for event in community_events {
         match event {
             CommunityEvent::Registry(Ok(entries)) => {
-                s.community_registry = entries;
-                s.community_registry_status = "ready".into();
+                s.community.registry = entries;
+                s.community.registry_status = "ready".into();
             }
             CommunityEvent::Registry(Err(error)) => {
-                s.community_registry_status = format!("error: {error}");
+                s.community.registry_status = format!("error: {error}");
             }
             CommunityEvent::Installed {
                 id,
@@ -275,31 +275,31 @@ pub(crate) fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
                             expected_sha,
                         });
                     } else {
-                        s.community_error =
+                        s.community.error =
                             format!("Theme file for \"{name}\" vanished before overwriting");
                     }
                 }
                 Err(error) => {
-                    s.community_error = error;
+                    s.community.error = error;
                 }
             },
         }
     }
-    if s.command_palette_open && s.semantic_status == "ready" {
-        let query = s.command_palette_query.text.trim().to_string();
-        if query.len() >= 3 && query != s.semantic_last_query {
-            s.semantic_last_query = query.clone();
-            s.semantic_query_seq += 1;
-            if let Some(sender) = &s.semantic_sender {
+    if s.palette.open && s.semantic.status == "ready" {
+        let query = s.palette.query.text.trim().to_string();
+        if query.len() >= 3 && query != s.semantic.last_query {
+            s.semantic.last_query = query.clone();
+            s.semantic.query_seq += 1;
+            if let Some(sender) = &s.semantic.sender {
                 let _ = sender.send(SemanticJob::Query {
-                    id: s.semantic_query_seq,
+                    id: s.semantic.query_seq,
                     text: query,
                 });
             }
             semantic_changed = true;
-        } else if query.len() < 3 && !s.semantic_palette_hits.is_empty() {
-            s.semantic_palette_hits = Vec::new();
-            s.semantic_last_query.clear();
+        } else if query.len() < 3 && !s.semantic.palette_hits.is_empty() {
+            s.semantic.palette_hits = Vec::new();
+            s.semantic.last_query.clear();
             semantic_changed = true;
         }
     }
@@ -307,31 +307,31 @@ pub(crate) fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         return true;
     }
     let mut ai_changed = false;
-    if let Some(receiver) = &s.ai_models_receiver {
+    if let Some(receiver) = &s.ai.models_receiver {
         match receiver.try_recv() {
             Ok(Ok(models)) => {
-                s.ai_status = if models.is_empty() {
+                s.ai.status = if models.is_empty() {
                     "No models reported by the provider".into()
                 } else {
                     format!("{} models available — pick one below", models.len())
                 };
-                s.ai_models = models;
-                s.ai_models_receiver = None;
+                s.ai.models = models;
+                s.ai.models_receiver = None;
                 ai_changed = true;
             }
             Ok(Err(error)) => {
-                s.ai_status = format!("Model fetch failed: {error}");
-                s.ai_models_receiver = None;
+                s.ai.status = format!("Model fetch failed: {error}");
+                s.ai.models_receiver = None;
                 ai_changed = true;
             }
             Err(std::sync::mpsc::TryRecvError::Empty) => {}
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                s.ai_models_receiver = None;
+                s.ai.models_receiver = None;
             }
         }
     }
     loop {
-        let request = match s.ai_write_receiver.try_recv() {
+        let request = match s.ai.write_receiver.try_recv() {
             Ok(request) => request,
             Err(_) => break,
         };
@@ -361,7 +361,7 @@ pub(crate) fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             let result = if content.is_empty() {
                 serde_json::json!({ "error": "INVALID_ARGUMENTS", "hint": "content is required." })
             } else if let Some((target_name, before)) = target {
-                s.ai_pending_edit = Some(AiPendingEdit {
+                s.ai.pending_edit = Some(AiPendingEdit {
                     target: target_name,
                     before,
                     content,
@@ -392,68 +392,68 @@ pub(crate) fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
                 summary: String::new(),
             });
         if !outcome.undo.is_empty() {
-            s.ai_undo_stack.push(outcome.undo);
-            s.ai_status = format!("Applied AI workspace changes — Undo is in the AI panel header");
+            s.ai.undo_stack.push(outcome.undo);
+            s.ai.status = format!("Applied AI workspace changes — Undo is in the AI panel header");
         }
         let _ = request.respond.send(outcome.result);
         s.refresh_after_vault_mutation();
         ai_changed = true;
     }
-    if let Some(receiver) = &s.ai_stream_receiver {
+    if let Some(receiver) = &s.ai.stream_receiver {
         loop {
             match receiver.try_recv() {
                 Ok(AiStreamEvent::Delta(delta)) => {
-                    if let Some(last) = s.ai_conversation.messages.last_mut() {
+                    if let Some(last) = s.ai.conversation.messages.last_mut() {
                         last.content.push_str(&delta);
                     }
-                    s.ai_status = "Streaming…".into();
+                    s.ai.status = "Streaming…".into();
                     ai_changed = true;
                 }
                 Ok(AiStreamEvent::ToolActivity(activity)) => {
-                    s.ai_status = activity;
+                    s.ai.status = activity;
                     ai_changed = true;
                 }
                 Ok(AiStreamEvent::Done(additions)) => {
-                    s.ai_streaming = false;
-                    s.ai_stream_receiver = None;
-                    s.ai_status = String::new();
+                    s.ai.streaming = false;
+                    s.ai.stream_receiver = None;
+                    s.ai.status = String::new();
                     // tool exchanges belong in history before the final
                     // assistant bubble so follow-up turns keep tool context
-                    if !additions.is_empty() && s.ai_conversation.messages.len() >= 1 {
-                        let position = s.ai_conversation.messages.len() - 1;
+                    if !additions.is_empty() && s.ai.conversation.messages.len() >= 1 {
+                        let position = s.ai.conversation.messages.len() - 1;
                         for (offset, addition) in additions.into_iter().enumerate() {
-                            s.ai_conversation
+                            s.ai.conversation
                                 .messages
                                 .insert(position + offset, addition);
                         }
                     }
-                    s.ai_conversation.save();
+                    s.ai.conversation.save();
                     ai_changed = true;
                     break;
                 }
                 Ok(AiStreamEvent::Error(error)) => {
-                    s.ai_streaming = false;
-                    s.ai_stream_receiver = None;
-                    s.ai_status = format!("Error: {error}");
-                    if let Some(last) = s.ai_conversation.messages.last_mut()
+                    s.ai.streaming = false;
+                    s.ai.stream_receiver = None;
+                    s.ai.status = format!("Error: {error}");
+                    if let Some(last) = s.ai.conversation.messages.last_mut()
                         && last.content.is_empty()
                     {
                         last.content = format!("*(request failed: {error})*");
                     }
-                    s.ai_conversation.save();
+                    s.ai.conversation.save();
                     ai_changed = true;
                     break;
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => break,
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                    s.ai_streaming = false;
-                    s.ai_stream_receiver = None;
+                    s.ai.streaming = false;
+                    s.ai.stream_receiver = None;
                     break;
                 }
             }
         }
     }
-    if s.ai_streaming {
+    if s.ai.streaming {
         tx.wake_at(clock + 0.05);
     }
     if ai_changed {
@@ -511,16 +511,16 @@ pub(crate) fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     } else {
         s.next_task_cleanup_check = 0.0;
     }
-    if s.command_palette_open && s.command_palette_focus_pending {
-        s.command_palette_focus_pending = false;
+    if s.palette.open && s.palette.focus_pending {
+        s.palette.focus_pending = false;
         tx.focus("command-palette-search", true);
         return true;
     }
-    if s.tag_close_deadline
+    if s.tags.close_deadline
         .is_some_and(|deadline| clock >= deadline)
     {
-        s.tag_close_deadline = None;
-        s.tag_suggestions_open = false;
+        s.tags.close_deadline = None;
+        s.tags.suggestions_open = false;
         return true;
     }
     if s.notes.tag_close_deadline
@@ -859,8 +859,8 @@ pub(crate) fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         s.save_drawing_current();
         return true;
     }
-    if s.math_dirty
-        && s.math_dirty_deadline
+    if s.math_state.dirty
+        && s.math_state.dirty_deadline
             .is_some_and(|deadline| clock >= deadline)
     {
         s.save_math_current();

@@ -258,10 +258,10 @@ pub(crate) fn json_node_dialog_overlay(s: &State, window_width: f32, window_heig
 }
 
 pub(crate) fn tag_suggestions_overlay(s: &State) -> Option<El> {
-    if !s.tag_suggestions_open {
+    if !s.tags.suggestions_open {
         return None;
     }
-    let query = s.tag_edit.text.trim().to_lowercase();
+    let query = s.tags.edit.text.trim().to_lowercase();
     if query.is_empty() {
         return None;
     }
@@ -3102,14 +3102,14 @@ pub(crate) fn icon_picker_overlay(s: &State, window_width: f32, window_height: f
 }
 
 pub(crate) fn command_palette_overlay(s: &State, window_width: f32, window_height: f32) -> Option<El> {
-    if !s.command_palette_open {
+    if !s.palette.open {
         return None;
     }
     let results = s.command_palette_results();
     let selected = if results.is_empty() {
         None
     } else {
-        Some(s.command_palette_index.min(results.len() - 1))
+        Some(s.palette.index.min(results.len() - 1))
     };
     let mut rows = col().key("command-palette-rows").w_full().gap(2.0);
     if results.is_empty() {
@@ -3246,7 +3246,7 @@ pub(crate) fn command_palette_overlay(s: &State, window_width: f32, window_heigh
                 .border(1.0, MC.border)
                 .child(text("⌕").font(type_::TITLE).color(MC.muted))
                 .child(
-                    text_input(&s.command_palette_query, type_::BODY)
+                    text_input(&s.palette.query, type_::BODY)
                         .key("command-palette-search")
                         .label("Search or run command")
                         .single_line()
@@ -3254,7 +3254,7 @@ pub(crate) fn command_palette_overlay(s: &State, window_width: f32, window_heigh
                         .grow(1.0)
                         .h(28.0)
                         .fill(Color::TRANSPARENT)
-                        .on_edit(|s: &mut State| &mut s.command_palette_query)
+                        .on_edit(|s: &mut State| &mut s.palette.query)
                         .on_input_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
                             let len = s.command_palette_results().len();
                             match ev.key {
@@ -3271,7 +3271,7 @@ pub(crate) fn command_palette_overlay(s: &State, window_width: f32, window_heigh
                                     true
                                 }
                                 Key::Enter if len > 0 => {
-                                    let index = s.command_palette_index.min(len - 1);
+                                    let index = s.palette.index.min(len - 1);
                                     s.execute_command_palette_index(index, tx);
                                     true
                                 }

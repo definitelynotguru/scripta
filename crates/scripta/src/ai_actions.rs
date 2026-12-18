@@ -35,7 +35,7 @@ impl State {
 
 
     pub(crate) fn ai_store(&mut self) -> &mut scripta_core::AiSettingsStore {
-        if self.ai_store.is_none() {
+        if self.ai.store.is_none() {
             let mut store = scripta_core::AiSettingsStore::open_default()
                 .ok()
                 .or_else(|| {
@@ -76,17 +76,17 @@ impl State {
                     });
                 }
                 let settings = loaded.settings();
-                self.ai_provider_edit = settings.provider.clone();
+                self.ai.provider_edit = settings.provider.clone();
                 let profile = settings.profile(&settings.provider);
-                self.ai_base_url_edit = TextEdit::new(&profile.base_url);
-                self.ai_model_edit = TextEdit::new(&profile.model);
+                self.ai.base_url_edit = TextEdit::new(&profile.base_url);
+                self.ai.model_edit = TextEdit::new(&profile.model);
                 let hydrated = self.ai_keyring_read(&settings.provider).unwrap_or_default();
-                self.ai_api_key_edit = SecretInput::new(hydrated.as_str());
-                self.ai_instructions_edit = TextEdit::new(&settings.user_instructions);
+                self.ai.api_key_edit = SecretInput::new(hydrated.as_str());
+                self.ai.instructions_edit = TextEdit::new(&settings.user_instructions);
             }
-            self.ai_store = store.take();
+            self.ai.store = store.take();
         }
-        self.ai_store.as_mut().expect("ai settings store")
+        self.ai.store.as_mut().expect("ai settings store")
     }
 
     /// AI keys live in the system keyring, never in the settings json —
@@ -119,13 +119,13 @@ impl State {
     }
 
     pub(crate) fn ai_persist_edits(&mut self) {
-        let provider = self.ai_provider_edit.clone();
-        let base_url = self.ai_base_url_edit.text.trim().to_string();
-        let model = self.ai_model_edit.text.trim().to_string();
+        let provider = self.ai.provider_edit.clone();
+        let base_url = self.ai.base_url_edit.text.trim().to_string();
+        let model = self.ai.model_edit.text.trim().to_string();
         let api_key = self
-            .ai_api_key_edit
+            .ai.api_key_edit
             .expose_secret(|value| value.trim().to_string());
-        let instructions = self.ai_instructions_edit.text.trim().to_string();
+        let instructions = self.ai.instructions_edit.text.trim().to_string();
         if let Err(error) = self.ai_keyring_write(&provider, &api_key) {
             self.status = format!("Key encryption unavailable: {error}");
             let toast_message = self.status.clone();
@@ -162,29 +162,29 @@ impl State {
             )
         };
         let api_key = self.ai_keyring_read(&provider).unwrap_or_default();
-        self.ai_base_url_edit = TextEdit::new(&base_url);
-        self.ai_model_edit = TextEdit::new(&model);
-        self.ai_api_key_edit = SecretInput::new(api_key.as_str());
-        self.ai_instructions_edit = TextEdit::new(&instructions);
-        self.ai_models.clear();
+        self.ai.base_url_edit = TextEdit::new(&base_url);
+        self.ai.model_edit = TextEdit::new(&model);
+        self.ai.api_key_edit = SecretInput::new(api_key.as_str());
+        self.ai.instructions_edit = TextEdit::new(&instructions);
+        self.ai.models.clear();
     }
 
     pub(crate) fn ai_fetch_models(&mut self) {
         self.ai_persist_edits();
-        let base_url = self.ai_base_url_edit.text.trim().to_string();
+        let base_url = self.ai.base_url_edit.text.trim().to_string();
         let api_key = self
-            .ai_api_key_edit
+            .ai.api_key_edit
             .expose_secret(|value| value.trim().to_string());
         if base_url.is_empty() {
-            self.ai_status = "Set a base URL first".into();
+            self.ai.status = "Set a base URL first".into();
             return;
         }
-        self.ai_status = "Fetching models…".into();
+        self.ai.status = "Fetching models…".into();
         let (sender, receiver) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let _ = sender.send(scripta_core::ai_list_models(&base_url, &api_key));
         });
-        self.ai_models_receiver = Some(receiver);
+        self.ai.models_receiver = Some(receiver);
     }
 
     pub(crate) fn ai_context_text(&self) -> String {
@@ -281,17 +281,17 @@ impl State {
     }
 
     pub(crate) fn ai_send(&mut self) {
-        if self.ai_streaming {
+        if self.ai.streaming {
             return;
         }
-        let prompt = self.ai_input.text.trim().to_string();
+        let prompt = self.ai.input.text.trim().to_string();
         if prompt.is_empty() {
             return;
         }
         // upstream remembers on send regardless of whether a model is set up
-        self.ai_prompt_history
+        self.ai.prompt_history
             .remember(&prompt, scripta_core::AI_PROMPT_HISTORY_DEFAULT_LIMIT);
-        save_ai_prompt_history(self.ai_prompt_history.entries());
+        save_ai_prompt_history(self.ai.prompt_history.entries());
         self.ai_persist_edits();
         let (provider, base_url, api_key, model, instructions) = {
             let settings = self.ai_store().settings();
@@ -306,20 +306,20 @@ impl State {
         };
         let api_key = self.ai_keyring_read(&provider).unwrap_or_default();
         if model.is_empty() {
-            self.ai_status = "Choose a model in Settings → AI first".into();
+            self.ai.status = "Choose a model in Settings → AI first".into();
             return;
         }
-        self.ai_input.replace_text_recorded("");
-        self.ai_input.anchor = 0;
-        self.ai_input.focus = 0;
-        self.ai_conversation
+        self.ai.input.replace_text_recorded("");
+        self.ai.input.anchor = 0;
+        self.ai.input.focus = 0;
+        self.ai.conversation
             .messages
             .push(scripta_core::AiMessage::text("user", prompt.clone()));
-        self.ai_conversation
+        self.ai.conversation
             .messages
             .push(scripta_core::AiMessage::text("assistant", String::new()));
-        self.ai_streaming = true;
-        self.ai_status = "Waiting for the model…".into();
+        self.ai.streaming = true;
+        self.ai.status = "Waiting for the model…".into();
 
         let mut messages = Vec::new();
         let mut system = String::from(
@@ -345,7 +345,7 @@ Current vault context:
             system.push_str(&context);
         }
         messages.push(scripta_core::AiMessage::text("system", system));
-        for message in &self.ai_conversation.messages {
+        for message in &self.ai.conversation.messages {
             if message.role == "assistant" && message.content.is_empty() {
                 continue;
             }
@@ -354,14 +354,14 @@ Current vault context:
 
         let snapshot = self.ai_workspace_snapshot();
         let (sender, receiver) = std::sync::mpsc::channel::<AiStreamEvent>();
-        let write_sender = self.ai_write_sender.clone();
-        let semantic_sender = if self.semantic_status == "ready" {
-            self.semantic_sender.clone()
+        let write_sender = self.ai.write_sender.clone();
+        let semantic_sender = if self.semantic.status == "ready" {
+            self.semantic.sender.clone()
         } else {
             None
         };
         let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        self.ai_cancel = Some(cancel.clone());
+        self.ai.cancel = Some(cancel.clone());
         std::thread::spawn(move || {
             // massCode's agentic loop: the model calls vault tools, the app
             // executes them against saved storage and resends the growing
@@ -553,11 +553,11 @@ Current vault context:
             }
             let _ = sender.send(AiStreamEvent::Done(additions));
         });
-        self.ai_stream_receiver = Some(receiver);
+        self.ai.stream_receiver = Some(receiver);
     }
 
     pub(crate) fn ai_apply_pending_edit(&mut self) {
-        if let Some(pending) = self.ai_pending_edit.take() {
+        if let Some(pending) = self.ai.pending_edit.take() {
             match self.active_space {
                 Space::Code => {
                     self.editor.replace_text_recorded(&pending.content);
@@ -569,18 +569,18 @@ Current vault context:
                 }
                 _ => {}
             }
-            self.ai_status = "Applied the proposed edit".into();
+            self.ai.status = "Applied the proposed edit".into();
         }
     }
 
     pub(crate) fn ai_discard_pending_edit(&mut self) {
-        if self.ai_pending_edit.take().is_some() {
-            self.ai_status = "Discarded the proposed edit".into();
+        if self.ai.pending_edit.take().is_some() {
+            self.ai.status = "Discarded the proposed edit".into();
         }
     }
 
     pub(crate) fn ai_undo_last_write(&mut self) {
-        if let Some(batch) = self.ai_undo_stack.pop() {
+        if let Some(batch) = self.ai.undo_stack.pop() {
             let restored = self
                 .service()
                 .with_all(|vault, notes, http| {
@@ -588,12 +588,12 @@ Current vault context:
                 })
                 .unwrap_or(0);
             self.refresh_after_vault_mutation();
-            self.ai_status = format!("Undid {restored} AI change(s)");
+            self.ai.status = format!("Undid {restored} AI change(s)");
         }
     }
 
     pub(crate) fn ai_clear_conversation(&mut self) {
-        self.ai_conversation = scripta_core::AiConversation::default();
-        self.ai_conversation.save();
+        self.ai.conversation = scripta_core::AiConversation::default();
+        self.ai.conversation.save();
     }
 }

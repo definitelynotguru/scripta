@@ -97,7 +97,7 @@ pub(crate) fn fragment_tab(
                     .map(|fragment| fragment.label.clone())
             });
             if let Some(label) = label {
-                s.fragment_label_edit.replace_text(label);
+                s.fragments.label_edit.replace_text(label);
                 s.editing_fragment = Some(id);
                 tx.focus(format!("fragment-rename-{id}"), true);
             }
@@ -124,8 +124,8 @@ pub(crate) fn fragment_tab(
                                 .map(|fragment| (fragment.label.clone(), fragment.language.clone()))
                         });
                         if let Some((label, language)) = meta {
-                            s.fragment_label_edit.replace_text(label);
-                            s.fragment_language_edit.replace_text(language);
+                            s.fragments.label_edit.replace_text(label);
+                            s.fragments.language_edit.replace_text(language);
                             s.editing_fragment = Some(id);
                             tx.focus(format!("fragment-rename-{id}"), true);
                         }
@@ -142,7 +142,7 @@ pub(crate) fn fragment_tab(
 
     if editing {
         base.child(
-            text_input(&s.fragment_label_edit, type_::BODY)
+            text_input(&s.fragments.label_edit, type_::BODY)
                 .key(format!("fragment-rename-{id}"))
                 .label("Fragment name")
                 .single_line()
@@ -150,7 +150,7 @@ pub(crate) fn fragment_tab(
                 .w((label.chars().count().max(4) as f32 * 8.0).clamp(48.0, 180.0))
                 .h(18.0)
                 .fill(Color::TRANSPARENT)
-                .on_edit(|s: &mut State| &mut s.fragment_label_edit)
+                .on_edit(|s: &mut State| &mut s.fragments.label_edit)
                 .on_submit(|s: &mut State, _: &mut Tx| s.apply_fragment_meta()),
         )
     } else {
@@ -228,7 +228,7 @@ pub(crate) fn editor_tags(s: &State, snippet: &Snippet) -> El {
         );
     }
 
-    let input = text_input(&s.tag_edit, type_::LABEL)
+    let input = text_input(&s.tags.edit, type_::LABEL)
         .key("snippet-tags-input")
         .label("Add tag")
         .placeholder(
@@ -246,12 +246,12 @@ pub(crate) fn editor_tags(s: &State, snippet: &Snippet) -> El {
         .min_w(90.0)
         .h(20.0)
         .fill(Color::TRANSPARENT)
-        .on_edit(|s: &mut State| &mut s.tag_edit)
-        .on_input_change(|s: &mut State, _: &mut Tx| s.tag_backspace_armed = false)
+        .on_edit(|s: &mut State| &mut s.tags.edit)
+        .on_input_change(|s: &mut State, _: &mut Tx| s.tags.backspace_armed = false)
         .on_input_key(|s: &mut State, ev: &KeyEvent, _: &mut Tx| {
-            if ev.key != Key::Backspace || !s.tag_edit.text.is_empty() {
+            if ev.key != Key::Backspace || !s.tags.edit.text.is_empty() {
                 if ev.key != Key::Backspace {
-                    s.tag_backspace_armed = false;
+                    s.tags.backspace_armed = false;
                 }
                 return false;
             }
@@ -261,25 +261,25 @@ pub(crate) fn editor_tags(s: &State, snippet: &Snippet) -> El {
             let Some(tag_id) = snippet.tags.last().copied() else {
                 return false;
             };
-            if s.tag_backspace_armed {
-                s.tag_backspace_armed = false;
+            if s.tags.backspace_armed {
+                s.tags.backspace_armed = false;
                 s.remove_tag_from_current(tag_id);
             } else {
-                s.tag_backspace_armed = true;
+                s.tags.backspace_armed = true;
             }
             true
         })
         .on_focus_change(|s: &mut State, focused, tx: &mut Tx| {
-            s.tag_input_focused = focused;
+            s.tags.input_focused = focused;
             if focused {
-                s.tag_suggestions_open = true;
-                s.tag_close_deadline = None;
-            } else if s.tag_suggestions_open && !s.tag_edit.text.trim().is_empty() {
+                s.tags.suggestions_open = true;
+                s.tags.close_deadline = None;
+            } else if s.tags.suggestions_open && !s.tags.edit.text.trim().is_empty() {
                 let deadline = tx.clock() + 0.2;
-                s.tag_close_deadline = Some(deadline);
+                s.tags.close_deadline = Some(deadline);
                 tx.wake_at(deadline);
             } else {
-                s.tag_suggestions_open = false;
+                s.tags.suggestions_open = false;
             }
         })
         .on_submit(|s: &mut State, _: &mut Tx| s.submit_tag());

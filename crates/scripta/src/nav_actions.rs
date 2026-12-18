@@ -62,74 +62,74 @@ impl State {
             return;
         };
         if std::env::var("SCRIPTA_NAV_DEBUG").is_ok() {
-            let current = self.nav_entries.get(self.nav_cursor);
+            let current = self.nav.entries.get(self.nav.cursor);
             if current.map(|record| &record.entry) != Some(&location) {
-                eprintln!("nav record: {:?} (cursor {} len {})", location, self.nav_cursor, self.nav_entries.len());
+                eprintln!("nav record: {:?} (cursor {} len {})", location, self.nav.cursor, self.nav.entries.len());
             }
         }
-        let current = if self.nav_entries.is_empty() {
+        let current = if self.nav.entries.is_empty() {
             None
         } else {
-            self.nav_entries.get(self.nav_cursor)
+            self.nav.entries.get(self.nav.cursor)
         };
         if current.map(|record| &record.entry) == Some(&location) {
             // still on the same entry: keep its captured scroll current so
             // leaving it later replays the last position, upstream's live capture
             if let Some(key) = nav_list_scroll_key(&location)
                 && let Some(y) = list_scroll_y(key)
-                && let Some(record) = self.nav_entries.get_mut(self.nav_cursor)
+                && let Some(record) = self.nav.entries.get_mut(self.nav.cursor)
             {
                 record.scroll_y = Some(y);
             }
             return;
         }
         // before moving on, capture the outgoing entry's final scroll position
-        if let Some(record) = self.nav_entries.get_mut(self.nav_cursor)
+        if let Some(record) = self.nav.entries.get_mut(self.nav.cursor)
             && let Some(key) = nav_list_scroll_key(&record.entry)
             && let Some(y) = list_scroll_y(key)
         {
             record.scroll_y = Some(y);
         }
-        self.nav_entries.truncate(if self.nav_entries.is_empty() { 0 } else { self.nav_cursor + 1 });
+        self.nav.entries.truncate(if self.nav.entries.is_empty() { 0 } else { self.nav.cursor + 1 });
         // same-as-top replaces rather than duplicates
-        if self.nav_entries.last().map(|record| &record.entry) == Some(&location) {
-            self.nav_cursor = self.nav_entries.len().saturating_sub(1);
+        if self.nav.entries.last().map(|record| &record.entry) == Some(&location) {
+            self.nav.cursor = self.nav.entries.len().saturating_sub(1);
             return;
         }
         let scroll_y = nav_list_scroll_key(&location).and_then(list_scroll_y);
-        self.nav_entries.push(NavRecord { entry: location, scroll_y });
-        if self.nav_entries.len() > NAV_HISTORY_SIZE {
-            let overflow = self.nav_entries.len() - NAV_HISTORY_SIZE;
-            self.nav_entries.drain(..overflow);
+        self.nav.entries.push(NavRecord { entry: location, scroll_y });
+        if self.nav.entries.len() > NAV_HISTORY_SIZE {
+            let overflow = self.nav.entries.len() - NAV_HISTORY_SIZE;
+            self.nav.entries.drain(..overflow);
         }
-        self.nav_cursor = self.nav_entries.len() - 1;
+        self.nav.cursor = self.nav.entries.len() - 1;
     }
 
     pub(crate) fn nav_can_back(&self) -> bool {
-        !self.nav_entries.is_empty() && self.nav_cursor > 0
+        !self.nav.entries.is_empty() && self.nav.cursor > 0
     }
 
     pub(crate) fn nav_can_forward(&self) -> bool {
-        !self.nav_entries.is_empty() && self.nav_cursor + 1 < self.nav_entries.len()
+        !self.nav.entries.is_empty() && self.nav.cursor + 1 < self.nav.entries.len()
     }
 
     /// upstream navigateBack/navigateForward: move the cursor and replay the entry
     pub(crate) fn nav_go(&mut self, delta: isize, tx: &mut Tx) {
-        let next = self.nav_cursor as isize + delta;
-        if next < 0 || next >= self.nav_entries.len() as isize {
+        let next = self.nav.cursor as isize + delta;
+        if next < 0 || next >= self.nav.entries.len() as isize {
             return;
         }
         // capture the outgoing entry's scroll before leaving it
-        if let Some(record) = self.nav_entries.get_mut(self.nav_cursor)
+        if let Some(record) = self.nav.entries.get_mut(self.nav.cursor)
             && let Some(key) = nav_list_scroll_key(&record.entry)
             && let Some(y) = list_scroll_y(key)
         {
             record.scroll_y = Some(y);
         }
-        self.nav_cursor = next as usize;
-        let record = self.nav_entries[self.nav_cursor].clone();
+        self.nav.cursor = next as usize;
+        let record = self.nav.entries[self.nav.cursor].clone();
         if std::env::var("SCRIPTA_NAV_DEBUG").is_ok() {
-            eprintln!("nav go: cursor {} entry {:?}", self.nav_cursor, record.entry);
+            eprintln!("nav go: cursor {} entry {:?}", self.nav.cursor, record.entry);
         }
         self.apply_nav_entry(&record.entry, tx);
         // upstream restores the captured per-entry UI state after replay

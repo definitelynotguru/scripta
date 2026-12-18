@@ -34,7 +34,7 @@ fn diff_node_expanded(s: &State, node: &DiffNode, depth: usize) -> bool {
     if node.has_visible_descendant {
         return true;
     }
-    let stored = s.diff_expanded.get(&node.path).copied();
+    let stored = s.diff.expanded.get(&node.path).copied();
     if depth == 0 {
         stored.unwrap_or(true)
     } else {
@@ -124,10 +124,10 @@ fn flatten_diff_nodes(
 fn diff_pane(s: &State, side_left: bool) -> El {
     use scripta_core::json_diff::filter_nodes;
     let filtered = filter_nodes(
-        &s.diff_nodes,
-        s.diff_filter_added,
-        s.diff_filter_removed,
-        s.diff_filter_modified,
+        &s.diff.nodes,
+        s.diff.filter_added,
+        s.diff.filter_removed,
+        s.diff.filter_modified,
     );
     let mut flat = Vec::new();
     flatten_diff_nodes(s, &filtered, side_left, 0, &mut flat);
@@ -189,7 +189,7 @@ fn diff_pane(s: &State, side_left: bool) -> El {
                     .w(16.0)
                     .center()
                     .on_press(move |s: &mut State, _: &mut Tx| {
-                        let current = s.diff_expanded.get(&path).copied();
+                        let current = s.diff.expanded.get(&path).copied();
                         let default = current.unwrap_or(false);
                         // upstream toggles the stored value from its current
                         // effective state; the effective default differs by
@@ -213,12 +213,12 @@ fn diff_pane(s: &State, side_left: bool) -> El {
                                 }
                                 None
                             }
-                            let depth = find_depth(&s.diff_nodes, &path, 0).unwrap_or(0);
+                            let depth = find_depth(&s.diff.nodes, &path, 0).unwrap_or(0);
                             let node_expanded =
-                                s.diff_expanded.get(&path).copied().unwrap_or(depth == 0);
+                                s.diff.expanded.get(&path).copied().unwrap_or(depth == 0);
                             node_expanded
                         };
-                        s.diff_expanded.insert(path.clone(), !effective);
+                        s.diff.expanded.insert(path.clone(), !effective);
                     })
                     .child(text(chevron).font(type_::LABEL).color(MC.faint)),
             );
@@ -272,9 +272,9 @@ fn diff_output_panel(s: &State) -> El {
         .center_y();
     for (index, label) in ["Added", "Removed", "Modified"].iter().enumerate() {
         let on = match index {
-            0 => s.diff_filter_added,
-            1 => s.diff_filter_removed,
-            _ => s.diff_filter_modified,
+            0 => s.diff.filter_added,
+            1 => s.diff.filter_removed,
+            _ => s.diff.filter_modified,
         };
         chips = chips.child(
             row()
@@ -289,9 +289,9 @@ fn diff_output_panel(s: &State) -> El {
                 .fill(if on { MC.accent.alpha(0.25) } else { MC.hover })
                 .hover(MC.selected)
                 .on_press(move |s: &mut State, _: &mut Tx| match index {
-                    0 => s.diff_filter_added = !s.diff_filter_added,
-                    1 => s.diff_filter_removed = !s.diff_filter_removed,
-                    _ => s.diff_filter_modified = !s.diff_filter_modified,
+                    0 => s.diff.filter_added = !s.diff.filter_added,
+                    1 => s.diff.filter_removed = !s.diff.filter_removed,
+                    _ => s.diff.filter_modified = !s.diff.filter_modified,
                 })
                 .child(text(*label).font(type_::LABEL).color(if on {
                     MC.accent
@@ -300,16 +300,16 @@ fn diff_output_panel(s: &State) -> El {
                 })),
         );
     }
-    if !s.diff_error.is_empty() {
+    if !s.diff.error.is_empty() {
         chips = chips.child(
-            text(s.diff_error.clone())
+            text(s.diff.error.clone())
                 .font(type_::LABEL)
                 .color(MC.danger)
                 .pl(8.0),
         );
     }
     panel = panel.child(chips);
-    if s.diff_error.is_empty() && !s.diff_nodes.is_empty() {
+    if s.diff.error.is_empty() && !s.diff.nodes.is_empty() {
         panel = panel.child(
             row()
                 .key("diff-panes")
@@ -322,7 +322,7 @@ fn diff_output_panel(s: &State) -> El {
                 .grow(1.0)
                 .min_h(0.0),
         );
-    } else if s.diff_error.is_empty() {
+    } else if s.diff.error.is_empty() {
         panel = panel.child(
             text("Enter JSON on both sides to compare")
                 .font(type_::LABEL)
@@ -393,7 +393,7 @@ fn json_generator_input_panel(s: &State) -> El {
                                         if target != start {
                                             let field = s.gen_fields.remove(start);
                                             s.gen_fields.insert(target, field);
-                                            if s.tool_selected == 16 {
+                                            if s.tools.selected == 16 {
                                                 s.run_tool();
                                             }
                                         }
@@ -420,7 +420,7 @@ fn json_generator_input_panel(s: &State) -> El {
                             if let Some(field) = s.gen_fields.iter_mut().find(|f| f.id == id) {
                                 &mut field.name
                             } else {
-                                &mut s.tool_input
+                                &mut s.tools.input
                             }
                         }),
                 )
@@ -567,7 +567,7 @@ pub(crate) fn tools_space(s: &State) -> El {
                     .child(text(section).font(type_::SECTION).color(MC.faint)),
             );
         }
-        let active = s.tool_selected == index;
+        let active = s.tools.selected == index;
         tool_rows = tool_rows.child(
             row()
                 .key(format!("tool-{index}"))
@@ -596,10 +596,10 @@ pub(crate) fn tools_space(s: &State) -> El {
                 ),
         );
     }
-    let tool_name = DEV_TOOLS.get(s.tool_selected).copied().unwrap_or("Tool");
-    let generator = matches!(s.tool_selected, 11 | 12 | 16 | 17);
-    let inputless_generator = matches!(s.tool_selected, 11 | 12 | 17);
-    let secret_panel: El = if s.tool_selected == 10 {
+    let tool_name = DEV_TOOLS.get(s.tools.selected).copied().unwrap_or("Tool");
+    let generator = matches!(s.tools.selected, 11 | 12 | 16 | 17);
+    let inputless_generator = matches!(s.tools.selected, 11 | 12 | 17);
+    let secret_panel: El = if s.tools.selected == 10 {
         col()
             .key("tool-secret-panel")
             .w_full()
@@ -613,7 +613,7 @@ pub(crate) fn tools_space(s: &State) -> El {
                     .child(text("SECRET KEY").font(type_::SECTION).color(MC.faint)),
             )
             .child(
-                text_input(&s.tool_secret_input, type_::BODY.mono())
+                text_input(&s.tools.secret_input, type_::BODY.mono())
                     .key("tool-secret-input")
                     .label("HMAC secret key")
                     .placeholder("Enter secret key", MC.faint)
@@ -623,11 +623,11 @@ pub(crate) fn tools_space(s: &State) -> El {
                     .h(34.0)
                     .px(10.0)
                     .fill(MC.editor)
-                    .on_edit(|s: &mut State| &mut s.tool_secret_input)
+                    .on_edit(|s: &mut State| &mut s.tools.secret_input)
                     .on_input_change(|s: &mut State, _: &mut Tx| s.run_tool()),
             )
             .into()
-    } else if s.tool_selected == 18 {
+    } else if s.tools.selected == 18 {
         col()
             .key("tool-diff-right-panel")
             .w_full()
@@ -643,7 +643,7 @@ pub(crate) fn tools_space(s: &State) -> El {
                     .child(text("RIGHT JSON").font(type_::SECTION).color(MC.faint)),
             )
             .child(
-                text_input(&s.tool_secret_input, type_::BODY.mono())
+                text_input(&s.tools.secret_input, type_::BODY.mono())
                     .key("tool-secret-input")
                     .label("Right JSON input")
                     .placeholder("Enter right JSON", MC.faint)
@@ -655,7 +655,7 @@ pub(crate) fn tools_space(s: &State) -> El {
                     .py(8.0)
                     .fill(MC.editor)
                     .return_inserts_newline(true)
-                    .on_edit(|s: &mut State| &mut s.tool_secret_input)
+                    .on_edit(|s: &mut State| &mut s.tools.secret_input)
                     .on_input_change(|s: &mut State, _: &mut Tx| s.run_tool()),
             )
             .into()
@@ -678,12 +678,12 @@ pub(crate) fn tools_space(s: &State) -> El {
                     .px(10.0)
                     .center_y()
                     .child(
-                        text(if s.tool_selected == 16 { "" } else { "Input" })
+                        text(if s.tools.selected == 16 { "" } else { "Input" })
                             .font(type_::SECTION)
                             .color(MC.faint),
                     ),
             )
-            .child(if s.tool_selected == 8 {
+            .child(if s.tools.selected == 8 {
                 let mut fields = col()
                     .key("color-input-fields")
                     .w_full()
@@ -694,10 +694,10 @@ pub(crate) fn tools_space(s: &State) -> El {
                     .gap(8.0);
                 for (index, label) in ["HEX", "RGB", "HSL", "HSV"].iter().enumerate() {
                     let edit = match index {
-                        0 => &s.tool_color_hex,
-                        1 => &s.tool_color_rgb,
-                        2 => &s.tool_color_hsl,
-                        _ => &s.tool_color_hsv,
+                        0 => &s.tools.color_hex,
+                        1 => &s.tools.color_rgb,
+                        2 => &s.tools.color_hsl,
+                        _ => &s.tools.color_hsv,
                     };
                     fields = fields.child(
                         row()
@@ -718,10 +718,10 @@ pub(crate) fn tools_space(s: &State) -> El {
                                     .px(6.0)
                                     .fill(MC.editor)
                                     .on_edit(move |s: &mut State| match index {
-                                        0 => &mut s.tool_color_hex,
-                                        1 => &mut s.tool_color_rgb,
-                                        2 => &mut s.tool_color_hsl,
-                                        _ => &mut s.tool_color_hsv,
+                                        0 => &mut s.tools.color_hex,
+                                        1 => &mut s.tools.color_rgb,
+                                        2 => &mut s.tools.color_hsl,
+                                        _ => &mut s.tools.color_hsv,
                                     })
                                     .on_input_change(move |s: &mut State, _: &mut Tx| {
                                         s.sync_color_fields(index)
@@ -730,14 +730,14 @@ pub(crate) fn tools_space(s: &State) -> El {
                     );
                 }
                 fields.into()
-            } else if s.tool_selected == 16 {
+            } else if s.tools.selected == 16 {
                 json_generator_input_panel(s)
             } else {
-                let editor = text_input(&s.tool_input, type_::BODY.mono())
+                let editor = text_input(&s.tools.input, type_::BODY.mono())
                     .key("tool-input")
                     .label("Developer tool input")
                     .placeholder(
-                        if s.tool_selected == 16 {
+                        if s.tools.selected == 16 {
                             "Enter schema JSON"
                         } else {
                             "Enter input"
@@ -748,9 +748,9 @@ pub(crate) fn tools_space(s: &State) -> El {
                     .w_full()
                     .px(10.0)
                     .fill(MC.editor)
-                    .on_edit(|s: &mut State| &mut s.tool_input)
+                    .on_edit(|s: &mut State| &mut s.tools.input)
                     .on_input_change(|s: &mut State, _: &mut Tx| s.run_tool());
-                if s.tool_selected == 10 {
+                if s.tools.selected == 10 {
                     editor.single_line().h(34.0).into()
                 } else {
                     editor
@@ -834,7 +834,7 @@ pub(crate) fn tools_space(s: &State) -> El {
                                 .child(
                                     text(
                                         DEV_TOOL_DESCRIPTIONS
-                                            .get(s.tool_selected)
+                                            .get(s.tools.selected)
                                             .copied()
                                             .unwrap_or(""),
                                     )
@@ -875,13 +875,13 @@ pub(crate) fn tools_space(s: &State) -> El {
                                 .hover(MC.selected)
                                 .on_press(|s: &mut State, tx: &mut Tx| {
                                     s.toast(ToastKind::Success, "Copied to clipboard");
-                                    tx.copy(s.tool_output.text.clone());
+                                    tx.copy(s.tools.output.text.clone());
                                     s.status = "Tool output copied".into();
                                 })
                                 .child(text("Copy").font(type_::LABEL).color(MC.text)),
                         ),
                 )
-                .child(if s.tool_selected == 11 {
+                .child(if s.tools.selected == 11 {
                     let mut options_row = row()
                         .key("password-options")
                         .w_full()
@@ -891,7 +891,7 @@ pub(crate) fn tools_space(s: &State) -> El {
                         .center_y()
                         .child(text("Length").font(type_::LABEL).color(MC.faint))
                         .child(
-                            text_input(&s.tool_password_length, type_::BODY.mono())
+                            text_input(&s.tools.password_length, type_::BODY.mono())
                                 .key("pw-length-input")
                                 .label("Password length")
                                 .color(MC.text_strong)
@@ -899,14 +899,14 @@ pub(crate) fn tools_space(s: &State) -> El {
                                 .px(6.0)
                                 .py(2.0)
                                 .fill(MC.editor)
-                                .on_edit(|s: &mut State| &mut s.tool_password_length)
+                                .on_edit(|s: &mut State| &mut s.tools.password_length)
                                 .on_input_change(|s: &mut State, _: &mut Tx| s.run_tool()),
                         );
                     for (key, label, on) in [
-                        ("numbers", "Numbers", s.tool_password_numbers),
-                        ("symbols", "Symbols", s.tool_password_symbols),
-                        ("uppercase", "Uppercase", s.tool_password_uppercase),
-                        ("lowercase", "Lowercase", s.tool_password_lowercase),
+                        ("numbers", "Numbers", s.tools.password_numbers),
+                        ("symbols", "Symbols", s.tools.password_symbols),
+                        ("uppercase", "Uppercase", s.tools.password_uppercase),
+                        ("lowercase", "Lowercase", s.tools.password_lowercase),
                     ] {
                         options_row = options_row.child(
                             row()
@@ -923,15 +923,15 @@ pub(crate) fn tools_space(s: &State) -> El {
                                 .on_press(move |s: &mut State, _: &mut Tx| {
                                     match key {
                                         "numbers" => {
-                                            s.tool_password_numbers = !s.tool_password_numbers
+                                            s.tools.password_numbers = !s.tools.password_numbers
                                         }
                                         "symbols" => {
-                                            s.tool_password_symbols = !s.tool_password_symbols
+                                            s.tools.password_symbols = !s.tools.password_symbols
                                         }
                                         "uppercase" => {
-                                            s.tool_password_uppercase = !s.tool_password_uppercase
+                                            s.tools.password_uppercase = !s.tools.password_uppercase
                                         }
-                                        _ => s.tool_password_lowercase = !s.tool_password_lowercase,
+                                        _ => s.tools.password_lowercase = !s.tools.password_lowercase,
                                     }
                                     s.run_tool();
                                 })
@@ -946,7 +946,7 @@ pub(crate) fn tools_space(s: &State) -> El {
                 } else {
                     col().key("password-options-empty").w(0.0).into()
                 })
-                .child(if s.tool_selected == 17 {
+                .child(if s.tools.selected == 17 {
                     let mut options_row = row()
                         .key("lorem-options")
                         .w_full()
@@ -956,7 +956,7 @@ pub(crate) fn tools_space(s: &State) -> El {
                         .center_y()
                         .child(text("Count").font(type_::LABEL).color(MC.faint))
                         .child(
-                            text_input(&s.tool_lorem_count, type_::BODY.mono())
+                            text_input(&s.tools.lorem_count, type_::BODY.mono())
                                 .key("lorem-count-input")
                                 .label("Lorem ipsum count")
                                 .color(MC.text_strong)
@@ -964,7 +964,7 @@ pub(crate) fn tools_space(s: &State) -> El {
                                 .px(6.0)
                                 .py(2.0)
                                 .fill(MC.editor)
-                                .on_edit(|s: &mut State| &mut s.tool_lorem_count)
+                                .on_edit(|s: &mut State| &mut s.tools.lorem_count)
                                 .on_input_change(|s: &mut State, _: &mut Tx| s.run_tool()),
                         );
                     for (index, label) in [
@@ -972,7 +972,7 @@ pub(crate) fn tools_space(s: &State) -> El {
                         (1usize, "Sentences"),
                         (2usize, "Paragraphs"),
                     ] {
-                        let on = s.tool_lorem_type == index;
+                        let on = s.tools.lorem_type == index;
                         options_row = options_row.child(
                             row()
                                 .key(format!("lorem-type-{}", label.to_lowercase()))
@@ -986,7 +986,7 @@ pub(crate) fn tools_space(s: &State) -> El {
                                 .fill(if on { MC.accent.alpha(0.25) } else { MC.hover })
                                 .hover(MC.selected)
                                 .on_press(move |s: &mut State, _: &mut Tx| {
-                                    s.tool_lorem_type = index;
+                                    s.tools.lorem_type = index;
                                     s.run_tool();
                                 })
                                 .child(text(label).font(type_::LABEL).color(if on {
@@ -1000,18 +1000,18 @@ pub(crate) fn tools_space(s: &State) -> El {
                 } else {
                     col().key("lorem-options-empty").w(0.0).into()
                 })
-                .child(if matches!(s.tool_selected, 1 | 2 | 4 | 14) {
-                    let (encode_label, decode_label) = match s.tool_selected {
+                .child(if matches!(s.tools.selected, 1 | 2 | 4 | 14) {
+                    let (encode_label, decode_label) = match s.tools.selected {
                         1 => ("Text → Unicode", "Unicode → Text"),
                         2 => ("Text → ASCII", "ASCII → Text"),
                         4 => ("Text → Base64", "Base64 → Text"),
                         _ => ("URL Encode", "URL Decode"),
                     };
-                    let decode = match s.tool_selected {
-                        1 => s.tool_unicode_decode,
-                        2 => s.tool_ascii_decode,
-                        4 => s.tool_base64_decode,
-                        _ => s.tool_url_decode,
+                    let decode = match s.tools.selected {
+                        1 => s.tools.unicode_decode,
+                        2 => s.tools.ascii_decode,
+                        4 => s.tools.base64_decode,
+                        _ => s.tools.url_decode,
                     };
                     let mut mode_row = row()
                         .key("tool-mode-options")
@@ -1039,11 +1039,11 @@ pub(crate) fn tools_space(s: &State) -> El {
                                 .fill(if on { MC.accent.alpha(0.25) } else { MC.hover })
                                 .hover(MC.selected)
                                 .on_press(move |s: &mut State, _: &mut Tx| {
-                                    match s.tool_selected {
-                                        1 => s.tool_unicode_decode = is_decode,
-                                        2 => s.tool_ascii_decode = is_decode,
-                                        4 => s.tool_base64_decode = is_decode,
-                                        _ => s.tool_url_decode = is_decode,
+                                    match s.tools.selected {
+                                        1 => s.tools.unicode_decode = is_decode,
+                                        2 => s.tools.ascii_decode = is_decode,
+                                        4 => s.tools.base64_decode = is_decode,
+                                        _ => s.tools.url_decode = is_decode,
                                     }
                                     s.run_tool();
                                 })
@@ -1079,9 +1079,9 @@ pub(crate) fn tools_space(s: &State) -> El {
                                         .center_y()
                                         .child(text("Output").font(type_::SECTION).color(MC.faint)),
                                 )
-                                .child(if s.tool_selected == 18 {
+                                .child(if s.tools.selected == 18 {
                                     diff_output_panel(s)
-                                } else if matches!(s.tool_selected, 0 | 8 | 9 | 10 | 13) {
+                                } else if matches!(s.tools.selected, 0 | 8 | 9 | 10 | 13) {
                                     let mut hash_rows = col()
                                         .key("tool-output-rows")
                                         .w_full()
@@ -1090,7 +1090,7 @@ pub(crate) fn tools_space(s: &State) -> El {
                                         .px(10.0)
                                         .py(8.0)
                                         .gap(8.0);
-                                    for block in s.tool_output.text.split("\n\n") {
+                                    for block in s.tools.output.text.split("\n\n") {
                                         let Some((label, value)) = block.split_once(":\n") else {
                                             continue;
                                         };
@@ -1155,7 +1155,7 @@ pub(crate) fn tools_space(s: &State) -> El {
                                     }
                                     hash_rows.into()
                                 } else {
-                                    text_input(&s.tool_output, type_::BODY.mono())
+                                    text_input(&s.tools.output, type_::BODY.mono())
                                         .key("tool-output")
                                         .label("Developer tool output")
                                         .color(MC.text_strong)
@@ -1167,7 +1167,7 @@ pub(crate) fn tools_space(s: &State) -> El {
                                         .fill(MC.sidebar)
                                         .read_only(true)
                                         .return_inserts_newline(true)
-                                        .on_edit(|s: &mut State| &mut s.tool_output)
+                                        .on_edit(|s: &mut State| &mut s.tools.output)
                                         .into()
                                 }),
                         ),
@@ -1176,14 +1176,14 @@ pub(crate) fn tools_space(s: &State) -> El {
 }
 
 fn move_math_sheet_selection(s: &mut State, delta: isize) {
-    let query = s.math_search_edit.text.trim().to_lowercase();
+    let query = s.math_state.search_edit.text.trim().to_lowercase();
     let mut sheets = s
         .math
         .sheets()
         .iter()
         .filter(|sheet| query.is_empty() || sheet.name.to_lowercase().contains(&query))
         .collect::<Vec<_>>();
-    sheets.sort_by(|left, right| compare_math_sheets(left, right, s.math_sort, s.math_order));
+    sheets.sort_by(|left, right| compare_math_sheets(left, right, s.math_state.sort, s.math_state.order));
     if sheets.is_empty() {
         return;
     }
@@ -1200,14 +1200,14 @@ fn move_math_sheet_selection(s: &mut State, delta: isize) {
 }
 
 pub(crate) fn math_space(s: &State) -> El {
-    let query = s.math_search_edit.text.trim().to_lowercase();
+    let query = s.math_state.search_edit.text.trim().to_lowercase();
     let mut sheets = s
         .math
         .sheets()
         .iter()
         .filter(|sheet| query.is_empty() || sheet.name.to_lowercase().contains(&query))
         .collect::<Vec<_>>();
-    sheets.sort_by(|left, right| compare_math_sheets(left, right, s.math_sort, s.math_order));
+    sheets.sort_by(|left, right| compare_math_sheets(left, right, s.math_state.sort, s.math_state.order));
     let filtered_sheets_empty = sheets.is_empty();
     let compact_math_rows = s.preferences.preferences().compact_list_mode;
 
@@ -1220,7 +1220,7 @@ pub(crate) fn math_space(s: &State) -> El {
         let active = s.math.active_sheet_id() == Some(sheet.id.as_str());
         let editing = s.editing_math_sheet.as_deref() == Some(sheet.id.as_str());
         let name_content: El = if editing {
-            text_input(&s.math_name_edit, type_::BODY)
+            text_input(&s.math_state.name_edit, type_::BODY)
                 .key("math-rename-input")
                 .label("Rename math sheet")
                 .single_line()
@@ -1230,7 +1230,7 @@ pub(crate) fn math_space(s: &State) -> El {
                 .px(2.0)
                 .fill(MC.list)
                 .radius(3.0)
-                .on_edit(|s: &mut State| &mut s.math_name_edit)
+                .on_edit(|s: &mut State| &mut s.math_state.name_edit)
                 .on_submit(|s: &mut State, _: &mut Tx| s.submit_rename_math_sheet())
                 .on_input_key(|s: &mut State, ev: &KeyEvent, _: &mut Tx| {
                     if ev.key == Key::Escape {
@@ -1356,7 +1356,7 @@ pub(crate) fn math_space(s: &State) -> El {
         .and_then(|id| s.math.sheet(id))
         .map(|sheet| sheet.name.clone());
     let editor_or_empty: El = if active_name.is_some() {
-        text_input(&s.math_editor, type_::BODY.mono().lh(22.0))
+        text_input(&s.math_state.editor, type_::BODY.mono().lh(22.0))
             .key("math-editor")
             .label("Math sheet expressions")
             .placeholder("price = 12", MC.faint)
@@ -1369,7 +1369,7 @@ pub(crate) fn math_space(s: &State) -> El {
             .py(4.0)
             .fill(MC.editor)
             .return_inserts_newline(true)
-            .spans(math_editor_spans(&s.math_editor.text))
+            .spans(math_editor_spans(&s.math_state.editor.text))
             .rich_style(RichStyle {
                 code_bg: Color::TRANSPARENT,
                 code_block_bg: Color::TRANSPARENT,
@@ -1383,7 +1383,7 @@ pub(crate) fn math_space(s: &State) -> El {
                     .line_number_color(MC.faint)
                     .gutter_divider(Color::TRANSPARENT),
             )
-            .on_edit(|s: &mut State| &mut s.math_editor)
+            .on_edit(|s: &mut State| &mut s.math_state.editor)
             .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_math_dirty(tx))
             .into()
     } else {
@@ -1404,13 +1404,13 @@ pub(crate) fn math_space(s: &State) -> El {
         decimal_places: preferences.math_decimal_places as usize,
         date_format: preferences.math_date_format.clone(),
     };
-    let evaluated = evaluate_math_lines(&s.math_editor.text);
-    let active_line = s.math_editor.text[..s.math_editor.focus.min(s.math_editor.text.len())]
+    let evaluated = evaluate_math_lines(&s.math_state.editor.text);
+    let active_line = s.math_state.editor.text[..s.math_state.editor.focus.min(s.math_state.editor.text.len())]
         .bytes()
         .filter(|byte| *byte == b'\n')
         .count();
     let mut result_rows = col().key("math-result-rows").w_full().gap(0.0);
-    for (index, _) in s.math_editor.text.lines().take(1000).enumerate() {
+    for (index, _) in s.math_state.editor.text.lines().take(1000).enumerate() {
         let line = index + 1;
         let result = evaluated.iter().find(|result| result.line == line);
         let formatted_output = result.map_or_else(String::new, |result| {
@@ -1479,7 +1479,7 @@ pub(crate) fn math_space(s: &State) -> El {
                 .scroll(ScrollSpec::default())
                 .child(result_rows),
         );
-    if s.math_total_visible {
+    if s.math_state.total_visible {
         results_panel_column = results_panel_column
             .child(
                 row()
@@ -1558,7 +1558,7 @@ pub(crate) fn math_space(s: &State) -> El {
                         .radius(4.0)
                         .hover(MC.hover)
                         .on_press(|s: &mut State, _: &mut Tx| {
-                            s.math_total_visible = !s.math_total_visible;
+                            s.math_state.total_visible = !s.math_state.total_visible;
                         })
                         .child(text("Σ").font(type_::BODY).color(MC.text_strong)),
                 ),
@@ -1654,7 +1654,7 @@ pub(crate) fn math_space(s: &State) -> El {
                         .gap(5.0)
                         .child(icon(&icons::SEARCH, 13.0).color(MC.faint))
                         .child(
-                            text_input(&s.math_search_edit, type_::BODY)
+                            text_input(&s.math_state.search_edit, type_::BODY)
                                 .key("math-search")
                                 .label("Search math sheets")
                                 .placeholder("Search sheets...", MC.faint)
@@ -1663,7 +1663,7 @@ pub(crate) fn math_space(s: &State) -> El {
                                 .grow(1.0)
                                 .h(24.0)
                                 .fill(Color::TRANSPARENT)
-                                .on_edit(|s: &mut State| &mut s.math_search_edit)
+                                .on_edit(|s: &mut State| &mut s.math_state.search_edit)
                                 .on_input_key(|s: &mut State, ev: &KeyEvent, _: &mut Tx| match ev
                                     .key
                                 {
@@ -1676,7 +1676,7 @@ pub(crate) fn math_space(s: &State) -> El {
                                         true
                                     }
                                     Key::Escape => {
-                                        s.math_search_edit.replace_text("");
+                                        s.math_state.search_edit.replace_text("");
                                         true
                                     }
                                     _ => false,

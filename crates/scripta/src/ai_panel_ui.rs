@@ -119,12 +119,12 @@ pub(crate) fn toast_overlay(s: &State, window_width: f32, window_height: f32) ->
     )
 }
 pub(crate) fn ai_panel_overlay(s: &State, window_width: f32, window_height: f32) -> Option<El> {
-    if !s.ai_panel_open {
+    if !s.ai.panel_open {
         return None;
     }
     let panel_width = 380.0_f32.min(window_width * 0.45);
-    let provider = s.ai_provider_edit.clone();
-    let model = s.ai_model_edit.text.clone();
+    let provider = s.ai.provider_edit.clone();
+    let model = s.ai.model_edit.text.clone();
     let header_label = if model.is_empty() {
         format!("AI — {}", scripta_core::ai_provider_label(&provider))
     } else {
@@ -141,14 +141,14 @@ pub(crate) fn ai_panel_overlay(s: &State, window_width: f32, window_height: f32)
         .gap(10.0)
         .px(12.0)
         .py(10.0);
-    if s.ai_conversation.messages.is_empty() {
+    if s.ai.conversation.messages.is_empty() {
         messages_col = messages_col.child(
             text("Ask about the current snippet or note — it's attached as context automatically. Configure the provider in Settings → AI.")
                 .font(type_::LABEL)
                 .color(MC.faint),
         );
     }
-    for (index, message) in s.ai_conversation.messages.iter().enumerate() {
+    for (index, message) in s.ai.conversation.messages.iter().enumerate() {
         if message.role == "user" {
             messages_col = messages_col.child(
                 col()
@@ -192,7 +192,7 @@ pub(crate) fn ai_panel_overlay(s: &State, window_width: f32, window_height: f32)
 
     let mut composer = col().key("ai-composer").w_full().gap(6.0).px(10.0).py(8.0);
 
-    if let Some(pending) = &s.ai_pending_edit {
+    if let Some(pending) = &s.ai.pending_edit {
         composer = composer.child(
             col()
                 .key("ai-edit-review")
@@ -251,11 +251,11 @@ pub(crate) fn ai_panel_overlay(s: &State, window_width: f32, window_height: f32)
 
     let composer = composer
         .child(
-            text_input(&s.ai_input, type_::BODY)
+            text_input(&s.ai.input, type_::BODY)
                 .key("ai-input")
                 .label("Ask the AI assistant")
                 .placeholder(
-                    if s.ai_streaming {
+                    if s.ai.streaming {
                         "streaming…"
                     } else {
                         "Ask about this vault…"
@@ -271,9 +271,9 @@ pub(crate) fn ai_panel_overlay(s: &State, window_width: f32, window_height: f32)
                 .radius(6.0)
                 .color(MC.text)
                 .on_edit(|s: &mut State| {
-                    let text = s.ai_input.text.clone();
-                    s.ai_prompt_history.on_input(&text);
-                    &mut s.ai_input
+                    let text = s.ai.input.text.clone();
+                    s.ai.prompt_history.on_input(&text);
+                    &mut s.ai.input
                 })
                 // massCode prompt-history browsing: ArrowUp/ArrowDown recall
                 // sent prompts newest-first with the unfinished draft saved,
@@ -285,18 +285,18 @@ pub(crate) fn ai_panel_overlay(s: &State, window_width: f32, window_height: f32)
                         _ => return false,
                     };
                     let modifier = ev.mods.shift || ev.mods.cmd || ev.mods.alt;
-                    let draft = s.ai_input.text.clone();
-                    let cursor = s.ai_input.focus;
-                    let has_selection = s.ai_input.anchor != s.ai_input.focus;
+                    let draft = s.ai.input.text.clone();
+                    let cursor = s.ai.input.focus;
+                    let has_selection = s.ai.input.anchor != s.ai.input.focus;
                     if let Some(value) =
-                        s.ai_prompt_history
+                        s.ai.prompt_history
                             .navigate(up, &draft, cursor, has_selection, modifier)
                     {
-                        s.ai_input.replace_text_recorded(&value);
+                        s.ai.input.replace_text_recorded(&value);
                         // caret to the end, mirroring upstream's setSelectionRange
                         let end = value.len();
-                        s.ai_input.anchor = end;
-                        s.ai_input.focus = end;
+                        s.ai.input.anchor = end;
+                        s.ai.input.focus = end;
                         return true;
                     }
                     false
@@ -317,11 +317,11 @@ pub(crate) fn ai_panel_overlay(s: &State, window_width: f32, window_height: f32)
                         .px(12.0)
                         .center()
                         .radius(5.0)
-                        .fill(if s.ai_streaming { MC.hover } else { MC.accent })
+                        .fill(if s.ai.streaming { MC.hover } else { MC.accent })
                         .hover(MC.selected)
                         .on_press(|s: &mut State, _: &mut Tx| {
-                            if s.ai_streaming {
-                                if let Some(flag) = &s.ai_cancel {
+                            if s.ai.streaming {
+                                if let Some(flag) = &s.ai.cancel {
                                     flag.store(true, std::sync::atomic::Ordering::Relaxed);
                                 }
                             } else {
@@ -329,7 +329,7 @@ pub(crate) fn ai_panel_overlay(s: &State, window_width: f32, window_height: f32)
                             }
                         })
                         .child(
-                            text(if s.ai_streaming { "Stop" } else { "Send" })
+                            text(if s.ai.streaming { "Stop" } else { "Send" })
                                 .font(type_::LABEL)
                                 .color(MC.text_strong),
                         ),
@@ -350,10 +350,10 @@ pub(crate) fn ai_panel_overlay(s: &State, window_width: f32, window_height: f32)
                 )
                 .child(spacer())
                 .child(
-                    text(if s.ai_status.is_empty() {
+                    text(if s.ai.status.is_empty() {
                         " "
                     } else {
-                        s.ai_status.as_str()
+                        s.ai.status.as_str()
                     })
                     .font(type_::LABEL)
                     .color(MC.faint),
@@ -374,7 +374,7 @@ pub(crate) fn ai_panel_overlay(s: &State, window_width: f32, window_height: f32)
                 .center_y()
                 .child(text(header_label).font(type_::BODY).color(MC.text_strong))
                 .child(spacer())
-                .child(if s.ai_undo_stack.is_empty() {
+                .child(if s.ai.undo_stack.is_empty() {
                     col().key("ai-undo-empty").size(1.0, 1.0)
                 } else {
                     col().key("ai-undo-wrap").child(

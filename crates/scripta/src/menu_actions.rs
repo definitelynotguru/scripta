@@ -227,7 +227,7 @@ fn menu_font_reset(s: &mut State, _: &mut Tx) {
 fn space_sort(s: &State, space: Space) -> (ContentSortField, ContentSortOrder) {
     match space {
         Space::Notes => (s.notes.sort, s.notes.order),
-        Space::Math => (s.math_sort, s.math_order),
+        Space::Math => (s.math_state.sort, s.math_state.order),
         Space::Http => (s.http.sort, s.http.order),
         Space::Drawings => (s.drawing.sort, s.drawing.order),
         _ => (s.sort, s.order),
@@ -240,7 +240,7 @@ fn menu_set_sort(s: &mut State, field: ContentSortField) {
             s.notes.sort = field;
             s.refresh_note_visible();
         }
-        Space::Math => s.math_sort = field,
+        Space::Math => s.math_state.sort = field,
         Space::Http => s.http.sort = field,
         Space::Drawings => s.drawing.sort = field,
         _ => {
@@ -257,7 +257,7 @@ fn menu_set_order(s: &mut State, order: ContentSortOrder) {
             s.notes.order = order;
             s.refresh_note_visible();
         }
-        Space::Math => s.math_order = order,
+        Space::Math => s.math_state.order = order,
         Space::Http => s.http.order = order,
         Space::Drawings => s.drawing.order = order,
         _ => {
@@ -692,7 +692,7 @@ fn verify_release_manifest(manifest: &[u8], signature_b64: &str) -> std::result:
 }
 
 pub(crate) fn start_update_download(s: &mut State, url: &str) {
-    if s.update_download_receiver.is_some() {
+    if s.updates.download_receiver.is_some() {
         return;
     }
     let url = url.to_string();
@@ -813,20 +813,20 @@ pub(crate) fn start_update_download(s: &mut State, url: &str) {
         })();
         let _ = sender.send(outcome);
     });
-    s.update_download_receiver = Some(receiver);
-    s.update_download_status = "downloading".into();
+    s.updates.download_receiver = Some(receiver);
+    s.updates.download_status = "downloading".into();
 }
 
 pub(crate) fn start_update_check(s: &mut State, manual: bool) {
-    if s.update_receiver.is_some() {
+    if s.updates.receiver.is_some() {
         return;
     }
-    s.update_manual = manual;
+    s.updates.manual = manual;
     let (sender, receiver) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let _ = sender.send(check_latest_release());
     });
-    s.update_receiver = Some(receiver);
+    s.updates.receiver = Some(receiver);
     if manual {
         s.status = "Checking for updates…".into();
     }

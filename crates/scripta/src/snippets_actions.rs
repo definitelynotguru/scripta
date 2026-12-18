@@ -820,21 +820,21 @@ impl State {
             let fragment_index = if snippet.fragments.is_empty() {
                 0
             } else {
-                self.fragment_index.min(snippet.fragments.len() - 1)
+                self.fragments.index.min(snippet.fragments.len() - 1)
             };
-            self.fragment_index = fragment_index;
+            self.fragments.index = fragment_index;
             let fragment = snippet.fragments.get(fragment_index);
             self.selected_fragment = fragment.map(|fragment| fragment.id);
             self.editing_fragment = None;
             self.json_visualizer_open = false;
             self.replace_editor_text(fragment.map_or_default(|fragment| fragment.value.as_str()));
             self.name_edit.replace_text(snippet.name.clone());
-            self.fragment_label_edit
+            self.fragments.label_edit
                 .replace_text(fragment.map_or_default(|fragment| fragment.label.as_str()));
-            self.fragment_language_edit
+            self.fragments.language_edit
                 .replace_text(fragment.map_or_default(|fragment| fragment.language.as_str()));
-            self.tag_edit.replace_text("");
-            self.tag_backspace_armed = false;
+            self.tags.edit.replace_text("");
+            self.tags.backspace_armed = false;
             self.description_edit
                 .replace_text(snippet.description.clone().unwrap_or_default());
             self.show_description = false;
@@ -944,10 +944,10 @@ impl State {
     }
 
     pub(crate) fn refresh_content_search(&mut self, select_first: bool) {
-        let query = self.content_search_query.text.clone();
+        let query = self.search.query.text.clone();
         if query.is_empty() {
-            self.content_search_matches.clear();
-            self.content_search_index = None;
+            self.search.matches.clear();
+            self.search.index = None;
             return;
         }
         let escaped = regex::escape(&query);
@@ -962,16 +962,16 @@ impl State {
                     .collect::<Vec<_>>()
             })
             .unwrap_or_default();
-        self.content_search_matches = matches;
-        if self.content_search_matches.is_empty() {
-            self.content_search_index = None;
-        } else if select_first || self.content_search_index.is_none() {
-            self.content_search_index = Some(0);
+        self.search.matches = matches;
+        if self.search.matches.is_empty() {
+            self.search.index = None;
+        } else if select_first || self.search.index.is_none() {
+            self.search.index = Some(0);
         } else {
-            self.content_search_index = Some(
-                self.content_search_index
+            self.search.index = Some(
+                self.search.index
                     .unwrap_or(0)
-                    .min(self.content_search_matches.len() - 1),
+                    .min(self.search.matches.len() - 1),
             );
         }
         if select_first {
@@ -980,14 +980,14 @@ impl State {
     }
 
     pub(crate) fn select_content_search_match(&mut self, index: isize) {
-        if self.content_search_matches.is_empty() {
-            self.content_search_index = None;
+        if self.search.matches.is_empty() {
+            self.search.index = None;
             return;
         }
-        let len = self.content_search_matches.len();
+        let len = self.search.matches.len();
         let index = index.rem_euclid(len as isize) as usize;
-        let (start, end) = self.content_search_matches[index];
-        self.content_search_index = Some(index);
+        let (start, end) = self.search.matches[index];
+        self.search.index = Some(index);
         self.editor.set_selection(start, end);
     }
 
@@ -995,16 +995,16 @@ impl State {
         if self.selected_snippets.len() > 1 || self.selected_snippet.is_none() {
             return;
         }
-        self.content_search_open = true;
+        self.search.open = true;
         self.refresh_content_search(false);
         tx.focus("content-search-input", true);
     }
 
     pub(crate) fn close_content_search(&mut self) {
-        self.content_search_open = false;
-        self.content_search_query.replace_text("");
-        self.content_search_matches.clear();
-        self.content_search_index = None;
+        self.search.open = false;
+        self.search.query.replace_text("");
+        self.search.matches.clear();
+        self.search.index = None;
     }
 
     pub(crate) fn move_folders_relative(&mut self, ids: &[Id], target_id: Id, position: FolderDropPosition) {
@@ -1188,7 +1188,7 @@ impl State {
         )) {
             Ok(fragment_id) => {
                 self.selected_fragment = Some(fragment_id);
-                self.fragment_index = self
+                self.fragments.index = self
                     .selected()
                     .and_then(|snippet| {
                         snippet
@@ -1217,7 +1217,7 @@ impl State {
             return;
         }
         self.selected_fragment = Some(fragment_id);
-        self.fragment_index = self
+        self.fragments.index = self
             .selected()
             .and_then(|snippet| {
                 snippet
@@ -1243,8 +1243,8 @@ impl State {
         });
         if let Some((value, label, language)) = fragment_state {
             self.replace_editor_text(value);
-            self.fragment_label_edit.replace_text(label);
-            self.fragment_language_edit.replace_text(language);
+            self.fragments.label_edit.replace_text(label);
+            self.fragments.language_edit.replace_text(language);
         }
         self.dirty = false;
         self.dirty_deadline = None;
@@ -1261,8 +1261,8 @@ impl State {
         let Some(fragment_id) = self.selected_fragment else {
             return;
         };
-        let label = self.fragment_label_edit.text.trim().to_string();
-        let language = self.fragment_language_edit.text.trim().to_string();
+        let label = self.fragments.label_edit.text.trim().to_string();
+        let language = self.fragments.language_edit.text.trim().to_string();
         match self.svc_vault(|v| v.update_fragment(
             snippet_id,
             fragment_id,
@@ -1424,9 +1424,9 @@ impl State {
         };
         match self.svc_vault(|v| v.add_tag_to_snippet(snippet_id, tag_id)) {
             Ok(()) => {
-                self.tag_edit.replace_text("");
-                self.tag_suggestions_open = false;
-                self.tag_close_deadline = None;
+                self.tags.edit.replace_text("");
+                self.tags.suggestions_open = false;
+                self.tags.close_deadline = None;
                 self.status = "Tag added".into();
                 self.refresh_visible();
                 self.selected_snippet = Some(snippet_id);
@@ -1436,7 +1436,7 @@ impl State {
     }
 
     pub(crate) fn submit_tag(&mut self) {
-        let name = self.tag_edit.text.trim().to_string();
+        let name = self.tags.edit.text.trim().to_string();
         if name.is_empty() {
             return;
         }
@@ -1459,9 +1459,9 @@ impl State {
         match self.svc_vault(|v| v.create_tag(&name)) {
             Ok(tag_id) => match self.svc_vault(|v| v.add_tag_to_snippet(snippet_id, tag_id)) {
                 Ok(()) => {
-                    self.tag_edit.replace_text("");
-                    self.tag_suggestions_open = false;
-                    self.tag_close_deadline = None;
+                    self.tags.edit.replace_text("");
+                    self.tags.suggestions_open = false;
+                    self.tags.close_deadline = None;
                     self.status = format!("Created tag {name}");
                     self.refresh_visible();
                     self.selected_snippet = Some(snippet_id);
@@ -1508,7 +1508,7 @@ impl State {
             },
         )) {
             Ok(()) => {
-                self.fragment_language_edit.replace_text(language);
+                self.fragments.language_edit.replace_text(language);
                 self.status = "Language updated".into();
                 self.refresh_visible();
                 self.selected_snippet = Some(snippet_id);
@@ -1544,7 +1544,7 @@ impl State {
                 self.refresh_visible();
                 self.selected_snippet = Some(snippet.id);
                 self.selected_fragment = Some(fragment_id);
-                self.fragment_index = self
+                self.fragments.index = self
                     .selected()
                     .and_then(|selected| {
                         selected
@@ -1561,8 +1561,8 @@ impl State {
                         .cloned()
                 }) {
                     self.replace_editor_text(fragment.value);
-                    self.fragment_label_edit.replace_text(fragment.label);
-                    self.fragment_language_edit.replace_text(fragment.language);
+                    self.fragments.label_edit.replace_text(fragment.label);
+                    self.fragments.language_edit.replace_text(fragment.language);
                 }
                 self.dirty = false;
                 self.dirty_deadline = None;

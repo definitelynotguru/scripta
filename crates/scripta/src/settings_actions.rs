@@ -219,9 +219,9 @@ impl State {
     }
 
     pub(crate) fn toggle_ai_panel(&mut self) {
-        self.ai_panel_open = !self.ai_panel_open;
-        if self.ai_panel_open && self.ai_conversation.messages.is_empty() {
-            self.ai_conversation = scripta_core::AiConversation::load();
+        self.ai.panel_open = !self.ai.panel_open;
+        if self.ai.panel_open && self.ai.conversation.messages.is_empty() {
+            self.ai.conversation = scripta_core::AiConversation::load();
         }
     }
 
@@ -229,7 +229,7 @@ impl State {
         let Some(dir) = scripta_config_dir().map(|dir| dir.join("themes")) else {
             return;
         };
-        self.community_installed = scripta_core::community_themes::CommunityThemes::open(dir)
+        self.community.installed = scripta_core::community_themes::CommunityThemes::open(dir)
             .map(|themes| {
                 themes
                     .installed()
@@ -247,12 +247,12 @@ impl State {
         // global override.
         if self.preferences.preferences().theme == "auto" {
             let theme_type = self
-                .community_installed
+                .community.installed
                 .iter()
                 .find(|(installed_id, _, _)| *installed_id == owned)
                 .map(|(_, _, theme_type)| theme_type.clone())
                 .or_else(|| {
-                    self.community_registry
+                    self.community.registry
                         .iter()
                         .find(|entry| entry.id == owned)
                         .map(|entry| entry.theme_type.clone())
@@ -275,7 +275,7 @@ impl State {
     }
 
     pub(crate) fn browse_community_themes(&mut self) {
-        if self.community_receiver.is_some() {
+        if self.community.receiver.is_some() {
             return;
         }
         let (sender, receiver) = std::sync::mpsc::channel();
@@ -286,13 +286,13 @@ impl State {
             .map(|registry| registry.themes);
             let _ = sender.send(CommunityEvent::Registry(result));
         });
-        self.community_receiver = Some(receiver);
-        self.community_registry_status = "loading".into();
+        self.community.receiver = Some(receiver);
+        self.community.registry_status = "loading".into();
     }
 
     pub(crate) fn install_community_theme(&mut self, id: &str, expected_sha: Option<String>) {
         let Some(entry) = self
-            .community_registry
+            .community.registry
             .iter()
             .find(|entry| entry.id == id)
             .cloned()
@@ -323,7 +323,7 @@ impl State {
                 outcome,
             });
         });
-        self.community_receiver = Some(receiver);
+        self.community.receiver = Some(receiver);
     }
 
     pub(crate) fn uninstall_community_theme(&mut self, id: &str, expected_sha: Option<String>) {
@@ -345,7 +345,7 @@ impl State {
             }
             UninstallOutcome::Conflict { local_sha256 } => {
                 let name = self
-                    .community_registry
+                    .community.registry
                     .iter()
                     .find(|entry| entry.id == id)
                     .map(|entry| entry.name.clone())
@@ -428,14 +428,14 @@ impl State {
 
     pub(crate) fn save_math_current(&mut self) {
         let Some(id) = self.math.active_sheet_id().map(str::to_string) else {
-            self.math_dirty = false;
-            self.math_dirty_deadline = None;
+            self.math_state.dirty = false;
+            self.math_state.dirty_deadline = None;
             return;
         };
-        match self.math.update_sheet(&id, self.math_editor.text.clone()) {
+        match self.math.update_sheet(&id, self.math_state.editor.text.clone()) {
             Ok(()) => {
-                self.math_dirty = false;
-                self.math_dirty_deadline = None;
+                self.math_state.dirty = false;
+                self.math_state.dirty_deadline = None;
             }
             Err(error) => self.status = format!("Math save failed: {error}"),
         }
@@ -450,8 +450,8 @@ impl State {
             return;
         }
         let history = CommandPaletteHistory {
-            recent: self.command_palette_recent.clone(),
-            usage: self.command_palette_usage.clone(),
+            recent: self.palette.recent.clone(),
+            usage: self.palette.usage.clone(),
         };
         if serde_json::to_vec_pretty(&history)
             .ok()

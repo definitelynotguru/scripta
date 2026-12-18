@@ -88,30 +88,30 @@ impl State {
     }
 
     pub(crate) fn semantic_start(&mut self) {
-        if self.semantic_sender.is_some() {
+        if self.semantic.sender.is_some() {
             return;
         }
         let (sender, receiver) = spawn_semantic_worker();
         let corpus = self.semantic_corpus();
         let _ = sender.send(SemanticJob::Reindex(corpus));
-        self.semantic_sender = Some(sender);
-        self.semantic_event_receiver = Some(receiver);
-        self.semantic_status = "loading".into();
+        self.semantic.sender = Some(sender);
+        self.semantic.event_receiver = Some(receiver);
+        self.semantic.status = "loading".into();
     }
 
     pub(crate) fn semantic_stop(&mut self) {
-        self.semantic_sender = None;
-        self.semantic_event_receiver = None;
-        self.semantic_status = "off".into();
-        self.semantic_palette_hits = Vec::new();
+        self.semantic.sender = None;
+        self.semantic.event_receiver = None;
+        self.semantic.status = "off".into();
+        self.semantic.palette_hits = Vec::new();
     }
 
     pub(crate) fn semantic_reindex(&mut self) {
-        if let Some(sender) = &self.semantic_sender {
+        if let Some(sender) = &self.semantic.sender {
             let corpus = self.semantic_corpus();
             let _ = sender.send(SemanticJob::Reindex(corpus));
-            if self.semantic_status == "ready" {
-                self.semantic_status = "indexing".into();
+            if self.semantic.status == "ready" {
+                self.semantic.status = "indexing".into();
             }
         }
     }

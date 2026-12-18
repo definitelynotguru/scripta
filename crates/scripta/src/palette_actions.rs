@@ -35,18 +35,18 @@ impl State {
 
 
     pub(crate) fn open_command_palette(&mut self, tx: &mut Tx) {
-        self.command_palette_open = true;
-        self.command_palette_query.replace_text("");
-        self.command_palette_index = 0;
-        self.command_palette_focus_pending = true;
+        self.palette.open = true;
+        self.palette.query.replace_text("");
+        self.palette.index = 0;
+        self.palette.focus_pending = true;
         tx.focus("command-palette-search", true);
     }
 
     pub(crate) fn close_command_palette(&mut self, tx: &mut Tx) {
         tx.blur();
-        self.command_palette_query.focused = false;
-        self.command_palette_open = false;
-        self.command_palette_focus_pending = false;
+        self.palette.query.focused = false;
+        self.palette.open = false;
+        self.palette.focus_pending = false;
     }
 
     pub(crate) fn command_palette_result_for_target(
@@ -303,7 +303,7 @@ impl State {
     }
 
     pub(crate) fn command_palette_results(&self) -> Vec<CommandPaletteResult> {
-        let display_query = self.command_palette_query.text.trim().to_string();
+        let display_query = self.palette.query.text.trim().to_string();
         let raw_query = display_query.to_lowercase();
         let command_mode = raw_query.starts_with('>');
         let display_modeless = if command_mode {
@@ -455,7 +455,7 @@ impl State {
             .min();
             if let Some(score) = best {
                 let usage = self
-                    .command_palette_usage
+                    .palette.usage
                     .get(&command_palette_target_key(&result.target))
                     .copied()
                     .unwrap_or(0);
@@ -464,7 +464,7 @@ impl State {
         };
 
         if query.is_empty() && !command_mode {
-            for (index, target) in self.command_palette_recent.iter().enumerate() {
+            for (index, target) in self.palette.recent.iter().enumerate() {
                 if let Some(result) = self.command_palette_result_for_target(target) {
                     scored.push((index, result));
                 }
@@ -687,18 +687,18 @@ impl State {
             }
         }
 
-        if self.semantic_status == "ready"
-            && self.semantic_last_query == display_query
-            && !self.semantic_palette_hits.is_empty()
+        if self.semantic.status == "ready"
+            && self.semantic.last_query == display_query
+            && !self.semantic.palette_hits.is_empty()
         {
             let top = self
-                .semantic_palette_hits
+                .semantic.palette_hits
                 .first()
                 .map(|(_, _, _, _, score, _)| *score)
                 .unwrap_or(1.0)
                 .max(f32::EPSILON);
             for (rank, (key, kind, id, title, meaning, excerpt)) in
-                self.semantic_palette_hits.iter().enumerate()
+                self.semantic.palette_hits.iter().enumerate()
             {
                 // z-score gating already dropped noise hits upstream-style; the
                 // percentage is confidence relative to the strongest hit.
@@ -742,11 +742,11 @@ impl State {
     pub(crate) fn move_command_palette_selection(&mut self, delta: isize) {
         let len = self.command_palette_results().len();
         if len == 0 {
-            self.command_palette_index = 0;
+            self.palette.index = 0;
             return;
         }
-        let current = self.command_palette_index.min(len - 1) as isize;
-        self.command_palette_index = (current + delta).rem_euclid(len as isize) as usize;
+        let current = self.palette.index.min(len - 1) as isize;
+        self.palette.index = (current + delta).rem_euclid(len as isize) as usize;
     }
 
     pub(crate) fn execute_command_palette_index(&mut self, index: usize, tx: &mut Tx) {
@@ -759,13 +759,13 @@ impl State {
     pub(crate) fn execute_command_palette_target(&mut self, target: CommandPaletteTarget, tx: &mut Tx) {
         self.close_command_palette(tx);
         *self
-            .command_palette_usage
+            .palette.usage
             .entry(command_palette_target_key(&target))
             .or_insert(0) += 1;
         if !matches!(target, CommandPaletteTarget::Space(_)) {
-            self.command_palette_recent.retain(|entry| *entry != target);
-            self.command_palette_recent.insert(0, target.clone());
-            self.command_palette_recent.truncate(8);
+            self.palette.recent.retain(|entry| *entry != target);
+            self.palette.recent.insert(0, target.clone());
+            self.palette.recent.truncate(8);
         }
         self.save_command_palette_history();
         match target {
@@ -788,7 +788,7 @@ impl State {
             }
             CommandPaletteTarget::Tool(index) => {
                 self.select_space(Space::Tools);
-                self.tool_selected = index;
+                self.tools.selected = index;
             }
             CommandPaletteTarget::NewSnippet => {
                 self.select_space(Space::Code);
@@ -970,7 +970,7 @@ impl State {
             CommandPaletteTarget::MathSortCreated
             | CommandPaletteTarget::MathSortUpdated
             | CommandPaletteTarget::MathSortName => {
-                self.math_sort = match target {
+                self.math_state.sort = match target {
                     CommandPaletteTarget::MathSortCreated => ContentSortField::CreatedAt,
                     CommandPaletteTarget::MathSortUpdated => ContentSortField::UpdatedAt,
                     _ => ContentSortField::Name,
@@ -979,7 +979,7 @@ impl State {
                 self.persist_ui();
             }
             CommandPaletteTarget::MathSortAscending | CommandPaletteTarget::MathSortDescending => {
-                self.math_order = if matches!(target, CommandPaletteTarget::MathSortAscending) {
+                self.math_state.order = if matches!(target, CommandPaletteTarget::MathSortAscending) {
                     ContentSortOrder::Asc
                 } else {
                     ContentSortOrder::Desc

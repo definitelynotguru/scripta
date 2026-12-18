@@ -19,6 +19,32 @@ mod languages;
 mod lorem_words;
 mod markdown_render;
 mod theme;
+mod nav_ui_state;
+use nav_ui_state::NavUiState;
+mod fragments_ui_state;
+use fragments_ui_state::FragmentsUiState;
+mod picker_ui_state;
+use picker_ui_state::PickerUiState;
+mod tags_ui_state;
+use tags_ui_state::TagsUiState;
+mod diff_ui_state;
+use diff_ui_state::DiffUiState;
+mod tools_ui_state;
+use tools_ui_state::ToolsUiState;
+mod search_ui_state;
+use search_ui_state::SearchUiState;
+mod palette_ui_state;
+use palette_ui_state::PaletteUiState;
+mod community_ui_state;
+use community_ui_state::CommunityUiState;
+mod update_ui_state;
+use update_ui_state::UpdateUiState;
+mod semantic_ui_state;
+use semantic_ui_state::SemanticUiState;
+mod math_ui_state;
+use math_ui_state::MathUiState;
+mod ai_ui_state;
+use ai_ui_state::AiUiState;
 mod drawings_ui_state;
 use drawings_ui_state::DrawingsUiState;
 mod notes_ui_state;
@@ -775,6 +801,19 @@ struct GenFieldRow {
 
 struct State {
     api_root: std::sync::Arc<std::sync::RwLock<PathBuf>>,
+    pub(crate) nav: NavUiState,
+    pub(crate) fragments: FragmentsUiState,
+    pub(crate) picker: PickerUiState,
+    pub(crate) tags: TagsUiState,
+    pub(crate) diff: DiffUiState,
+    pub(crate) tools: ToolsUiState,
+    pub(crate) search: SearchUiState,
+    pub(crate) palette: PaletteUiState,
+    pub(crate) community: CommunityUiState,
+    pub(crate) updates: UpdateUiState,
+    pub(crate) semantic: SemanticUiState,
+    pub(crate) math_state: MathUiState,
+    pub(crate) ai: AiUiState,
     pub(crate) drawing: DrawingsUiState,
     pub(crate) notes: NotesUiState,
     pub(crate) http: HttpUiState,
@@ -783,66 +822,14 @@ struct State {
     notes_snap: Arc<scripta_core::NotesSnapshot>,
     image_cache: Option<Arc<rune::ImageCache>>,
     visible: Vec<Snippet>,
-    update_receiver: Option<std::sync::mpsc::Receiver<UpdateCheckResult>>,
-    semantic_sender: Option<std::sync::mpsc::Sender<SemanticJob>>,
-    semantic_event_receiver: Option<std::sync::mpsc::Receiver<SemanticEvent>>,
-    community_receiver: Option<std::sync::mpsc::Receiver<CommunityEvent>>,
-    community_registry: Vec<scripta_core::community_themes::CommunityThemeEntry>,
-    community_registry_status: String,
-    community_search: TextEdit,
-    community_filter: usize,
-    diff_nodes: Vec<scripta_core::json_diff::DiffNode>,
-    diff_expanded: BTreeMap<String, bool>,
-    diff_filter_added: bool,
-    diff_filter_removed: bool,
-    diff_filter_modified: bool,
-    diff_error: String,
     gen_fields: Vec<GenFieldRow>,
     gen_next_id: usize,
     gen_count: TextEdit,
-    community_installed: Vec<(String, String, String)>,
-    community_error: String,
-    semantic_status: String,
-    semantic_indexed: usize,
-    semantic_progress_done: usize,
-    semantic_progress_total: usize,
-    semantic_palette_hits: Vec<(String, String, u64, String, f32, String)>,
-    semantic_last_query: String,
-    ai_store: Option<scripta_core::AiSettingsStore>,
-    ai_provider_edit: String,
-    ai_base_url_edit: TextEdit,
-    ai_model_edit: TextEdit,
-    ai_api_key_edit: SecretInput,
-    ai_instructions_edit: TextEdit,
-    ai_models: Vec<String>,
-    ai_models_receiver: Option<std::sync::mpsc::Receiver<Result<Vec<String>, String>>>,
-    ai_panel_open: bool,
-    ai_input: TextEdit,
-    ai_conversation: scripta_core::AiConversation,
-    ai_stream_receiver: Option<std::sync::mpsc::Receiver<AiStreamEvent>>,
-    ai_write_sender: std::sync::mpsc::Sender<AiWriteRequest>,
-    ai_write_receiver: std::sync::mpsc::Receiver<AiWriteRequest>,
-    ai_undo_stack: Vec<Vec<scripta_core::UndoEntry>>,
-    ai_pending_edit: Option<AiPendingEdit>,
-    ai_streaming: bool,
-    ai_cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
-    ai_status: String,
-    semantic_query_seq: u64,
-    update_result: Option<UpdateCheckResult>,
-    update_download_receiver:
-        Option<std::sync::mpsc::Receiver<std::result::Result<String, String>>>,
-    update_download_status: String,
-    update_manual: bool,
-    update_next_check: f64,
     sponsor_index: usize,
     cloud_next_check: f64,
     cloud_last_busy: usize,
-    ai_prompt_history: scripta_core::PromptHistory,
     license_store: Option<scripta_core::LicenseStore>,
     license_input: TextEdit,
-    picker_shortcut_edit: TextEdit,
-    picker_shortcut_recording: bool,
-    picker_shortcut_invalid: bool,
     license_feedback: Option<String>,
     me: Option<rune::AppHandle<State>>,
     detached_console_open_count: u64,
@@ -853,14 +840,8 @@ struct State {
     next_toast_id: u64,
     snippet_import_dialog: Option<SnippetImportDialogState>,
     snippet_import_gist_edit: TextEdit,
-    command_palette_open: bool,
     icon_picker: Option<IconPickerState>,
     icon_picker_query: TextEdit,
-    command_palette_query: TextEdit,
-    command_palette_index: usize,
-    command_palette_recent: Vec<CommandPaletteTarget>,
-    command_palette_usage: BTreeMap<String, u32>,
-    command_palette_focus_pending: bool,
     preferences: scripta_core::PreferencesStore,
     api_integration: Arc<Mutex<api::ApiIntegrationConfig>>,
     mcp_config: Arc<Mutex<mcp::McpConfig>>,
@@ -880,39 +861,9 @@ struct State {
     settings_notes_code_font_family_edit: TextEdit,
     settings_notes_indent_size_edit: TextEdit,
     math: scripta_core::MathNotebook,
-    math_editor: TextEdit,
-    math_search_edit: TextEdit,
-    math_name_edit: TextEdit,
     editing_math_sheet: Option<String>,
-    math_dirty: bool,
-    math_dirty_deadline: Option<f64>,
-    math_total_visible: bool,
-    math_sort: ContentSortField,
-    math_order: ContentSortOrder,
     drawings: scripta_core::DrawingsVault,
-    nav_entries: Vec<NavRecord>,
-    nav_cursor: usize,
     editing_drawing: Option<String>,
-    tool_selected: usize,
-    tool_input: TextEdit,
-    tool_secret_input: TextEdit,
-    tool_output: TextEdit,
-    tool_password_length: TextEdit,
-    tool_password_numbers: bool,
-    tool_password_symbols: bool,
-    tool_password_uppercase: bool,
-    tool_password_lowercase: bool,
-    tool_lorem_count: TextEdit,
-    tool_lorem_type: usize,
-    tool_unicode_decode: bool,
-    tool_ascii_decode: bool,
-    tool_base64_decode: bool,
-    tool_url_decode: bool,
-    tool_color_hex: TextEdit,
-    tool_color_rgb: TextEdit,
-    tool_color_hsl: TextEdit,
-    tool_color_hsv: TextEdit,
-    tool_color_syncing: bool,
     selected_note: Option<Id>,
     selected_note_ids: Vec<Id>,
     last_selected_note_id: Option<Id>,
@@ -937,9 +888,6 @@ struct State {
     query: TextEdit,
     editor: TextEdit,
     name_edit: TextEdit,
-    fragment_label_edit: TextEdit,
-    fragment_language_edit: TextEdit,
-    tag_edit: TextEdit,
     description_edit: TextEdit,
     folder_name_edit: TextEdit,
     language_query: TextEdit,
@@ -964,15 +912,10 @@ struct State {
     selected_snippets: Vec<Id>,
     last_selected_snippet: Option<Id>,
     selected_fragment: Option<Id>,
-    fragment_index: usize,
     editing_fragment: Option<Id>,
     popup_menu: Option<PopupMenuRequest>,
     menubar_state: MenubarState,
     confirm_action: Option<ConfirmAction>,
-    tag_input_focused: bool,
-    tag_suggestions_open: bool,
-    tag_close_deadline: Option<f64>,
-    tag_backspace_armed: bool,
     editing_folder: Option<Id>,
     payload_hover_folder: Option<Id>,
     payload_hover_folder_position: FolderDropPosition,
@@ -1002,10 +945,6 @@ struct State {
     code_image_background: bool,
     code_image_gradient: usize,
     code_image_width: f32,
-    content_search_open: bool,
-    content_search_query: TextEdit,
-    content_search_matches: Vec<(usize, usize)>,
-    content_search_index: Option<usize>,
     dirty: bool,
     dirty_deadline: Option<f64>,
     search_deadline: Option<f64>,
@@ -1282,6 +1221,135 @@ impl State {
         let persisted = load_persisted_ui(&root);
         let palette_history = load_command_palette_history(&root);
         let mut state = Self {
+            nav: NavUiState {
+            entries: Vec::new(),
+            cursor: 0,
+            },
+            fragments: FragmentsUiState {
+            label_edit: TextEdit::new(""),
+            language_edit: TextEdit::new(""),
+            index: persisted.fragment_index,
+            },
+            picker: PickerUiState {
+            shortcut_edit: TextEdit::new(
+                &scripta_core::PreferencesStore::open_default()
+                    .map(|store| store.preferences().global_picker_shortcut.clone())
+                    .unwrap_or_else(|_| scripta_core::DEFAULT_GLOBAL_PICKER_SHORTCUT.to_string()),
+            ),
+            shortcut_recording: false,
+            shortcut_invalid: false,
+            },
+            tags: TagsUiState {
+            edit: TextEdit::new(""),
+            input_focused: false,
+            suggestions_open: false,
+            close_deadline: None,
+            backspace_armed: false,
+            },
+            diff: DiffUiState {
+            nodes: Vec::new(),
+            expanded: BTreeMap::new(),
+            filter_added: false,
+            filter_removed: false,
+            filter_modified: false,
+            error: String::new(),
+            },
+            tools: ToolsUiState {
+            selected: 0,
+            input: TextEdit::new(""),
+            secret_input: TextEdit::new(""),
+            output: TextEdit::new(""),
+            password_length: TextEdit::new("12"),
+            password_numbers: true,
+            password_symbols: true,
+            password_uppercase: true,
+            password_lowercase: true,
+            lorem_count: TextEdit::new("10"),
+            lorem_type: 1,
+            unicode_decode: false,
+            ascii_decode: false,
+            base64_decode: false,
+            url_decode: false,
+            color_hex: TextEdit::new(""),
+            color_rgb: TextEdit::new(""),
+            color_hsl: TextEdit::new(""),
+            color_hsv: TextEdit::new(""),
+            color_syncing: false,
+            },
+            search: SearchUiState {
+            open: false,
+            query: TextEdit::new(""),
+            matches: Vec::new(),
+            index: None,
+            },
+            palette: PaletteUiState {
+            open: false,
+            query: TextEdit::new(""),
+            index: 0,
+            recent: palette_history.recent,
+            usage: palette_history.usage,
+            focus_pending: false,
+            },
+            community: CommunityUiState {
+            receiver: None,
+            registry: Vec::new(),
+            registry_status: String::new(),
+            search: TextEdit::new(""),
+            filter: 0,
+            installed: Vec::new(),
+            error: String::new(),
+            },
+            updates: UpdateUiState {
+            receiver: None,
+            result: None,
+            download_receiver: None,
+            download_status: String::new(),
+            manual: false,
+            next_check: 5.0,
+            },
+            semantic: SemanticUiState {
+            sender: None,
+            event_receiver: None,
+            status: "off".into(),
+            indexed: 0,
+            progress_done: 0,
+            progress_total: 0,
+            palette_hits: Vec::new(),
+            last_query: String::new(),
+            query_seq: 0,
+            },
+            math_state: MathUiState {
+            editor: TextEdit::new(""),
+            search_edit: TextEdit::new(""),
+            name_edit: TextEdit::new(""),
+            dirty: false,
+            dirty_deadline: None,
+            total_visible: true,
+            sort: persisted.math_sort.unwrap_or(ContentSortField::CreatedAt),
+            order: persisted.math_order.unwrap_or(ContentSortOrder::Desc),
+            },
+            ai: AiUiState {
+            store: None,
+            provider_edit: String::new(),
+            base_url_edit: TextEdit::new(""),
+            model_edit: TextEdit::new(""),
+            api_key_edit: SecretInput::empty(),
+            instructions_edit: TextEdit::new(""),
+            models: Vec::new(),
+            models_receiver: None,
+            panel_open: false,
+            input: TextEdit::new(""),
+            conversation: scripta_core::AiConversation::default(),
+            stream_receiver: None,
+            write_sender: write_sender,
+            write_receiver: write_receiver,
+            undo_stack: Vec::new(),
+            pending_edit: None,
+            streaming: false,
+            cancel: None,
+            status: String::new(),
+            prompt_history: scripta_core::PromptHistory::new(load_ai_prompt_history()),
+            },
             drawing: DrawingsUiState {
                 items: drawing_items,
             query: TextEdit::new(""),
@@ -1325,6 +1393,10 @@ impl State {
             dirty_deadline: None,
             },
             notes: NotesUiState {
+                tag_edit: TextEdit::new(""),
+                tag_suggestions_open: false,
+                tag_close_deadline: None,
+                tag_backspace_armed: false,
             import_dialog: None,
             visible: Vec::new(),
             query: TextEdit::new(""),
@@ -1355,11 +1427,7 @@ impl State {
             inspector_tab: "links".into(),
             annotation_filter: "all".into(),
             properties_edit: TextEdit::new(""),
-            tag_edit: TextEdit::new(""),
-            tag_suggestions_open: false,
             tag_suggestion_index: -1,
-            tag_close_deadline: None,
-            tag_backspace_armed: false,
             tag_warning_index: None,
             link_occurrence_indexes: BTreeMap::new(),
             outline_collapsed: BTreeSet::new(),
@@ -1545,20 +1613,6 @@ impl State {
             }),
             image_cache: None,
             visible: Vec::new(),
-            update_receiver: None,
-            semantic_sender: None,
-            semantic_event_receiver: None,
-            community_receiver: None,
-            community_registry: Vec::new(),
-            community_registry_status: String::new(),
-            community_search: TextEdit::new(""),
-            community_filter: 0,
-            diff_nodes: Vec::new(),
-            diff_expanded: BTreeMap::new(),
-            diff_filter_added: false,
-            diff_filter_removed: false,
-            diff_filter_modified: false,
-            diff_error: String::new(),
             gen_fields: vec![
                 GenFieldRow {
                     id: 1,
@@ -1583,52 +1637,11 @@ impl State {
             ],
             gen_next_id: 5,
             gen_count: TextEdit::new("10"),
-            community_installed: Vec::new(),
-            community_error: String::new(),
-            ai_store: None,
-            ai_provider_edit: String::new(),
-            ai_base_url_edit: TextEdit::new(""),
-            ai_model_edit: TextEdit::new(""),
-            ai_api_key_edit: SecretInput::empty(),
-            ai_instructions_edit: TextEdit::new(""),
-            ai_models: Vec::new(),
-            ai_models_receiver: None,
-            ai_panel_open: false,
-            ai_input: TextEdit::new(""),
-            ai_conversation: scripta_core::AiConversation::default(),
-            ai_stream_receiver: None,
-            ai_write_sender: write_sender,
-            ai_write_receiver: write_receiver,
-            ai_undo_stack: Vec::new(),
-            ai_pending_edit: None,
-            ai_streaming: false,
-            ai_cancel: None,
-            ai_status: String::new(),
-            semantic_status: "off".into(),
-            semantic_indexed: 0,
-            semantic_progress_done: 0,
-            semantic_progress_total: 0,
-            semantic_palette_hits: Vec::new(),
-            semantic_last_query: String::new(),
-            semantic_query_seq: 0,
-            update_result: None,
-            update_download_receiver: None,
-            update_download_status: String::new(),
-            update_manual: false,
-            update_next_check: 5.0,
             sponsor_index: usize::MAX,
             cloud_next_check: 2.0,
             cloud_last_busy: 0,
-            ai_prompt_history: scripta_core::PromptHistory::new(load_ai_prompt_history()),
             license_store: scripta_core::LicenseStore::open_default().ok(),
             license_input: TextEdit::default(),
-            picker_shortcut_edit: TextEdit::new(
-                &scripta_core::PreferencesStore::open_default()
-                    .map(|store| store.preferences().global_picker_shortcut.clone())
-                    .unwrap_or_else(|_| scripta_core::DEFAULT_GLOBAL_PICKER_SHORTCUT.to_string()),
-            ),
-            picker_shortcut_recording: false,
-            picker_shortcut_invalid: false,
             license_feedback: None,
             me: None,
             detached_console_open_count: 0,
@@ -1639,14 +1652,8 @@ impl State {
             next_toast_id: 1,
             snippet_import_dialog: None,
             snippet_import_gist_edit: TextEdit::new(""),
-            command_palette_open: false,
             icon_picker: None,
             icon_picker_query: TextEdit::new(""),
-            command_palette_query: TextEdit::new(""),
-            command_palette_index: 0,
-            command_palette_recent: palette_history.recent,
-            command_palette_usage: palette_history.usage,
-            command_palette_focus_pending: false,
             preferences,
             api_integration,
             mcp_config: Arc::clone(&mcp_config),
@@ -1684,39 +1691,9 @@ impl State {
                 preference_snapshot.notes_editor_indent_size.to_string(),
             ),
             math,
-            math_editor: TextEdit::new(""),
-            math_search_edit: TextEdit::new(""),
-            math_name_edit: TextEdit::new(""),
             editing_math_sheet: None,
-            math_dirty: false,
-            math_dirty_deadline: None,
-            math_total_visible: true,
-            math_sort: persisted.math_sort.unwrap_or(ContentSortField::CreatedAt),
-            math_order: persisted.math_order.unwrap_or(ContentSortOrder::Desc),
             drawings,
-            nav_entries: Vec::new(),
-            nav_cursor: 0,
             editing_drawing: None,
-            tool_selected: 0,
-            tool_input: TextEdit::new(""),
-            tool_secret_input: TextEdit::new(""),
-            tool_output: TextEdit::new(""),
-            tool_password_length: TextEdit::new("12"),
-            tool_password_numbers: true,
-            tool_password_symbols: true,
-            tool_password_uppercase: true,
-            tool_password_lowercase: true,
-            tool_lorem_count: TextEdit::new("10"),
-            tool_lorem_type: 1,
-            tool_unicode_decode: false,
-            tool_ascii_decode: false,
-            tool_base64_decode: false,
-            tool_url_decode: false,
-            tool_color_hex: TextEdit::new(""),
-            tool_color_rgb: TextEdit::new(""),
-            tool_color_hsl: TextEdit::new(""),
-            tool_color_hsv: TextEdit::new(""),
-            tool_color_syncing: false,
             selected_note: None,
             selected_note_ids: Vec::new(),
             last_selected_note_id: None,
@@ -1741,9 +1718,6 @@ impl State {
             query: TextEdit::new(""),
             editor: TextEdit::new(""),
             name_edit: TextEdit::new(""),
-            fragment_label_edit: TextEdit::new(""),
-            fragment_language_edit: TextEdit::new(""),
-            tag_edit: TextEdit::new(""),
             description_edit: TextEdit::new(""),
             folder_name_edit: TextEdit::new(""),
             language_query: TextEdit::new(""),
@@ -1774,15 +1748,10 @@ impl State {
             selected_snippets: Vec::new(),
             last_selected_snippet: None,
             selected_fragment: None,
-            fragment_index: persisted.fragment_index,
             editing_fragment: None,
             popup_menu: None,
             menubar_state: MenubarState::default(),
             confirm_action: None,
-            tag_input_focused: false,
-            tag_suggestions_open: false,
-            tag_close_deadline: None,
-            tag_backspace_armed: false,
             editing_folder: None,
             payload_hover_folder: None,
             payload_hover_folder_position: FolderDropPosition::Center,
@@ -1808,10 +1777,6 @@ impl State {
             code_image_background: true,
             code_image_gradient: 0,
             code_image_width: 620.0,
-            content_search_open: false,
-            content_search_query: TextEdit::new(""),
-            content_search_matches: Vec::new(),
-            content_search_index: None,
             dirty: false,
             dirty_deadline: None,
             search_deadline: None,
@@ -2002,8 +1967,8 @@ impl State {
             notes_view: Some(self.notes_view),
             note_sort: Some(self.notes.sort),
             note_order: Some(self.notes.order),
-            math_sort: Some(self.math_sort),
-            math_order: Some(self.math_order),
+            math_sort: Some(self.math_state.sort),
+            math_order: Some(self.math_state.order),
             http_sort: Some(self.http.sort),
             http_order: Some(self.http.order),
             drawing_sort: Some(self.drawing.sort),
@@ -2012,7 +1977,7 @@ impl State {
             selected_http_folder: self.http.selected_folder,
             selected_drawing: self.drawing.selected.clone(),
             drawing_viewports: self.drawing.viewports.clone(),
-            fragment_index: self.fragment_index,
+            fragment_index: self.fragments.index,
             sort: Some(self.sort),
             order: Some(self.order),
         };
@@ -2225,33 +2190,33 @@ impl State {
     }
 
     fn sync_color_fields(&mut self, source: usize) {
-        if self.tool_color_syncing {
+        if self.tools.color_syncing {
             return;
         }
         let text = match source {
-            0 => self.tool_color_hex.text.clone(),
-            1 => self.tool_color_rgb.text.clone(),
-            2 => self.tool_color_hsl.text.clone(),
-            _ => self.tool_color_hsv.text.clone(),
+            0 => self.tools.color_hex.text.clone(),
+            1 => self.tools.color_rgb.text.clone(),
+            2 => self.tools.color_hsl.text.clone(),
+            _ => self.tools.color_hsv.text.clone(),
         };
         let Some((r, g, b, a)) = parse_color_any(&text) else {
             return;
         };
-        self.tool_color_syncing = true;
+        self.tools.color_syncing = true;
         let (hex, rgb, hsl, hsv) = format_color_fields(r, g, b, a);
         if source != 0 {
-            self.tool_color_hex.replace_text(hex);
+            self.tools.color_hex.replace_text(hex);
         }
         if source != 1 {
-            self.tool_color_rgb.replace_text(rgb);
+            self.tools.color_rgb.replace_text(rgb);
         }
         if source != 2 {
-            self.tool_color_hsl.replace_text(hsl);
+            self.tools.color_hsl.replace_text(hsl);
         }
         if source != 3 {
-            self.tool_color_hsv.replace_text(hsv);
+            self.tools.color_hsv.replace_text(hsv);
         }
-        self.tool_color_syncing = false;
+        self.tools.color_syncing = false;
         self.run_tool();
     }
 }
@@ -2401,7 +2366,7 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         };
         let wanted_type = if system_dark { "dark" } else { "light" };
         if !slot.is_empty()
-            && s.community_installed
+            && s.community.installed
                 .iter()
                 .any(|(id, _, theme_type)| *id == slot && theme_type == wanted_type)
         {
@@ -2593,10 +2558,10 @@ fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     // Shortcut recording captures every key before any other handling, exactly
     // like upstream's recorder button keydown: Escape cancels, bare modifiers
     // keep recording, valid combos apply.
-    if s.picker_shortcut_recording {
+    if s.picker.shortcut_recording {
         if ev.key == Key::Escape {
-            s.picker_shortcut_recording = false;
-            s.picker_shortcut_invalid = false;
+            s.picker.shortcut_recording = false;
+            s.picker.shortcut_invalid = false;
             return true;
         }
         if matches!(ev.key, Key::Modifier { .. }) {
@@ -2607,14 +2572,14 @@ fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 s.update_preferences(move |preferences| {
                     preferences.global_picker_shortcut = normalized.clone();
                 });
-                s.picker_shortcut_edit.replace_text(recorded);
-                s.picker_shortcut_invalid = false;
-                s.picker_shortcut_recording = false;
+                s.picker.shortcut_edit.replace_text(recorded);
+                s.picker.shortcut_invalid = false;
+                s.picker.shortcut_recording = false;
             } else {
-                s.picker_shortcut_invalid = true;
+                s.picker.shortcut_invalid = true;
             }
         } else {
-            s.picker_shortcut_invalid = true;
+            s.picker.shortcut_invalid = true;
         }
         return true;
     }
@@ -2632,7 +2597,7 @@ fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         open_detached_console(s);
         return true;
     }
-    if s.command_palette_open {
+    if s.palette.open {
         let len = s.command_palette_results().len();
         match ev.key {
             Key::Escape => {
@@ -2648,7 +2613,7 @@ fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 return true;
             }
             Key::Enter if len > 0 => {
-                let index = s.command_palette_index.min(len - 1);
+                let index = s.palette.index.min(len - 1);
                 s.execute_command_palette_index(index, tx);
                 return true;
             }

@@ -309,12 +309,12 @@ fn locale_display_name(value: &str) -> &'static str {
 }
 
 fn community_themes_section(s: &State) -> El {
-    let status_text = if s.community_registry_status == "loading" {
+    let status_text = if s.community.registry_status == "loading" {
         "Fetching registry…".to_string()
-    } else if let Some(error) = s.community_registry_status.strip_prefix("error: ") {
+    } else if let Some(error) = s.community.registry_status.strip_prefix("error: ") {
         format!("Registry error: {error}")
-    } else if !s.community_error.is_empty() {
-        s.community_error.clone()
+    } else if !s.community.error.is_empty() {
+        s.community.error.clone()
     } else {
         let active = s.preferences.preferences().community_theme.clone();
         if active.is_empty() {
@@ -324,16 +324,16 @@ fn community_themes_section(s: &State) -> El {
         }
     };
     let active_theme = s.preferences.preferences().community_theme.clone();
-    let community_query = s.community_search.text.trim().to_lowercase();
+    let community_query = s.community.search.text.trim().to_lowercase();
     let rows: Vec<El> = s
-        .community_registry
+        .community.registry
         .iter()
         .filter(|entry| {
-            let type_match = match s.community_filter {
+            let type_match = match s.community.filter {
                 1 => entry.theme_type == "dark",
                 2 => entry.theme_type == "light",
                 3 => s
-                    .community_installed
+                    .community.installed
                     .iter()
                     .any(|(installed_id, _, _)| *installed_id == entry.id),
                 _ => true,
@@ -347,7 +347,7 @@ fn community_themes_section(s: &State) -> El {
         .map(|entry| {
             let id = entry.id.clone();
             let installed = s
-                .community_installed
+                .community.installed
                 .iter()
                 .any(|(installed_id, _, _)| *installed_id == id);
             let active = active_theme == id;
@@ -475,7 +475,7 @@ fn community_themes_section(s: &State) -> El {
             .key("community-registry-empty")
             .w_full()
             .child(
-                text(if s.community_registry_status == "ready" {
+                text(if s.community.registry_status == "ready" {
                     "Registry loaded but empty"
                 } else {
                     "Browse the registry to list installable themes"
@@ -546,7 +546,7 @@ fn community_themes_section(s: &State) -> El {
                 .gap(6.0)
                 .center_y()
                 .child(
-                    text_input(&s.community_search, type_::BODY)
+                    text_input(&s.community.search, type_::BODY)
                         .key("community-search")
                         .label("Search community themes")
                         .placeholder("Search themes", MC.faint)
@@ -556,12 +556,12 @@ fn community_themes_section(s: &State) -> El {
                         .w(150.0)
                         .px(6.0)
                         .fill(MC.editor)
-                        .on_edit(|s: &mut State| &mut s.community_search),
+                        .on_edit(|s: &mut State| &mut s.community.search),
                 )
                 .child({
                     let mut chips = row().gap(5.0).center_y();
                     for (index, label) in ["All", "Dark", "Light", "Installed"].iter().enumerate() {
-                        let on = s.community_filter == index;
+                        let on = s.community.filter == index;
                         chips = chips.child(
                             row()
                                 .key(format!("community-filter-{}", label.to_lowercase()))
@@ -575,7 +575,7 @@ fn community_themes_section(s: &State) -> El {
                                 .fill(if on { MC.accent.alpha(0.25) } else { MC.hover })
                                 .hover(MC.selected)
                                 .on_press(move |s: &mut State, _: &mut Tx| {
-                                    s.community_filter = index;
+                                    s.community.filter = index;
                                 })
                                 .child(text(*label).font(type_::LABEL).color(if on {
                                     MC.accent
@@ -859,7 +859,7 @@ fn theme_slot_row(s: &State, light: bool) -> El {
     let current_label = if current.is_empty() {
         "Built-in".to_string()
     } else {
-        s.community_installed
+        s.community.installed
             .iter()
             .find(|(id, _, _)| *id == current)
             .map(|(_, name, _)| name.clone())
@@ -867,7 +867,7 @@ fn theme_slot_row(s: &State, light: bool) -> El {
     };
     let options: Vec<(String, String)> = std::iter::once(("".to_string(), "Built-in".to_string()))
         .chain(
-            s.community_installed
+            s.community.installed
                 .iter()
                 .filter(|(_, _, theme_type)| theme_type == wanted_type)
                 .map(|(id, name, _)| (id.clone(), name.clone())),
@@ -2015,14 +2015,14 @@ pub(crate) fn settings_space(s: &State) -> El {
                 .into()
         }
         9 => {
-            let status_text = if s.semantic_status.starts_with("error") {
-                s.semantic_status.clone()
+            let status_text = if s.semantic.status.starts_with("error") {
+                s.semantic.status.clone()
             } else {
-                match s.semantic_status.as_str() {
+                match s.semantic.status.as_str() {
                     "off" => "Disabled".to_string(),
                     "loading" => "Downloading or loading the embedding model…".to_string(),
-                    "indexing" => format!("Indexing vault… {}/{}", s.semantic_progress_done, s.semantic_progress_total.max(1)),
-                    "ready" => format!("Ready — {} entries indexed", s.semantic_indexed),
+                    "indexing" => format!("Indexing vault… {}/{}", s.semantic.progress_done, s.semantic.progress_total.max(1)),
+                    "ready" => format!("Ready — {} entries indexed", s.semantic.indexed),
                     other => other.to_string(),
                 }
             };
@@ -2092,7 +2092,7 @@ pub(crate) fn settings_space(s: &State) -> El {
             .into()
         }
         10 => {
-            let provider_label = scripta_core::ai_provider_label(&s.ai_provider_edit);
+            let provider_label = scripta_core::ai_provider_label(&s.ai.provider_edit);
             let provider_items: &[(&str, &str)] = scripta_core::AI_PROVIDERS;
             col()
                 .key("settings-ai")
@@ -2115,7 +2115,7 @@ pub(crate) fn settings_space(s: &State) -> El {
                         .gap(4.0)
                         .child(text("Base URL").font(type_::LABEL).color(MC.text))
                         .child(
-                            text_input(&s.ai_base_url_edit, type_::BODY.mono())
+                            text_input(&s.ai.base_url_edit, type_::BODY.mono())
                                 .key("settings-ai-url")
                                 .label("AI provider base URL")
                                 .single_line()
@@ -2128,7 +2128,7 @@ pub(crate) fn settings_space(s: &State) -> El {
                                 .color(MC.text)
                                 .on_edit(|s: &mut State| {
                                     s.ai_persist_edits();
-                                    &mut s.ai_base_url_edit
+                                    &mut s.ai.base_url_edit
                                 }),
                         ),
                 )
@@ -2143,7 +2143,7 @@ pub(crate) fn settings_space(s: &State) -> El {
                                 .w_full()
                                 .gap(6.0)
                                 .child(
-                                    text_input(&s.ai_model_edit, type_::BODY.mono())
+                                    text_input(&s.ai.model_edit, type_::BODY.mono())
                                         .key("settings-ai-model")
                                         .label("AI model name")
                                         .single_line()
@@ -2156,7 +2156,7 @@ pub(crate) fn settings_space(s: &State) -> El {
                                         .color(MC.text)
                                         .on_edit(|s: &mut State| {
                                             s.ai_persist_edits();
-                                            &mut s.ai_model_edit
+                                            &mut s.ai.model_edit
                                         }),
                                 )
                                 .child(
@@ -2181,7 +2181,7 @@ pub(crate) fn settings_space(s: &State) -> El {
                         .key("settings-ai-models-list")
                         .w_full()
                         .gap(2.0)
-                        .children(s.ai_models.iter().take(12).map(|model| {
+                        .children(s.ai.models.iter().take(12).map(|model| {
                             let model = model.clone();
                             let model_label = model.clone();
                             row()
@@ -2196,7 +2196,7 @@ pub(crate) fn settings_space(s: &State) -> El {
                                 .radius(3.0)
                                 .hover(MC.hover)
                                 .on_press(move |s: &mut State, _: &mut Tx| {
-                                    s.ai_model_edit = TextEdit::new(&model);
+                                    s.ai.model_edit = TextEdit::new(&model);
                                     s.ai_persist_edits();
                                 })
                                 .child(text(model_label).font(type_::LABEL.mono()).color(MC.text))
@@ -2210,7 +2210,7 @@ pub(crate) fn settings_space(s: &State) -> El {
                         .gap(4.0)
                         .child(text("API key (empty for local providers)").font(type_::LABEL).color(MC.text))
                         .child(
-                            secret_input(&s.ai_api_key_edit, type_::BODY.mono())
+                            secret_input(&s.ai.api_key_edit, type_::BODY.mono())
                                 .key("settings-ai-key")
                                 .label("AI provider API key")
                                 .placeholder("stored key", MC.faint)
@@ -2223,7 +2223,7 @@ pub(crate) fn settings_space(s: &State) -> El {
                                 .color(MC.text)
                                 .on_secret_edit(|s: &mut State| {
                                     s.ai_persist_edits();
-                                    &mut s.ai_api_key_edit
+                                    &mut s.ai.api_key_edit
                                 }),
                         ),
                 )
@@ -2234,7 +2234,7 @@ pub(crate) fn settings_space(s: &State) -> El {
                         .gap(4.0)
                         .child(text("User instructions").font(type_::LABEL).color(MC.text))
                         .child(
-                            text_input(&s.ai_instructions_edit, type_::BODY)
+                            text_input(&s.ai.instructions_edit, type_::BODY)
                                 .key("settings-ai-instructions")
                                 .label("AI user instructions")
                                 .w_full()
@@ -2247,12 +2247,12 @@ pub(crate) fn settings_space(s: &State) -> El {
                                 .color(MC.text)
                                 .on_edit(|s: &mut State| {
                                     s.ai_persist_edits();
-                                    &mut s.ai_instructions_edit
+                                    &mut s.ai.instructions_edit
                                 }),
                         ),
                 )
                 .child(
-                    text(if s.ai_status.is_empty() { " " } else { s.ai_status.as_str() })
+                    text(if s.ai.status.is_empty() { " " } else { s.ai.status.as_str() })
                         .font(type_::LABEL)
                         .color(MC.faint),
                 )
@@ -2385,20 +2385,20 @@ pub(crate) fn settings_space(s: &State) -> El {
                                         .center_y()
                                         .radius(4.0)
                                         .fill(MC.editor)
-                                        .border(1.0, if s.picker_shortcut_recording { MC.accent } else { MC.border })
+                                        .border(1.0, if s.picker.shortcut_recording { MC.accent } else { MC.border })
                                         .hover(MC.hover)
                                         .on_press(|s: &mut State, _: &mut Tx| {
-                                            s.picker_shortcut_recording = !s.picker_shortcut_recording;
-                                            s.picker_shortcut_invalid = false;
+                                            s.picker.shortcut_recording = !s.picker.shortcut_recording;
+                                            s.picker.shortcut_invalid = false;
                                         })
                                         .child(
-                                            text(if s.picker_shortcut_recording {
+                                            text(if s.picker.shortcut_recording {
                                                 "Type shortcut…".to_string()
                                             } else {
                                                 s.preferences.preferences().global_picker_shortcut.clone()
                                             })
                                                 .font(type_::BODY.mono())
-                                                .color(if s.picker_shortcut_recording { MC.accent } else { MC.text }),
+                                                .color(if s.picker.shortcut_recording { MC.accent } else { MC.text }),
                                         ),
                                 )
                                 .child(
@@ -2413,8 +2413,8 @@ pub(crate) fn settings_space(s: &State) -> El {
                                         .radius(4.0)
                                         .hover(MC.hover)
                                         .on_press(|s: &mut State, _: &mut Tx| {
-                                            s.picker_shortcut_recording = false;
-                                            s.picker_shortcut_invalid = false;
+                                            s.picker.shortcut_recording = false;
+                                            s.picker.shortcut_invalid = false;
                                             s.update_preferences(|preferences| {
                                                 preferences.global_picker_shortcut = scripta_core::DEFAULT_GLOBAL_PICKER_SHORTCUT.to_string();
                                             });
@@ -2422,7 +2422,7 @@ pub(crate) fn settings_space(s: &State) -> El {
                                         .child(text("Reset").font(type_::LABEL).color(MC.faint)),
                                 ),
                         )
-                        .child(if s.picker_shortcut_invalid {
+                        .child(if s.picker.shortcut_invalid {
                             text("Invalid shortcut: use a modifier plus a key").font(type_::LABEL).color(MC.danger)
                         } else {
                             text("").font(type_::LABEL)
@@ -2483,7 +2483,7 @@ pub(crate) fn settings_space(s: &State) -> El {
             .child(text("A native Rust + Rune rewrite of massCode.").font(type_::BODY).color(MC.text))
             .child(text(format!("Version {}", env!("CARGO_PKG_VERSION"))).font(type_::LABEL).color(MC.faint))
             .child(text("Vault format: massCode Markdown Vault").font(type_::LABEL).color(MC.faint))
-            .child(match &s.update_result {
+            .child(match &s.updates.result {
                 Some(UpdateCheckResult::Available { version, .. }) => {
                     text(format!("Update available: v{version}")).font(type_::LABEL).color(MC.success)
                 }
@@ -2508,7 +2508,7 @@ pub(crate) fn settings_space(s: &State) -> El {
                     .fill(MC.list)
                     .hover(MC.hover)
                     .on_press(|s: &mut State, _: &mut Tx| start_update_check(s, true))
-                    .child(text(if s.update_receiver.is_some() { "Checking…" } else { "Check for Updates" }).font(type_::LABEL).color(MC.text)),
+                    .child(text(if s.updates.receiver.is_some() { "Checking…" } else { "Check for Updates" }).font(type_::LABEL).color(MC.text)),
             )
             .child(text("Links").font(type_::SECTION).color(MC.faint))
             .child({
@@ -2610,7 +2610,7 @@ pub(crate) fn settings_space(s: &State) -> El {
                     .fill(MC.list)
                     .hover(MC.hover)
                     .on_press(|s: &mut State, _: &mut Tx| {
-                        if let Some(UpdateCheckResult::Available { url, .. }) = &s.update_result {
+                        if let Some(UpdateCheckResult::Available { url, .. }) = &s.updates.result {
                             open_external(url);
                         } else {
                             open_external("https://github.com/definitelynotguru/scripta/releases");
@@ -2619,8 +2619,8 @@ pub(crate) fn settings_space(s: &State) -> El {
                     .child(text("View Releases").font(type_::LABEL).color(MC.text)),
             )
             .child({
-                let downloadable = matches!(&s.update_result, Some(UpdateCheckResult::Available { download_url: Some(_), .. }));
-                let status = s.update_download_status.clone();
+                let downloadable = matches!(&s.updates.result, Some(UpdateCheckResult::Available { download_url: Some(_), .. }));
+                let status = s.updates.download_status.clone();
                 row()
                     .key("settings-about-update-download")
                     .role("button")
@@ -2633,7 +2633,7 @@ pub(crate) fn settings_space(s: &State) -> El {
                     .fill(if downloadable { MC.list } else { MC.editor })
                     .hover(if downloadable { MC.hover } else { MC.editor })
                     .on_press(|s: &mut State, _: &mut Tx| {
-                        let url = match &s.update_result {
+                        let url = match &s.updates.result {
                             Some(UpdateCheckResult::Available { download_url: Some(url), .. }) => Some(url.clone()),
                             _ => None,
                         };

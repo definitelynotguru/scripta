@@ -234,9 +234,9 @@ fn editor_footer(s: &State, snippet: &Snippet) -> El {
 }
 
 fn content_search_panel(s: &State) -> El {
-    let count = s.content_search_matches.len();
-    let current = s.content_search_index.map_or(0, |index| index + 1);
-    let input = text_input(&s.content_search_query, type_::BODY)
+    let count = s.search.matches.len();
+    let current = s.search.index.map_or(0, |index| index + 1);
+    let input = text_input(&s.search.query, type_::BODY)
         .key("content-search-input")
         .label("Search in snippet")
         .placeholder("Search in snippet...", MC.faint)
@@ -246,7 +246,7 @@ fn content_search_panel(s: &State) -> El {
         .w_full()
         .h(28.0)
         .px(4.0)
-        .on_edit(|s: &mut State| &mut s.content_search_query)
+        .on_edit(|s: &mut State| &mut s.search.query)
         .on_input_change(|s: &mut State, _: &mut Tx| {
             s.refresh_content_search(true);
         })
@@ -258,17 +258,17 @@ fn content_search_panel(s: &State) -> El {
             }
             Key::Enter => {
                 let direction = if ev.mods.shift { -1 } else { 1 };
-                let current = s.content_search_index.unwrap_or(0) as isize;
+                let current = s.search.index.unwrap_or(0) as isize;
                 s.select_content_search_match(current + direction);
                 true
             }
             Key::Down => {
-                let current = s.content_search_index.unwrap_or(0) as isize;
+                let current = s.search.index.unwrap_or(0) as isize;
                 s.select_content_search_match(current + 1);
                 true
             }
             Key::Up => {
-                let current = s.content_search_index.unwrap_or(0) as isize;
+                let current = s.search.index.unwrap_or(0) as isize;
                 s.select_content_search_match(current - 1);
                 true
             }
@@ -298,7 +298,7 @@ fn content_search_panel(s: &State) -> El {
             &icons::CHEVRON_UP,
             "Previous match",
             |s: &mut State, _: &mut Tx| {
-                let current = s.content_search_index.unwrap_or(0) as isize;
+                let current = s.search.index.unwrap_or(0) as isize;
                 s.select_content_search_match(current - 1);
             },
         ))
@@ -307,7 +307,7 @@ fn content_search_panel(s: &State) -> El {
             &icons::CHEVRON_DOWN,
             "Next match",
             |s: &mut State, _: &mut Tx| {
-                let current = s.content_search_index.unwrap_or(0) as isize;
+                let current = s.search.index.unwrap_or(0) as isize;
                 s.select_content_search_match(current + 1);
             },
         ))
@@ -814,14 +814,14 @@ pub(crate) fn detail(s: &State) -> El {
         .or_else(|| snippet.fragments.first())
         .map_or("text", |fragment| fragment.language.as_str());
     let spans = syntax_spans(&s.editor.text, language);
-    let mut search_highlights = if s.content_search_open {
-        s.content_search_matches
+    let mut search_highlights = if s.search.open {
+        s.search.matches
             .iter()
             .enumerate()
             .map(|(index, (start, end))| {
                 let highlight =
                     TextHighlight::new(*start..*end, rgb(255, 236, 61)).color(rgb(0, 0, 0));
-                if Some(index) == s.content_search_index {
+                if Some(index) == s.search.index {
                     highlight.ring(MC.text_strong, 1.0)
                 } else {
                     highlight
@@ -942,7 +942,7 @@ pub(crate) fn detail(s: &State) -> El {
         s.dirty_deadline = Some(deadline);
         tx.wake_at(deadline);
         s.status = "Unsaved changes".into();
-        if s.content_search_open {
+        if s.search.open {
             s.refresh_content_search(false);
         }
     })
@@ -967,7 +967,7 @@ pub(crate) fn detail(s: &State) -> El {
         .h_full()
         .fill(MC.editor)
         .child(editor_header(s, &snippet));
-    if s.content_search_open {
+    if s.search.open {
         detail = detail.child(content_search_panel(s));
     }
     if s.code_image_open {
