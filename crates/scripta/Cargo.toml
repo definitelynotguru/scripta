@@ -7,11 +7,11 @@ license.workspace = true
 [dependencies]
 mimalloc = "0.1"
 scripta-core = { path = "../scripta-core" }
-rune = { git = "https://github.com/anomalyco/rune", rev = "9dedebacefad9af1f7e57e785f51ef8d9f80c915", features = ["tooling", "woff2", "segmenter-dictionaries"] }
-rune-highlights = { git = "https://github.com/anomalyco/rune", rev = "9dedebacefad9af1f7e57e785f51ef8d9f80c915" }
-rune-psychoscript = { features = ["serde"], git = "https://github.com/anomalyco/rune", rev = "9dedebacefad9af1f7e57e785f51ef8d9f80c915" }
-rune-mermaid = { git = "https://github.com/anomalyco/rune", rev = "9dedebacefad9af1f7e57e785f51ef8d9f80c915" }
-rune-kit = { features = ["mermaid"], git = "https://github.com/anomalyco/rune", rev = "9dedebacefad9af1f7e57e785f51ef8d9f80c915" }
+rune = { git = "https://github.com/anomalyco/rune", rev = "e2d54f095d6092765fa4b9c1f06f1d20ca599301", features = ["tooling", "woff2", "segmenter-dictionaries"] }
+rune-highlights = { git = "https://github.com/anomalyco/rune", rev = "e2d54f095d6092765fa4b9c1f06f1d20ca599301" }
+rune-psychoscript = { features = ["serde"], git = "https://github.com/anomalyco/rune", rev = "e2d54f095d6092765fa4b9c1f06f1d20ca599301" }
+rune-mermaid = { git = "https://github.com/anomalyco/rune", rev = "e2d54f095d6092765fa4b9c1f06f1d20ca599301" }
+rune-kit = { features = ["mermaid"], git = "https://github.com/anomalyco/rune", rev = "e2d54f095d6092765fa4b9c1f06f1d20ca599301" }
 chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
 serde = { version = "1", features = ["derive"] }
 serde_yaml = "0.9"
