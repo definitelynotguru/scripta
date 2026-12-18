@@ -2637,15 +2637,20 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
                     .iter()
                     .take(50)
                     .map(|candidate| {
-                        rune_kit::PopupItem::new(
+                        let item = rune_kit::PopupItem::new(
                             format!("gc-{}", candidate.name),
                             candidate.name.clone(),
-                        )
+                        );
+                        if candidate.type_display.is_empty() {
+                            item
+                        } else {
+                            item.description(candidate.type_display.clone())
+                        }
                     })
                     .collect();
                 let mut list = PopupList::<State>::new("graphql-completion", "http-graphql-query-editor")
                     .open(true)
-                    .width(260.0)
+                    .width(320.0)
                     .max_height(240.0)
                     .active(Some(session.selected.min(items.len().saturating_sub(1))))
                     .items(items)
