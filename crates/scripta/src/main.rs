@@ -1521,6 +1521,11 @@ impl State {
             inspector_width: 300.0,
             },
             http: HttpUiState {
+                auth_aws_access_key_edit: TextEdit::new(""),
+                auth_aws_secret_key_edit: TextEdit::new(""),
+                auth_aws_region_edit: TextEdit::new(""),
+                auth_aws_service_edit: TextEdit::new(""),
+                auth_aws_session_token_edit: TextEdit::new(""),
             snap: Arc::new(scripta_core::HttpSnapshot {
                 folders: Vec::new(),
                 requests: Vec::new(),

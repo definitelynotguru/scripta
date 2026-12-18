@@ -1369,6 +1369,45 @@ fn http_auth_editor_panel(s: &State) -> El {
                         ),
                 );
         }
+        "awssigv4" => {
+            let fields: [(&str, &str, &rune::TextEdit, &str); 5] = [
+                ("Access Key ID", "http-auth-aws-access-key", &s.http.auth_aws_access_key_edit, "AKIA... or {{AWS_ACCESS_KEY_ID}}"),
+                ("Secret Access Key", "http-auth-aws-secret-key", &s.http.auth_aws_secret_key_edit, "Enter secret key or {{AWS_SECRET_ACCESS_KEY}}"),
+                ("AWS Region", "http-auth-aws-region", &s.http.auth_aws_region_edit, "us-east-1"),
+                ("Service Name", "http-auth-aws-service", &s.http.auth_aws_service_edit, "s3, execute-api, sts"),
+                ("Session Token", "http-auth-aws-session-token", &s.http.auth_aws_session_token_edit, "Optional STS token or {{AWS_SESSION_TOKEN}}"),
+            ];
+            for (label, key, edit, placeholder) in fields {
+                panel = panel.child(
+                    row()
+                        .key(format!("{key}-row"))
+                        .h(32.0)
+                        .center_y()
+                        .gap(7.0)
+                        .child(text(label).font(type_::LABEL).color(MC.faint).w(110.0))
+                        .child(
+                            text_input(edit, type_::BODY.mono())
+                                .key(key)
+                                .label(label)
+                                .placeholder(placeholder, MC.faint)
+                                .single_line()
+                                .color(MC.text)
+                                .grow(1.0)
+                                .h(28.0)
+                                .px(5.0)
+                                .fill(MC.hover.alpha(0.35))
+                                .on_edit(move |s: &mut State| match key {
+                                    "http-auth-aws-access-key" => &mut s.http.auth_aws_access_key_edit,
+                                    "http-auth-aws-secret-key" => &mut s.http.auth_aws_secret_key_edit,
+                                    "http-auth-aws-region" => &mut s.http.auth_aws_region_edit,
+                                    "http-auth-aws-service" => &mut s.http.auth_aws_service_edit,
+                                    _ => &mut s.http.auth_aws_session_token_edit,
+                                })
+                                .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx)),
+                        ),
+                );
+            }
+        }
         "apikey" => {
             panel = panel
                 .child(

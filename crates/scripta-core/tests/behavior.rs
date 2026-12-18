@@ -7623,3 +7623,58 @@ fn move_vault_never_silently_loses_concurrent_source_writes() {
         }
     }
 }
+
+#[test]
+fn http_aws_sigv4_signs_executed_requests() {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut buffer = [0_u8; 8192];
+        let read = stream.read(&mut buffer).unwrap();
+        let request = String::from_utf8_lossy(&buffer[..read]).to_string();
+        stream
+            .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}")
+            .unwrap();
+        request
+    });
+
+    let temp = tempfile::tempdir().unwrap();
+    let mut http = scripta_core::HttpVault::open(temp.path()).unwrap();
+    let request = http.create_request("Signed call", None).unwrap();
+    http.update_request(
+        request,
+        scripta_core::HttpRequestPatch {
+            url: Some(format!("http://127.0.0.1:{port}/items")),
+            auth: Some(scripta_core::HttpAuth {
+                kind: "awssigv4".into(),
+                aws_sig_v4: Some(scripta_core::HttpAwsSigV4Auth {
+                    access_key_id: "AKIDEXAMPLE".into(),
+                    secret_access_key: "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY".into(),
+                    region: "us-east-1".into(),
+                    service: "execute-api".into(),
+                    session_token: None,
+                }),
+                ..scripta_core::HttpAuth::default()
+            }),
+            ..scripta_core::HttpRequestPatch::default()
+        },
+    )
+    .unwrap();
+    let response = http.execute_request(request).unwrap();
+    assert_eq!(response.status, Some(200));
+    let captured = server.join().unwrap();
+    let lower = captured.to_lowercase();
+    assert!(
+        lower.contains("authorization: aws4-hmac-sha256 credential=akidexample/"),
+        "missing aws authorization header: {captured}"
+    );
+    assert!(lower.contains("us-east-1/execute-api/aws4_request"), "credential scope wrong: {captured}");
+    assert!(lower.contains("signedheaders="), "missing signed headers: {captured}");
+    assert!(lower.contains("signature="), "missing signature: {captured}");
+    assert!(lower.contains("x-amz-date: "), "missing x-amz-date: {captured}");
+    assert!(lower.contains("x-amz-content-sha256: "), "missing content hash: {captured}");
+}

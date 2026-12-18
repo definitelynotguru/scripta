@@ -74,6 +74,24 @@ pub struct HttpAuth {
     pub username: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub password: Option<String>,
+    #[serde(rename = "awsSigV4", skip_serializing_if = "Option::is_none")]
+    pub aws_sig_v4: Option<HttpAwsSigV4Auth>,
+}
+
+/// upstream massCode v6.5.0 `HttpAwsSigV4Config` — camelCase wire shape is a
+/// massCode vault compatibility surface
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct HttpAwsSigV4Auth {
+    #[serde(rename = "accessKeyId", default)]
+    pub access_key_id: String,
+    #[serde(rename = "secretAccessKey", default)]
+    pub secret_access_key: String,
+    #[serde(default)]
+    pub region: String,
+    #[serde(default)]
+    pub service: String,
+    #[serde(rename = "sessionToken", skip_serializing_if = "Option::is_none")]
+    pub session_token: Option<String>,
 }
 
 impl Default for HttpAuth {
@@ -86,6 +104,7 @@ impl Default for HttpAuth {
             token: None,
             username: None,
             password: None,
+            aws_sig_v4: None,
         }
     }
 }
@@ -844,6 +863,34 @@ fn execute_http_request_inner(
     let mut body = initial_body;
     let mut send_body = request.body_type != "none";
     let mut headers = initial_headers;
+    // upstream v6.5.0: aws sigv4 signs the fully-built request once, before the
+    // redirect loop, with the auth config itself variable-interpolated
+    if request.auth.kind == "awssigv4"
+        && let Some(config) = &request.auth.aws_sig_v4
+    {
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(0);
+        let interpolated = crate::aws_sigv4::AwsSigV4Config {
+            access_key_id: interpolate(&config.access_key_id, variables),
+            secret_access_key: interpolate(&config.secret_access_key, variables),
+            region: interpolate(&config.region, variables),
+            service: interpolate(&config.service, variables),
+            session_token: config.session_token.as_ref().map(|t| interpolate(t, variables)),
+        };
+        if let Ok(signed) = crate::aws_sigv4::sign_aws_sigv4(
+            &method,
+            &target,
+            &headers,
+            &body,
+            &interpolated,
+            now_ms,
+            true,
+        ) {
+            headers = signed;
+        }
+    }
     let mut redirects = 0_u32;
     let final_response_url;
 

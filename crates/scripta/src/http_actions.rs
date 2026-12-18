@@ -265,6 +265,12 @@ impl State {
             self.http.auth_value_edit
                 .replace_text(request.auth.value.unwrap_or_default());
             self.http.auth_location_query = request.auth.location.as_deref() == Some("query");
+            let aws = request.auth.aws_sig_v4.clone().unwrap_or_default();
+            self.http.auth_aws_access_key_edit.replace_text(aws.access_key_id);
+            self.http.auth_aws_secret_key_edit.replace_text(aws.secret_access_key);
+            self.http.auth_aws_region_edit.replace_text(aws.region);
+            self.http.auth_aws_service_edit.replace_text(aws.service);
+            self.http.auth_aws_session_token_edit.replace_text(aws.session_token.unwrap_or_default());
             let (pre_script, post_script) =
                 scripta_core::read_http_runtime_scripts(request.runtime.as_ref());
             self.http.pre_script_edit.replace_text(pre_script);
@@ -1614,6 +1620,14 @@ impl State {
                     "header".into()
                 }
             }),
+            aws_sig_v4: (self.http.auth_kind == "awssigv4").then(|| scripta_core::HttpAwsSigV4Auth {
+                access_key_id: self.http.auth_aws_access_key_edit.text.clone(),
+                secret_access_key: self.http.auth_aws_secret_key_edit.text.clone(),
+                region: self.http.auth_aws_region_edit.text.clone(),
+                service: self.http.auth_aws_service_edit.text.clone(),
+                session_token: (!self.http.auth_aws_session_token_edit.text.is_empty())
+                    .then(|| self.http.auth_aws_session_token_edit.text.clone()),
+            }),
         };
         mapping.insert(
             serde_yaml::Value::String("auth".into()),
@@ -1706,7 +1720,7 @@ impl State {
     }
 
     pub(crate) fn cycle_http_auth_kind(&mut self, tx: &mut Tx) {
-        const KINDS: [&str; 5] = ["inherit", "none", "bearer", "basic", "apikey"];
+        const KINDS: [&str; 6] = ["inherit", "none", "bearer", "basic", "apikey", "awssigv4"];
         let index = KINDS
             .iter()
             .position(|kind| *kind == self.http.auth_kind)
@@ -2979,6 +2993,14 @@ impl State {
         let patch_url = self.http.url_edit.text.trim().to_string();
         let patch_form = self.collect_http_form_entries();
         let patch_auth_kind = self.http.auth_kind.clone();
+        let patch_auth_aws = (self.http.auth_kind == "awssigv4").then(|| scripta_core::HttpAwsSigV4Auth {
+            access_key_id: self.http.auth_aws_access_key_edit.text.clone(),
+            secret_access_key: self.http.auth_aws_secret_key_edit.text.clone(),
+            region: self.http.auth_aws_region_edit.text.clone(),
+            service: self.http.auth_aws_service_edit.text.clone(),
+            session_token: (!self.http.auth_aws_session_token_edit.text.is_empty())
+                .then(|| self.http.auth_aws_session_token_edit.text.clone()),
+        });
         let patch_auth_token = (!self.http.auth_token_edit.text.is_empty())
             .then(|| self.http.auth_token_edit.text.clone());
         let patch_auth_username = (!self.http.auth_username_edit.text.is_empty())
@@ -3011,6 +3033,7 @@ impl State {
                 key: patch_auth_key,
                 value: patch_auth_value,
                 location: patch_auth_location,
+                aws_sig_v4: patch_auth_aws,
             }),
             body_type: Some(body_type.clone()),
             body: Some(

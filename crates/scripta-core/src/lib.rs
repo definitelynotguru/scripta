@@ -32,6 +32,7 @@ mod http_import;
 mod http_ws;
 mod i18n;
 mod internal_links;
+pub mod aws_sigv4;
 pub mod devtools_extra;
 pub mod json_canon;
 pub mod json_diff;
@@ -92,7 +93,7 @@ pub use global_picker::{
     record_snippet_usage, save_usage, usage_rank_score,
 };
 pub use http::{
-    HttpAuth, HttpCollectionConfig, HttpCollectionResolution, HttpCollectionScope,
+    HttpAuth, HttpAwsSigV4Auth, HttpCollectionConfig, HttpCollectionResolution, HttpCollectionScope,
     HttpCookieFields, HttpCookieRecord, HttpEnvironment, HttpFolder, HttpFolderPatch,
     HttpFormDataEntry, HttpHistoryRecord, HttpHistoryRequestSnapshot, HttpHistorySnapshot,
     HttpKeyValue, HttpRequest, HttpRequestPatch, HttpRequestQuery, HttpResponseSnapshot,
