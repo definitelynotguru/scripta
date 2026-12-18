@@ -1043,3 +1043,5 @@ pub(crate) fn code_image_view(s: &State, snippet: &Snippet) -> El {
                 .child(row().w_full().py(28.0).center().child(background)),
         )
 }
+
+use crate::notes_detail_ui::mindmap_svg_to_png;
