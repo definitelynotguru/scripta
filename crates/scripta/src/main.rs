@@ -13,6 +13,7 @@ use detached_console::{
 };
 mod http_execution;
 use http_execution::{execute_http_job, http_runner_result_failed, http_script_runs_succeeded, mcp_execute_http_scripted, HttpExecutionInput, HttpJobResult, HttpRunnerResult};
+mod cli;
 mod http_scripts;
 mod icons;
 mod languages;
@@ -2836,6 +2837,10 @@ fn main() {
     // `--mcp-stdio` serves MCP on stdio in-process — no HTTP hop, no port
     // configuration, no bridge process.
     let args: Vec<String> = std::env::args().collect();
+    // upstream v6.5.0 @masscode/cli: `scripta http run <collection> --vault …`
+    if args.len() >= 3 && args[1] == "http" && args[2] == "run" {
+        std::process::exit(cli::run_http_cli(&args[3..]));
+    }
     if let Some(position) = args.iter().position(|arg| arg == "--mcp-stdio") {
         let root = args
             .get(position + 1)
