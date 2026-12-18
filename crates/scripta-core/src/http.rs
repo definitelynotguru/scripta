@@ -76,6 +76,8 @@ pub struct HttpAuth {
     pub password: Option<String>,
     #[serde(rename = "awsSigV4", skip_serializing_if = "Option::is_none")]
     pub aws_sig_v4: Option<HttpAwsSigV4Auth>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub oauth2: Option<crate::oauth2::HttpOAuth2Auth>,
 }
 
 /// upstream massCode v6.5.0 `HttpAwsSigV4Config` — camelCase wire shape is a
@@ -105,6 +107,7 @@ impl Default for HttpAuth {
             username: None,
             password: None,
             aws_sig_v4: None,
+            oauth2: None,
         }
     }
 }
@@ -785,11 +788,27 @@ fn execute_http_request_inner(
         }
     }
     match request.auth.kind.as_str() {
-        "bearer" => {
+        "bearer" | "oauth2" => {
+            // oauth2 reaches the wire exactly like upstream's applyAuth: the
+            // token resolved before execution, prefix from the oauth2 config
             if let Some(token) = &request.auth.token {
+                let prefix = if request.auth.kind == "oauth2" {
+                    request
+                        .auth
+                        .oauth2
+                        .as_ref()
+                        .map(|config| {
+                            let interpolated =
+                                crate::oauth2::interpolate_oauth2_config(config, variables);
+                            crate::oauth2::oauth2_header_prefix(&interpolated)
+                        })
+                        .unwrap_or_else(|| crate::oauth2::DEFAULT_OAUTH2_HEADER_PREFIX.to_string())
+                } else {
+                    "Bearer".to_string()
+                };
                 initial_headers.push((
                     "authorization".into(),
-                    format!("Bearer {}", interpolate(token, variables)),
+                    format!("{} {}", prefix, interpolate(token, variables)),
                 ));
             }
         }
@@ -1793,6 +1812,7 @@ pub struct HttpVault {
     legacy_history: Option<serde_yaml::Value>,
     history_limit: u32,
     session_variables: BTreeMap<String, String>,
+    oauth2_tokens: BTreeMap<String, crate::oauth2::OAuth2TokenRecord>,
     session_environment_id: Option<Id>,
 }
 
@@ -1857,6 +1877,7 @@ impl HttpVault {
             legacy_history: None,
             history_limit: HTTP_HISTORY_DEFAULT_LIMIT,
             session_variables: BTreeMap::new(),
+            oauth2_tokens: BTreeMap::new(),
             session_environment_id: None,
         };
         vault.reload()?;
@@ -2760,7 +2781,15 @@ impl HttpVault {
         if let Some(runtime) = runtime_override {
             request.runtime = Some(runtime);
         }
-        let variables = self.active_environment_variables();
+        let mut variables = self.active_environment_variables();
+        if request.auth.kind == "oauth2" {
+            match self.resolve_oauth2_token(&request, &mut variables) {
+                Ok(token) => request.auth.token = Some(token),
+                Err(error) => {
+                    return Err(CoreError::InvalidInput(Box::leak(error.into_boxed_str())));
+                }
+            }
+        }
         let cookie_scope = self.root.to_string_lossy().into_owned();
         let cookies_enabled = http_cookies_enabled(&cookie_scope, &request.id.to_string());
         let (response, final_url, duration_ms) = execute_http_request_with_cookie_control(
@@ -2782,23 +2811,121 @@ impl HttpVault {
         }
     }
 
+
+    /// upstream massCode v6.5.0 `resolveOAuth2TokenForExecution`: reuse a
+    /// session-cached token while valid, refresh when possible, otherwise
+    /// fetch client_credentials, then commit the token into the session so
+    /// `{{oauth2_access_token}}` interpolates everywhere downstream.
+    fn resolve_oauth2_token(
+        &mut self,
+        request: &HttpRequest,
+        variables: &mut BTreeMap<String, String>,
+    ) -> std::result::Result<String, String> {
+        use crate::oauth2::{
+            fetch_client_credentials, interpolate_oauth2_config, is_token_expired,
+            normalize_oauth2_token_variable, refresh_with_token,
+        };
+        let raw_config = request
+            .auth
+            .oauth2
+            .clone()
+            .ok_or_else(|| "HTTP_OAUTH2_CONFIG_MISSING".to_string())?;
+        let config = interpolate_oauth2_config(&raw_config, variables);
+        let token_variable = normalize_oauth2_token_variable(config.token_variable.as_deref());
+        let environment_key = self
+            .session_environment_id
+            .map(|id| id.to_string())
+            .unwrap_or_else(|| "null".into());
+        let metadata_key = format!("{environment_key}\0{token_variable}");
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or_default();
+
+        let record = self.oauth2_tokens.get(&metadata_key).cloned();
+        if let Some(existing) = variables.get(&token_variable) {
+            if !is_token_expired(record.as_ref().and_then(|r| r.expires_at), now_ms) {
+                return Ok(existing.clone());
+            }
+        }
+
+        let mut secrets: Vec<String> = Vec::new();
+        if let Some(secret) = &config.client_secret {
+            if !secret.is_empty() {
+                secrets.push(secret.clone());
+            }
+        }
+
+        let mut token_data = None;
+        if let Some(refresh) = record.as_ref().and_then(|r| r.refresh_token.clone()) {
+            match refresh_with_token(&config, &refresh, &secrets) {
+                Ok(data) => token_data = Some(data),
+                // upstream: refresh failure falls through to a fresh
+                // client_credentials fetch for that grant type only
+                Err(error) if config.grant_type != "client_credentials" => return Err(error),
+                Err(_) => {}
+            }
+        }
+        let token_data = match token_data {
+            Some(data) => data,
+            None => {
+                if config.grant_type == "client_credentials" {
+                    fetch_client_credentials(&config, &secrets)?
+                } else {
+                    return Err("HTTP_OAUTH2_TOKEN_REQUIRED".to_string());
+                }
+            }
+        };
+
+        let expires_at = token_data
+            .expires_in
+            .filter(|value| *value >= 0.0)
+            .map(|value| now_ms + (value * 1000.0) as i64);
+        self.oauth2_tokens.insert(
+            metadata_key,
+            crate::oauth2::OAuth2TokenRecord {
+                token_type: token_data
+                    .token_type
+                    .clone()
+                    .unwrap_or_else(|| crate::oauth2::DEFAULT_OAUTH2_HEADER_PREFIX.to_string()),
+                scope: token_data.scope.clone(),
+                expires_at,
+                fetched_at: now_ms,
+                refresh_token: token_data
+                    .refresh_token
+                    .clone()
+                    .or_else(|| record.as_ref().and_then(|r| r.refresh_token.clone())),
+            },
+        );
+        self.commit_session_write_values(
+            [(token_variable.clone(), Some(token_data.access_token.clone()))]
+                .into_iter()
+                .collect(),
+        );
+        variables.insert(token_variable, token_data.access_token.clone());
+        Ok(token_data.access_token)
+    }
+
     /// Variables from the active environment, or an empty map when none is active.
     #[must_use]
     pub fn active_environment_variables(&self) -> BTreeMap<String, String> {
-        self.active_environment_id
+        // upstream merges session variables regardless of whether an
+        // environment is active: the session keyed under a null environment
+        // is still the session. Without this, runtime-extracted values (and
+        // oauth tokens) vanish for vaults that use no environments.
+        let mut variables = self
+            .active_environment_id
             .and_then(|active| {
                 self.environments
                     .iter()
                     .find(|environment| environment.id == active)
             })
-            .map(|environment| {
-                let mut variables = environment.variables.clone();
-                if self.session_environment_id == self.active_environment_id {
-                    variables.extend(self.session_variables.clone());
-                }
-                variables
-            })
-            .unwrap_or_default()
+            .map(|environment| environment.variables.clone())
+            .unwrap_or_default();
+        if self.session_environment_id == self.active_environment_id {
+            variables.extend(self.session_variables.clone());
+        }
+        variables
     }
 
     /// Commit data-only runtime extraction values to the volatile HTTP session.
@@ -2837,6 +2964,7 @@ impl HttpVault {
     /// silently drop values extracted by earlier requests in the session.
     pub fn adopt_runtime_state(&mut self, previous: &Self) {
         self.session_variables = previous.session_variables.clone();
+        self.oauth2_tokens = previous.oauth2_tokens.clone();
         self.session_environment_id = previous.session_environment_id;
         self.history_limit = previous.history_limit;
     }

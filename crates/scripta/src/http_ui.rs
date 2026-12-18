@@ -1408,6 +1408,53 @@ fn http_auth_editor_panel(s: &State) -> El {
                 );
             }
         }
+        "oauth2" => {
+            // upstream massCode v6.5.0 RequestAuthOAuth2 — client_credentials
+            // fields with upstream's exact labels and placeholders
+            let fields: [(&str, &str, &rune::TextEdit, &str); 8] = [
+                ("Access Token URL", "http-auth-oauth-token-url", &s.http.auth_oauth_token_url_edit, "https://auth.example.com/oauth/token"),
+                ("Client ID", "http-auth-oauth-client-id", &s.http.auth_oauth_client_id_edit, "Enter client ID or {{CLIENT_ID}}"),
+                ("Client Secret", "http-auth-oauth-client-secret", &s.http.auth_oauth_client_secret_edit, "Enter client secret or {{CLIENT_SECRET}}"),
+                ("Scope", "http-auth-oauth-scope", &s.http.auth_oauth_scope_edit, "read write"),
+                ("Audience", "http-auth-oauth-audience", &s.http.auth_oauth_audience_edit, "Optional API audience"),
+                ("Client Authentication", "http-auth-oauth-client-auth", &s.http.auth_oauth_client_auth_edit, "body or header"),
+                ("Header Prefix", "http-auth-oauth-header-prefix", &s.http.auth_oauth_header_prefix_edit, "Bearer"),
+                ("Session Variable", "http-auth-oauth-token-variable", &s.http.auth_oauth_token_variable_edit, "oauth2_access_token"),
+            ];
+            for (label, key, edit, placeholder) in fields {
+                panel = panel.child(
+                    row()
+                        .key(format!("{key}-row"))
+                        .h(32.0)
+                        .center_y()
+                        .gap(7.0)
+                        .child(text(label).font(type_::LABEL).color(MC.faint).w(110.0))
+                        .child(
+                            text_input(edit, type_::BODY.mono())
+                                .key(key)
+                                .label(label)
+                                .placeholder(placeholder, MC.faint)
+                                .single_line()
+                                .color(MC.text)
+                                .grow(1.0)
+                                .h(28.0)
+                                .px(5.0)
+                                .fill(MC.hover.alpha(0.35))
+                                .on_edit(move |s: &mut State| match key {
+                                    "http-auth-oauth-token-url" => &mut s.http.auth_oauth_token_url_edit,
+                                    "http-auth-oauth-client-id" => &mut s.http.auth_oauth_client_id_edit,
+                                    "http-auth-oauth-client-secret" => &mut s.http.auth_oauth_client_secret_edit,
+                                    "http-auth-oauth-scope" => &mut s.http.auth_oauth_scope_edit,
+                                    "http-auth-oauth-audience" => &mut s.http.auth_oauth_audience_edit,
+                                    "http-auth-oauth-client-auth" => &mut s.http.auth_oauth_client_auth_edit,
+                                    "http-auth-oauth-header-prefix" => &mut s.http.auth_oauth_header_prefix_edit,
+                                    _ => &mut s.http.auth_oauth_token_variable_edit,
+                                })
+                                .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx)),
+                        ),
+                );
+            }
+        }
         "apikey" => {
             panel = panel
                 .child(

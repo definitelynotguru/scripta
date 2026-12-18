@@ -271,6 +271,15 @@ impl State {
             self.http.auth_aws_region_edit.replace_text(aws.region);
             self.http.auth_aws_service_edit.replace_text(aws.service);
             self.http.auth_aws_session_token_edit.replace_text(aws.session_token.unwrap_or_default());
+            let oauth2 = request.auth.oauth2.clone().unwrap_or_default();
+            self.http.auth_oauth_token_url_edit.replace_text(oauth2.token_url);
+            self.http.auth_oauth_client_id_edit.replace_text(oauth2.client_id.unwrap_or_default());
+            self.http.auth_oauth_client_secret_edit.replace_text(oauth2.client_secret.unwrap_or_default());
+            self.http.auth_oauth_scope_edit.replace_text(oauth2.scope.unwrap_or_default());
+            self.http.auth_oauth_audience_edit.replace_text(oauth2.audience.unwrap_or_default());
+            self.http.auth_oauth_client_auth_edit.replace_text(oauth2.client_auth.unwrap_or_else(|| "body".into()));
+            self.http.auth_oauth_header_prefix_edit.replace_text(oauth2.header_prefix.unwrap_or_default());
+            self.http.auth_oauth_token_variable_edit.replace_text(oauth2.token_variable.unwrap_or_default());
             let (pre_script, post_script) =
                 scripta_core::read_http_runtime_scripts(request.runtime.as_ref());
             self.http.pre_script_edit.replace_text(pre_script);
@@ -1628,6 +1637,25 @@ impl State {
                 session_token: (!self.http.auth_aws_session_token_edit.text.is_empty())
                     .then(|| self.http.auth_aws_session_token_edit.text.clone()),
             }),
+            oauth2: (self.http.auth_kind == "oauth2").then(|| scripta_core::oauth2::HttpOAuth2Auth {
+                grant_type: "client_credentials".into(),
+                token_url: self.http.auth_oauth_token_url_edit.text.clone(),
+                client_id: (!self.http.auth_oauth_client_id_edit.text.is_empty())
+                    .then(|| self.http.auth_oauth_client_id_edit.text.clone()),
+                client_secret: (!self.http.auth_oauth_client_secret_edit.text.is_empty())
+                    .then(|| self.http.auth_oauth_client_secret_edit.text.clone()),
+                scope: (!self.http.auth_oauth_scope_edit.text.is_empty())
+                    .then(|| self.http.auth_oauth_scope_edit.text.clone()),
+                audience: (!self.http.auth_oauth_audience_edit.text.is_empty())
+                    .then(|| self.http.auth_oauth_audience_edit.text.clone()),
+                client_auth: (!self.http.auth_oauth_client_auth_edit.text.is_empty())
+                    .then(|| self.http.auth_oauth_client_auth_edit.text.clone()),
+                header_prefix: (!self.http.auth_oauth_header_prefix_edit.text.is_empty())
+                    .then(|| self.http.auth_oauth_header_prefix_edit.text.clone()),
+                token_variable: (!self.http.auth_oauth_token_variable_edit.text.is_empty())
+                    .then(|| self.http.auth_oauth_token_variable_edit.text.clone()),
+                ..scripta_core::oauth2::HttpOAuth2Auth::default()
+            }),
         };
         mapping.insert(
             serde_yaml::Value::String("auth".into()),
@@ -1720,7 +1748,7 @@ impl State {
     }
 
     pub(crate) fn cycle_http_auth_kind(&mut self, tx: &mut Tx) {
-        const KINDS: [&str; 6] = ["inherit", "none", "bearer", "basic", "apikey", "awssigv4"];
+        const KINDS: [&str; 7] = ["inherit", "none", "bearer", "basic", "apikey", "awssigv4", "oauth2"];
         let index = KINDS
             .iter()
             .position(|kind| *kind == self.http.auth_kind)
@@ -3001,6 +3029,25 @@ impl State {
             session_token: (!self.http.auth_aws_session_token_edit.text.is_empty())
                 .then(|| self.http.auth_aws_session_token_edit.text.clone()),
         });
+        let patch_auth_oauth2 = (self.http.auth_kind == "oauth2").then(|| scripta_core::oauth2::HttpOAuth2Auth {
+            grant_type: "client_credentials".into(),
+            token_url: self.http.auth_oauth_token_url_edit.text.clone(),
+            client_id: (!self.http.auth_oauth_client_id_edit.text.is_empty())
+                .then(|| self.http.auth_oauth_client_id_edit.text.clone()),
+            client_secret: (!self.http.auth_oauth_client_secret_edit.text.is_empty())
+                .then(|| self.http.auth_oauth_client_secret_edit.text.clone()),
+            scope: (!self.http.auth_oauth_scope_edit.text.is_empty())
+                .then(|| self.http.auth_oauth_scope_edit.text.clone()),
+            audience: (!self.http.auth_oauth_audience_edit.text.is_empty())
+                .then(|| self.http.auth_oauth_audience_edit.text.clone()),
+            client_auth: (!self.http.auth_oauth_client_auth_edit.text.is_empty())
+                .then(|| self.http.auth_oauth_client_auth_edit.text.clone()),
+            header_prefix: (!self.http.auth_oauth_header_prefix_edit.text.is_empty())
+                .then(|| self.http.auth_oauth_header_prefix_edit.text.clone()),
+            token_variable: (!self.http.auth_oauth_token_variable_edit.text.is_empty())
+                .then(|| self.http.auth_oauth_token_variable_edit.text.clone()),
+            ..scripta_core::oauth2::HttpOAuth2Auth::default()
+        });
         let patch_auth_token = (!self.http.auth_token_edit.text.is_empty())
             .then(|| self.http.auth_token_edit.text.clone());
         let patch_auth_username = (!self.http.auth_username_edit.text.is_empty())
@@ -3034,6 +3081,7 @@ impl State {
                 value: patch_auth_value,
                 location: patch_auth_location,
                 aws_sig_v4: patch_auth_aws,
+                oauth2: patch_auth_oauth2,
             }),
             body_type: Some(body_type.clone()),
             body: Some(

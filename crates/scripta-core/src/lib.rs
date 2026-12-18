@@ -33,6 +33,7 @@ mod http_ws;
 mod i18n;
 mod internal_links;
 pub mod aws_sigv4;
+pub mod oauth2;
 pub mod devtools_extra;
 pub mod json_canon;
 pub mod json_diff;

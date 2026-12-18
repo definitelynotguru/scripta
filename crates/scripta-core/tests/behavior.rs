@@ -7678,3 +7678,149 @@ fn http_aws_sigv4_signs_executed_requests() {
     assert!(lower.contains("x-amz-date: "), "missing x-amz-date: {captured}");
     assert!(lower.contains("x-amz-content-sha256: "), "missing content hash: {captured}");
 }
+
+#[test]
+fn http_oauth2_client_credentials_fetches_token_and_sends_bearer() {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let server = std::thread::spawn(move || {
+        let mut captured = Vec::new();
+        // connection one: the token endpoint POST
+        let (mut stream, _) = listener.accept().unwrap();
+        stream
+            .set_read_timeout(Some(std::time::Duration::from_millis(500)))
+            .unwrap();
+        let mut buffer = [0_u8; 8192];
+        let mut request = Vec::new();
+        loop {
+            match stream.read(&mut buffer) {
+                Ok(0) | Err(_) => break,
+                Ok(read) => {
+                    request.extend_from_slice(&buffer[..read]);
+                    let text = String::from_utf8_lossy(&request);
+                    if let Some((head, body)) = text.split_once("\r\n\r\n") {
+                        let declared = head
+                            .lines()
+                            .find_map(|line| {
+                                line.to_lowercase()
+                                    .strip_prefix("content-length: ")
+                                    .and_then(|v| v.trim().parse::<usize>().ok())
+                            })
+                            .unwrap_or(0);
+                        if body.len() >= declared {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        captured.push(String::from_utf8_lossy(&request).to_string());
+        let body = "{\"access_token\":\"e2e-token-xyz\",\"token_type\":\"Bearer\",\"expires_in\":3600}";
+        let response = format!(
+            "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
+            body.len(),
+            body,
+        );
+        stream.write_all(response.as_bytes()).unwrap();
+        drop(stream);
+
+        // connection two: the resource request carrying the bearer token
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut buffer = [0_u8; 8192];
+        let read = stream.read(&mut buffer).unwrap();
+        captured.push(String::from_utf8_lossy(&buffer[..read]).to_string());
+        stream
+            .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}")
+            .unwrap();
+        captured
+    });
+
+    let temp = tempfile::tempdir().unwrap();
+    let mut http = scripta_core::HttpVault::open(temp.path()).unwrap();
+    let request = http.create_request("OAuth call", None).unwrap();
+    http.update_request(
+        request,
+        scripta_core::HttpRequestPatch {
+            url: Some(format!("http://127.0.0.1:{port}/resource")),
+            auth: Some(scripta_core::HttpAuth {
+                kind: "oauth2".into(),
+                oauth2: Some(scripta_core::oauth2::HttpOAuth2Auth {
+                    grant_type: "client_credentials".into(),
+                    token_url: format!("http://127.0.0.1:{port}/token"),
+                    client_id: Some("e2e-client".into()),
+                    client_secret: Some("e2e-secret".into()),
+                    scope: Some("read".into()),
+                    ..scripta_core::oauth2::HttpOAuth2Auth::default()
+                }),
+                ..scripta_core::HttpAuth::default()
+            }),
+            ..scripta_core::HttpRequestPatch::default()
+        },
+    )
+    .unwrap();
+    let response = http.execute_request(request).unwrap();
+    assert_eq!(response.status, Some(200));
+
+    let captured = server.join().unwrap();
+    let token_request = &captured[0];
+    assert!(
+        token_request.contains("POST /token"),
+        "first connection must be the token fetch: {token_request}"
+    );
+    assert!(token_request.contains("grant_type=client_credentials"), "missing grant: {token_request}");
+    assert!(token_request.contains("client_id=e2e-client"), "missing client_id: {token_request}");
+    assert!(token_request.contains("client_secret=e2e-secret"), "missing client_secret: {token_request}");
+    assert!(token_request.contains("scope=read"), "missing scope: {token_request}");
+
+    let resource_request = &captured[1];
+    let lower = resource_request.to_lowercase();
+    assert!(
+        lower.contains("authorization: bearer e2e-token-xyz"),
+        "resource request must carry the fetched bearer token: {resource_request}"
+    );
+
+    // the token lands in the volatile session under the default variable,
+    // so `{{oauth2_access_token}}` interpolates downstream
+    assert_eq!(
+        http.session_variables().get("oauth2_access_token").map(String::as_str),
+        Some("e2e-token-xyz"),
+    );
+
+    // a second execution reuses the cached token: no second token fetch
+    let listener2 = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port2 = listener2.local_addr().unwrap().port();
+    let server2 = std::thread::spawn(move || {
+        let (mut stream, _) = listener2.accept().unwrap();
+        let mut buffer = [0_u8; 8192];
+        let read = stream.read(&mut buffer).unwrap();
+        let req = String::from_utf8_lossy(&buffer[..read]).to_string();
+        stream
+            .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}")
+            .unwrap();
+        req
+    });
+    http.update_request(
+        request,
+        scripta_core::HttpRequestPatch {
+            url: Some(format!("http://127.0.0.1:{port2}/resource")),
+            ..scripta_core::HttpRequestPatch::default()
+        },
+    )
+    .unwrap();
+    let response2 = http.execute_request(request).unwrap();
+    assert_eq!(response2.status, Some(200));
+    let captured2 = server2.join().unwrap();
+    assert!(
+        captured2.to_lowercase().contains("authorization: bearer e2e-token-xyz"),
+        "cached token must be reused: {captured2}"
+    );
+    assert!(
+        !captured2.contains("POST /token"),
+        "no fresh token fetch while the cache is valid: {captured2}"
+    );
+}
+
+
