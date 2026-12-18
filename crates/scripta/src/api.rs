@@ -563,13 +563,8 @@ fn with_http_vault<T>(
     service.with_http(action)
 }
 
-fn json_sha256(value: &serde_json::Value) -> String {
-    let serialized = serde_json::to_string(value).unwrap_or_default();
-    format!("{:x}", Sha256::digest(serialized.as_bytes()))
-}
-
 fn http_request_content_revision(request: &HttpRequest) -> String {
-    json_sha256(&json!({
+    scripta_core::json_canon::canonical_sha256(&json!({
         "id": request.id,
         "createdAt": request.created_at,
         "name": request.name,

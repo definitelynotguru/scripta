@@ -8,6 +8,7 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
+use scripta_core::json_canon::{canonical_json, canonical_sha256};
 use scripta_core::{
     FragmentPatch, HttpRequest, HttpVault, InternalLinkLookupItem, NotePatch, NotesVault,
     SnippetPatch, Vault, find_internal_links, resolve_internal_link_target,
@@ -27,31 +28,6 @@ pub struct McpConfig {
     pub allow_edits: bool,
 }
 
-fn canonical_json(value: &Value) -> String {
-    match value {
-        Value::Object(map) => {
-            let mut entries = map.iter().collect::<Vec<_>>();
-            entries.sort_by(|left, right| left.0.cmp(right.0));
-            let inner = entries
-                .iter()
-                .map(|(key, item)| {
-                    format!("{}:{}", serde_json::to_string(key).unwrap_or_default(), canonical_json(item))
-                })
-                .collect::<Vec<_>>()
-                .join(",");
-            format!("{{{inner}}}")
-        }
-        Value::Array(items) => {
-            let inner = items.iter().map(canonical_json).collect::<Vec<_>>().join(",");
-            format!("[{inner}]")
-        }
-        other => serde_json::to_string(other).unwrap_or_default(),
-    }
-}
-
-fn canonical_sha256(value: &Value) -> String {
-    format!("{:x}", Sha256::digest(canonical_json(value).as_bytes()))
-}
 
 fn failure(code: &str, message: &str, retryable: bool, extra: Value) -> Value {
     let mut payload = json!({ "code": code, "message": message, "retryable": retryable });
