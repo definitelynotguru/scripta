@@ -205,6 +205,27 @@ regression batch green before the next begins.
    every step. The struct-field split into independent feature states and
    the `api.rs`/`mcp.rs` equivalents remain.
 
+## REST/MCP domain centralization (audit outcome, December 18)
+
+Audited for the centralization roadmap item. Findings:
+
+1. **Content-revision hashing was genuinely duplicated and divergent** —
+   REST hashed serde_json's insertion-ordered output while MCP hashed a
+   key-sorted canonical form. With `preserve_order` enabled workspace-wide,
+   REST revision values silently depended on macro key insertion order.
+   Both protocols now share `scripta_core::json_canon::canonical_sha256`.
+2. **The remaining apparent duplication is protocol-shaped, not domain
+   duplication.** REST mirrors massCode's upstream API surface (a
+   compatibility requirement): thin create paths, massCode wire shapes.
+   MCP is a richer agent protocol: thick creates with fragments/tags,
+   partial-create recovery envelopes, revision validators. Both already
+   funnel through the same engine domain operations
+   (`vault.create_snippet`, `NotesVault` mutations, the VaultService
+   serialized-write path) — that service layer IS the centralized domain
+   operations the review called for. Forcing the two protocol surfaces
+   into shared wire-shaping helpers would couple two deliberately
+   different contracts without removing real duplication.
+
 ## Single-consumer stores: drawings and math (audit outcome)
 
 Audited after the desktop migration: `MathNotebook` and the desktop-owned
