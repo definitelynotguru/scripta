@@ -1264,6 +1264,9 @@ fn http_auth_editor_panel(s: &State) -> El {
         .px(10.0)
         .py(8.0)
         .gap(6.0)
+        // oauth2 has ten fields — far past the fixed height; the panel must
+        // scroll rather than bleed into the response section
+        .scroll(ScrollSpec::default())
         .child(
             row()
                 .key("http-auth-kind-row")
@@ -1290,7 +1293,7 @@ fn http_auth_editor_panel(s: &State) -> El {
                         ),
                 )
                 .child(
-                    text("Click to cycle inherit, none, bearer, basic, apikey")
+                    text("Click to cycle inherit, none, bearer, basic, apikey, awssigv4, oauth2")
                         .font(type_::LABEL)
                         .color(MC.faint),
                 ),
