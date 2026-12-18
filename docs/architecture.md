@@ -182,6 +182,34 @@ regression batch green before the next begins.
 5. Decompose `main.rs` into cohesive view modules along feature-state
    lines, then `api.rs`, `mcp.rs`, and `http.rs` equivalently.
 
+## Step 3 scoping: REST/MCP domain centralization
+
+Measured state after the desktop migration: `api.rs` is 4128 lines with 84
+service calls across 81 handler functions; `mcp.rs` is 2739 lines with zero
+direct service calls — MCP domain execution lives in `main.rs` helpers
+(`mcp_execute_http_scripted` and siblings) because the interactive send path
+was the only implementation of collection inheritance, script trust, session
+commits, and redacted history when MCP was built. The duplication is therefore
+three-way, not two-way: REST handlers, MCP tool handlers, and the interactive
+UI paths each carry their own copy of the same domain sequences.
+
+The extraction target is a `domain` module in `scripta-core` with operations
+at the granularity the protocols share:
+
+- `send_http_request(service, id, options) -> SendOutcome` — collection
+  resolution + inheritance merge, environment secrets, transport caps,
+  script trust verification, execution, extraction commits, redacted
+  history recording. One implementation behind all three callers; the UI
+  keeps only its progress reporting and tab switching.
+- Snippet CRUD with the patch validation REST and MCP both reimplement.
+- Search with query parsing shared verbatim.
+
+The migration order that keeps the batch green: extract `send_http_request`
+first (the worst duplication), move REST onto it, move MCP onto it, then let
+the UI call it with its progress hooks. Parameter mapping and wire shaping
+stay in the protocol adapters — they are genuinely different formats, not
+duplication.
+
 ## Verification contract
 
 - `scripts/batch-verify.py` requires each fixture's own final mark. A
