@@ -35,6 +35,7 @@ mod internal_links;
 pub mod aws_sigv4;
 pub mod oauth2;
 pub mod graphql_completion;
+pub mod graphql_validate;
 pub mod graphql_introspect;
 pub mod devtools_extra;
 pub mod json_canon;

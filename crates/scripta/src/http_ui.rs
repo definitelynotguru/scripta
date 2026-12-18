@@ -2771,6 +2771,7 @@ fn http_detail(s: &State) -> El {
                                         .child(text("introspect").font(type_::LABEL).color(MC.text)),
                                 ),
                         )
+                        .child(http_graphql_validation_bar(s))
                         .child(http_wrapped_editor(
                             text_input(&s.http.graphql_variables_edit, type_::BODY.mono().lh(16.0))
                                 .key("http-graphql-variables-editor")
@@ -6203,6 +6204,58 @@ fn http_graphql_schema_panel(s: &State) -> El {
                 .key("http-graphql-schema-detail-wrap")
                 .grow(1.0)
                 .child(detail),
+        )
+        .into()
+}
+
+/// upstream GraphqlEditor validation bar: empty query shows nothing, `{{`
+/// templating defers validation to send time (info), invalid variables JSON
+/// is an error, and schema validation errors join with newlines (warning)
+fn http_graphql_validation_bar(s: &State) -> El {
+    let query = s.http.graphql_query_edit.text.clone();
+    if query.trim().is_empty() {
+        return row().key("http-graphql-validation-empty").h(0.0).into();
+    }
+    let variables = s.http.graphql_variables_edit.text.trim().to_string();
+    let (message, variant) = if query.contains("{{") || variables.contains("{{") {
+        (
+            "Variables will be validated after substitution when sending.".to_string(),
+            "info",
+        )
+    } else if !variables.is_empty()
+        && !matches!(serde_json::from_str::<serde_json::Value>(&variables), Ok(v) if v.is_object())
+    {
+        ("Variables must be a valid JSON object.".to_string(), "error")
+    } else if let Some(schema) = &s.http.graphql_schema {
+        let errors = scripta_core::graphql_validate::validate_graphql_query_with_schema(&query, schema);
+        if errors.is_empty() {
+            return row().key("http-graphql-validation-empty").h(0.0).into();
+        } else {
+            (errors.join("\n"), "warning")
+        }
+    } else {
+        return row().key("http-graphql-validation-empty").h(0.0).into();
+    };
+    let amber = rgb(217, 160, 63);
+    let color = match variant {
+        "error" => MC.danger,
+        "warning" => amber,
+        _ => MC.faint,
+    };
+    row()
+        .key("http-graphql-validation")
+        .w_full()
+        .px(7.0)
+        .py(3.0)
+        .fill(match variant {
+            "error" => MC.danger.alpha(0.08),
+            "warning" => amber.alpha(0.08),
+            _ => MC.hover.alpha(0.30),
+        })
+        .child(
+            text(message)
+                .font(type_::LABEL.lh(15.0))
+                .color(color),
         )
         .into()
 }

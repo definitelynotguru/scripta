@@ -94,6 +94,7 @@ FLOW_VAULTS = {
     "http-runner-context-flow.json": "fixtures/http-runner-context-vault",
     "nav-route-scroll-flow.json": "fixtures/notes-vault",
     "http-graphql-completion-flow.json": "fixtures/http-graphql-completion-vault",
+    "http-graphql-validation-flow.json": "fixtures/http-graphql-completion-vault",
 }
 
 # flows whose expectations predate the current demo vault or harness behavior,
