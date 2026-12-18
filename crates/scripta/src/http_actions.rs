@@ -272,6 +272,9 @@ impl State {
             self.http.auth_aws_service_edit.replace_text(aws.service);
             self.http.auth_aws_session_token_edit.replace_text(aws.session_token.unwrap_or_default());
             let oauth2 = request.auth.oauth2.clone().unwrap_or_default();
+            self.http.auth_oauth_grant_type_edit.replace_text(
+                if oauth2.grant_type.is_empty() { "client_credentials".into() } else { oauth2.grant_type });
+            self.http.auth_oauth_redirect_uri_edit.replace_text(oauth2.redirect_uri.unwrap_or_default());
             self.http.auth_oauth_token_url_edit.replace_text(oauth2.token_url);
             self.http.auth_oauth_client_id_edit.replace_text(oauth2.client_id.unwrap_or_default());
             self.http.auth_oauth_client_secret_edit.replace_text(oauth2.client_secret.unwrap_or_default());
@@ -1328,6 +1331,28 @@ impl State {
     }
 
 
+    /// interactive PKCE authorization — upstream's "Get New Access Token".
+    /// The browser dance blocks for the user's authorization, so it runs on
+    /// a worker thread through the service like introspection does.
+    pub(crate) fn perform_oauth2_pkce(&mut self, _tx: &mut Tx) {
+        if self.http.dirty {
+            self.save_http_current();
+        }
+        let Some(id) = self.http.selected else {
+            return;
+        };
+        let service = self.service();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let result = service.with_http(|v| {
+                v.perform_oauth2_pkce(id).map_err(|error| scripta_core::CoreError::InvalidInput(Box::leak(error.into_boxed_str())))
+            });
+            let _ = sender.send(result.map_err(|e| e.to_string()));
+        });
+        self.http.oauth_pkce_receiver = Some(receiver);
+        self.status = "Waiting for browser authorization…".into();
+    }
+
     /// upstream v6.5.0 schema introspection action: runs the extended query
     /// through the vault's execution machinery on a worker thread, falling
     /// back to the legacy query when the server rejects extended fields.
@@ -1669,7 +1694,9 @@ impl State {
                     .then(|| self.http.auth_aws_session_token_edit.text.clone()),
             }),
             oauth2: (self.http.auth_kind == "oauth2").then(|| scripta_core::oauth2::HttpOAuth2Auth {
-                grant_type: "client_credentials".into(),
+                grant_type: self.http.auth_oauth_grant_type_edit.text.trim().to_string(),
+                redirect_uri: (!self.http.auth_oauth_redirect_uri_edit.text.is_empty())
+                    .then(|| self.http.auth_oauth_redirect_uri_edit.text.clone()),
                 token_url: self.http.auth_oauth_token_url_edit.text.clone(),
                 client_id: (!self.http.auth_oauth_client_id_edit.text.is_empty())
                     .then(|| self.http.auth_oauth_client_id_edit.text.clone()),
@@ -3061,7 +3088,9 @@ impl State {
                 .then(|| self.http.auth_aws_session_token_edit.text.clone()),
         });
         let patch_auth_oauth2 = (self.http.auth_kind == "oauth2").then(|| scripta_core::oauth2::HttpOAuth2Auth {
-            grant_type: "client_credentials".into(),
+            grant_type: self.http.auth_oauth_grant_type_edit.text.trim().to_string(),
+            redirect_uri: (!self.http.auth_oauth_redirect_uri_edit.text.is_empty())
+                .then(|| self.http.auth_oauth_redirect_uri_edit.text.clone()),
             token_url: self.http.auth_oauth_token_url_edit.text.clone(),
             client_id: (!self.http.auth_oauth_client_id_edit.text.is_empty())
                 .then(|| self.http.auth_oauth_client_id_edit.text.clone()),

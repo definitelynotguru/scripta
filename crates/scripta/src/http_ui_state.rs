@@ -45,6 +45,8 @@ pub(crate) struct HttpUiState {
     pub(crate) auth_key_edit: TextEdit,
     pub(crate) auth_value_edit: TextEdit,
     pub(crate) auth_location_query: bool,
+    pub(crate) auth_oauth_grant_type_edit: TextEdit,
+    pub(crate) auth_oauth_redirect_uri_edit: TextEdit,
     pub(crate) auth_oauth_token_url_edit: TextEdit,
     pub(crate) auth_oauth_client_id_edit: TextEdit,
     pub(crate) auth_oauth_client_secret_edit: TextEdit,
@@ -117,6 +119,7 @@ pub(crate) struct HttpUiState {
     pub(crate) response_receiver: Option<std::sync::mpsc::Receiver<HttpJobResult>>,
     /// graphql schema introspection: in-flight worker channel, last result,
     /// and the explorer panel toggle (upstream v6.5.0 GraphqlSchemaExplorer)
+    pub(crate) oauth_pkce_receiver: Option<std::sync::mpsc::Receiver<std::result::Result<String, String>>>,
     pub(crate) graphql_introspect_receiver: Option<std::sync::mpsc::Receiver<(scripta_core::Id, std::result::Result<scripta_core::graphql_introspect::GraphqlSchemaIndex, String>)>>,
     pub(crate) graphql_schema: Option<scripta_core::graphql_introspect::GraphqlSchemaIndex>,
     pub(crate) graphql_schema_error: Option<String>,

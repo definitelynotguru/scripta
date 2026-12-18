@@ -679,6 +679,25 @@ pub(crate) fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             tx.wake_at(clock + 0.2);
         }
     }
+    let pkce_done = s
+        .http
+        .oauth_pkce_receiver
+        .as_ref()
+        .and_then(|receiver| receiver.try_recv().ok());
+    if let Some(result) = pkce_done {
+        s.http.oauth_pkce_receiver = None;
+        match result {
+            Ok(_) => {
+                s.status = "Access token active in session".into();
+                s.refresh_snapshots();
+            }
+            Err(error) => {
+                s.status = format!("Authorization failed: {error}");
+                let toast_message = s.status.clone();
+                s.toast(ToastKind::Error, toast_message);
+            }
+        }
+    }
     let introspected = s
         .http
         .graphql_introspect_receiver

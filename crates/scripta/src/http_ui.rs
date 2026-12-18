@@ -1411,8 +1411,10 @@ fn http_auth_editor_panel(s: &State) -> El {
         "oauth2" => {
             // upstream massCode v6.5.0 RequestAuthOAuth2 — client_credentials
             // fields with upstream's exact labels and placeholders
-            let fields: [(&str, &str, &rune::TextEdit, &str); 8] = [
+            let fields: [(&str, &str, &rune::TextEdit, &str); 10] = [
+                ("Grant Type", "http-auth-oauth-grant-type", &s.http.auth_oauth_grant_type_edit, "client_credentials or authorization_code_pkce"),
                 ("Access Token URL", "http-auth-oauth-token-url", &s.http.auth_oauth_token_url_edit, "https://auth.example.com/oauth/token"),
+                ("Redirect URI", "http-auth-oauth-redirect-uri", &s.http.auth_oauth_redirect_uri_edit, "Leave empty for automatic loopback (127.0.0.1)"),
                 ("Client ID", "http-auth-oauth-client-id", &s.http.auth_oauth_client_id_edit, "Enter client ID or {{CLIENT_ID}}"),
                 ("Client Secret", "http-auth-oauth-client-secret", &s.http.auth_oauth_client_secret_edit, "Enter client secret or {{CLIENT_SECRET}}"),
                 ("Scope", "http-auth-oauth-scope", &s.http.auth_oauth_scope_edit, "read write"),
@@ -1441,6 +1443,8 @@ fn http_auth_editor_panel(s: &State) -> El {
                                 .px(5.0)
                                 .fill(MC.hover.alpha(0.35))
                                 .on_edit(move |s: &mut State| match key {
+                                    "http-auth-oauth-grant-type" => &mut s.http.auth_oauth_grant_type_edit,
+                                    "http-auth-oauth-redirect-uri" => &mut s.http.auth_oauth_redirect_uri_edit,
                                     "http-auth-oauth-token-url" => &mut s.http.auth_oauth_token_url_edit,
                                     "http-auth-oauth-client-id" => &mut s.http.auth_oauth_client_id_edit,
                                     "http-auth-oauth-client-secret" => &mut s.http.auth_oauth_client_secret_edit,
@@ -1452,6 +1456,25 @@ fn http_auth_editor_panel(s: &State) -> El {
                                 })
                                 .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_http_dirty(tx)),
                         ),
+                );
+            }
+            if s.http.auth_oauth_grant_type_edit.text.trim() == "authorization_code_pkce" {
+                panel = panel.child(
+                    row()
+                        .key("http-auth-oauth-get-token")
+                        .role("button")
+                        .label("Get New Access Token")
+                        .focusable(true)
+                        .h(26.0)
+                        .px(8.0)
+                        .center()
+                        .radius(4.0)
+                        .fill(MC.hover)
+                        .hover(MC.selected)
+                        .on_press(|s: &mut State, tx: &mut Tx| {
+                            s.perform_oauth2_pkce(tx)
+                        })
+                        .child(text("Get New Access Token").font(type_::LABEL).color(MC.text)),
                 );
             }
         }

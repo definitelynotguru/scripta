@@ -1521,6 +1521,8 @@ impl State {
             inspector_width: 300.0,
             },
             http: HttpUiState {
+                auth_oauth_grant_type_edit: TextEdit::new("client_credentials"),
+                auth_oauth_redirect_uri_edit: TextEdit::new(""),
                 auth_oauth_token_url_edit: TextEdit::new(""),
                 auth_oauth_client_id_edit: TextEdit::new(""),
                 auth_oauth_client_secret_edit: TextEdit::new(""),
@@ -1630,6 +1632,7 @@ impl State {
             response_size_bytes: None,
             runtime_evaluation: None,
             response_receiver: None,
+            oauth_pkce_receiver: None,
             graphql_introspect_receiver: None,
             graphql_schema: None,
             graphql_schema_error: None,

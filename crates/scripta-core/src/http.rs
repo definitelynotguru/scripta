@@ -2991,6 +2991,67 @@ impl HttpVault {
         Ok(index)
     }
 
+    /// interactive PKCE authorization (upstream v6.5.0): runs the browser
+    /// dance on the caller's thread and stores the resulting token exactly
+    /// like the silent resolver — session variable plus metadata record
+    pub fn perform_oauth2_pkce(&mut self, request_id: Id) -> std::result::Result<String, String> {
+        let request = self
+            .request(request_id)
+            .cloned()
+            .ok_or_else(|| "request not found".to_string())?;
+        let raw_config = request
+            .auth
+            .oauth2
+            .clone()
+            .ok_or_else(|| "HTTP_OAUTH2_CONFIG_MISSING".to_string())?;
+        let variables = self.active_environment_variables();
+        let config = crate::oauth2::interpolate_oauth2_config(&raw_config, &variables);
+        let mut secrets: Vec<String> = Vec::new();
+        if let Some(secret) = &config.client_secret {
+            if !secret.is_empty() {
+                secrets.push(secret.clone());
+            }
+        }
+        let token_data = crate::oauth2::perform_pkce_authorization(
+            &config,
+            &secrets,
+            crate::oauth2::open_external_url,
+            std::time::Duration::from_secs(300),
+        )?;
+        let token_variable = crate::oauth2::normalize_oauth2_token_variable(config.token_variable.as_deref());
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or_default();
+        let expires_at = token_data
+            .expires_in
+            .filter(|value| *value >= 0.0)
+            .map(|value| now_ms + (value * 1000.0) as i64);
+        let environment_key = self
+            .session_environment_id
+            .map(|id| id.to_string())
+            .unwrap_or_else(|| "null".into());
+        self.oauth2_tokens.insert(
+            format!("{environment_key}\0{token_variable}"),
+            crate::oauth2::OAuth2TokenRecord {
+                token_type: token_data
+                    .token_type
+                    .clone()
+                    .unwrap_or_else(|| crate::oauth2::DEFAULT_OAUTH2_HEADER_PREFIX.to_string()),
+                scope: token_data.scope.clone(),
+                expires_at,
+                fetched_at: now_ms,
+                refresh_token: token_data.refresh_token.clone(),
+            },
+        );
+        self.commit_session_write_values(
+            [(token_variable, Some(token_data.access_token.clone()))]
+                .into_iter()
+                .collect(),
+        );
+        Ok(token_data.access_token)
+    }
+
     /// cached schema index for a request, if introspection has run
     #[must_use]
     pub fn graphql_schema(&self, id: Id) -> Option<&crate::graphql_introspect::GraphqlSchemaIndex> {

@@ -485,4 +485,467 @@ mod tests {
         assert!(!is_token_expired(Some(now + TOKEN_EXPIRY_BUFFER_MS + 1), now));
         assert!(!is_token_expired(None, now));
     }
+
+    #[test]
+    fn pkce_pair_shape() {
+        let (verifier, challenge) = generate_pkce_pair();
+        // 32 bytes base64url-no-pad = 43 chars, charset restricted
+        assert_eq!(verifier.len(), 43);
+        assert_eq!(challenge.len(), 43);
+        assert!(verifier.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'));
+        assert_ne!(verifier, challenge);
+        // challenge is the sha256 of the verifier, upstream's exact construction
+        use sha2::Digest as _;
+        let expected = base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .encode(sha2::Sha256::digest(verifier.as_bytes()));
+        assert_eq!(challenge, expected);
+    }
+
+    #[test]
+    fn authorization_url_assembly() {
+        let config = HttpOAuth2Auth {
+            grant_type: "authorization_code_pkce".into(),
+            auth_url: Some("https://auth.example.com/authorize?prompt=consent".into()),
+            client_id: Some("my-app".into()),
+            scope: Some("read write".into()),
+            ..HttpOAuth2Auth::default()
+        };
+        let url = build_authorization_url(&config, "http://127.0.0.1:9000/", "state123", "challenge456").unwrap();
+        assert!(url.starts_with("https://auth.example.com/authorize?"));
+        assert!(url.contains("prompt=consent"), "existing params preserved: {url}");
+        assert!(url.contains("response_type=code"));
+        assert!(url.contains("client_id=my-app"));
+        assert!(url.contains("redirect_uri=http%3A%2F%2F127.0.0.1%3A9000%2F"));
+        assert!(url.contains("state=state123"));
+        assert!(url.contains("code_challenge=challenge456"));
+        assert!(url.contains("code_challenge_method=S256"));
+        assert!(url.contains("scope=read+write"), "form-encoding: space becomes +: {url}");
+    }
+
+    #[test]
+    fn authorization_url_requires_valid_parts() {
+        let missing_auth = HttpOAuth2Auth::default();
+        assert_eq!(
+            build_authorization_url(&missing_auth, "http://x/", "s", "c").unwrap_err(),
+            "HTTP_OAUTH2_INVALID_AUTH_URL"
+        );
+        let missing_client = HttpOAuth2Auth {
+            auth_url: Some("https://a.example.com/authorize".into()),
+            ..HttpOAuth2Auth::default()
+        };
+        assert_eq!(
+            build_authorization_url(&missing_client, "http://x/", "s", "c").unwrap_err(),
+            "HTTP_OAUTH2_CLIENT_ID_REQUIRED"
+        );
+    }
+
+    #[test]
+    fn loopback_roundtrip_extracts_code_and_validates_state() {
+        use std::io::Write as _;
+        let loopback = LoopbackCallback::start("").unwrap();
+        let redirect = loopback.redirect_uri.clone();
+        let port: u16 = redirect
+            .trim_start_matches("http://127.0.0.1:")
+            .split('/')
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap();
+        let waiter = std::thread::spawn(move || loopback.wait_for_callback("expected-state", std::time::Duration::from_secs(5)));
+        // the browser's role: GET the callback with matching state + code
+        let mut stream = std::net::TcpStream::connect(format!("127.0.0.1:{port}")).unwrap();
+        stream
+            .write_all(b"GET /?code=authcode-1&state=expected-state HTTP/1.1\r\nhost: localhost\r\n\r\n")
+            .unwrap();
+        let code = waiter.join().unwrap().unwrap();
+        assert_eq!(code, "authcode-1");
+    }
+
+    #[test]
+    fn loopback_rejects_state_mismatch() {
+        use std::io::Write as _;
+        let loopback = LoopbackCallback::start("").unwrap();
+        let redirect = loopback.redirect_uri.clone();
+        let port: u16 = redirect
+            .trim_start_matches("http://127.0.0.1:")
+            .split('/')
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap();
+        let waiter = std::thread::spawn(move || loopback.wait_for_callback("expected-state", std::time::Duration::from_secs(5)));
+        let mut stream = std::net::TcpStream::connect(format!("127.0.0.1:{port}")).unwrap();
+        stream
+            .write_all(b"GET /?code=x&state=wrong-state HTTP/1.1\r\nhost: localhost\r\n\r\n")
+            .unwrap();
+        assert!(waiter.join().unwrap().is_err());
+    }
+
+    #[test]
+    fn pkce_full_dance_end_to_end() {
+        use std::io::{Read as _, Write as _};
+        // token endpoint: validates the exchange then issues a token
+        let token_listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let token_port = token_listener.local_addr().unwrap().port();
+        let token_server = std::thread::spawn(move || {
+            let (mut stream, _) = token_listener.accept().unwrap();
+            stream.set_read_timeout(Some(std::time::Duration::from_millis(800))).unwrap();
+            let mut buffer = [0_u8; 8192];
+            let mut captured = Vec::new();
+            loop {
+                match stream.read(&mut buffer) {
+                    Ok(0) | Err(_) => break,
+                    Ok(read) => {
+                        captured.extend_from_slice(&buffer[..read]);
+                        let text = String::from_utf8_lossy(&captured);
+                        if let Some((head, body)) = text.split_once("\r\n\r\n") {
+                            let declared = head
+                                .lines()
+                                .find_map(|line| {
+                                    line.to_lowercase()
+                                        .strip_prefix("content-length: ")
+                                        .and_then(|v| v.trim().parse::<usize>().ok())
+                                })
+                                .unwrap_or(0);
+                            if body.len() >= declared {
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            let body = "{\"access_token\":\"pkce-token\",\"token_type\":\"Bearer\",\"expires_in\":3600,\"refresh_token\":\"refresh-1\"}";
+            let response = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
+                body.len(),
+                body,
+            );
+            stream.write_all(response.as_bytes()).unwrap();
+            String::from_utf8_lossy(&captured).to_string()
+        });
+
+        let config = HttpOAuth2Auth {
+            grant_type: "authorization_code_pkce".into(),
+            auth_url: Some(format!("http://auth.example.com/authorize")),
+            token_url: format!("http://127.0.0.1:{token_port}/token"),
+            client_id: Some("pkce-client".into()),
+            scope: Some("read".into()),
+            ..HttpOAuth2Auth::default()
+        };
+
+        // the "browser": parse the auth url, then drive the loopback callback
+        // exactly as a real authorization server redirect would
+        let browser = |url: &str| {
+            let (_, query) = url.split_once('?').unwrap();
+            let params: std::collections::BTreeMap<String, String> = query
+                .split('&')
+                .filter_map(|pair| {
+                    let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+                    Some((key.to_string(), value.to_string()))
+                })
+                .collect();
+            assert_eq!(params.get("response_type").map(String::as_str), Some("code"));
+            assert_eq!(params.get("code_challenge_method").map(String::as_str), Some("S256"));
+            let redirect = params.get("redirect_uri").unwrap().replace("%3A", ":").replace("%2F", "/");
+            let state = params.get("state").unwrap().clone();
+            let port: u16 = redirect
+                .trim_start_matches("http://127.0.0.1:")
+                .split('/')
+                .next()
+                .unwrap()
+                .parse()
+                .unwrap();
+            let mut stream = std::net::TcpStream::connect(format!("127.0.0.1:{port}")).unwrap();
+            stream
+                .write_all(format!("GET /?code=pkce-code-1&state={state} HTTP/1.1\r\nhost: localhost\r\n\r\n").as_bytes())
+                .unwrap();
+        };
+
+        let token = perform_pkce_authorization(&config, &[], browser, std::time::Duration::from_secs(5)).unwrap();
+        assert_eq!(token.access_token, "pkce-token");
+        assert_eq!(token.refresh_token.as_deref(), Some("refresh-1"));
+
+        let exchange = token_server.join().unwrap();
+        assert!(exchange.contains("grant_type=authorization_code"), "exchange grant: {exchange}");
+        assert!(exchange.contains("code=pkce-code-1"), "code echoed: {exchange}");
+        assert!(exchange.contains("code_verifier="), "verifier present: {exchange}");
+        assert!(exchange.contains("redirect_uri="), "redirect echoed: {exchange}");
+    }
+}
+
+
+// ---------- authorization-code + PKCE (upstream fetchAuthorizationCodePkce) ----------
+
+use base64::Engine as _;
+
+fn random_bytes(count: usize) -> Vec<u8> {
+    // uuid v4 is CS-PRNG-backed; chaining gives arbitrary-length randomness
+    // without a new dependency
+    let mut bytes = Vec::with_capacity(count);
+    while bytes.len() < count {
+        bytes.extend_from_slice(uuid::Uuid::new_v4().as_bytes());
+    }
+    bytes.truncate(count);
+    bytes
+}
+
+/// upstream `generatePkcePair`: 32 random bytes base64url, sha256 base64url
+pub fn generate_pkce_pair() -> (String, String) {
+    use sha2::Digest as _;
+    let verifier = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(random_bytes(32));
+    let challenge = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .encode(sha2::Sha256::digest(verifier.as_bytes()));
+    (verifier, challenge)
+}
+
+/// upstream `generateOAuthState`: 24 random bytes base64url
+pub fn generate_oauth_state() -> String {
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(random_bytes(24))
+}
+
+/// assemble the authorization URL exactly like upstream: query params set on
+/// the validated auth URL (existing params preserved, these overwritten)
+pub fn build_authorization_url(
+    config: &HttpOAuth2Auth,
+    redirect_uri: &str,
+    state: &str,
+    code_challenge: &str,
+) -> std::result::Result<String, String> {
+    let auth_url = config.auth_url.as_deref().unwrap_or("").trim();
+    if auth_url.is_empty() || (!auth_url.starts_with("http://") && !auth_url.starts_with("https://")) {
+        return Err("HTTP_OAUTH2_INVALID_AUTH_URL".to_string());
+    }
+    let client_id = config.client_id.as_deref().unwrap_or("").trim();
+    if client_id.is_empty() {
+        return Err("HTTP_OAUTH2_CLIENT_ID_REQUIRED".to_string());
+    }
+    let (base, existing_query) = match auth_url.split_once('?') {
+        Some((base, query)) => (base, query),
+        None => (auth_url, ""),
+    };
+    let mut params: Vec<(String, String)> = existing_query
+        .split('&')
+        .filter(|pair| !pair.is_empty())
+        .filter_map(|pair| {
+            let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+            Some((key.to_string(), value.to_string()))
+        })
+        .collect();
+    let set = |params: &mut Vec<(String, String)>, key: &str, value: &str| {
+        params.retain(|(existing, _)| existing != key);
+        params.push((key.to_string(), value.to_string()));
+    };
+    set(&mut params, "response_type", "code");
+    set(&mut params, "client_id", client_id);
+    set(&mut params, "redirect_uri", redirect_uri);
+    set(&mut params, "state", state);
+    set(&mut params, "code_challenge", code_challenge);
+    set(&mut params, "code_challenge_method", "S256");
+    if let Some(scope) = config.scope.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        set(&mut params, "scope", scope);
+    }
+    if let Some(audience) = config.audience.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        set(&mut params, "audience", audience);
+    }
+    let query = params
+        .iter()
+        .map(|(key, value)| format!("{}={}", encode_form_component(key), encode_form_component(value)))
+        .collect::<Vec<_>>()
+        .join("&");
+    Ok(format!("{base}?{query}"))
+}
+
+pub fn exchange_authorization_code(
+    config: &HttpOAuth2Auth,
+    code: &str,
+    redirect_uri: &str,
+    code_verifier: &str,
+    secrets_to_mask: &[String],
+) -> std::result::Result<TokenResponseData, String> {
+    let params = vec![
+        ("grant_type".to_string(), "authorization_code".to_string()),
+        ("code".to_string(), code.to_string()),
+        ("redirect_uri".to_string(), redirect_uri.to_string()),
+        ("code_verifier".to_string(), code_verifier.to_string()),
+    ];
+    let mut secrets = secrets_to_mask.to_vec();
+    secrets.push(code_verifier.to_string());
+    secrets.push(code.to_string());
+    post_token_endpoint(config, &params, &secrets)
+}
+
+/// upstream's loopback callback page, verbatim markup
+pub fn render_callback_page(title: &str, message: &str, is_error: bool) -> String {
+    let accent = if is_error { "#dc2626" } else { "#16a34a" };
+    let escape = |text: &str| {
+        text.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+            .replace('"', "&quot;")
+            .replace('\'', "&#39;")
+    };
+    format!(
+        r#"<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>{}</title>
+  <style>
+    body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0f1115; color: #e5e7eb; }}
+    .card {{ max-width: 440px; padding: 28px 32px; border-radius: 12px; background: #181b20; border: 1px solid #2b303a; box-shadow: 0 12px 32px rgba(0,0,0,0.35); }}
+    h1 {{ margin: 0 0 8px; font-size: 18px; color: {accent}; }}
+    p {{ margin: 0; font-size: 14px; line-height: 1.5; color: #b6bec9; }}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>{}</h1>
+    <p>{}</p>
+  </div>
+</body>
+</html>"#,
+        escape(title),
+        escape(title),
+        escape(message),
+    )
+}
+
+/// upstream `startLoopbackCallbackServer`: bind 127.0.0.1 on an ephemeral
+/// port (or the configured redirect's port), wait for exactly one callback
+/// GET, validate state, answer with the callback page
+pub struct LoopbackCallback {
+    pub redirect_uri: String,
+    listener: std::net::TcpListener,
+}
+
+impl LoopbackCallback {
+    pub fn start(configured_redirect: &str) -> std::result::Result<Self, String> {
+        // a configured http(s) redirect pins host/port; empty means fully
+        // automatic loopback, matching upstream
+        let (host, port, path) = if configured_redirect.trim().is_empty() {
+            ("127.0.0.1".to_string(), 0u16, "/".to_string())
+        } else {
+            let trimmed = configured_redirect.trim();
+            if !trimmed.starts_with("http://") && !trimmed.starts_with("https://") {
+                return Err("HTTP_OAUTH2_INVALID_REDIRECT_URI".to_string());
+            }
+            let without_scheme = trimmed.split("://").nth(1).unwrap_or_default();
+            let hostport = without_scheme.split('/').next().unwrap_or_default();
+            let path = format!("/{}", without_scheme.splitn(2, '/').nth(1).unwrap_or_default());
+            let (host, port) = match hostport.split_once(':') {
+                Some((host, port)) => (host.to_string(), port.parse::<u16>().map_err(|_| "HTTP_OAUTH2_INVALID_REDIRECT_URI".to_string())?),
+                None => (hostport.to_string(), if trimmed.starts_with("https") { 443 } else { 80 }),
+            };
+            if host != "127.0.0.1" && host != "localhost" {
+                return Err("HTTP_OAUTH2_INVALID_REDIRECT_URI".to_string());
+            }
+            (host, port, path)
+        };
+        let listener = std::net::TcpListener::bind(format!("{host}:{port}"))
+            .map_err(|_| "HTTP_OAUTH2_REDIRECT_URI_IN_USE".to_string())?;
+        let bound_port = listener.local_addr().map(|a| a.port()).unwrap_or(port);
+        let redirect_uri = format!("http://{host}:{bound_port}{path}");
+        Ok(Self { redirect_uri, listener })
+    }
+
+    /// block until the browser delivers the callback; validates state and
+    /// extracts the code, serving the callback page either way
+    pub fn wait_for_callback(self, expected_state: &str, timeout: std::time::Duration) -> std::result::Result<String, String> {
+        use std::io::{Read, Write as _};
+        let _ = self.listener.set_nonblocking(true);
+        let deadline = std::time::Instant::now() + timeout;
+        loop {
+            let remaining = deadline.checked_duration_since(std::time::Instant::now());
+            let Some(_remaining) = remaining else {
+                return Err("HTTP_OAUTH2_TIMEOUT".to_string());
+            };
+            let accept = self.listener.accept();
+            let Ok((mut stream, _)) = accept else {
+                if std::time::Instant::now() >= deadline {
+                    return Err("HTTP_OAUTH2_TIMEOUT".to_string());
+                }
+                std::thread::sleep(std::time::Duration::from_millis(25));
+                continue;
+            };
+            let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(5)));
+            let mut buffer = [0_u8; 8192];
+            let read = stream.read(&mut buffer).unwrap_or(0);
+            let request = String::from_utf8_lossy(&buffer[..read]).to_string();
+            let path = request
+                .lines()
+                .next()
+                .and_then(|line| line.split_whitespace().nth(1))
+                .unwrap_or_default()
+                .to_string();
+            let query = path.split_once('?').map(|(_, q)| q).unwrap_or_default();
+            let params: std::collections::BTreeMap<String, String> = query
+                .split('&')
+                .filter(|pair| !pair.is_empty())
+                .filter_map(|pair| {
+                    let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+                    Some((key.to_string(), value.replace('+', " ")))
+                })
+                .collect();
+            let (title, message, is_error): (&str, String, bool) = if let Some(error) = params.get("error") {
+                ("Authorization failed", format!("The authorization server returned an error: {error}"), true)
+            } else if params.get("state").map(String::as_str) != Some(expected_state) {
+                ("Authorization failed", "State mismatch — the callback did not come from this authorization session.".to_string(), true)
+            } else if params.get("code").is_none() {
+                ("Authorization failed", "The callback carried no authorization code.".to_string(), true)
+            } else {
+                ("Authorization complete", "You can return to Scripta now.".to_string(), false)
+            };
+            let page = render_callback_page(title, &message, is_error);
+            let response = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: text/html; charset=utf-8\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
+                page.len(),
+                page,
+            );
+            let _ = stream.write_all(response.as_bytes());
+            if is_error {
+                if params.get("error").is_some() {
+                    return Err(format!("HTTP_OAUTH2_AUTHORIZATION: {}", params.get("error").cloned().unwrap_or_default()));
+                }
+                return Err("HTTP_OAUTH2_AUTHORIZATION_FAILED".to_string());
+            }
+            return Ok(params.get("code").cloned().unwrap_or_default());
+        }
+    }
+}
+
+/// the interactive PKCE dance, upstream's fetchAuthorizationCodePkce minus
+/// the deep-link path (scripta registers no custom URL scheme — loopback is
+/// the honest path, documented divergence). `open_external` is injectable so
+/// tests drive the browser step themselves.
+pub fn perform_pkce_authorization(
+    config: &HttpOAuth2Auth,
+    secrets_to_mask: &[String],
+    open_external: impl FnOnce(&str),
+    callback_timeout: std::time::Duration,
+) -> std::result::Result<TokenResponseData, String> {
+    if config.token_url.trim().is_empty() {
+        return Err("HTTP_OAUTH2_INVALID_TOKEN_URL".to_string());
+    }
+    if config.client_id.as_deref().unwrap_or("").trim().is_empty() {
+        return Err("HTTP_OAUTH2_CLIENT_ID_REQUIRED".to_string());
+    }
+    let (code_verifier, code_challenge) = generate_pkce_pair();
+    let state = generate_oauth_state();
+    let configured_redirect = config.redirect_uri.as_deref().unwrap_or("").trim().to_string();
+    let loopback = LoopbackCallback::start(&configured_redirect)?;
+    let auth_url = build_authorization_url(config, &loopback.redirect_uri, &state, &code_challenge)?;
+    let redirect_uri = loopback.redirect_uri.clone();
+    open_external(&auth_url);
+    let code = loopback.wait_for_callback(&state, callback_timeout)?;
+    exchange_authorization_code(config, &code, &redirect_uri, &code_verifier, secrets_to_mask)
+}
+
+/// browser open through the OS handler; linux-first like the rest of scripta
+pub fn open_external_url(url: &str) {
+    for opener in ["xdg-open", "open"] {
+        if std::process::Command::new(opener).arg(url).spawn().is_ok() {
+            return;
+        }
+    }
+
 }
