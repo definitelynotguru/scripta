@@ -74,6 +74,16 @@ fn menu_toggle_sidebar(s: &mut State, _: &mut Tx) {
     s.toggle_primary_sidebar();
 }
 
+/// upstream main-menu:toggle-secondary-sidebar: flips the active space's
+/// inspector/secondary panel (notes inspector, HTTP inspector)
+fn menu_toggle_secondary_sidebar(s: &mut State, _: &mut Tx) {
+    match s.active_space {
+        Space::Notes => s.notes.inspector_open = !s.notes.inspector_open,
+        Space::Http => s.http.inspector_open = !s.http.inspector_open,
+        _ => {}
+    }
+}
+
 fn menu_layout_all(s: &mut State, _: &mut Tx) {
     s.set_layout_mode(LayoutMode::AllPanels);
 }
@@ -979,6 +989,17 @@ pub(crate) fn app_menu_items(s: &State) -> Vec<MenuItem<State>> {
             &m_view,
             Some("mod+b"),
             None,
+        ),
+        menu_entry(
+            &tr(s, "menu.view.secondarySidebar"),
+            menu_toggle_secondary_sidebar,
+            &m_view,
+            Some("alt+mod+b"),
+            Some(match s.active_space {
+                Space::Notes => s.notes.inspector_open,
+                Space::Http => s.http.inspector_open,
+                _ => false,
+            }),
         ),
         menu_entry(
             &tr(s, "menu.view.layout.allPanels"),
