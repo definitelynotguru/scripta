@@ -20,6 +20,25 @@ Scripta is a native Rust + [Rune](https://github.com/anomalyco/rune) rewrite of 
 - **Cloud placeholders** — iCloud/Dropbox-style sparse-file detection with hydration tracking, matching upstream's simulation escape hatch.
 - **Math notebook, drawings, devtools, command palette** — mathjs-compatible evaluation, excalidraw-format drawings with shape/arrow/eraser/undo tools, Cmd/Ctrl+K cross-space palette.
 
+
+## CLI collection runner
+
+`scripta http run` executes a saved HTTP collection without launching the
+desktop app — massCode v6.5.0's `@masscode/cli` ported in-process:
+
+```bash
+scripta http run <collection> --vault <path> [--env staging] [--secret NAME=ENV_VAR] \
+    [--continue-on-failure] [--timeout 30000] [--json]
+```
+
+Sequential execution in desktop runner order, collection inheritance,
+extraction chaining across steps, upstream exit codes (0 pass / 1 failures /
+2 usage or preflight). Read-only: the vault is never written. JavaScript
+scripts, OAuth2 auth, and binary/file bodies are rejected at preflight with
+exit 2, matching upstream CLI v1.
+
+The MCP server can also run stdio-first with no HTTP hop: `scripta --mcp-stdio [vault-path]`.
+
 ## Install
 
 Prebuilt Linux packages are on the [releases page](https://github.com/definitelynotguru/scripta/releases): an AppImage and a `.deb`, both smoke-verified end-to-end through the scripted harness.
