@@ -11,6 +11,7 @@ use crate::sidebar::*;
 use crate::notes_ui::*;
 use crate::note_links::*;
 use crate::notes_detail_ui::*;
+use crate::overlays_ui::note_tag_suggestions_overlay;
 
 fn menu_shortcut(shortcut: &str) -> rune::Shortcut {
     shortcut.parse().expect("valid menu shortcut")
