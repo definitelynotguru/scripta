@@ -7310,3 +7310,109 @@ fn service_converges_immediately_after_non_service_writes() {
         .unwrap();
     assert_eq!(name, "immediate convergence");
 }
+
+#[test]
+fn nested_lock_acquisition_does_not_deadlock_during_reload() {
+    // mcp.rs open_vaults chains vault_lock -> notes_lock -> http_lock. Each
+    // accessor runs check_external, which needs those same mutexes when a
+    // reload triggers — on a thread already holding one. std mutexes are not
+    // reentrant, so without try_lock in the reload path this self-deadlocks.
+    // The bounded channel turns a deadlock into a test failure rather than a
+    // hung test suite.
+    let temp = tempfile::tempdir().unwrap();
+    seed_service_vault(&temp);
+    let root = temp.path().to_path_buf();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let service = scripta_core::vault_service::shared_vault_service(&root).unwrap();
+        let _vault_guard = service.vault_lock().unwrap();
+        // an external edit lands while the vault lock is held: the nested
+        // check_external in notes_lock must not block on the vault mutex
+        let target = std::fs::read_dir(root.join(".masscode/inbox"))
+            .or_else(|_| std::fs::read_dir(root.join("code/.masscode/inbox")))
+            .map(|mut read| read.next())
+            .ok();
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+        let mut dir = root.clone();
+        dir.push("external-touch.md");
+        std::fs::write(&dir, "---\nname: external\n---\nbody").unwrap();
+        let _ = target;
+        let notes = service.notes_lock();
+        let http = service.http_lock();
+        tx.send(notes.is_ok() && http.is_ok()).unwrap();
+    });
+    let outcome = rx.recv_timeout(std::time::Duration::from_secs(20));
+    match outcome {
+        Ok(passed) => assert!(passed, "nested lock acquisition must succeed"),
+        Err(_) => panic!("nested lock acquisition deadlocked or took too long"),
+    }
+}
+
+#[test]
+fn http_session_values_are_visible_in_snapshots() {
+    // session variables are memory-only: they never produce a filesystem
+    // write, so the write epoch used to never move and snapshot consumers
+    // never saw them. Consecutive-request extraction visibility is the
+    // regression this pins.
+    let temp = tempfile::tempdir().unwrap();
+    seed_service_vault(&temp);
+    let service = scripta_core::vault_service::shared_vault_service(temp.path()).unwrap();
+    let mut values = std::collections::BTreeMap::new();
+    values.insert("token".to_string(), Some("secret-abc".to_string()));
+    service
+        .with_http(|http| {
+            http.commit_session_write_values(values);
+            Ok(())
+        })
+        .unwrap();
+    let snap = service.http_snapshot();
+    assert_eq!(
+        snap.session_variables.get("token").map(String::as_str),
+        Some("secret-abc"),
+        "snapshot consumers must see memory-only session commits immediately"
+    );
+    // removal is equally visible
+    let mut removal = std::collections::BTreeMap::new();
+    removal.insert("token".to_string(), None);
+    service
+        .with_http(|http| {
+            http.commit_session_write_values(removal);
+            Ok(())
+        })
+        .unwrap();
+    let snap = service.http_snapshot();
+    assert!(!snap.session_variables.contains_key("token"));
+}
+
+#[test]
+fn http_session_values_survive_external_reload() {
+    // the staged reload swap replaces the canonical instance; memory-only
+    // session state must be adopted across the swap, or a background rescan
+    // silently drops every variable extracted earlier in the session.
+    let temp = tempfile::tempdir().unwrap();
+    seed_service_vault(&temp);
+    let service = scripta_core::vault_service::shared_vault_service(temp.path()).unwrap();
+    let mut values = std::collections::BTreeMap::new();
+    values.insert("bearer".to_string(), Some("session-token".to_string()));
+    service
+        .with_http(|http| {
+            http.commit_session_write_values(values);
+            Ok(())
+        })
+        .unwrap();
+    // force an external-edit reload of every space
+    let mut marker = temp.path().to_path_buf();
+    marker.push("external-marker.md");
+    std::fs::write(&marker, "---\nname: external\n---\nbody").unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    // trigger the throttled check through any accessor
+    let _ = service.http_snapshot();
+    let session = service
+        .with_http(|http| Ok(http.session_variables().clone()))
+        .unwrap();
+    assert_eq!(
+        session.get("bearer").map(String::as_str),
+        Some("session-token"),
+        "session variables must survive a staged reload swap"
+    );
+}

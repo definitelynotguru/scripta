@@ -196,25 +196,47 @@ impl VaultService {
         }
         if external {
             let scope = crate::writetrack::service_write_scope();
-            // reload failures must not consume the invalidation: if any space
-            // fails to reload, the baseline stays stale so the next check
-            // retries, and memory keeps serving the last consistent state
-            // rather than a partial one.
+            // Staged reload: scan each space into a fresh instance first and
+            // swap under the space lock. In-place reloading mutated counters,
+            // tags and folders before the fallible snippet scan, so a failure
+            // halfway through left canonical memory partially refreshed — and
+            // readers mid-reload could observe the mix. A swap is atomic per
+            // space: consumers see the old instance or the new one, never a
+            // blend. Spaces are independent data sets, so per-space (rather
+            // than cross-space) atomicity is the correct consistency unit.
+            //
+            // Locks are acquired with try_lock: the callers of check_external
+            // are themselves lock accessors that may already hold one of these
+            // mutexes on this same thread (open_vaults in mcp.rs chains
+            // vault_lock, notes_lock, http_lock), and std mutexes are not
+            // reentrant — a blocking lock here is a self-deadlock. A
+            // contention failure defers the swap: the baseline stays stale,
+            // the next check retries, and memory keeps serving the last
+            // consistent state.
+            let staged_vault = Vault::open(&self.root);
+            let staged_notes = NotesVault::open(&self.root);
+            let staged_http = HttpVault::open(&self.root);
             let mut failed = false;
-            if let Ok(mut vault) = self.vault.lock() {
-                failed |= vault.reload().is_err();
-            } else {
-                failed = true;
-            }
-            if let Ok(mut notes) = self.notes.lock() {
-                failed |= notes.reload().is_err();
-            } else {
-                failed = true;
-            }
-            if let Ok(mut http) = self.http.lock() {
-                failed |= http.reload().is_err();
-            } else {
-                failed = true;
+            match (staged_vault, staged_notes, staged_http) {
+                (Ok(new_vault), Ok(new_notes), Ok(mut new_http)) => {
+                    if let Ok(mut vault) = self.vault.try_lock() {
+                        *vault = new_vault;
+                    } else {
+                        failed = true;
+                    }
+                    if let Ok(mut notes) = self.notes.try_lock() {
+                        *notes = new_notes;
+                    } else {
+                        failed = true;
+                    }
+                    if let Ok(mut http) = self.http.try_lock() {
+                        new_http.adopt_runtime_state(&http);
+                        *http = new_http;
+                    } else {
+                        failed = true;
+                    }
+                }
+                _ => failed = true,
             }
             drop(scope);
             if failed {

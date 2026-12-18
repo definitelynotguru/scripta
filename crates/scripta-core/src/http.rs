@@ -2779,6 +2779,19 @@ impl HttpVault {
                 self.session_variables.remove(&name);
             }
         }
+        // session state is memory-only by design, so no filesystem write
+        // records it — but canonical memory did change, and snapshot
+        // consumers (previews, session-variable readouts) must rebuild.
+        crate::writetrack::bump_service_write_epoch();
+    }
+
+    /// Adopt volatile runtime state from a previous instance after a staged
+    /// reload swap. Session variables are memory-only: a rescan must not
+    /// silently drop values extracted by earlier requests in the session.
+    pub fn adopt_runtime_state(&mut self, previous: &Self) {
+        self.session_variables = previous.session_variables.clone();
+        self.session_environment_id = previous.session_environment_id;
+        self.history_limit = previous.history_limit;
     }
 
     /// Current volatile session values for the active environment.
