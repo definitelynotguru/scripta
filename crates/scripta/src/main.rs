@@ -19,6 +19,8 @@ mod languages;
 mod lorem_words;
 mod markdown_render;
 mod theme;
+mod notes_ui_state;
+use notes_ui_state::NotesUiState;
 mod http_ui_state;
 use http_ui_state::HttpUiState;
 mod misc_actions;
@@ -771,6 +773,7 @@ struct GenFieldRow {
 
 struct State {
     api_root: std::sync::Arc<std::sync::RwLock<PathBuf>>,
+    pub(crate) notes: NotesUiState,
     pub(crate) http: HttpUiState,
     root: PathBuf,
     vault_snap: Arc<scripta_core::VaultSnapshot>,
@@ -852,7 +855,6 @@ struct State {
     next_toast_id: u64,
     snippet_import_dialog: Option<SnippetImportDialogState>,
     snippet_import_gist_edit: TextEdit,
-    note_import_dialog: Option<NoteImportDialogState>,
     command_palette_open: bool,
     icon_picker: Option<IconPickerState>,
     icon_picker_query: TextEdit,
@@ -952,10 +954,6 @@ struct State {
     tool_color_hsl: TextEdit,
     tool_color_hsv: TextEdit,
     tool_color_syncing: bool,
-    note_visible: Vec<Note>,
-    note_query: TextEdit,
-    note_editor: TextEdit,
-    note_name_edit: TextEdit,
     selected_note: Option<Id>,
     selected_note_ids: Vec<Id>,
     last_selected_note_id: Option<Id>,
@@ -964,11 +962,7 @@ struct State {
     last_selected_note_folder: Option<Id>,
     editing_note_folder: Option<Id>,
     selected_note_tag: Option<Id>,
-    note_library_mode: NoteLibraryMode,
-    note_create_task: bool,
     notes_hide_completed_tasks_in_folder: bool,
-    note_sort: ContentSortField,
-    note_order: ContentSortOrder,
     task_cleanup_receipt: Vec<TaskCleanupReceiptEntry>,
     next_task_cleanup_check: f64,
     notes_view: NotesView,
@@ -981,47 +975,6 @@ struct State {
     notes_graph_hover: Option<Id>,
     notes_dashboard_settings_open: bool,
     settings_return_space: Space,
-    note_editor_mode: NotesEditorMode,
-    note_live_widget_width: f32,
-    note_preview_width: f32,
-    note_mindmap_open: bool,
-    note_mindmap_zoom: f32,
-    note_presentation_open: bool,
-    note_presentation_zoom: f32,
-    note_presentation_laser: bool,
-    note_presentation_pointer: [f32; 2],
-    note_link_picker_open: bool,
-    note_link_picker_index: usize,
-    note_link_hover: Option<(String, [f32; 4])>,
-    note_link_hover_target: Option<(String, [f32; 4])>,
-    note_link_hover_open_deadline: Option<f64>,
-    note_link_hover_close_deadline: Option<f64>,
-    note_link_hover_popup: bool,
-    note_link_primary_modifier: bool,
-    note_inspector_open: bool,
-    note_inspector_tab: String,
-    note_annotation_filter: String,
-    note_properties_edit: TextEdit,
-    note_tag_edit: TextEdit,
-    note_tag_suggestions_open: bool,
-    note_tag_suggestion_index: isize,
-    note_tag_close_deadline: Option<f64>,
-    note_tag_backspace_armed: bool,
-    note_tag_warning_index: Option<usize>,
-    note_link_occurrence_indexes: BTreeMap<String, usize>,
-    note_outline_collapsed: BTreeSet<usize>,
-    note_outline_content: String,
-    note_link_status_filter: String,
-    note_link_space_filter: String,
-    note_inspector_help_open: bool,
-    note_due_button_rect: Option<[f32; 4]>,
-    note_due_month_rect: Option<[f32; 4]>,
-    note_due_year_rect: Option<[f32; 4]>,
-    note_due_calendar_open: bool,
-    note_due_calendar_month: Option<NaiveDate>,
-    note_dirty: bool,
-    note_dirty_deadline: Option<f64>,
-    note_search_deadline: Option<f64>,
     query: TextEdit,
     editor: TextEdit,
     name_edit: TextEdit,
@@ -1043,7 +996,6 @@ struct State {
     watch_fingerprint: u64,
     watch_next_check: f64,
     list_width: f32,
-    note_inspector_width: f32,
     notes_workspace_width: f32,
     selected_folder: Option<Id>,
     selected_folders: Vec<Id>,
@@ -1301,12 +1253,12 @@ fn move_note_outline_section(
     inside: bool,
     tx: &mut Tx,
 ) {
-    if drag.content != s.note_editor.text {
+    if drag.content != s.notes.editor.text {
         s.status = "Outline drag is stale after note edits".into();
         return;
     }
     let Some((content, anchor)) = create_note_outline_move(
-        &s.note_editor.text,
+        &s.notes.editor.text,
         &NoteOutlineMove {
             from: drag.from,
             target,
@@ -1317,8 +1269,8 @@ fn move_note_outline_section(
         s.status = "That outline section cannot be moved there".into();
         return;
     };
-    s.note_editor.replace_text_recorded(content);
-    s.note_editor.set_caret(anchor);
+    s.notes.editor.replace_text_recorded(content);
+    s.notes.editor.set_caret(anchor);
     s.mark_note_dirty(tx);
 }
 
@@ -1371,6 +1323,59 @@ impl State {
         let persisted = load_persisted_ui(&root);
         let palette_history = load_command_palette_history(&root);
         let mut state = Self {
+            notes: NotesUiState {
+            import_dialog: None,
+            visible: Vec::new(),
+            query: TextEdit::new(""),
+            editor: TextEdit::new(""),
+            name_edit: TextEdit::new(""),
+            library_mode: NoteLibraryMode::None,
+            create_task: false,
+            sort: ContentSortField::CreatedAt,
+            order: ContentSortOrder::Desc,
+            editor_mode: persisted.note_editor_mode.unwrap_or_default(),
+            live_widget_width: 680.0,
+            preview_width: 680.0,
+            mindmap_open: false,
+            mindmap_zoom: 1.0,
+            presentation_open: false,
+            presentation_zoom: 1.2,
+            presentation_laser: false,
+            presentation_pointer: [0.0, 0.0],
+            link_picker_open: false,
+            link_picker_index: 0,
+            link_hover: None,
+            link_hover_target: None,
+            link_hover_open_deadline: None,
+            link_hover_close_deadline: None,
+            link_hover_popup: false,
+            link_primary_modifier: false,
+            inspector_open: false,
+            inspector_tab: "links".into(),
+            annotation_filter: "all".into(),
+            properties_edit: TextEdit::new(""),
+            tag_edit: TextEdit::new(""),
+            tag_suggestions_open: false,
+            tag_suggestion_index: -1,
+            tag_close_deadline: None,
+            tag_backspace_armed: false,
+            tag_warning_index: None,
+            link_occurrence_indexes: BTreeMap::new(),
+            outline_collapsed: BTreeSet::new(),
+            outline_content: String::new(),
+            link_status_filter: "all".into(),
+            link_space_filter: "all".into(),
+            inspector_help_open: false,
+            due_button_rect: None,
+            due_month_rect: None,
+            due_year_rect: None,
+            due_calendar_open: false,
+            due_calendar_month: None,
+            dirty: false,
+            dirty_deadline: None,
+            search_deadline: None,
+            inspector_width: 300.0,
+            },
             http: HttpUiState {
             snap: Arc::new(scripta_core::HttpSnapshot {
                 folders: Vec::new(),
@@ -1638,7 +1643,6 @@ impl State {
             next_toast_id: 1,
             snippet_import_dialog: None,
             snippet_import_gist_edit: TextEdit::new(""),
-            note_import_dialog: None,
             command_palette_open: false,
             icon_picker: None,
             icon_picker_query: TextEdit::new(""),
@@ -1752,10 +1756,6 @@ impl State {
             tool_color_hsl: TextEdit::new(""),
             tool_color_hsv: TextEdit::new(""),
             tool_color_syncing: false,
-            note_visible: Vec::new(),
-            note_query: TextEdit::new(""),
-            note_editor: TextEdit::new(""),
-            note_name_edit: TextEdit::new(""),
             selected_note: None,
             selected_note_ids: Vec::new(),
             last_selected_note_id: None,
@@ -1764,11 +1764,7 @@ impl State {
             last_selected_note_folder: None,
             editing_note_folder: None,
             selected_note_tag: None,
-            note_library_mode: NoteLibraryMode::None,
-            note_create_task: false,
             notes_hide_completed_tasks_in_folder: false,
-            note_sort: ContentSortField::CreatedAt,
-            note_order: ContentSortOrder::Desc,
             task_cleanup_receipt: Vec::new(),
             next_task_cleanup_check: 0.0,
             notes_view: NotesView::Workspace,
@@ -1781,47 +1777,6 @@ impl State {
             notes_graph_hover: None,
             notes_dashboard_settings_open: false,
             settings_return_space: Space::Code,
-            note_editor_mode: persisted.note_editor_mode.unwrap_or_default(),
-            note_live_widget_width: 680.0,
-            note_preview_width: 680.0,
-            note_mindmap_open: false,
-            note_mindmap_zoom: 1.0,
-            note_presentation_open: false,
-            note_presentation_zoom: 1.2,
-            note_presentation_laser: false,
-            note_presentation_pointer: [0.0, 0.0],
-            note_link_picker_open: false,
-            note_link_picker_index: 0,
-            note_link_hover: None,
-            note_link_hover_target: None,
-            note_link_hover_open_deadline: None,
-            note_link_hover_close_deadline: None,
-            note_link_hover_popup: false,
-            note_link_primary_modifier: false,
-            note_inspector_open: false,
-            note_inspector_tab: "links".into(),
-            note_annotation_filter: "all".into(),
-            note_properties_edit: TextEdit::new(""),
-            note_tag_edit: TextEdit::new(""),
-            note_tag_suggestions_open: false,
-            note_tag_suggestion_index: -1,
-            note_tag_close_deadline: None,
-            note_tag_backspace_armed: false,
-            note_tag_warning_index: None,
-            note_link_occurrence_indexes: BTreeMap::new(),
-            note_outline_collapsed: BTreeSet::new(),
-            note_outline_content: String::new(),
-            note_link_status_filter: "all".into(),
-            note_link_space_filter: "all".into(),
-            note_inspector_help_open: false,
-            note_due_button_rect: None,
-            note_due_month_rect: None,
-            note_due_year_rect: None,
-            note_due_calendar_open: false,
-            note_due_calendar_month: None,
-            note_dirty: false,
-            note_dirty_deadline: None,
-            note_search_deadline: None,
             query: TextEdit::new(""),
             editor: TextEdit::new(""),
             name_edit: TextEdit::new(""),
@@ -1849,7 +1804,6 @@ impl State {
             watch_fingerprint: 0,
             watch_next_check: 0.0,
             list_width: 300.0,
-            note_inspector_width: 300.0,
             notes_workspace_width: 1180.0,
             selected_folder: None,
             selected_folders: Vec::new(),
@@ -1943,7 +1897,7 @@ impl State {
             state.list_width = width.clamp(220.0, 520.0);
         }
         if let Some(width) = persisted.note_inspector_width {
-            state.note_inspector_width = width.max(240.0);
+            state.notes.inspector_width = width.max(240.0);
         }
         if let Some(height) = persisted.http_devtools_height {
             state.http.devtools_height = height.clamp(120.0, 480.0);
@@ -1966,22 +1920,22 @@ impl State {
         state.selected_snippets = state.selected_snippet.into_iter().collect();
         state.last_selected_snippet = state.selected_snippet;
         if let Some(mode) = persisted.note_library_mode {
-            state.note_library_mode = mode;
+            state.notes.library_mode = mode;
         }
         // upstream store.app `notes.route`: the notes rail icon restores the
         // last active notes subroute (workspace/dashboard/graph)
         if let Some(view) = persisted.notes_view {
             state.notes_view = view;
         }
-        state.note_create_task = persisted.note_create_task;
+        state.notes.create_task = persisted.note_create_task;
         state.notes_hide_completed_tasks_in_folder = persisted.notes_hide_completed_tasks_in_folder;
-        state.note_inspector_open = persisted.note_inspector_open.unwrap_or(false);
-        state.note_inspector_tab = persisted
+        state.notes.inspector_open = persisted.note_inspector_open.unwrap_or(false);
+        state.notes.inspector_tab = persisted
             .note_inspector_tab
             .filter(|tab| matches!(tab.as_str(), "outline" | "links" | "annotations"))
             .unwrap_or_else(|| "links".into());
-        state.note_sort = persisted.note_sort.unwrap_or(ContentSortField::CreatedAt);
-        state.note_order = persisted.note_order.unwrap_or(ContentSortOrder::Desc);
+        state.notes.sort = persisted.note_sort.unwrap_or(ContentSortField::CreatedAt);
+        state.notes.order = persisted.note_order.unwrap_or(ContentSortOrder::Desc);
         state.selected_note_folder = persisted
             .selected_note_folder
             .filter(|id| state.notes_snap.folders().iter().any(|folder| folder.id == *id));
@@ -2070,23 +2024,23 @@ impl State {
                 .lock()
                 .ok()
                 .and_then(|placement| *placement),
-            note_inspector_width: Some(self.note_inspector_width),
+            note_inspector_width: Some(self.notes.inspector_width),
             http_devtools_height: Some(self.http.devtools_height),
             selected_folder: self.selected_folder,
             selected_tag: self.selected_tag,
             selected_snippet: self.selected_snippet,
             selected_note: self.selected_note,
-            note_library_mode: Some(self.note_library_mode),
+            note_library_mode: Some(self.notes.library_mode),
             selected_note_folder: self.selected_note_folder,
             selected_note_tag: self.selected_note_tag,
-            note_create_task: self.note_create_task,
+            note_create_task: self.notes.create_task,
             notes_hide_completed_tasks_in_folder: self.notes_hide_completed_tasks_in_folder,
-            note_inspector_open: Some(self.note_inspector_open),
-            note_inspector_tab: Some(self.note_inspector_tab.clone()),
-            note_editor_mode: Some(self.note_editor_mode),
+            note_inspector_open: Some(self.notes.inspector_open),
+            note_inspector_tab: Some(self.notes.inspector_tab.clone()),
+            note_editor_mode: Some(self.notes.editor_mode),
             notes_view: Some(self.notes_view),
-            note_sort: Some(self.note_sort),
-            note_order: Some(self.note_order),
+            note_sort: Some(self.notes.sort),
+            note_order: Some(self.notes.order),
             math_sort: Some(self.math_sort),
             math_order: Some(self.math_order),
             http_sort: Some(self.http.sort),
@@ -2199,8 +2153,8 @@ impl State {
         if let Some(note_id) = param("noteId").and_then(|value| value.parse::<Id>().ok()) {
             if self.notes_snap.note(note_id).is_some() {
                 self.select_space(Space::Notes);
-                self.note_library_mode = NoteLibraryMode::All;
-                self.note_query.replace_text(String::new());
+                self.notes.library_mode = NoteLibraryMode::All;
+                self.notes.query.replace_text(String::new());
                 self.select_note(note_id);
                 self.persist_ui();
             } else {
@@ -2653,13 +2607,13 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
 
 fn note_link_modifiers(s: &mut State, mods: rune::Mods, tx: &mut Tx) {
     let primary = mods.cmd;
-    if primary == s.note_link_primary_modifier {
+    if primary == s.notes.link_primary_modifier {
         return;
     }
-    s.note_link_primary_modifier = primary;
+    s.notes.link_primary_modifier = primary;
     if primary {
         let can_open = s
-            .note_link_hover_target
+            .notes.link_hover_target
             .as_ref()
             .is_some_and(|(url, _)| note_link_hover_content(s, url).is_some());
         if can_open {
@@ -2753,36 +2707,36 @@ fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             _ => return true,
         }
     }
-    if s.note_link_picker_open && s.active_space == Space::Notes {
+    if s.notes.link_picker_open && s.active_space == Space::Notes {
         let item_count = s
             .note_link_picker_state()
             .map_or(0, |(_, items)| items.len());
         match ev.key {
             Key::Escape => {
-                s.note_link_picker_open = false;
+                s.notes.link_picker_open = false;
                 return true;
             }
             Key::Down if item_count > 0 => {
-                s.note_link_picker_index = (s.note_link_picker_index + 1) % item_count;
+                s.notes.link_picker_index = (s.notes.link_picker_index + 1) % item_count;
                 return true;
             }
             Key::Up if item_count > 0 => {
-                s.note_link_picker_index = if s.note_link_picker_index == 0 {
+                s.notes.link_picker_index = if s.notes.link_picker_index == 0 {
                     item_count - 1
                 } else {
-                    s.note_link_picker_index - 1
+                    s.notes.link_picker_index - 1
                 };
                 return true;
             }
             Key::Enter if item_count > 0 => {
-                let index = s.note_link_picker_index.min(item_count - 1);
+                let index = s.notes.link_picker_index.min(item_count - 1);
                 s.choose_note_link_picker_item(index, tx);
                 return true;
             }
             _ => {}
         }
     }
-    if s.note_presentation_open && s.active_space == Space::Notes {
+    if s.notes.presentation_open && s.active_space == Space::Notes {
         match ev.key {
             Key::Left => {
                 s.presentation_step(-1);
@@ -2793,11 +2747,11 @@ fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 return true;
             }
             Key::Escape => {
-                s.note_presentation_open = false;
+                s.notes.presentation_open = false;
                 return true;
             }
             Key::Command('l') => {
-                s.note_presentation_laser = !s.note_presentation_laser;
+                s.notes.presentation_laser = !s.notes.presentation_laser;
                 return true;
             }
             _ => {}
@@ -2890,10 +2844,10 @@ fn quit_request(s: &mut State, _: &mut Tx) -> rune::QuitResponse {
     if s.dirty {
         s.save_current();
     }
-    if s.note_dirty {
+    if s.notes.dirty {
         s.save_note_current();
     }
-    if s.dirty || s.note_dirty {
+    if s.dirty || s.notes.dirty {
         rune::QuitResponse::Defer
     } else {
         rune::QuitResponse::Quit

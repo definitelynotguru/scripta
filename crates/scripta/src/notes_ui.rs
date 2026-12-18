@@ -46,7 +46,7 @@ fn note_library_rows(s: &State) -> El {
             "note-library-inbox".into(),
             &icons::INBOX,
             "Inbox".into(),
-            s.note_library_mode == NoteLibraryMode::Inbox && s.selected_note_folder.is_none(),
+            s.notes.library_mode == NoteLibraryMode::Inbox && s.selected_note_folder.is_none(),
             0.0,
             MC.muted,
             |s: &mut State, _: &mut Tx| s.select_note_library(NoteLibraryMode::Inbox),
@@ -55,7 +55,7 @@ fn note_library_rows(s: &State) -> El {
             "note-library-favorites".into(),
             &icons::STAR,
             "Favorites".into(),
-            s.note_library_mode == NoteLibraryMode::Favorites && s.selected_note_folder.is_none(),
+            s.notes.library_mode == NoteLibraryMode::Favorites && s.selected_note_folder.is_none(),
             0.0,
             MC.muted,
             |s: &mut State, _: &mut Tx| s.select_note_library(NoteLibraryMode::Favorites),
@@ -64,7 +64,7 @@ fn note_library_rows(s: &State) -> El {
             "note-library-all".into(),
             &icons::LIBRARY,
             "All Notes".into(),
-            s.note_library_mode == NoteLibraryMode::All && s.selected_note_folder.is_none(),
+            s.notes.library_mode == NoteLibraryMode::All && s.selected_note_folder.is_none(),
             0.0,
             MC.muted,
             |s: &mut State, _: &mut Tx| s.select_note_library(NoteLibraryMode::All),
@@ -74,7 +74,7 @@ fn note_library_rows(s: &State) -> El {
                 "note-library-tasks".into(),
                 &icons::CHECK,
                 "Tasks".into(),
-                s.note_library_mode == NoteLibraryMode::Tasks && s.selected_note_folder.is_none(),
+                s.notes.library_mode == NoteLibraryMode::Tasks && s.selected_note_folder.is_none(),
                 0.0,
                 MC.muted,
                 |s: &mut State, _: &mut Tx| s.select_note_library(NoteLibraryMode::Tasks),
@@ -91,7 +91,7 @@ fn note_library_rows(s: &State) -> El {
             "note-library-today".into(),
             &icons::CALENDAR,
             "Today".into(),
-            s.note_library_mode == NoteLibraryMode::Today && s.selected_note_folder.is_none(),
+            s.notes.library_mode == NoteLibraryMode::Today && s.selected_note_folder.is_none(),
             1.0,
             MC.muted,
             |s: &mut State, _: &mut Tx| s.select_note_library(NoteLibraryMode::Today),
@@ -100,7 +100,7 @@ fn note_library_rows(s: &State) -> El {
             "note-library-upcoming".into(),
             &icons::CLOCK,
             "Upcoming".into(),
-            s.note_library_mode == NoteLibraryMode::Upcoming && s.selected_note_folder.is_none(),
+            s.notes.library_mode == NoteLibraryMode::Upcoming && s.selected_note_folder.is_none(),
             1.0,
             MC.muted,
             |s: &mut State, _: &mut Tx| s.select_note_library(NoteLibraryMode::Upcoming),
@@ -109,7 +109,7 @@ fn note_library_rows(s: &State) -> El {
             "note-library-completed".into(),
             &icons::CHECK,
             "Completed".into(),
-            s.note_library_mode == NoteLibraryMode::Completed && s.selected_note_folder.is_none(),
+            s.notes.library_mode == NoteLibraryMode::Completed && s.selected_note_folder.is_none(),
             1.0,
             MC.muted,
             |s: &mut State, _: &mut Tx| s.select_note_library(NoteLibraryMode::Completed),
@@ -119,7 +119,7 @@ fn note_library_rows(s: &State) -> El {
                 "note-library-trash".into(),
                 &icons::TRASH,
                 "Trash".into(),
-                s.note_library_mode == NoteLibraryMode::Trash,
+                s.notes.library_mode == NoteLibraryMode::Trash,
                 0.0,
                 MC.muted,
                 |s: &mut State, _: &mut Tx| s.select_note_library(NoteLibraryMode::Trash),
@@ -933,7 +933,7 @@ fn notes_search_placeholder(s: &State) -> String {
             return format!("Search in {}", folder.name);
         }
     }
-    match s.note_library_mode {
+    match s.notes.library_mode {
         NoteLibraryMode::None => "Search notes...".into(),
         NoteLibraryMode::Inbox => "Search in Inbox".into(),
         NoteLibraryMode::Favorites => "Search in Favorites".into(),
@@ -945,7 +945,7 @@ fn notes_search_placeholder(s: &State) -> String {
 
 pub(crate) fn notes_list(s: &State) -> El {
     let mut rows = col().key("note-rows").w_full().gap(0.0);
-    for note in &s.note_visible {
+    for note in &s.notes.visible {
         rows = rows.child(note_row(s, note));
     }
     col()
@@ -962,7 +962,7 @@ pub(crate) fn notes_list(s: &State) -> El {
                 .gap(6.0)
                 .child(icon(&icons::SEARCH, 14.0).color(MC.faint))
                 .child(
-                    text_input(&s.note_query, type_::BODY)
+                    text_input(&s.notes.query, type_::BODY)
                         .key("note-search")
                         .label("Search notes")
                         .placeholder(notes_search_placeholder(s), MC.faint)
@@ -971,10 +971,10 @@ pub(crate) fn notes_list(s: &State) -> El {
                         .grow(1.0)
                         .h(26.0)
                         .fill(Color::TRANSPARENT)
-                        .on_edit(|s: &mut State| &mut s.note_query)
+                        .on_edit(|s: &mut State| &mut s.notes.query)
                         .on_input_change(|s: &mut State, tx: &mut Tx| {
                             let deadline = tx.clock() + 0.2;
-                            s.note_search_deadline = Some(deadline);
+                            s.notes.search_deadline = Some(deadline);
                             tx.wake_at(deadline);
                         }),
                 )
@@ -994,24 +994,24 @@ pub(crate) fn notes_list(s: &State) -> El {
                             let menu = PopupMenu::new()
                                 .item(
                                     PopupItem::new("sort-created", "Created At")
-                                        .checked(s.note_sort == ContentSortField::CreatedAt),
+                                        .checked(s.notes.sort == ContentSortField::CreatedAt),
                                 )
                                 .item(
                                     PopupItem::new("sort-updated", "Updated At")
-                                        .checked(s.note_sort == ContentSortField::UpdatedAt),
+                                        .checked(s.notes.sort == ContentSortField::UpdatedAt),
                                 )
                                 .item(
                                     PopupItem::new("sort-name", "Name")
-                                        .checked(s.note_sort == ContentSortField::Name),
+                                        .checked(s.notes.sort == ContentSortField::Name),
                                 )
                                 .separator()
                                 .item(
                                     PopupItem::new("order-asc", "Ascending")
-                                        .checked(s.note_order == ContentSortOrder::Asc),
+                                        .checked(s.notes.order == ContentSortOrder::Asc),
                                 )
                                 .item(
                                     PopupItem::new("order-desc", "Descending")
-                                        .checked(s.note_order == ContentSortOrder::Desc),
+                                        .checked(s.notes.order == ContentSortOrder::Desc),
                                 );
                             tx.popup_menu(
                                 menu,
@@ -1041,7 +1041,7 @@ pub(crate) fn notes_list(s: &State) -> El {
                 .child(small_icon_button(
                     "new-note".into(),
                     &icons::PLUS,
-                    if s.note_create_task {
+                    if s.notes.create_task {
                         "New task"
                     } else {
                         "New note"
@@ -1063,18 +1063,18 @@ pub(crate) fn notes_list(s: &State) -> El {
                         .on_press(|s: &mut State, tx: &mut Tx| {
                             let menu = PopupMenu::new()
                                 .item(
-                                    PopupItem::new("note", "New Note").checked(!s.note_create_task),
+                                    PopupItem::new("note", "New Note").checked(!s.notes.create_task),
                                 )
                                 .item(
-                                    PopupItem::new("task", "New Task").checked(s.note_create_task),
+                                    PopupItem::new("task", "New Task").checked(s.notes.create_task),
                                 );
                             tx.popup_menu(
                                 menu,
                                 rune::PointerPress { x: 548.0, y: 38.0 },
                                 |s: &mut State, picked, _: &mut Tx| {
                                     match picked.as_deref() {
-                                        Some("note") => s.note_create_task = false,
-                                        Some("task") => s.note_create_task = true,
+                                        Some("note") => s.notes.create_task = false,
+                                        Some("task") => s.notes.create_task = true,
                                         _ => return,
                                     }
                                     s.persist_ui();

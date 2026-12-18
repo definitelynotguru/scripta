@@ -36,7 +36,7 @@ fn note_editor_context_menu(
         .separator()
         .item(PopupItem::new("clear-formatting", "Clear formatting").enabled(has_selection));
 
-    let heading_level = scripta_core::note_editor_heading_level(&s.note_editor.text, ctx.caret());
+    let heading_level = scripta_core::note_editor_heading_level(&s.notes.editor.text, ctx.caret());
     let mut paragraph = PopupMenu::new()
         .item(PopupItem::new("bullet-list", "Bullet list"))
         .item(PopupItem::new("numbered-list", "Numbered list"))
@@ -61,7 +61,7 @@ fn note_editor_context_menu(
         .item(PopupItem::new("code-block", "Code block"));
 
     let menu = PopupMenu::new().submenu("Format", format);
-    if let Some(table) = scripta_core::note_table_cell_context(&s.note_editor.text, ctx.caret()) {
+    if let Some(table) = scripta_core::note_table_cell_context(&s.notes.editor.text, ctx.caret()) {
         use scripta_core::NoteTableColumnAlignment as Alignment;
         let table_menu = PopupMenu::new()
             .item(
@@ -112,16 +112,16 @@ fn apply_note_editor_command(
     tx: &mut Tx,
 ) -> bool {
     let result = if id.starts_with("table-") {
-        run_note_table_command(id, &s.note_editor.text, position)
+        run_note_table_command(id, &s.notes.editor.text, position)
     } else {
-        run_note_editor_command(id, &s.note_editor.text, selection)
+        run_note_editor_command(id, &s.notes.editor.text, selection)
     };
     let Some(result) = result else {
         return false;
     };
-    if result.changed && result.text != s.note_editor.text {
-        s.note_editor.replace_text_recorded(result.text);
-        s.note_editor
+    if result.changed && result.text != s.notes.editor.text {
+        s.notes.editor.replace_text_recorded(result.text);
+        s.notes.editor
             .set_selection(result.selection.0, result.selection.1);
         s.mark_note_dirty(tx);
         s.update_note_link_picker();
@@ -179,7 +179,7 @@ fn note_detail(s: &State) -> El {
         .center_y()
         .gap(8.0)
         .child(
-            text_input(&s.note_name_edit, type_::TITLE)
+            text_input(&s.notes.name_edit, type_::TITLE)
                 .key("note-title")
                 .label("Note title")
                 .single_line()
@@ -187,24 +187,24 @@ fn note_detail(s: &State) -> El {
                 .grow(1.0)
                 .h(30.0)
                 .fill(Color::TRANSPARENT)
-                .on_edit(|s: &mut State| &mut s.note_name_edit)
+                .on_edit(|s: &mut State| &mut s.notes.name_edit)
                 .on_input_change(|s: &mut State, tx: &mut Tx| s.mark_note_dirty(tx)),
         )
         .child(small_icon_button(
             "note-mindmap-toggle".into(),
             &icons::NETWORK,
-            if s.note_mindmap_open {
+            if s.notes.mindmap_open {
                 "Close mindmap"
             } else {
                 "Open mindmap"
             },
-            |s: &mut State, _: &mut Tx| s.note_mindmap_open = !s.note_mindmap_open,
+            |s: &mut State, _: &mut Tx| s.notes.mindmap_open = !s.notes.mindmap_open,
         ))
         .child(small_icon_button(
             "note-presentation-toggle".into(),
             &icons::PRESENTATION,
             "Open presentation",
-            |s: &mut State, _: &mut Tx| s.note_presentation_open = true,
+            |s: &mut State, _: &mut Tx| s.notes.presentation_open = true,
         ))
         .child(small_icon_button(
             "note-panel-left-toggle".into(),
@@ -216,17 +216,17 @@ fn note_detail(s: &State) -> El {
             "note-inspector-toggle".into(),
             &icons::PANEL_RIGHT,
             "Toggle note inspector",
-            |s: &mut State, _: &mut Tx| s.note_inspector_open = !s.note_inspector_open,
+            |s: &mut State, _: &mut Tx| s.notes.inspector_open = !s.notes.inspector_open,
         ));
 
     static KIT: LazyLock<Kit> = LazyLock::new(|| Kit::neutral(true));
     let (link_transform, link_key) = note_link_transform(s);
-    let body = if s.note_mindmap_open {
+    let body = if s.notes.mindmap_open {
         note_mindmap(s, &note)
-    } else if s.note_editor_mode.editable() {
+    } else if s.notes.editor_mode.editable() {
         let notes_editor_preferences = s.preferences.preferences();
         let editor = text_input(
-            &s.note_editor,
+            &s.notes.editor,
             notes_editor_text_style(notes_editor_preferences),
         )
         .key("note-editor")
@@ -243,24 +243,24 @@ fn note_detail(s: &State) -> El {
         .return_inserts_newline(true)
         .spans({
             let mut spans = markdown_editor_spans(
-                &s.note_editor.text,
+                &s.notes.editor.text,
                 notes_editor_preferences.notes_editor_font_size,
             );
-            if s.note_editor_mode == NotesEditorMode::LivePreview {
-                let caret = if s.note_editor.focused {
-                    s.note_editor.range().0
+            if s.notes.editor_mode == NotesEditorMode::LivePreview {
+                let caret = if s.notes.editor.focused {
+                    s.notes.editor.range().0
                 } else {
                     usize::MAX
                 };
-                spans.extend(internal_link_pill_spans(&s.note_editor.text, caret));
+                spans.extend(internal_link_pill_spans(&s.notes.editor.text, caret));
             }
             spans
         })
         .span_styles(markdown_editor_span_styles(
-            &s.note_editor.text,
+            &s.notes.editor.text,
             &notes_editor_preferences.notes_editor_font_family,
             &notes_editor_preferences.notes_editor_code_font_family,
-            s.note_editor_mode == NotesEditorMode::Raw,
+            s.notes.editor_mode == NotesEditorMode::Raw,
         ))
         .rich_style(RichStyle {
             code_bg: Color::TRANSPARENT,
@@ -270,7 +270,7 @@ fn note_detail(s: &State) -> El {
         .code_block_style(
             CodeBlockStyle::new()
                 .line_numbers(
-                    s.note_editor_mode == NotesEditorMode::Raw
+                    s.notes.editor_mode == NotesEditorMode::Raw
                         && notes_editor_preferences.notes_editor_line_numbers,
                 )
                 .padding(0.0, 0.0)
@@ -278,34 +278,34 @@ fn note_detail(s: &State) -> El {
                 .line_number_color(MC.faint)
                 .gutter_divider(Color::TRANSPARENT),
         )
-        .on_edit(|s: &mut State| &mut s.note_editor)
+        .on_edit(|s: &mut State| &mut s.notes.editor)
         .on_input_paste(|s: &mut State, content, tx| s.paste_note_image(content, tx))
         .on_input_press(|s: &mut State, press: &rune::InputPress, tx: &mut Tx| {
-            if s.note_editor_mode != NotesEditorMode::LivePreview {
+            if s.notes.editor_mode != NotesEditorMode::LivePreview {
                 return false;
             }
             let Some(offset) = press.glyph_offset().or_else(|| press.offset()) else {
                 return false;
             };
-            let caret = if s.note_editor.focused {
-                s.note_editor.range().0
+            let caret = if s.notes.editor.focused {
+                s.notes.editor.range().0
             } else {
                 usize::MAX
             };
-            if markdown_live_line_active(&s.note_editor.text, caret, offset) {
+            if markdown_live_line_active(&s.notes.editor.text, caret, offset) {
                 return false;
             }
             if !press.mods().cmd
                 && let Some((marker, checked)) =
-                    markdown_task_marker_at(&s.note_editor.text, offset)
+                    markdown_task_marker_at(&s.notes.editor.text, offset)
             {
-                s.note_editor.set_selection(marker, marker + 1);
-                s.note_editor.insert(if checked { " " } else { "x" });
+                s.notes.editor.set_selection(marker, marker + 1);
+                s.notes.editor.insert(if checked { " " } else { "x" });
                 s.mark_note_dirty(tx);
                 return true;
             }
             if press.mods().cmd {
-                if let Some(url) = markdown_external_url_at(&s.note_editor.text, offset) {
+                if let Some(url) = markdown_external_url_at(&s.notes.editor.text, offset) {
                     if let Err(error) = tx.open_url(&url) {
                         s.status = format!("Could not open link: {error}");
                         let toast_message = s.status.clone();
@@ -313,7 +313,7 @@ fn note_detail(s: &State) -> El {
                     }
                     return true;
                 }
-                if let Some(link) = find_internal_links(&s.note_editor.text)
+                if let Some(link) = find_internal_links(&s.notes.editor.text)
                     .into_iter()
                     .find(|link| (link.from..=link.to).contains(&offset))
                 {
@@ -336,36 +336,36 @@ fn note_detail(s: &State) -> El {
         })
         .on_input_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
             if let Some(command) = note_editor_format_shortcut(ev) {
-                let selection = s.note_editor.range();
+                let selection = s.notes.editor.range();
                 return apply_note_editor_command(s, command, selection, selection.0, tx);
             }
             if ev.key != Key::Tab {
                 return false;
             }
             let indent_size = s.preferences.preferences().notes_editor_indent_size.max(1) as usize;
-            let (start, end) = s.note_editor.range();
+            let (start, end) = s.notes.editor.range();
             if ev.mods.shift {
-                let line_start = s.note_editor.text[..start]
+                let line_start = s.notes.editor.text[..start]
                     .rfind('\n')
                     .map_or(0, |index| index + 1);
-                let removable = s.note_editor.text[line_start..]
+                let removable = s.notes.editor.text[line_start..]
                     .chars()
                     .take(indent_size)
                     .take_while(|ch| *ch == ' ')
                     .count();
                 if removable > 0 {
-                    s.note_editor
+                    s.notes.editor
                         .set_selection(line_start, line_start + removable);
-                    s.note_editor.insert("");
-                    s.note_editor.set_selection(
+                    s.notes.editor.insert("");
+                    s.notes.editor.set_selection(
                         start.saturating_sub(removable),
                         start.saturating_sub(removable),
                     );
                     s.mark_note_dirty(tx);
                 }
             } else {
-                s.note_editor.set_selection(start, end);
-                s.note_editor.insert(&" ".repeat(indent_size));
+                s.notes.editor.set_selection(start, end);
+                s.notes.editor.insert(&" ".repeat(indent_size));
                 s.mark_note_dirty(tx);
             }
             s.update_note_link_picker();
@@ -376,15 +376,15 @@ fn note_detail(s: &State) -> El {
             s.update_note_link_picker();
         })
         .field_menu(note_editor_context_menu, note_editor_menu_pick);
-        let editor = if s.note_editor_mode == NotesEditorMode::LivePreview {
-            let caret = if s.note_editor.focused {
-                s.note_editor.range().0
+        let editor = if s.notes.editor_mode == NotesEditorMode::LivePreview {
+            let caret = if s.notes.editor.focused {
+                s.notes.editor.range().0
             } else {
                 usize::MAX
             };
             let (mut concealed, replacements) =
-                markdown_live_preview_projection(&s.note_editor.text, caret);
-            let blocks = markdown_live_blocks(&s.note_editor.text, caret);
+                markdown_live_preview_projection(&s.notes.editor.text, caret);
+            let blocks = markdown_live_blocks(&s.notes.editor.text, caret);
             let note_image_context = s.selected_note_obj().and_then(|note| {
                 s.service()
                     .with_notes(|v| {
@@ -398,10 +398,10 @@ fn note_detail(s: &State) -> El {
             for (index, block) in blocks.iter().enumerate() {
                 let widget = match &block.kind {
                     MarkdownLiveBlockKind::Table => {
-                        markdown_live_table_widget(&block.source, index, s.note_live_widget_width)
+                        markdown_live_table_widget(&block.source, index, s.notes.live_widget_width)
                     }
                     MarkdownLiveBlockKind::Mermaid => {
-                        markdown_live_mermaid_widget(&block.source, index, s.note_live_widget_width)
+                        markdown_live_mermaid_widget(&block.source, index, s.notes.live_widget_width)
                     }
                     MarkdownLiveBlockKind::Image { target, alt } => {
                         note_image_context.as_ref().and_then(|(root, path)| {
@@ -409,7 +409,7 @@ fn note_detail(s: &State) -> El {
                                 target,
                                 alt,
                                 index,
-                                s.note_live_widget_width,
+                                s.notes.live_widget_width,
                                 &s.image_cache,
                                 &s.drawings,
                                 root,
@@ -447,7 +447,7 @@ fn note_detail(s: &State) -> El {
                         }
                     })
                     .on_layout_tx(|s: &mut State, rect, _| {
-                        s.note_live_widget_width = rect[2];
+                        s.notes.live_widget_width = rect[2];
                     });
                 editor = editor.line_widget(anchor, height, child);
             }
@@ -455,7 +455,7 @@ fn note_detail(s: &State) -> El {
         } else {
             editor
         };
-        let editor = if s.note_editor_mode == NotesEditorMode::LivePreview
+        let editor = if s.notes.editor_mode == NotesEditorMode::LivePreview
             && notes_editor_preferences.notes_editor_limit_width
         {
             editor.max_w(700.0).self_center()
@@ -476,7 +476,7 @@ fn note_detail(s: &State) -> El {
         }
     } else {
         let notes_editor_preferences = s.preferences.preferences();
-        let markdown_width = (s.note_preview_width - 36.0).clamp(120.0, 680.0);
+        let markdown_width = (s.notes.preview_width - 36.0).clamp(120.0, 680.0);
         let markdown_style = MarkdownStyle::from_kit(&KIT).diagram_max_width(markdown_width);
         let preview_image_context = s.selected_note_obj().and_then(|note| {
             s.service()
@@ -495,10 +495,10 @@ fn note_detail(s: &State) -> El {
             .px(18.0)
             .py(16.0)
             .on_layout_tx(|s: &mut State, rect, _| {
-                s.note_preview_width = rect[2];
+                s.notes.preview_width = rect[2];
             })
             .child(
-                Markdown::new(s.note_editor.text.clone())
+                Markdown::new(s.notes.editor.text.clone())
                     .style(markdown_style)
                     // upstream is a web app: all rendered preview text is
                     // selectable/copyable. Copying copies the rendered text
@@ -562,20 +562,20 @@ fn note_detail(s: &State) -> El {
                         if let Some((url, rect)) = url.zip(rect) {
                             let url = url.to_string();
                             let can_open = note_link_hover_content(s, &url).is_some();
-                            s.note_link_hover_target = Some((url, rect));
-                            s.note_link_hover_close_deadline = None;
+                            s.notes.link_hover_target = Some((url, rect));
+                            s.notes.link_hover_close_deadline = None;
                             tx.cancel_wake(NOTE_LINK_PREVIEW_CLOSE_WAKE);
-                            if can_open && s.note_link_primary_modifier {
+                            if can_open && s.notes.link_primary_modifier {
                                 s.schedule_note_link_preview_open(tx.clock(), tx);
                             } else {
-                                s.note_link_hover_open_deadline = None;
+                                s.notes.link_hover_open_deadline = None;
                                 tx.cancel_wake(NOTE_LINK_PREVIEW_OPEN_WAKE);
                             }
                         } else {
-                            s.note_link_hover_target = None;
-                            s.note_link_hover_open_deadline = None;
+                            s.notes.link_hover_target = None;
+                            s.notes.link_hover_open_deadline = None;
                             tx.cancel_wake(NOTE_LINK_PREVIEW_OPEN_WAKE);
-                            if s.note_link_hover.is_some() && !s.note_link_hover_popup {
+                            if s.notes.link_hover.is_some() && !s.notes.link_hover_popup {
                                 s.schedule_note_link_preview_close(tx.clock(), tx);
                             }
                         }
@@ -588,12 +588,12 @@ fn note_detail(s: &State) -> El {
                     })
                     .on_task(|s: &mut State, _: &str, offset: usize, checked: bool| {
                         let marker = offset + 1;
-                        if marker < s.note_editor.text.len() {
-                            let mut source = s.note_editor.text.clone();
+                        if marker < s.notes.editor.text.len() {
+                            let mut source = s.notes.editor.text.clone();
                             source
                                 .replace_range(marker..marker + 1, if checked { "x" } else { " " });
-                            s.note_editor.replace_text(source);
-                            s.note_dirty = true;
+                            s.notes.editor.replace_text(source);
+                            s.notes.dirty = true;
                         }
                     })
                     .build(&KIT),
@@ -623,7 +623,7 @@ fn note_detail(s: &State) -> El {
         }
     };
 
-    let body_area: El = if s.note_inspector_open {
+    let body_area: El = if s.notes.inspector_open {
         row()
             .key("note-body-with-inspector")
             .w_full()
@@ -640,8 +640,8 @@ fn note_detail(s: &State) -> El {
         body
     };
 
-    let words = s.note_editor.text.split_whitespace().count();
-    let symbols = s.note_editor.text.chars().count();
+    let words = s.notes.editor.text.split_whitespace().count();
+    let symbols = s.notes.editor.text.chars().count();
     let mut detail = col()
         .key("note-detail")
         .w(0.0)
@@ -661,7 +661,7 @@ fn note_detail(s: &State) -> El {
             continue;
         };
         let tag_id = *tag_id;
-        let warning = s.note_tag_warning_index == Some(tag_index);
+        let warning = s.notes.tag_warning_index == Some(tag_index);
         tags_row = tags_row.child(
             row()
                 .key(format!("note-chip-{tag_id}"))
@@ -683,7 +683,7 @@ fn note_detail(s: &State) -> El {
         );
     }
     tags_row = tags_row.child(
-        text_input(&s.note_tag_edit, type_::LABEL)
+        text_input(&s.notes.tag_edit, type_::LABEL)
             .key("note-tag-input")
             .label("Add note tag")
             .placeholder(
@@ -701,12 +701,12 @@ fn note_detail(s: &State) -> El {
             .min_w(80.0)
             .h(20.0)
             .fill(Color::TRANSPARENT)
-            .on_edit(|s: &mut State| &mut s.note_tag_edit)
+            .on_edit(|s: &mut State| &mut s.notes.tag_edit)
             .on_input_change(move |s: &mut State, _: &mut Tx| {
-                s.note_tag_backspace_armed = false;
-                s.note_tag_warning_index = None;
-                s.note_tag_suggestion_index = -1;
-                s.note_tag_suggestions_open = !s.note_tag_edit.text.trim().is_empty();
+                s.notes.tag_backspace_armed = false;
+                s.notes.tag_warning_index = None;
+                s.notes.tag_suggestion_index = -1;
+                s.notes.tag_suggestions_open = !s.notes.tag_edit.text.trim().is_empty();
             })
             .on_input_key(
                 move |s: &mut State, ev: &KeyEvent, _: &mut Tx| match ev.key {
@@ -720,28 +720,28 @@ fn note_detail(s: &State) -> El {
                     }
                     Key::Enter => s.choose_note_tag_suggestion(id),
                     Key::Escape => {
-                        s.note_tag_edit.replace_text("");
-                        s.note_tag_suggestions_open = false;
-                        s.note_tag_suggestion_index = -1;
-                        s.note_tag_backspace_armed = false;
-                        s.note_tag_warning_index = None;
+                        s.notes.tag_edit.replace_text("");
+                        s.notes.tag_suggestions_open = false;
+                        s.notes.tag_suggestion_index = -1;
+                        s.notes.tag_backspace_armed = false;
+                        s.notes.tag_warning_index = None;
                         true
                     }
                     Key::Backspace => s.arm_or_remove_last_note_tag(id),
                     _ => {
-                        s.note_tag_backspace_armed = false;
-                        s.note_tag_warning_index = None;
+                        s.notes.tag_backspace_armed = false;
+                        s.notes.tag_warning_index = None;
                         false
                     }
                 },
             )
             .on_focus_change(|s: &mut State, focused, tx: &mut Tx| {
                 if focused {
-                    s.note_tag_suggestions_open = !s.note_tag_edit.text.trim().is_empty();
-                    s.note_tag_close_deadline = None;
-                } else if s.note_tag_suggestions_open {
+                    s.notes.tag_suggestions_open = !s.notes.tag_edit.text.trim().is_empty();
+                    s.notes.tag_close_deadline = None;
+                } else if s.notes.tag_suggestions_open {
                     let deadline = tx.clock() + 0.2;
-                    s.note_tag_close_deadline = Some(deadline);
+                    s.notes.tag_close_deadline = Some(deadline);
                     tx.wake_at(deadline);
                 }
             })
@@ -765,7 +765,7 @@ fn note_detail(s: &State) -> El {
                     row()
                         .key("note-editor-mode-menu")
                         .role("button")
-                        .label(format!("Notes editor mode: {}", s.note_editor_mode.label()))
+                        .label(format!("Notes editor mode: {}", s.notes.editor_mode.label()))
                         .focusable(true)
                         .h(22.0)
                         .px(6.0)
@@ -775,7 +775,7 @@ fn note_detail(s: &State) -> El {
                         .fill(Color::TRANSPARENT)
                         .hover(MC.hover)
                         .on_press(|s: &mut State, tx: &mut Tx| {
-                            let current = s.note_editor_mode;
+                            let current = s.notes.editor_mode;
                             let menu = PopupMenu::new()
                                 .item(
                                     PopupItem::new("mode-raw", "Raw")
@@ -846,7 +846,7 @@ fn note_presentation(s: &State) -> El {
             .into();
     };
     let ids = s
-        .note_visible
+        .notes.visible
         .iter()
         .map(|note| note.id)
         .collect::<Vec<_>>();
@@ -867,9 +867,9 @@ fn note_presentation(s: &State) -> El {
             col()
                 .key("notes-presentation-content")
                 .w(760.0)
-                .scale(s.note_presentation_zoom)
+                .scale(s.notes.presentation_zoom)
                 .child(
-                    Markdown::new(s.note_editor.text.clone())
+                    Markdown::new(s.notes.editor.text.clone())
                         .selectable(true)
                         .input_transform(link_transform)
                         .link_pill(|url| {
@@ -914,8 +914,8 @@ fn note_presentation(s: &State) -> El {
         .min_h(0.0)
         .fill(MC.editor)
         .on_pointer_move_local(|s: &mut State, pointer, tx: &mut Tx| {
-            s.note_presentation_pointer = [pointer.x, pointer.y];
-            if s.note_presentation_laser {
+            s.notes.presentation_pointer = [pointer.x, pointer.y];
+            if s.notes.presentation_laser {
                 tx.instant();
             }
         })
@@ -951,7 +951,7 @@ fn note_presentation(s: &State) -> El {
                     &icons::ZAP,
                     "Toggle laser pointer",
                     |s: &mut State, _: &mut Tx| {
-                        s.note_presentation_laser = !s.note_presentation_laser;
+                        s.notes.presentation_laser = !s.notes.presentation_laser;
                     },
                 ))
                 .child(small_icon_button(
@@ -959,11 +959,11 @@ fn note_presentation(s: &State) -> El {
                     &icons::MINUS,
                     "Zoom out",
                     |s: &mut State, _: &mut Tx| {
-                        s.note_presentation_zoom = (s.note_presentation_zoom - 0.1).max(0.6);
+                        s.notes.presentation_zoom = (s.notes.presentation_zoom - 0.1).max(0.6);
                     },
                 ))
                 .child(
-                    text(format!("{:.0}%", s.note_presentation_zoom * 100.0))
+                    text(format!("{:.0}%", s.notes.presentation_zoom * 100.0))
                         .font(type_::LABEL)
                         .color(MC.muted),
                 )
@@ -972,7 +972,7 @@ fn note_presentation(s: &State) -> El {
                     &icons::PLUS,
                     "Zoom in",
                     |s: &mut State, _: &mut Tx| {
-                        s.note_presentation_zoom = (s.note_presentation_zoom + 0.1).min(2.5);
+                        s.notes.presentation_zoom = (s.notes.presentation_zoom + 0.1).min(2.5);
                     },
                 ))
                 .child(spacer())
@@ -987,12 +987,12 @@ fn note_presentation(s: &State) -> El {
             "notes-presentation-close".into(),
             &icons::X,
             "Close presentation",
-            |s: &mut State, _: &mut Tx| s.note_presentation_open = false,
+            |s: &mut State, _: &mut Tx| s.notes.presentation_open = false,
         )
         .absolute(8.0, 8.0),
     );
-    if s.note_presentation_laser {
-        let [x, y] = s.note_presentation_pointer;
+    if s.notes.presentation_laser {
+        let [x, y] = s.notes.presentation_pointer;
         root = root.child(
             canvas(Shape::new().fill(laser_points(7.0), MC.accent.alpha(0.22)))
                 .key("notes-presentation-laser-dot")
@@ -1011,7 +1011,7 @@ fn note_presentation(s: &State) -> El {
 }
 
 pub(crate) fn notes_space(s: &State) -> El {
-    if s.note_presentation_open {
+    if s.notes.presentation_open {
         return note_presentation(s);
     }
     let content: El = match s.notes_view {

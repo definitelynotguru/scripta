@@ -830,7 +830,7 @@ impl State {
                     Ok(id) => {
                         self.refresh_note_visible();
                         self.select_note(id);
-                        self.note_editor_mode = NotesEditorMode::LivePreview;
+                        self.notes.editor_mode = NotesEditorMode::LivePreview;
                         self.status = format!("Created {title}");
                     }
                     Err(error) => self.status = format!("Create note failed: {error}"),

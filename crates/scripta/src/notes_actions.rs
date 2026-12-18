@@ -35,33 +35,33 @@ impl State {
 
 
     pub(crate) fn set_note_inspector_tab(&mut self, tab: &str) {
-        self.note_inspector_tab = tab.to_string();
-        self.note_inspector_help_open = false;
+        self.notes.inspector_tab = tab.to_string();
+        self.notes.inspector_help_open = false;
         self.persist_ui();
     }
 
     pub(crate) fn set_note_editor_mode(&mut self, mode: NotesEditorMode) {
-        self.note_editor_mode = mode;
+        self.notes.editor_mode = mode;
         self.sync_note_editor_blocks();
         self.persist_ui();
     }
 
     pub(crate) fn reveal_note_editor_position(&mut self, position: usize, tx: &mut Tx) {
-        self.note_editor_mode = NotesEditorMode::LivePreview;
-        self.note_mindmap_open = false;
-        self.note_presentation_open = false;
-        let position = position.min(self.note_editor.text.len());
-        self.note_editor.set_selection(position, position);
+        self.notes.editor_mode = NotesEditorMode::LivePreview;
+        self.notes.mindmap_open = false;
+        self.notes.presentation_open = false;
+        let position = position.min(self.notes.editor.text.len());
+        self.notes.editor.set_selection(position, position);
         tx.focus("note-editor", true);
     }
 
     pub(crate) fn set_note_sort_field(&mut self, sort: ContentSortField) {
-        self.note_sort = sort;
+        self.notes.sort = sort;
         self.refresh_note_visible();
     }
 
     pub(crate) fn set_note_sort_order(&mut self, order: ContentSortOrder) {
-        self.note_order = order;
+        self.notes.order = order;
         self.refresh_note_visible();
     }
 
@@ -72,34 +72,34 @@ impl State {
     pub(crate) fn load_note_editor(&mut self) {
         self.refresh_snapshots();
         if let Some(note) = self.selected_note_obj().cloned() {
-            self.note_editor.replace_text(note.content);
-            self.note_name_edit.replace_text(note.name);
+            self.notes.editor.replace_text(note.content);
+            self.notes.name_edit.replace_text(note.name);
             let properties = if note.properties.is_empty() {
                 String::new()
             } else {
                 serde_yaml::to_string(&note.properties).unwrap_or_default()
             };
-            self.note_properties_edit.replace_text(properties);
+            self.notes.properties_edit.replace_text(properties);
         } else {
-            self.note_editor.replace_text("");
-            self.note_name_edit.replace_text("");
-            self.note_properties_edit.replace_text("");
+            self.notes.editor.replace_text("");
+            self.notes.name_edit.replace_text("");
+            self.notes.properties_edit.replace_text("");
         }
-        self.note_due_calendar_open = false;
-        self.note_link_hover = None;
-        self.note_link_hover_target = None;
-        self.note_link_hover_open_deadline = None;
-        self.note_link_hover_close_deadline = None;
-        self.note_link_hover_popup = false;
+        self.notes.due_calendar_open = false;
+        self.notes.link_hover = None;
+        self.notes.link_hover_target = None;
+        self.notes.link_hover_open_deadline = None;
+        self.notes.link_hover_close_deadline = None;
+        self.notes.link_hover_popup = false;
         self.sync_note_editor_blocks();
-        self.note_annotation_filter = "all".into();
-        self.note_dirty = false;
-        self.note_dirty_deadline = None;
+        self.notes.annotation_filter = "all".into();
+        self.notes.dirty = false;
+        self.notes.dirty_deadline = None;
     }
 
     pub(crate) fn presentation_step(&mut self, direction: i32) {
         let ids = self
-            .note_visible
+            .notes.visible
             .iter()
             .map(|note| note.id)
             .collect::<Vec<_>>();
@@ -116,10 +116,10 @@ impl State {
     }
 
     pub(crate) fn flush_note_dirty_guarded(&mut self) -> bool {
-        if self.note_dirty {
+        if self.notes.dirty {
             self.save_note_current();
         }
-        !self.note_dirty
+        !self.notes.dirty
     }
 
     pub(crate) fn select_note(&mut self, id: Id) {
@@ -128,10 +128,10 @@ impl State {
             return;
         }
         self.selected_note = Some(id);
-        self.note_link_occurrence_indexes.clear();
-        self.note_outline_collapsed.clear();
-        self.note_link_status_filter = "all".into();
-        self.note_link_space_filter = "all".into();
+        self.notes.link_occurrence_indexes.clear();
+        self.notes.outline_collapsed.clear();
+        self.notes.link_status_filter = "all".into();
+        self.notes.link_space_filter = "all".into();
         self.selected_note_ids = vec![id];
         self.last_selected_note_id = Some(id);
         self.notes_view = NotesView::Workspace;
@@ -151,12 +151,12 @@ impl State {
                 .or(self.selected_note)
                 .unwrap_or(id);
             let start = self
-                .note_visible
+                .notes.visible
                 .iter()
                 .position(|note| note.id == anchor)
                 .unwrap_or_default();
             let end = self
-                .note_visible
+                .notes.visible
                 .iter()
                 .position(|note| note.id == id)
                 .unwrap_or(start);
@@ -165,7 +165,7 @@ impl State {
             } else {
                 (end, start)
             };
-            self.selected_note_ids = self.note_visible[start..=end]
+            self.selected_note_ids = self.notes.visible[start..=end]
                 .iter()
                 .map(|note| note.id)
                 .collect();
@@ -181,9 +181,9 @@ impl State {
         self.last_selected_note_id = Some(id);
         if self.selected_note_ids.is_empty() {
             self.selected_note = None;
-            self.note_editor.replace_text("");
-            self.note_name_edit.replace_text("");
-            self.note_properties_edit.replace_text("");
+            self.notes.editor.replace_text("");
+            self.notes.name_edit.replace_text("");
+            self.notes.properties_edit.replace_text("");
         } else {
             self.selected_note = Some(id);
             self.notes_view = NotesView::Workspace;
@@ -201,28 +201,28 @@ impl State {
     }
 
     pub(crate) fn move_note_selection(&mut self, delta: isize, tx: &mut Tx) {
-        if self.note_visible.is_empty() {
+        if self.notes.visible.is_empty() {
             return;
         }
         let current = self
             .selected_note
             .and_then(|selected| {
-                self.note_visible
+                self.notes.visible
                     .iter()
                     .position(|note| note.id == selected)
             })
             .unwrap_or(0);
         let next = current
             .saturating_add_signed(delta)
-            .min(self.note_visible.len() - 1);
-        let id = self.note_visible[next].id;
+            .min(self.notes.visible.len() - 1);
+        let id = self.notes.visible[next].id;
         self.select_note(id);
         tx.scroll_into_view_in("note-rows", format!("note-{id}"));
     }
 
     pub(crate) fn select_note_library(&mut self, mode: NoteLibraryMode) {
         self.notes_view = NotesView::Workspace;
-        self.note_library_mode = mode;
+        self.notes.library_mode = mode;
         self.selected_note_folder = None;
         self.selected_note_folders.clear();
         self.last_selected_note_folder = None;
@@ -237,7 +237,7 @@ impl State {
         self.selected_note_folders = vec![id];
         self.last_selected_note_folder = Some(id);
         self.selected_note_tag = None;
-        self.note_library_mode = NoteLibraryMode::All;
+        self.notes.library_mode = NoteLibraryMode::All;
         self.refresh_note_visible();
         self.select_first_note_if_selection_missing();
     }
@@ -292,7 +292,7 @@ impl State {
         }
         self.notes_view = NotesView::Workspace;
         self.selected_note_tag = None;
-        self.note_library_mode = NoteLibraryMode::All;
+        self.notes.library_mode = NoteLibraryMode::All;
         self.refresh_note_visible();
     }
 
@@ -637,7 +637,7 @@ impl State {
                     self.selected_note_folder = None;
                     self.selected_note_folders.clear();
                     self.last_selected_note_folder = None;
-                    self.note_library_mode = NoteLibraryMode::All;
+                    self.notes.library_mode = NoteLibraryMode::All;
                 }
                 self.editing_note_folder = None;
                 self.status = "Note folder deleted".into();
@@ -729,7 +729,7 @@ impl State {
         self.selected_note_folder = None;
         self.selected_note_folders.clear();
         self.last_selected_note_folder = None;
-        self.note_library_mode = NoteLibraryMode::All;
+        self.notes.library_mode = NoteLibraryMode::All;
         self.refresh_note_visible();
     }
 
@@ -754,7 +754,7 @@ impl State {
     }
 
     pub(crate) fn note_tag_suggestions(&self, note_id: Id) -> Vec<(Id, String)> {
-        let query = self.note_tag_edit.text.trim().to_lowercase();
+        let query = self.notes.tag_edit.text.trim().to_lowercase();
         if query.is_empty() {
             return Vec::new();
         }
@@ -773,15 +773,15 @@ impl State {
     pub(crate) fn move_note_tag_suggestion(&mut self, note_id: Id, delta: isize) {
         let len = self.note_tag_suggestions(note_id).len() as isize;
         if len == 0 {
-            self.note_tag_suggestion_index = -1;
+            self.notes.tag_suggestion_index = -1;
             return;
         }
-        self.note_tag_suggestion_index = if delta > 0 {
-            (self.note_tag_suggestion_index + 1).rem_euclid(len)
-        } else if self.note_tag_suggestion_index <= 0 {
+        self.notes.tag_suggestion_index = if delta > 0 {
+            (self.notes.tag_suggestion_index + 1).rem_euclid(len)
+        } else if self.notes.tag_suggestion_index <= 0 {
             len - 1
         } else {
-            self.note_tag_suggestion_index - 1
+            self.notes.tag_suggestion_index - 1
         };
     }
 
@@ -790,9 +790,9 @@ impl State {
             return;
         };
         if note.tags.contains(&tag_id) {
-            self.note_tag_edit.replace_text("");
-            self.note_tag_suggestions_open = false;
-            self.note_tag_suggestion_index = -1;
+            self.notes.tag_edit.replace_text("");
+            self.notes.tag_suggestions_open = false;
+            self.notes.tag_suggestion_index = -1;
             self.status = "Tag is already attached to this note".into();
             return;
         }
@@ -806,12 +806,12 @@ impl State {
             },
         ) {
             Ok(()) => {
-                self.note_tag_edit.replace_text("");
-                self.note_tag_suggestions_open = false;
-                self.note_tag_suggestion_index = -1;
-                self.note_tag_close_deadline = None;
-                self.note_tag_backspace_armed = false;
-                self.note_tag_warning_index = None;
+                self.notes.tag_edit.replace_text("");
+                self.notes.tag_suggestions_open = false;
+                self.notes.tag_suggestion_index = -1;
+                self.notes.tag_close_deadline = None;
+                self.notes.tag_backspace_armed = false;
+                self.notes.tag_warning_index = None;
                 self.refresh_note_visible();
                 self.status = "Tag added to note".into();
             }
@@ -820,10 +820,10 @@ impl State {
     }
 
     pub(crate) fn choose_note_tag_suggestion(&mut self, note_id: Id) -> bool {
-        if self.note_tag_suggestion_index < 0 {
+        if self.notes.tag_suggestion_index < 0 {
             return false;
         }
-        let index = self.note_tag_suggestion_index as usize;
+        let index = self.notes.tag_suggestion_index as usize;
         let Some((tag_id, _)) = self
             .note_tag_suggestions(note_id)
             .get(index)
@@ -836,7 +836,7 @@ impl State {
     }
 
     pub(crate) fn arm_or_remove_last_note_tag(&mut self, note_id: Id) -> bool {
-        if !self.note_tag_edit.text.is_empty() {
+        if !self.notes.tag_edit.text.is_empty() {
             return false;
         }
         let Some(note) = self.notes_snap.note(note_id).cloned() else {
@@ -846,21 +846,21 @@ impl State {
             return false;
         }
         let last_index = note.tags.len() - 1;
-        if self.note_tag_backspace_armed && self.note_tag_warning_index == Some(last_index) {
+        if self.notes.tag_backspace_armed && self.notes.tag_warning_index == Some(last_index) {
             let tag_id = note.tags[last_index];
-            self.note_tag_backspace_armed = false;
-            self.note_tag_warning_index = None;
+            self.notes.tag_backspace_armed = false;
+            self.notes.tag_warning_index = None;
             self.remove_note_tag(note_id, tag_id);
         } else {
-            self.note_tag_backspace_armed = true;
-            self.note_tag_warning_index = Some(last_index);
+            self.notes.tag_backspace_armed = true;
+            self.notes.tag_warning_index = Some(last_index);
         }
         true
     }
 
     pub(crate) fn submit_note_tag(&mut self, note_id: Id) {
         let name = self
-            .note_tag_edit
+            .notes.tag_edit
             .text
             .trim()
             .trim_start_matches('#')
@@ -913,28 +913,28 @@ impl State {
     }
 
     pub(crate) fn update_note_link_picker(&mut self) {
-        if !self.note_editor_mode.editable() || self.active_space != Space::Notes {
-            self.note_link_picker_open = false;
+        if !self.notes.editor_mode.editable() || self.active_space != Space::Notes {
+            self.notes.link_picker_open = false;
             return;
         }
-        let (start, end) = self.note_editor.range();
+        let (start, end) = self.notes.editor.range();
         if start != end {
-            self.note_link_picker_open = false;
+            self.notes.link_picker_open = false;
             return;
         }
-        let open = note_link_picker_match(&self.note_editor.text, end).is_some();
-        self.note_link_picker_open = open;
+        let open = note_link_picker_match(&self.notes.editor.text, end).is_some();
+        self.notes.link_picker_open = open;
         if !open {
-            self.note_link_picker_index = 0;
+            self.notes.link_picker_index = 0;
         }
     }
 
     pub(crate) fn note_link_picker_state(&self) -> Option<(String, Vec<NoteLinkPickerItem>)> {
-        if !self.note_link_picker_open {
+        if !self.notes.link_picker_open {
             return None;
         }
-        let (_, end) = self.note_editor.range();
-        let (_, _, query) = note_link_picker_match(&self.note_editor.text, end)?;
+        let (_, end) = self.notes.editor.range();
+        let (_, _, query) = note_link_picker_match(&self.notes.editor.text, end)?;
         Some((query.clone(), note_link_items(self, &query)))
     }
 
@@ -945,16 +945,16 @@ impl State {
         let Some(item) = items.get(index) else {
             return;
         };
-        let (_, end) = self.note_editor.range();
-        let Some((from, to, _)) = note_link_picker_match(&self.note_editor.text, end) else {
-            self.note_link_picker_open = false;
+        let (_, end) = self.notes.editor.range();
+        let Some((from, to, _)) = note_link_picker_match(&self.notes.editor.text, end) else {
+            self.notes.link_picker_open = false;
             return;
         };
         let insert = note_link_insert_text(item, &items);
-        self.note_editor.set_selection(from, to);
-        self.note_editor.insert(&insert);
-        self.note_link_picker_open = false;
-        self.note_link_picker_index = 0;
+        self.notes.editor.set_selection(from, to);
+        self.notes.editor.insert(&insert);
+        self.notes.link_picker_open = false;
+        self.notes.link_picker_index = 0;
         self.mark_note_dirty(tx);
     }
 
@@ -1045,13 +1045,13 @@ impl State {
     }
 
     pub(crate) fn set_note_due_calendar_month(&mut self, year: i32, month0: u32) {
-        self.note_due_calendar_month = NaiveDate::from_ymd_opt(year, month0 + 1, 1);
+        self.notes.due_calendar_month = NaiveDate::from_ymd_opt(year, month0 + 1, 1);
     }
 
     pub(crate) fn choose_note_due_date(&mut self, id: Id, date: NaiveDate) {
         let value = date.format("%Y-%m-%d").to_string();
         self.update_note_task_property(id, "due", Some(&value));
-        self.note_due_calendar_open = false;
+        self.notes.due_calendar_open = false;
     }
 
     pub(crate) fn reveal_note_in_file_manager(&mut self, id: Id) {
@@ -1141,13 +1141,13 @@ impl State {
 
     pub(crate) fn refresh_note_visible(&mut self) {
         self.refresh_snapshots();
-        let search = self.note_query.text.trim().to_string();
+        let search = self.notes.query.text.trim().to_string();
         let mut query = NoteQuery {
             search: (!search.is_empty()).then_some(search),
             tag_id: self.selected_note_tag,
             is_deleted: Some(0),
-            sort: Some(self.note_sort),
-            order: Some(self.note_order),
+            sort: Some(self.notes.sort),
+            order: Some(self.notes.order),
             ..NoteQuery::default()
         };
         if self.selected_note_folder.is_some() {
@@ -1156,7 +1156,7 @@ impl State {
                 query.hide_completed_tasks = Some(1);
             }
         } else {
-            match self.note_library_mode {
+            match self.notes.library_mode {
                 NoteLibraryMode::None => {}
                 NoteLibraryMode::Inbox => query.is_inbox = Some(true),
                 NoteLibraryMode::Favorites => query.is_favorites = Some(1),
@@ -1182,16 +1182,16 @@ impl State {
                 }
             }
         }
-        self.note_visible = self.svc_notes(|v| Ok(v.search(&query))).unwrap_or_default();
+        self.notes.visible = self.svc_notes(|v| Ok(v.search(&query))).unwrap_or_default();
         self.selected_note_ids
-            .retain(|id| self.note_visible.iter().any(|note| note.id == *id));
+            .retain(|id| self.notes.visible.iter().any(|note| note.id == *id));
         if self
             .selected_note
-            .is_none_or(|id| !self.note_visible.iter().any(|note| note.id == id))
+            .is_none_or(|id| !self.notes.visible.iter().any(|note| note.id == id))
         {
-            let guard_dirty = self.note_dirty && self.selected_note.is_some();
+            let guard_dirty = self.notes.dirty && self.selected_note.is_some();
             if !guard_dirty {
-                self.selected_note = self.note_visible.first().map(|note| note.id);
+                self.selected_note = self.notes.visible.first().map(|note| note.id);
                 self.selected_note_ids = self.selected_note.into_iter().collect();
                 self.last_selected_note_id = self.selected_note;
                 self.load_note_editor();
@@ -1208,11 +1208,11 @@ impl State {
     pub(crate) fn select_first_note_if_selection_missing(&mut self) {
         let selection_valid = self
             .selected_note
-            .is_some_and(|id| self.note_visible.iter().any(|note| note.id == id));
+            .is_some_and(|id| self.notes.visible.iter().any(|note| note.id == id));
         if selection_valid {
             return;
         }
-        let Some(first) = self.note_visible.first().map(|note| note.id) else {
+        let Some(first) = self.notes.visible.first().map(|note| note.id) else {
             return;
         };
         if self.flush_note_dirty_guarded() {
@@ -1250,7 +1250,7 @@ impl State {
         }
         match write_notes_asset_png(&self.svc_notes(|v| Ok(v.notes_root().to_path_buf())).unwrap_or_default(), image.png()) {
             Ok(url) => {
-                self.note_editor.insert(&format!("![image]({url})"));
+                self.notes.editor.insert(&format!("![image]({url})"));
                 self.mark_note_dirty(tx);
                 self.status = "Inserted notes image".into();
                 true
@@ -1266,13 +1266,13 @@ impl State {
 
     pub(crate) fn save_note_current(&mut self) {
         let Some(id) = self.selected_note else {
-            self.note_dirty = false;
-            self.note_dirty_deadline = None;
+            self.notes.dirty = false;
+            self.notes.dirty_deadline = None;
             return;
         };
-        let name = self.note_name_edit.text.trim().to_string();
-        let content = self.note_editor.text.clone();
-        let properties_text = self.note_properties_edit.text.trim();
+        let name = self.notes.name_edit.text.trim().to_string();
+        let content = self.notes.editor.text.clone();
+        let properties_text = self.notes.properties_edit.text.trim();
         let properties = if properties_text.is_empty() {
             BTreeMap::new()
         } else {
@@ -1296,8 +1296,8 @@ impl State {
             },
         ) {
             Ok(()) => {
-                self.note_dirty = false;
-                self.note_dirty_deadline = None;
+                self.notes.dirty = false;
+                self.notes.dirty_deadline = None;
                 self.status = "Note saved".into();
                 self.refresh_note_visible();
             }
@@ -1311,9 +1311,9 @@ impl State {
 
     pub(crate) fn mark_note_dirty(&mut self, tx: &mut Tx) {
         self.sync_note_editor_blocks();
-        self.note_dirty = true;
+        self.notes.dirty = true;
         let deadline = tx.clock() + 0.5;
-        self.note_dirty_deadline = Some(deadline);
+        self.notes.dirty_deadline = Some(deadline);
         tx.wake_at(deadline);
     }
 
@@ -1324,18 +1324,18 @@ impl State {
                 if folder.is_none()
                     && self.selected_note_tag.is_none()
                     && matches!(
-                        self.note_library_mode,
+                        self.notes.library_mode,
                         NoteLibraryMode::Tasks
                             | NoteLibraryMode::Today
                             | NoteLibraryMode::Upcoming
                             | NoteLibraryMode::Completed
                     )
                 {
-                    self.note_library_mode = NoteLibraryMode::All;
+                    self.notes.library_mode = NoteLibraryMode::All;
                 }
                 self.refresh_note_visible();
                 self.select_note(id);
-                self.note_editor_mode = NotesEditorMode::LivePreview;
+                self.notes.editor_mode = NotesEditorMode::LivePreview;
                 self.status = "Note created".into();
                 self.donation_created("notes");
             }
@@ -1372,7 +1372,7 @@ impl State {
                 if folder.is_none()
                     && self.selected_note_tag.is_none()
                     && matches!(
-                        self.note_library_mode,
+                        self.notes.library_mode,
                         NoteLibraryMode::Favorites
                             | NoteLibraryMode::Trash
                             | NoteLibraryMode::Today
@@ -1380,11 +1380,11 @@ impl State {
                             | NoteLibraryMode::Completed
                     )
                 {
-                    self.note_library_mode = NoteLibraryMode::Tasks;
+                    self.notes.library_mode = NoteLibraryMode::Tasks;
                 }
                 self.refresh_note_visible();
                 self.select_note(id);
-                self.note_editor_mode = NotesEditorMode::LivePreview;
+                self.notes.editor_mode = NotesEditorMode::LivePreview;
                 self.status = "Task created".into();
             }
             Err(error) => self.status = format!("Create task failed: {error}"),
@@ -1392,7 +1392,7 @@ impl State {
     }
 
     pub(crate) fn new_note_by_selected_kind(&mut self) {
-        if self.note_create_task {
+        if self.notes.create_task {
             self.new_task();
         } else {
             self.new_note();
@@ -1651,7 +1651,7 @@ impl State {
             } else {
                 serde_yaml::to_string(&note.properties).unwrap_or_default()
             };
-            self.note_properties_edit.replace_text(properties);
+            self.notes.properties_edit.replace_text(properties);
         }
     }
 
@@ -1673,13 +1673,13 @@ impl State {
             .and_then(|value| value.as_str())
             .and_then(|value| NaiveDate::parse_from_str(value.trim(), "%Y-%m-%d").ok());
         let base = due.unwrap_or_else(|| Local::now().date_naive());
-        self.note_due_calendar_month = NaiveDate::from_ymd_opt(base.year(), base.month(), 1);
-        self.note_due_calendar_open = true;
+        self.notes.due_calendar_month = NaiveDate::from_ymd_opt(base.year(), base.month(), 1);
+        self.notes.due_calendar_open = true;
     }
 
     pub(crate) fn shift_note_due_calendar_month(&mut self, delta: i32) {
         let current = self
-            .note_due_calendar_month
+            .notes.due_calendar_month
             .unwrap_or_else(|| Local::now().date_naive());
         let month_index = current.year() * 12 + current.month0() as i32 + delta;
         let year = month_index.div_euclid(12);
@@ -1689,7 +1689,7 @@ impl State {
 
     pub(crate) fn clear_note_due_date(&mut self, id: Id) {
         self.update_note_task_property(id, "due", None);
-        self.note_due_calendar_open = false;
+        self.notes.due_calendar_open = false;
     }
 
     pub(crate) fn convert_note_task(&mut self, id: Id, task: bool) {
@@ -1725,9 +1725,9 @@ impl State {
     }
 
     pub(crate) fn export_note(&mut self, id: Id, format: &'static str, tx: &mut Tx) {
-        if self.selected_note == Some(id) && self.note_dirty {
+        if self.selected_note == Some(id) && self.notes.dirty {
             self.save_note_current();
-            if self.note_dirty {
+            if self.notes.dirty {
                 return;
             }
         }
@@ -1820,7 +1820,7 @@ impl State {
     }
 
     pub(crate) fn schedule_note_link_preview_open(&mut self, clock: f64, tx: &mut Tx) {
-        self.note_link_hover_open_deadline = Some(clock + 0.3);
+        self.notes.link_hover_open_deadline = Some(clock + 0.3);
         tx.wake_after_key(
             NOTE_LINK_PREVIEW_OPEN_WAKE,
             std::time::Duration::from_millis(300),
@@ -1828,7 +1828,7 @@ impl State {
     }
 
     pub(crate) fn schedule_note_link_preview_close(&mut self, clock: f64, tx: &mut Tx) {
-        self.note_link_hover_close_deadline = Some(clock + 0.3);
+        self.notes.link_hover_close_deadline = Some(clock + 0.3);
         tx.wake_after_key(
             NOTE_LINK_PREVIEW_CLOSE_WAKE,
             std::time::Duration::from_millis(300),
@@ -1836,10 +1836,10 @@ impl State {
     }
 
     pub(crate) fn dismiss_note_link_preview(&mut self, tx: &mut Tx) {
-        self.note_link_hover = None;
-        self.note_link_hover_target = None;
-        self.note_link_hover_open_deadline = None;
-        self.note_link_hover_close_deadline = None;
+        self.notes.link_hover = None;
+        self.notes.link_hover_target = None;
+        self.notes.link_hover_open_deadline = None;
+        self.notes.link_hover_close_deadline = None;
         tx.cancel_wake(NOTE_LINK_PREVIEW_OPEN_WAKE);
         tx.cancel_wake(NOTE_LINK_PREVIEW_CLOSE_WAKE);
     }
@@ -1871,7 +1871,7 @@ impl State {
             self.status = "Planned link source is no longer selected".into();
             return;
         };
-        if self.note_dirty {
+        if self.notes.dirty {
             self.save_note_current();
         }
         let Some(source) = self.notes_snap.note(source_id).cloned() else {
@@ -1971,8 +1971,8 @@ impl State {
                 self.refresh_note_visible();
                 self.select_note(id);
                 tx.focus_when_shown("note-title", false);
-                let len = self.note_name_edit.text.len();
-                self.note_name_edit.set_selection(0, len);
+                let len = self.notes.name_edit.text.len();
+                self.notes.name_edit.set_selection(0, len);
             }
             InternalLinkTargetKind::Snippet => {
                 self.refresh_visible();
@@ -2030,33 +2030,33 @@ impl State {
     }
 
     pub(crate) fn sync_note_editor_blocks(&mut self) {
-        if self.note_outline_content != self.note_editor.text {
-            self.note_outline_collapsed = remap_collapsed_note_headings(
-                &self.note_outline_content,
-                &self.note_editor.text,
-                &self.note_outline_collapsed,
+        if self.notes.outline_content != self.notes.editor.text {
+            self.notes.outline_collapsed = remap_collapsed_note_headings(
+                &self.notes.outline_content,
+                &self.notes.editor.text,
+                &self.notes.outline_collapsed,
             );
-            self.note_outline_content = self.note_editor.text.clone();
+            self.notes.outline_content = self.notes.editor.text.clone();
         }
         let lines = 1 + self
-            .note_editor
+            .notes.editor
             .text
             .bytes()
             .filter(|byte| *byte == b'\n')
             .count();
-        let block = if self.note_editor_mode == NotesEditorMode::Raw {
+        let block = if self.notes.editor_mode == NotesEditorMode::Raw {
             Block::Code
         } else {
             Block::Paragraph
         };
-        if self.note_editor.blocks().len() != lines
+        if self.notes.editor.blocks().len() != lines
             || self
-                .note_editor
+                .notes.editor
                 .blocks()
                 .iter()
                 .any(|existing| *existing != block)
         {
-            self.note_editor.set_blocks(vec![block; lines]);
+            self.notes.editor.set_blocks(vec![block; lines]);
         }
     }
 
@@ -2098,12 +2098,12 @@ impl State {
     }
 
     pub(crate) fn open_note_import_dialog(&mut self) {
-        self.note_import_dialog = Some(NoteImportDialogState::default());
+        self.notes.import_dialog = Some(NoteImportDialogState::default());
         self.status = "Choose an Obsidian Markdown folder".into();
     }
 
     pub(crate) fn close_note_import_dialog(&mut self) {
-        self.note_import_dialog = None;
+        self.notes.import_dialog = None;
     }
 
     pub(crate) fn preview_note_import_data(&mut self, picked: Vec<(String, Vec<u8>)>) {
@@ -2121,14 +2121,14 @@ impl State {
                 content: String::from_utf8_lossy(&bytes).into_owned(),
             })
             .collect::<Vec<_>>();
-        let Some(mut dialog) = self.note_import_dialog.take() else {
+        let Some(mut dialog) = self.notes.import_dialog.take() else {
             return;
         };
         dialog.files = files;
         let parsed = scripta_core::parse_obsidian_markdown_files(&dialog.files);
         dialog.preview = scripta_core::preview_obsidian_import_result(&parsed);
         dialog.parsed = Some(parsed);
-        self.note_import_dialog = Some(dialog);
+        self.notes.import_dialog = Some(dialog);
         self.status = "Obsidian import preview ready".into();
     }
 
@@ -2146,7 +2146,7 @@ impl State {
     }
 
     pub(crate) fn apply_note_import_dialog(&mut self) {
-        let Some(dialog) = self.note_import_dialog.take() else {
+        let Some(dialog) = self.notes.import_dialog.take() else {
             return;
         };
         let parsed = dialog
@@ -2158,7 +2158,7 @@ impl State {
                 if let Some(note) = summary.first_note {
                     self.selected_note_folder =
                         self.notes_snap.note(note).and_then(|note| note.folder_id);
-                    self.note_library_mode = NoteLibraryMode::All;
+                    self.notes.library_mode = NoteLibraryMode::All;
                     self.refresh_note_visible();
                     self.select_note(note);
                 } else {

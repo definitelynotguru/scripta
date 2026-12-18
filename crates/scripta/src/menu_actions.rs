@@ -102,7 +102,7 @@ fn menu_copy_snippet(s: &mut State, tx: &mut Tx) {
         s.status = "Fragment content copied".into();
     } else if s.active_space == Space::Notes && s.selected_note.is_some() {
         s.toast(ToastKind::Success, "Copied to clipboard");
-        tx.copy(s.note_editor.text.clone());
+        tx.copy(s.notes.editor.text.clone());
         s.status = "Note content copied".into();
     }
 }
@@ -125,10 +125,10 @@ fn menu_normalize_line_breaks(s: &mut State, tx: &mut Tx) {
     }
     if s.active_space == Space::Notes
         && s.selected_note.is_some()
-        && s.note_editor_mode.editable()
+        && s.notes.editor_mode.editable()
     {
-        let (from, to) = s.note_editor.range();
-        let before = s.note_editor.text.clone();
+        let (from, to) = s.notes.editor.range();
+        let before = s.notes.editor.text.clone();
         if from != to {
             // selection-aware: normalize only the selected range
             let start = from.min(to);
@@ -145,13 +145,13 @@ fn menu_normalize_line_breaks(s: &mut State, tx: &mut Tx) {
             next.push_str(&before[..start]);
             next.push_str(&normalized);
             next.push_str(&before[end..]);
-            s.note_editor.replace_text_recorded(next);
+            s.notes.editor.replace_text_recorded(next);
         } else {
             let normalized = scripta_core::terminal_text::normalize_terminal_text(&before);
             if normalized == before {
                 return;
             }
-            s.note_editor.replace_text_recorded(normalized);
+            s.notes.editor.replace_text_recorded(normalized);
         }
         s.mark_note_dirty(tx);
     }
@@ -172,11 +172,11 @@ fn menu_open_ai(s: &mut State, _: &mut Tx) {
 }
 
 fn menu_preview_mindmap(s: &mut State, _: &mut Tx) {
-    s.note_mindmap_open = !s.note_mindmap_open;
+    s.notes.mindmap_open = !s.notes.mindmap_open;
 }
 
 fn menu_presentation_mode(s: &mut State, _: &mut Tx) {
-    s.note_presentation_open = !s.note_presentation_open;
+    s.notes.presentation_open = !s.notes.presentation_open;
 }
 
 fn menu_editor_raw(s: &mut State, _: &mut Tx) {
@@ -226,7 +226,7 @@ fn menu_font_reset(s: &mut State, _: &mut Tx) {
 /// the active space's pair.
 fn space_sort(s: &State, space: Space) -> (ContentSortField, ContentSortOrder) {
     match space {
-        Space::Notes => (s.note_sort, s.note_order),
+        Space::Notes => (s.notes.sort, s.notes.order),
         Space::Math => (s.math_sort, s.math_order),
         Space::Http => (s.http.sort, s.http.order),
         Space::Drawings => (s.drawing_sort, s.drawing_order),
@@ -237,7 +237,7 @@ fn space_sort(s: &State, space: Space) -> (ContentSortField, ContentSortOrder) {
 fn menu_set_sort(s: &mut State, field: ContentSortField) {
     match s.active_space {
         Space::Notes => {
-            s.note_sort = field;
+            s.notes.sort = field;
             s.refresh_note_visible();
         }
         Space::Math => s.math_sort = field,
@@ -254,7 +254,7 @@ fn menu_set_sort(s: &mut State, field: ContentSortField) {
 fn menu_set_order(s: &mut State, order: ContentSortOrder) {
     match s.active_space {
         Space::Notes => {
-            s.note_order = order;
+            s.notes.order = order;
             s.refresh_note_visible();
         }
         Space::Math => s.math_order = order,
@@ -1084,7 +1084,7 @@ pub(crate) fn app_menu_items(s: &State) -> Vec<MenuItem<State>> {
             (s.active_space == Space::Code && s.selected_fragment.is_some())
                 || (s.active_space == Space::Notes
                     && s.selected_note.is_some()
-                    && s.note_editor_mode.editable()),
+                    && s.notes.editor_mode.editable()),
         ),
         menu_entry(
             &tr(s, "menu.editor.sendRequest"),
@@ -1100,7 +1100,7 @@ pub(crate) fn app_menu_items(s: &State) -> Vec<MenuItem<State>> {
             menu_editor_raw,
             &m_editor,
             None,
-            Some(in_notes && s.note_editor_mode == NotesEditorMode::Raw),
+            Some(in_notes && s.notes.editor_mode == NotesEditorMode::Raw),
         )
         .enabled(in_notes),
         menu_entry(
@@ -1108,7 +1108,7 @@ pub(crate) fn app_menu_items(s: &State) -> Vec<MenuItem<State>> {
             menu_editor_live,
             &m_editor,
             None,
-            Some(in_notes && s.note_editor_mode == NotesEditorMode::LivePreview),
+            Some(in_notes && s.notes.editor_mode == NotesEditorMode::LivePreview),
         )
         .enabled(in_notes),
         menu_entry(
@@ -1116,7 +1116,7 @@ pub(crate) fn app_menu_items(s: &State) -> Vec<MenuItem<State>> {
             menu_editor_preview,
             &m_editor,
             None,
-            Some(in_notes && s.note_editor_mode == NotesEditorMode::Preview),
+            Some(in_notes && s.notes.editor_mode == NotesEditorMode::Preview),
         )
         .enabled(in_notes),
         MenuItem::separator().menu(&m_editor),
@@ -1127,7 +1127,7 @@ pub(crate) fn app_menu_items(s: &State) -> Vec<MenuItem<State>> {
             menu_preview_mindmap,
             &m_editor,
             Some("mod+shift+i"),
-            Some(in_notes && s.note_mindmap_open),
+            Some(in_notes && s.notes.mindmap_open),
         )
         .enabled(in_notes && s.selected_note.is_some()),
         menu_entry(
@@ -1135,7 +1135,7 @@ pub(crate) fn app_menu_items(s: &State) -> Vec<MenuItem<State>> {
             menu_presentation_mode,
             &m_editor,
             Some("mod+shift+p"),
-            Some(in_notes && s.note_presentation_open),
+            Some(in_notes && s.notes.presentation_open),
         )
         .enabled(in_notes && s.selected_note.is_some()),
         MenuItem::separator().menu(&m_editor),

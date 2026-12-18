@@ -12,15 +12,15 @@ use crate::notes_ui::*;
 use crate::note_links::*;
 
 pub(crate) fn note_inspector(s: &State, note: &Note) -> El {
-    let outgoing = outgoing_internal_links(s, note, &s.note_editor.text);
-    let external = group_note_external_links(&s.note_editor.text);
+    let outgoing = outgoing_internal_links(s, note, &s.notes.editor.text);
+    let external = group_note_external_links(&s.notes.editor.text);
     let mut tabs = row().key("note-inspector-tabs").w_full().gap(3.0);
     for (tab, label) in [
         ("outline", "Outline"),
         ("links", "Links"),
         ("annotations", "Annotations"),
     ] {
-        let active = s.note_inspector_tab == tab;
+        let active = s.notes.inspector_tab == tab;
         tabs = tabs.child(
             row()
                 .key(format!("note-inspector-tab-{tab}"))
@@ -46,9 +46,9 @@ pub(crate) fn note_inspector(s: &State, note: &Note) -> El {
         );
     }
 
-    let content: El = match s.note_inspector_tab.as_str() {
+    let content: El = match s.notes.inspector_tab.as_str() {
         "outline" => {
-            let headings = scripta_core::note_outline(&s.note_editor.text);
+            let headings = scripta_core::note_outline(&s.notes.editor.text);
             let mut rows = col().key("note-outline-rows").w_full().gap(1.0);
             if headings.is_empty() {
                 rows = rows.child(
@@ -60,7 +60,7 @@ pub(crate) fn note_inspector(s: &State, note: &Note) -> El {
             }
             let active = headings
                 .iter()
-                .filter(|heading| heading.from <= s.note_editor.focus)
+                .filter(|heading| heading.from <= s.notes.editor.focus)
                 .last()
                 .map(|heading| heading.from);
             let children_of = |position: usize| {
@@ -71,7 +71,7 @@ pub(crate) fn note_inspector(s: &State, note: &Note) -> El {
             let collapsed_ancestor = |heading: &scripta_core::NoteOutlineHeading| {
                 let mut parent = heading.parent;
                 while let Some(position) = parent {
-                    if s.note_outline_collapsed.contains(&position) {
+                    if s.notes.outline_collapsed.contains(&position) {
                         return true;
                     }
                     parent = headings
@@ -87,7 +87,7 @@ pub(crate) fn note_inspector(s: &State, note: &Note) -> El {
                 }
                 let position = heading.from;
                 let has_children = children_of(position);
-                let collapsed = s.note_outline_collapsed.contains(&position);
+                let collapsed = s.notes.outline_collapsed.contains(&position);
                 let title = if heading.title.is_empty() {
                     "Untitled heading".to_string()
                 } else {
@@ -110,8 +110,8 @@ pub(crate) fn note_inspector(s: &State, note: &Note) -> El {
                         .fill(Color::TRANSPARENT)
                         .hover(MC.hover)
                         .on_press(move |s: &mut State, _: &mut Tx| {
-                            if !s.note_outline_collapsed.remove(&position) {
-                                s.note_outline_collapsed.insert(position);
+                            if !s.notes.outline_collapsed.remove(&position) {
+                                s.notes.outline_collapsed.insert(position);
                             }
                         })
                         .child(
@@ -148,12 +148,12 @@ pub(crate) fn note_inspector(s: &State, note: &Note) -> El {
                             },
                         )
                         .on_drag_payload(move |s: &State| {
-                            s.note_editor_mode.editable().then(|| {
+                            s.notes.editor_mode.editable().then(|| {
                                 DragPayload::tagged(
                                     "masscode/note-outline",
                                     NoteOutlineDrag {
                                         from: position,
-                                        content: s.note_editor.text.clone(),
+                                        content: s.notes.editor.text.clone(),
                                     },
                                 )
                             })
@@ -195,12 +195,12 @@ pub(crate) fn note_inspector(s: &State, note: &Note) -> El {
                                     },
                                 )
                                 .on_drag_payload(move |s: &State| {
-                                    s.note_editor_mode.editable().then(|| {
+                                    s.notes.editor_mode.editable().then(|| {
                                         DragPayload::tagged(
                                             "masscode/note-outline",
                                             NoteOutlineDrag {
                                                 from: position,
-                                                content: s.note_editor.text.clone(),
+                                                content: s.notes.editor.text.clone(),
                                             },
                                         )
                                     })
@@ -227,8 +227,8 @@ pub(crate) fn note_inspector(s: &State, note: &Note) -> El {
             rows.into()
         }
         "annotations" => {
-            let annotations = scripta_core::note_annotations(&s.note_editor.text);
-            let filter = s.note_annotation_filter.clone();
+            let annotations = scripta_core::note_annotations(&s.notes.editor.text);
+            let filter = s.notes.annotation_filter.clone();
             let count_for = |kind: &str| {
                 annotations
                     .iter()
@@ -311,7 +311,7 @@ pub(crate) fn note_inspector(s: &State, note: &Note) -> El {
                             },
                             move |s: &mut State, picked, _: &mut Tx| {
                                 if let Some(filter) = picked {
-                                    s.note_annotation_filter = filter.to_string();
+                                    s.notes.annotation_filter = filter.to_string();
                                 }
                             },
                         );
@@ -401,8 +401,8 @@ pub(crate) fn note_inspector(s: &State, note: &Note) -> El {
     };
 
     let max_width = (s.notes_workspace_width - 320.0).max(240.0);
-    let width = s.note_inspector_width.clamp(240.0, max_width);
-    let help_label = match s.note_inspector_tab.as_str() {
+    let width = s.notes.inspector_width.clamp(240.0, max_width);
+    let help_label = match s.notes.inspector_tab.as_str() {
         "outline" => "Note outline",
         "annotations" => "Callouts in notes",
         _ => "Links in this note",
@@ -450,7 +450,7 @@ pub(crate) fn note_inspector(s: &State, note: &Note) -> El {
                         .radius(12.0)
                         .hover(MC.hover)
                         .on_press(|s: &mut State, _: &mut Tx| {
-                            s.note_inspector_help_open = !s.note_inspector_help_open;
+                            s.notes.inspector_help_open = !s.notes.inspector_help_open;
                         })
                         .child(icon(&icons::HELP_CIRCLE, 14.0).color(MC.muted)),
                 ),
@@ -466,14 +466,14 @@ fn note_inspector_help_paragraph(content: &'static str) -> El {
 }
 
 pub(crate) fn note_inspector_help_overlay(s: &State, window_width: f32, window_height: f32) -> Option<El> {
-    if !s.note_inspector_help_open || s.active_space != Space::Notes {
+    if !s.notes.inspector_help_open || s.active_space != Space::Notes {
         return None;
     }
     let width = (window_width - 16.0).clamp(240.0, 384.0);
     let mut panel = col()
         .key("note-inspector-help-panel")
         .role("dialog")
-        .label(match s.note_inspector_tab.as_str() {
+        .label(match s.notes.inspector_tab.as_str() {
             "outline" => "Note outline",
             "annotations" => "Callouts in notes",
             _ => "Links in this note",
@@ -489,7 +489,7 @@ pub(crate) fn note_inspector_help_overlay(s: &State, window_width: f32, window_h
         .scroll(ScrollSpec::default())
         .on_press(|_: &mut State, _: &mut Tx| {})
         .child(
-            text(match s.note_inspector_tab.as_str() {
+            text(match s.notes.inspector_tab.as_str() {
                 "outline" => "Note outline",
                 "annotations" => "Callouts in notes",
                 _ => "Links in this note",
@@ -498,7 +498,7 @@ pub(crate) fn note_inspector_help_overlay(s: &State, window_width: f32, window_h
             .color(MC.text_strong),
         );
 
-    match s.note_inspector_tab.as_str() {
+    match s.notes.inspector_tab.as_str() {
         "outline" => {
             panel = panel
                 .child(note_inspector_help_paragraph(
@@ -606,7 +606,7 @@ pub(crate) fn note_inspector_help_overlay(s: &State, window_width: f32, window_h
             .w(window_width)
             .h(window_height)
             .pb(38.0)
-            .on_press(|s: &mut State, _: &mut Tx| s.note_inspector_help_open = false)
+            .on_press(|s: &mut State, _: &mut Tx| s.notes.inspector_help_open = false)
             .child(spacer())
             .child(row().w_full().px(8.0).child(spacer()).child(panel)),
     )
@@ -730,7 +730,7 @@ pub(crate) fn mindmap_svg_to_png_scaled(svg: &str, scale: f32) -> std::result::R
 }
 
 pub(crate) fn note_mindmap(s: &State, note: &Note) -> El {
-    let source = markdown_to_mindmap(&s.note_editor.text, &note.name);
+    let source = markdown_to_mindmap(&s.notes.editor.text, &note.name);
     let mut style = rune_mermaid::DiagramStyle::neutral(true).min_scale(0.0);
     style.max_width = 860.0;
     let mut toolbar = row()
@@ -745,7 +745,7 @@ pub(crate) fn note_mindmap(s: &State, note: &Note) -> El {
             &icons::PLUS,
             "Zoom in",
             |s: &mut State, _: &mut Tx| {
-                s.note_mindmap_zoom = (s.note_mindmap_zoom * 1.25).min(4.0);
+                s.notes.mindmap_zoom = (s.notes.mindmap_zoom * 1.25).min(4.0);
             },
         ))
         .child(small_icon_button(
@@ -753,14 +753,14 @@ pub(crate) fn note_mindmap(s: &State, note: &Note) -> El {
             &icons::MINUS,
             "Zoom out",
             |s: &mut State, _: &mut Tx| {
-                s.note_mindmap_zoom = (s.note_mindmap_zoom * 0.8).max(0.35);
+                s.notes.mindmap_zoom = (s.notes.mindmap_zoom * 0.8).max(0.35);
             },
         ))
         .child(small_icon_button(
             "note-mindmap-fit".into(),
             &icons::MAXIMIZE,
             "Fit mindmap",
-            |s: &mut State, _: &mut Tx| s.note_mindmap_zoom = 1.0,
+            |s: &mut State, _: &mut Tx| s.notes.mindmap_zoom = 1.0,
         ))
         .child(spacer());
     let export_source = source.clone();
@@ -875,7 +875,7 @@ pub(crate) fn note_mindmap(s: &State, note: &Note) -> El {
                 .child(
                     row()
                         .key("note-mindmap-content")
-                        .scale(s.note_mindmap_zoom)
+                        .scale(s.notes.mindmap_zoom)
                         .child(diagram),
                 ),
         )
@@ -2233,7 +2233,7 @@ pub(crate) fn note_link_hover_content(s: &State, url: &str) -> Option<(String, S
 }
 
 pub(crate) fn note_link_hover_overlay(s: &State, note_has_tags: bool) -> Option<El> {
-    let (url, rect) = s.note_link_hover.as_ref()?;
+    let (url, rect) = s.notes.link_hover.as_ref()?;
     let (title, body, kind) = note_link_hover_content(s, url)?;
     let sidebar_width = if s.sidebar_hidden {
         0.0
@@ -2250,11 +2250,11 @@ pub(crate) fn note_link_hover_overlay(s: &State, note_has_tags: bool) -> Option<
             .role("tooltip")
             .label(format!("Internal link preview {title}"))
             .on_hover_change(|s: &mut State, hovered, tx: &mut Tx| {
-                s.note_link_hover_popup = hovered;
+                s.notes.link_hover_popup = hovered;
                 if hovered {
-                    s.note_link_hover_close_deadline = None;
+                    s.notes.link_hover_close_deadline = None;
                     tx.cancel_wake(NOTE_LINK_PREVIEW_CLOSE_WAKE);
-                } else if s.note_link_hover.is_some() && s.note_link_hover_target.is_none() {
+                } else if s.notes.link_hover.is_some() && s.notes.link_hover_target.is_none() {
                     s.schedule_note_link_preview_close(tx.clock(), tx);
                 }
             })
@@ -2310,7 +2310,7 @@ pub(crate) fn note_link_picker_overlay(s: &State) -> Option<El> {
             );
             last_kind = Some(item.kind);
         }
-        let active = index == s.note_link_picker_index.min(items.len().saturating_sub(1));
+        let active = index == s.notes.link_picker_index.min(items.len().saturating_sub(1));
         let glyph = match item.kind {
             NoteLinkItemKind::Snippet => &icons::CODE,
             NoteLinkItemKind::HttpRequest => &icons::SEND,
@@ -2552,8 +2552,8 @@ pub(crate) fn note_task_metadata_bar(_s: &State, note: &Note) -> El {
                 .fill(MC.hover)
                 .hover(MC.selected)
                 .on_layout_tx(|s: &mut State, rect, tx: &mut Tx| {
-                    if s.note_due_button_rect != Some(rect) {
-                        s.note_due_button_rect = Some(rect);
+                    if s.notes.due_button_rect != Some(rect) {
+                        s.notes.due_button_rect = Some(rect);
                     }
                     tx.live_only();
                 })

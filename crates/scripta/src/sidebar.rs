@@ -83,13 +83,13 @@ pub(crate) fn note_inspector_resize_handle() -> El {
             let max = (s.notes_workspace_width - 320.0).max(240.0);
             match d.phase {
                 Phase::Down => {
-                    d.data = s.note_inspector_width.clamp(240.0, max);
+                    d.data = s.notes.inspector_width.clamp(240.0, max);
                 }
                 Phase::Move => {
-                    s.note_inspector_width = (d.data - d.dx).clamp(240.0, max).round();
+                    s.notes.inspector_width = (d.data - d.dx).clamp(240.0, max).round();
                 }
                 Phase::Up if d.cancelled() => {
-                    s.note_inspector_width = d.data;
+                    s.notes.inspector_width = d.data;
                 }
                 Phase::Up => s.persist_ui(),
             }

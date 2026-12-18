@@ -326,7 +326,7 @@ pub(crate) fn tag_suggestions_overlay(s: &State) -> Option<El> {
 }
 
 pub(crate) fn note_tag_suggestions_overlay(s: &State) -> Option<El> {
-    if !s.note_tag_suggestions_open {
+    if !s.notes.tag_suggestions_open {
         return None;
     }
     let note_id = s.selected_note?;
@@ -337,7 +337,7 @@ pub(crate) fn note_tag_suggestions_overlay(s: &State) -> Option<El> {
     let mut rows = col().key("note-tag-suggestion-rows").w_full().gap(1.0);
     for (index, (id, name)) in suggestions.iter().take(10).enumerate() {
         let id = *id;
-        let selected = s.note_tag_suggestion_index == index as isize;
+        let selected = s.notes.tag_suggestion_index == index as isize;
         rows = rows.child(
             row()
                 .key(format!("note-tag-suggestion-{id}"))
@@ -629,13 +629,13 @@ pub(crate) fn http_history_dialog_overlay(s: &State, window_width: f32, window_h
 }
 
 pub(crate) fn note_due_calendar_overlay(s: &State, window_width: f32, window_height: f32) -> Option<El> {
-    if !s.note_due_calendar_open {
+    if !s.notes.due_calendar_open {
         return None;
     }
     let note = s.selected_note_obj().cloned()?;
     let id = note.id;
     let month = s
-        .note_due_calendar_month
+        .notes.due_calendar_month
         .unwrap_or_else(|| Local::now().date_naive());
     let first = NaiveDate::from_ymd_opt(month.year(), month.month(), 1)?;
     let today = Local::now().date_naive();
@@ -786,8 +786,8 @@ pub(crate) fn note_due_calendar_overlay(s: &State, window_width: f32, window_hei
                                 .radius(4.0)
                                 .hover(MC.hover)
                                 .on_layout_tx(|s: &mut State, rect, tx: &mut Tx| {
-                                    if s.note_due_month_rect != Some(rect) {
-                                        s.note_due_month_rect = Some(rect);
+                                    if s.notes.due_month_rect != Some(rect) {
+                                        s.notes.due_month_rect = Some(rect);
                                     }
                                     tx.live_only();
                                 })
@@ -805,7 +805,7 @@ pub(crate) fn note_due_calendar_overlay(s: &State, window_width: f32, window_hei
                                         );
                                     }
                                     let rect =
-                                        s.note_due_month_rect.unwrap_or([0.0, 0.0, 0.0, 0.0]);
+                                        s.notes.due_month_rect.unwrap_or([0.0, 0.0, 0.0, 0.0]);
                                     tx.popup_menu(
                                         menu,
                                         rune::PointerPress {
@@ -843,8 +843,8 @@ pub(crate) fn note_due_calendar_overlay(s: &State, window_width: f32, window_hei
                                 .radius(4.0)
                                 .hover(MC.hover)
                                 .on_layout_tx(|s: &mut State, rect, tx: &mut Tx| {
-                                    if s.note_due_year_rect != Some(rect) {
-                                        s.note_due_year_rect = Some(rect);
+                                    if s.notes.due_year_rect != Some(rect) {
+                                        s.notes.due_year_rect = Some(rect);
                                     }
                                     tx.live_only();
                                 })
@@ -859,7 +859,7 @@ pub(crate) fn note_due_calendar_overlay(s: &State, window_width: f32, window_hei
                                             .checked(item_year == year),
                                         );
                                     }
-                                    let rect = s.note_due_year_rect.unwrap_or([0.0, 0.0, 0.0, 0.0]);
+                                    let rect = s.notes.due_year_rect.unwrap_or([0.0, 0.0, 0.0, 0.0]);
                                     tx.popup_menu(
                                         menu,
                                         rune::PointerPress {
@@ -872,7 +872,7 @@ pub(crate) fn note_due_calendar_overlay(s: &State, window_width: f32, window_hei
                                             {
                                                 s.set_note_due_calendar_month(
                                                     item_year,
-                                                    s.note_due_calendar_month
+                                                    s.notes.due_calendar_month
                                                         .unwrap_or_else(|| {
                                                             Local::now().date_naive()
                                                         })
@@ -911,7 +911,7 @@ pub(crate) fn note_due_calendar_overlay(s: &State, window_width: f32, window_hei
         .child(footer);
 
     let anchor = s
-        .note_due_button_rect
+        .notes.due_button_rect
         .unwrap_or([window_width - 320.0, 84.0, 110.0, 24.0]);
     let popup_width = 260.0;
     let popup_height = 292.0;
@@ -926,13 +926,13 @@ pub(crate) fn note_due_calendar_overlay(s: &State, window_width: f32, window_hei
             .absolute(0.0, 0.0)
             .w(window_width)
             .h(window_height)
-            .on_press(|s: &mut State, _: &mut Tx| s.note_due_calendar_open = false)
+            .on_press(|s: &mut State, _: &mut Tx| s.notes.due_calendar_open = false)
             .child(dialog.absolute(x, y)),
     )
 }
 
 pub(crate) fn note_import_dialog_overlay(s: &State, window_width: f32, window_height: f32) -> Option<El> {
-    let dialog = s.note_import_dialog.as_ref()?;
+    let dialog = s.notes.import_dialog.as_ref()?;
     let file_names = dialog
         .files
         .iter()

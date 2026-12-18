@@ -135,7 +135,7 @@ References: [massCode documentation](https://example.com/masscode-docs) and the 
             .expect("demo note body");
     }
     s.selected_note_folder = Some(development);
-    s.note_library_mode = NoteLibraryMode::All;
+    s.notes.library_mode = NoteLibraryMode::All;
     s.selected_note = Some(rollout);
     s.refresh_note_visible();
     s.load_note_editor();

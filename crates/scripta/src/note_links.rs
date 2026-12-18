@@ -724,13 +724,13 @@ fn outgoing_internal_link_rows(rows_data: &[NoteOutgoingLink], section: &str) ->
                                         return;
                                     }
                                     let occurrence_index = s
-                                        .note_link_occurrence_indexes
+                                        .notes.link_occurrence_indexes
                                         .get(&reveal_key)
                                         .copied()
                                         .unwrap_or(0)
                                         % positions.len();
                                     s.reveal_note_editor_position(positions[occurrence_index], tx);
-                                    s.note_link_occurrence_indexes
+                                    s.notes.link_occurrence_indexes
                                         .insert(reveal_key.clone(), occurrence_index + 1);
                                 })
                                 .child(icon(&icons::LOCATE_FIXED, 11.0).color(MC.faint)),
@@ -889,13 +889,13 @@ fn note_external_link_rows(rows_data: &[NoteExternalLinkRow], section: &str) -> 
                                         return;
                                     }
                                     let occurrence_index = s
-                                        .note_link_occurrence_indexes
+                                        .notes.link_occurrence_indexes
                                         .get(&reveal_key)
                                         .copied()
                                         .unwrap_or(0)
                                         % positions.len();
                                     s.reveal_note_editor_position(positions[occurrence_index], tx);
-                                    s.note_link_occurrence_indexes
+                                    s.notes.link_occurrence_indexes
                                         .insert(reveal_key.clone(), occurrence_index + 1);
                                 })
                                 .child(icon(&icons::LOCATE_FIXED, 11.0).color(MC.faint)),
@@ -965,8 +965,8 @@ pub(crate) fn note_links_inspector_content(
         .filter(|row| row.status == NoteOutgoingStatus::Missing)
         .count();
     let total_count = outgoing.len() + external.len();
-    let status_filter = s.note_link_status_filter.as_str();
-    let space_filter = s.note_link_space_filter.as_str();
+    let status_filter = s.notes.link_status_filter.as_str();
+    let space_filter = s.notes.link_space_filter.as_str();
 
     let status_label = |value: &str| match value {
         "linked" => format!("Linked · {linked_count}"),
@@ -1031,14 +1031,14 @@ pub(crate) fn note_links_inspector_content(
                     status_label(status_filter),
                     status_menu,
                     1010.0,
-                    |s, picked| s.note_link_status_filter = picked,
+                    |s, picked| s.notes.link_status_filter = picked,
                 ))
                 .child(note_link_filter_button(
                     "note-link-space-filter",
                     space_label(space_filter).to_string(),
                     space_menu,
                     1100.0,
-                    |s, picked| s.note_link_space_filter = picked,
+                    |s, picked| s.notes.link_space_filter = picked,
                 )),
         );
 

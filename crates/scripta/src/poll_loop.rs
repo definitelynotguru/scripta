@@ -69,7 +69,7 @@ pub(crate) fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     s.toasts.retain(|toast| toast.expires_at_ms > app_now_ms());
     if clock >= s.watch_next_check {
         s.watch_next_check = clock + 1.0;
-        if !s.dirty && !s.note_dirty {
+        if !s.dirty && !s.notes.dirty {
             let fingerprint = vault_fingerprint(&s.root);
             if s.watch_fingerprint != 0 && fingerprint != s.watch_fingerprint {
                 let mut reloaded = false;
@@ -355,7 +355,7 @@ pub(crate) fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
                     .map(|snippet| (snippet.name.clone(), s.editor.text.clone())),
                 Space::Notes => s
                     .selected_note_obj()
-                    .map(|note| (note.name.clone(), s.note_editor.text.clone())),
+                    .map(|note| (note.name.clone(), s.notes.editor.text.clone())),
                 _ => None,
             };
             let result = if content.is_empty() {
@@ -467,23 +467,23 @@ pub(crate) fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     if update_changed {
         return true;
     }
-    if let Some(deadline) = s.note_link_hover_open_deadline
+    if let Some(deadline) = s.notes.link_hover_open_deadline
         && clock >= deadline
     {
-        s.note_link_hover_open_deadline = None;
-        if s.note_link_primary_modifier
-            && let Some(target) = s.note_link_hover_target.clone()
+        s.notes.link_hover_open_deadline = None;
+        if s.notes.link_primary_modifier
+            && let Some(target) = s.notes.link_hover_target.clone()
         {
-            s.note_link_hover = Some(target);
+            s.notes.link_hover = Some(target);
             return true;
         }
     }
-    if let Some(deadline) = s.note_link_hover_close_deadline
+    if let Some(deadline) = s.notes.link_hover_close_deadline
         && clock >= deadline
     {
-        s.note_link_hover_close_deadline = None;
-        if s.note_link_hover_target.is_none() && !s.note_link_hover_popup {
-            s.note_link_hover = None;
+        s.notes.link_hover_close_deadline = None;
+        if s.notes.link_hover_target.is_none() && !s.notes.link_hover_popup {
+            s.notes.link_hover = None;
             return true;
         }
     }
@@ -523,12 +523,12 @@ pub(crate) fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         s.tag_suggestions_open = false;
         return true;
     }
-    if s.note_tag_close_deadline
+    if s.notes.tag_close_deadline
         .is_some_and(|deadline| clock >= deadline)
     {
-        s.note_tag_close_deadline = None;
-        s.note_tag_suggestions_open = false;
-        s.note_tag_suggestion_index = -1;
+        s.notes.tag_close_deadline = None;
+        s.notes.tag_suggestions_open = false;
+        s.notes.tag_suggestion_index = -1;
         return true;
     }
     if s.search_deadline.is_some_and(|deadline| clock >= deadline) {
@@ -549,10 +549,10 @@ pub(crate) fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         }
         return true;
     }
-    if let Some(deadline) = s.note_search_deadline
+    if let Some(deadline) = s.notes.search_deadline
         && clock >= deadline
     {
-        s.note_search_deadline = None;
+        s.notes.search_deadline = None;
         s.refresh_note_visible();
         return true;
     }
@@ -866,8 +866,8 @@ pub(crate) fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         s.save_math_current();
         return true;
     }
-    if s.note_dirty
-        && s.note_dirty_deadline
+    if s.notes.dirty
+        && s.notes.dirty_deadline
             .is_some_and(|deadline| clock >= deadline)
     {
         s.save_note_current();

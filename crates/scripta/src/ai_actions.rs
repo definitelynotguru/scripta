@@ -564,8 +564,8 @@ Current vault context:
                     self.dirty = true;
                 }
                 Space::Notes => {
-                    self.note_editor.replace_text_recorded(&pending.content);
-                    self.note_dirty = true;
+                    self.notes.editor.replace_text_recorded(&pending.content);
+                    self.notes.dirty = true;
                 }
                 _ => {}
             }
