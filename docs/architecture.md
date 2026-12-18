@@ -58,14 +58,18 @@ edits were invisible to change detection everywhere.
 
 These are confirmed by source inspection and tracked as remediation work.
 
-1. **The `State` struct is a god object.** Vault data, HTTP workspace
-   editors, AI conversations, semantic search state, drawing controls,
-   networking channels, and unrelated UI state live in one struct. Features
-   couple accidentally because everything can reach everything. The behavior
-   and render layers are now decomposed into feature modules (see above);
-   what remains is splitting the struct's fields themselves into independent
-   feature states, which requires untangling cross-feature field access in
-   the action modules.
+1. **The `State` struct is a god object — being dismantled.** The behavior
+   and render layers are fully decomposed into feature modules, and the
+   struct-field split is well underway: sixteen feature states extracted so
+   far (`HttpUiState` 146 fields, `NotesUiState` 51, `DrawingsUiState` 38,
+   `AiUiState`, `ToolsUiState`, `DiffUiState`, `MathUiState`,
+   `SemanticUiState`, `UpdateUiState`, `CommunityUiState`, `PaletteUiState`,
+   `SearchUiState`, `TagsUiState`, `PickerUiState`, `FragmentsUiState`,
+   `NavUiState`), taking the struct from 466 fields to ~150. What remains is
+   the long tail of smaller clusters (notes-graph, json-visualizer,
+   code-image, settings editors) plus the genuinely core fields. Cross-feature
+   coupling is now visible as compile-time module dependencies rather than
+   hidden inside one struct.
 2. **Vault instances are opened per consumer.** The desktop keeps its own
    `Vault`, `NotesVault`, `HttpVault`, and `DrawingsVault`. The REST server
    opens a fresh instance from disk on every request, which costs a measured
