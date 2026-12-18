@@ -1,5 +1,9 @@
 //! Toast notifications and the AI assistant panel overlay. Extracted from main.rs.
 
+static AI_KIT: LazyLock<Kit> = LazyLock::new(|| Kit::neutral(true));
+
+use std::sync::LazyLock;
+
 use rune::tok::type_;
 use rune::*;
 use scripta_core::*;
