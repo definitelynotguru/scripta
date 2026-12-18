@@ -1,6 +1,7 @@
 //! HTTP space UI: method labels/colors, editor/response tabs, response views, sidebar/tree, detail view, collection panel, devtools panel, inspector, the HTTP space layout. Extracted from main.rs.
 
 use crate::drawings_ui::sort_pair_cmp;
+use crate::poll_loop::terminal_key_bytes;
 use std::sync::atomic::Ordering;
 
 use rune::tok::type_;
