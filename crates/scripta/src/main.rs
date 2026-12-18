@@ -327,6 +327,16 @@ fn list_scroll_y(key: &'static str) -> Option<f32> {
     NAV_LIST_SCROLLS.with(|map| map.borrow().get(key).copied())
 }
 
+/// spaces with upstream `{space}.layout.threePanel` panel persistence
+fn panel_space_key(space: Space) -> Option<&'static str> {
+    match space {
+        Space::Code => Some("code"),
+        Space::Notes => Some("notes"),
+        Space::Http => Some("http"),
+        _ => None,
+    }
+}
+
 fn nav_list_scroll_key(entry: &NavEntry) -> Option<&'static str> {
     match entry {
         NavEntry::Snippet(_) => Some("snippet-rows"),
@@ -574,6 +584,10 @@ struct PersistedUi {
     http_layout_mode: Option<LayoutMode>,
     sidebar_width: Option<f32>,
     list_width: Option<f32>,
+    /// upstream `{space}.layout.threePanel`: per-space (sidebar, list) width
+    /// pairs keyed by space name; legacy sidebar_width/list_width remain as
+    /// the pre-migration fallback
+    space_panel_widths: Option<std::collections::BTreeMap<String, (f32, f32)>>,
     window_size: Option<(f32, f32)>,
     /// upstream's windowBounds+isMaximized persistence: the full placement
     /// tuple in rune's SavedPlacement shape (position, content size, scale,
@@ -914,6 +928,9 @@ struct State {
     watch_fingerprint: u64,
     watch_next_check: f64,
     list_width: f32,
+    /// per-space panel widths, upstream's `{space}.layout.threePanel` keys;
+    /// the live sidebar_width/list_width hold the active space's values
+    space_panel_widths: std::collections::BTreeMap<&'static str, (f32, f32)>,
     notes_workspace_width: f32,
     selected_folder: Option<Id>,
     selected_folders: Vec<Id>,
@@ -1792,6 +1809,7 @@ impl State {
             watch_fingerprint: 0,
             watch_next_check: 0.0,
             list_width: 300.0,
+            space_panel_widths: std::collections::BTreeMap::new(),
             notes_workspace_width: 1180.0,
             selected_folder: None,
             selected_folders: Vec::new(),
@@ -1852,6 +1870,26 @@ impl State {
         }
         if let Some(width) = persisted.list_width {
             state.list_width = width.clamp(220.0, 520.0);
+        }
+        if let Some(widths) = persisted.space_panel_widths {
+            state.space_panel_widths = widths
+                .iter()
+                .filter_map(|(space, pair)| {
+                    let key: &'static str = match space.as_str() {
+                        "code" => "code",
+                        "notes" => "notes",
+                        "http" => "http",
+                        _ => return None,
+                    };
+                    Some((key, *pair))
+                })
+                .collect();
+            if let Some(pair) = panel_space_key(state.active_space)
+                .and_then(|key| state.space_panel_widths.get(key))
+            {
+                state.sidebar_width = pair.0.clamp(160.0, 420.0);
+                state.list_width = pair.1.clamp(220.0, 520.0);
+            }
         }
         if let Some(width) = persisted.note_inspector_width {
             state.notes.inspector_width = width.max(240.0);
@@ -1976,6 +2014,17 @@ impl State {
             http_layout_mode: Some(self.http.layout_mode),
             sidebar_width: Some(self.sidebar_width),
             list_width: Some(self.list_width),
+            space_panel_widths: Some({
+                let mut widths: std::collections::BTreeMap<String, (f32, f32)> = self
+                    .space_panel_widths
+                    .iter()
+                    .map(|(space, pair)| (space.to_string(), *pair))
+                    .collect();
+                if let Some(key) = panel_space_key(self.active_space) {
+                    widths.insert(key.to_string(), (self.sidebar_width, self.list_width));
+                }
+                widths
+            }),
             window_size: Some(load_window_size()),
             window_placement: LATEST_PLACEMENT
                 .lock()
@@ -2153,7 +2202,19 @@ impl State {
         if self.http.dirty {
             self.save_http_current();
         }
+        // upstream per-space layout persistence: stash the outgoing space's
+        // panel widths and restore the incoming space's saved pair
+        if let Some(outgoing) = panel_space_key(self.active_space) {
+            self.space_panel_widths
+                .insert(outgoing, (self.sidebar_width, self.list_width));
+        }
         self.active_space = space;
+        if let Some(incoming) = panel_space_key(space)
+            && let Some(pair) = self.space_panel_widths.get(incoming).copied()
+        {
+            self.sidebar_width = pair.0.clamp(160.0, 420.0);
+            self.list_width = pair.1.clamp(220.0, 520.0);
+        }
         if space == Space::Drawings {
             // upstream useDrawings init: entering the space reloads the list and
             // normalizes the active selection before anything renders
