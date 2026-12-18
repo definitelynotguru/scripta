@@ -1126,4 +1126,1060 @@ impl State {
             preferences.notes_editor_line_numbers = !preferences.notes_editor_line_numbers;
         });
     }
+
+
+    /// See [`State::svc_vault`].
+    pub(crate) fn svc_notes<T>(
+        &mut self,
+        action: impl FnOnce(&mut NotesVault) -> scripta_core::Result<T>,
+    ) -> scripta_core::Result<T> {
+        let service = self.service();
+        let result = service.with_notes(action);
+        self.refresh_snapshots();
+        result
+    }
+
+    pub(crate) fn refresh_note_visible(&mut self) {
+        self.refresh_snapshots();
+        let search = self.note_query.text.trim().to_string();
+        let mut query = NoteQuery {
+            search: (!search.is_empty()).then_some(search),
+            tag_id: self.selected_note_tag,
+            is_deleted: Some(0),
+            sort: Some(self.note_sort),
+            order: Some(self.note_order),
+            ..NoteQuery::default()
+        };
+        if self.selected_note_folder.is_some() {
+            query.folder_id = self.selected_note_folder;
+            if self.notes_hide_completed_tasks_in_folder {
+                query.hide_completed_tasks = Some(1);
+            }
+        } else {
+            match self.note_library_mode {
+                NoteLibraryMode::None => {}
+                NoteLibraryMode::Inbox => query.is_inbox = Some(true),
+                NoteLibraryMode::Favorites => query.is_favorites = Some(1),
+                NoteLibraryMode::All => {}
+                NoteLibraryMode::Trash => {
+                    query.is_deleted = Some(1);
+                    query.is_inbox = None;
+                }
+                NoteLibraryMode::Tasks => query.property_type = Some("task".into()),
+                NoteLibraryMode::Today => {
+                    query.property_type = Some("task".into());
+                    query.property_due = Some("today".into());
+                    query.property_status_not = Some("done".into());
+                }
+                NoteLibraryMode::Upcoming => {
+                    query.property_type = Some("task".into());
+                    query.property_due = Some("upcoming".into());
+                    query.property_status_not = Some("done".into());
+                }
+                NoteLibraryMode::Completed => {
+                    query.property_type = Some("task".into());
+                    query.property_status = Some("done".into());
+                }
+            }
+        }
+        self.note_visible = self.svc_notes(|v| Ok(v.search(&query))).unwrap_or_default();
+        self.selected_note_ids
+            .retain(|id| self.note_visible.iter().any(|note| note.id == *id));
+        if self
+            .selected_note
+            .is_none_or(|id| !self.note_visible.iter().any(|note| note.id == id))
+        {
+            let guard_dirty = self.note_dirty && self.selected_note.is_some();
+            if !guard_dirty {
+                self.selected_note = self.note_visible.first().map(|note| note.id);
+                self.selected_note_ids = self.selected_note.into_iter().collect();
+                self.last_selected_note_id = self.selected_note;
+                self.load_note_editor();
+            }
+            // Same refresh guard as snippets: a filtered-out note selection is
+            // kept while unsaved edits exist rather than dropping the buffer.
+        }
+        self.persist_ui();
+    }
+
+    /// upstream selectFirstNote — entering a folder or library filter loads the
+    /// list and selects its first note; a selection that is already valid inside
+    /// the list is kept (upstream selectFirstNoteIfCurrentSelectionIsMissing).
+    pub(crate) fn select_first_note_if_selection_missing(&mut self) {
+        let selection_valid = self
+            .selected_note
+            .is_some_and(|id| self.note_visible.iter().any(|note| note.id == id));
+        if selection_valid {
+            return;
+        }
+        let Some(first) = self.note_visible.first().map(|note| note.id) else {
+            return;
+        };
+        if self.flush_note_dirty_guarded() {
+            self.selected_note = Some(first);
+            self.selected_note_ids = vec![first];
+            self.last_selected_note_id = Some(first);
+            self.load_note_editor();
+        }
+    }
+
+    pub(crate) fn show_all_notes_dashboard_widgets(&mut self) {
+        let result = self.preferences.update(|preferences| {
+            preferences.notes_dashboard_stats = true;
+            preferences.notes_dashboard_graph_preview = true;
+            preferences.notes_dashboard_activity_heatmap = true;
+            preferences.notes_dashboard_recent = true;
+            preferences.notes_dashboard_top_linked = true;
+        });
+        if let Err(error) = result {
+            self.status = format!("Dashboard preference failed: {error}");
+            let toast_message = self.status.clone();
+            self.toast(ToastKind::Error, toast_message);
+        }
+    }
+
+    pub(crate) fn paste_note_image(&mut self, content: &rune::ClipboardContent, tx: &mut Tx) -> bool {
+        if content.has_plain() {
+            return false;
+        }
+        let Some(image) = content.image() else {
+            return false;
+        };
+        if self.selected_note.is_none() {
+            return false;
+        }
+        match write_notes_asset_png(&self.svc_notes(|v| Ok(v.notes_root().to_path_buf())).unwrap_or_default(), image.png()) {
+            Ok(url) => {
+                self.note_editor.insert(&format!("![image]({url})"));
+                self.mark_note_dirty(tx);
+                self.status = "Inserted notes image".into();
+                true
+            }
+            Err(error) => {
+                self.status = format!("Image insert failed: {error}");
+                let toast_message = self.status.clone();
+                self.toast(ToastKind::Error, toast_message);
+                true
+            }
+        }
+    }
+
+    pub(crate) fn save_note_current(&mut self) {
+        let Some(id) = self.selected_note else {
+            self.note_dirty = false;
+            self.note_dirty_deadline = None;
+            return;
+        };
+        let name = self.note_name_edit.text.trim().to_string();
+        let content = self.note_editor.text.clone();
+        let properties_text = self.note_properties_edit.text.trim();
+        let properties = if properties_text.is_empty() {
+            BTreeMap::new()
+        } else {
+            match serde_yaml::from_str::<BTreeMap<String, serde_yaml::Value>>(properties_text) {
+                Ok(properties) => properties,
+                Err(error) => {
+                    self.status = format!("Note properties invalid: {error}");
+                    let toast_message = self.status.clone();
+                    self.toast(ToastKind::Error, toast_message);
+                    return;
+                }
+            }
+        };
+        match self.update_note_with_backlinks(
+            id,
+            NotePatch {
+                name: (!name.is_empty()).then_some(name),
+                content: Some(content),
+                properties: Some(properties),
+                ..NotePatch::default()
+            },
+        ) {
+            Ok(()) => {
+                self.note_dirty = false;
+                self.note_dirty_deadline = None;
+                self.status = "Note saved".into();
+                self.refresh_note_visible();
+            }
+            Err(error) => {
+                self.status = format!("Note save failed: {error}");
+                let toast_message = self.status.clone();
+                self.toast(ToastKind::Error, toast_message);
+            }
+        }
+    }
+
+    pub(crate) fn mark_note_dirty(&mut self, tx: &mut Tx) {
+        self.sync_note_editor_blocks();
+        self.note_dirty = true;
+        let deadline = tx.clock() + 0.5;
+        self.note_dirty_deadline = Some(deadline);
+        tx.wake_at(deadline);
+    }
+
+    pub(crate) fn new_note(&mut self) {
+        let folder = self.selected_note_folder;
+        match self.create_note_with_backlinks("Untitled note", folder, None) {
+            Ok(id) => {
+                if folder.is_none()
+                    && self.selected_note_tag.is_none()
+                    && matches!(
+                        self.note_library_mode,
+                        NoteLibraryMode::Tasks
+                            | NoteLibraryMode::Today
+                            | NoteLibraryMode::Upcoming
+                            | NoteLibraryMode::Completed
+                    )
+                {
+                    self.note_library_mode = NoteLibraryMode::All;
+                }
+                self.refresh_note_visible();
+                self.select_note(id);
+                self.note_editor_mode = NotesEditorMode::LivePreview;
+                self.status = "Note created".into();
+                self.donation_created("notes");
+            }
+            Err(error) => self.status = format!("Create note failed: {error}"),
+        }
+    }
+
+    pub(crate) fn new_task(&mut self) {
+        let folder = self.selected_note_folder;
+        match self.create_note_with_backlinks("Untitled task", folder, None) {
+            Ok(id) => {
+                let properties = std::collections::BTreeMap::from([
+                    (
+                        "type".to_string(),
+                        serde_yaml::Value::String("task".to_string()),
+                    ),
+                    (
+                        "status".to_string(),
+                        serde_yaml::Value::String("todo".to_string()),
+                    ),
+                ]);
+                if let Err(error) = self.update_note_with_backlinks(
+                    id,
+                    NotePatch {
+                        properties: Some(properties),
+                        ..NotePatch::default()
+                    },
+                ) {
+                    self.status = format!("Create task failed: {error}");
+                    let toast_message = self.status.clone();
+                    self.toast(ToastKind::Error, toast_message);
+                    return;
+                }
+                if folder.is_none()
+                    && self.selected_note_tag.is_none()
+                    && matches!(
+                        self.note_library_mode,
+                        NoteLibraryMode::Favorites
+                            | NoteLibraryMode::Trash
+                            | NoteLibraryMode::Today
+                            | NoteLibraryMode::Upcoming
+                            | NoteLibraryMode::Completed
+                    )
+                {
+                    self.note_library_mode = NoteLibraryMode::Tasks;
+                }
+                self.refresh_note_visible();
+                self.select_note(id);
+                self.note_editor_mode = NotesEditorMode::LivePreview;
+                self.status = "Task created".into();
+            }
+            Err(error) => self.status = format!("Create task failed: {error}"),
+        }
+    }
+
+    pub(crate) fn new_note_by_selected_kind(&mut self) {
+        if self.note_create_task {
+            self.new_task();
+        } else {
+            self.new_note();
+        }
+    }
+
+    pub(crate) fn cleanup_completed_tasks(&mut self) {
+        let entries = self
+            .notes_snap
+            .notes()
+            .iter()
+            .filter(|note| {
+                note.is_deleted == 0
+                    && note.properties.get("type").and_then(|value| value.as_str()) == Some("task")
+                    && note
+                        .properties
+                        .get("status")
+                        .and_then(|value| value.as_str())
+                        == Some("done")
+            })
+            .map(|note| TaskCleanupReceiptEntry {
+                id: note.id,
+                folder_id: note.folder_id,
+                undone: false,
+            })
+            .collect::<Vec<_>>();
+        match self.svc_notes(|v| v.cleanup_completed_tasks()) {
+            Ok(count) => {
+                self.task_cleanup_receipt = entries;
+                let now = app_now_ms();
+                if let Err(error) = self.preferences.update(|preferences| {
+                    preferences.notes_last_tasks_cleanup_at = now;
+                }) {
+                    self.status = format!("Cleanup timestamp save failed: {error}");
+                    let toast_message = self.status.clone();
+                    self.toast(ToastKind::Error, toast_message);
+                }
+                self.refresh_note_visible();
+                self.status = if count == 1 {
+                    "Moved 1 completed task to trash".into()
+                } else {
+                    format!("Moved {count} completed tasks to trash")
+                };
+            }
+            Err(error) => self.status = format!("Task cleanup failed: {error}"),
+        }
+    }
+
+    pub(crate) fn run_tasks_auto_cleanup_if_due(&mut self) -> bool {
+        let preferences = self.preferences.preferences();
+        let Some(interval) =
+            tasks_auto_cleanup_interval_ms(&preferences.tasks_auto_cleanup_completed)
+        else {
+            return false;
+        };
+        let now = app_now_ms();
+        if now.saturating_sub(preferences.notes_last_tasks_cleanup_at) < interval {
+            return false;
+        }
+        let mut cleanup_failed = None;
+        let count = match self.svc_notes(|v| v.cleanup_completed_tasks()) {
+            Ok(count) => count,
+            Err(error) => {
+                cleanup_failed = Some(error);
+                0
+            }
+        };
+        let mut timestamp_failed = None;
+        if let Err(error) = self.preferences.update(|preferences| {
+            preferences.notes_last_tasks_cleanup_at = now;
+        }) {
+            timestamp_failed = Some(error);
+        }
+        if let Some(ref error) = cleanup_failed {
+            self.status = format!("Auto task cleanup failed: {error}");
+            let toast_message = self.status.clone();
+            self.toast(ToastKind::Error, toast_message);
+        } else if let Some(ref error) = timestamp_failed {
+            self.status = format!("Auto cleanup timestamp save failed: {error}");
+            let toast_message = self.status.clone();
+            self.toast(ToastKind::Error, toast_message);
+        } else if count > 0 {
+            self.status = if count == 1 {
+                "Auto cleanup moved 1 completed task to trash".into()
+            } else {
+                format!("Auto cleanup moved {count} completed tasks to trash")
+            };
+        }
+        if count > 0 || cleanup_failed.is_some() || timestamp_failed.is_some() {
+            self.refresh_note_visible();
+            return true;
+        }
+        false
+    }
+
+    pub(crate) fn undo_task_cleanup(&mut self) {
+        if self.task_cleanup_receipt.is_empty() {
+            self.status = "No task cleanup to undo".into();
+            return;
+        }
+        let entries = self.task_cleanup_receipt.clone();
+        let mut restored = 0usize;
+        let mut conflicts = 0usize;
+        for entry in entries {
+            if entry.undone {
+                continue;
+            }
+            let valid = self.notes_snap.note(entry.id).is_some_and(|note| {
+                note.is_deleted == 1
+                    && note.folder_id.is_none()
+                    && entry.folder_id.is_none_or(|folder| {
+                        self.notes_snap
+                            .folders()
+                            .iter()
+                            .any(|candidate| candidate.id == folder)
+                    })
+                    && !self.notes_snap.notes().iter().any(|other| {
+                        other.id != entry.id
+                            && other.is_deleted == 0
+                            && other.folder_id == entry.folder_id
+                            && other.name.eq_ignore_ascii_case(&note.name)
+                    })
+            });
+            if !valid {
+                conflicts += 1;
+                continue;
+            }
+            let result = self.svc_notes(|v| v.restore_note(entry.id)).and_then(|()| {
+                if let Some(folder) = entry.folder_id {
+                    self.update_note_with_backlinks(
+                        entry.id,
+                        NotePatch {
+                            folder_id: Some(Some(folder)),
+                            ..NotePatch::default()
+                        },
+                    )
+                } else {
+                    Ok(())
+                }
+            });
+            if result.is_ok() {
+                restored += 1;
+                if let Some(receipt) = self
+                    .task_cleanup_receipt
+                    .iter_mut()
+                    .find(|receipt| receipt.id == entry.id)
+                {
+                    receipt.undone = true;
+                }
+            } else {
+                conflicts += 1;
+            }
+        }
+        self.task_cleanup_receipt.retain(|entry| !entry.undone);
+        self.refresh_note_visible();
+        self.status = if conflicts == 0 {
+            format!("Restored {restored} cleaned-up tasks")
+        } else {
+            format!("Restored {restored} cleaned-up tasks; {conflicts} conflicts")
+        };
+    }
+
+    pub(crate) fn empty_note_trash(&mut self) {
+        match self.svc_notes(|v| v.empty_trash()) {
+            Ok(count) => {
+                self.selected_note_ids
+                    .retain(|id| self.notes_snap.note(*id).is_some());
+                if self
+                    .selected_note
+                    .is_some_and(|id| self.notes_snap.note(id).is_none())
+                {
+                    self.selected_note = None;
+                }
+                self.refresh_note_visible();
+                self.status = if count == 1 {
+                    "Permanently deleted 1 note".into()
+                } else {
+                    format!("Permanently deleted {count} notes")
+                };
+            }
+            Err(error) => self.status = format!("Empty note trash failed: {error}"),
+        }
+    }
+
+    pub(crate) fn trash_or_restore_notes(&mut self, ids: &[Id], trash: bool) {
+        let mut failed = None;
+        for id in ids {
+            let result = if trash {
+                self.svc_notes(|v| v.trash_note(*id))
+            } else {
+                self.svc_notes(|v| v.restore_note(*id))
+            };
+            if let Err(error) = result {
+                failed = Some(error);
+                break;
+            }
+        }
+        if let Some(error) = failed {
+            self.status = format!("Note move failed: {error}");
+            let toast_message = self.status.clone();
+            self.toast(ToastKind::Error, toast_message);
+        } else {
+            self.selected_note_ids
+                .retain(|selected| !ids.contains(selected));
+            if self
+                .selected_note
+                .is_some_and(|selected| ids.contains(&selected))
+            {
+                self.selected_note = None;
+            }
+            self.refresh_note_visible();
+        }
+    }
+
+    pub(crate) fn duplicate_note(&mut self, id: Id) {
+        let Some(note) = self.notes_snap.note(id).cloned() else {
+            return;
+        };
+        let mut name = format!("{} copy", note.name);
+        while self.notes_snap.notes().iter().any(|candidate| {
+            candidate.folder_id == note.folder_id && candidate.name.eq_ignore_ascii_case(&name)
+        }) {
+            name.push_str(" copy");
+        }
+        match self.create_note_with_backlinks(&name, note.folder_id, note.tags.first().copied()) {
+            Ok(new_id) => {
+                let result = self.update_note_with_backlinks(
+                    new_id,
+                    NotePatch {
+                        description: Some(note.description.clone()),
+                        tags: Some(note.tags.clone()),
+                        is_favorites: Some(note.is_favorites),
+                        content: Some(note.content.clone()),
+                        properties: Some(note.properties.clone()),
+                        ..NotePatch::default()
+                    },
+                );
+                if let Err(error) = result {
+                    self.status = format!("Duplicate note failed: {error}");
+                    let toast_message = self.status.clone();
+                    self.toast(ToastKind::Error, toast_message);
+                    return;
+                }
+                self.refresh_note_visible();
+                self.select_note(new_id);
+                self.status = "Note duplicated".into();
+            }
+            Err(error) => self.status = format!("Duplicate note failed: {error}"),
+        }
+    }
+
+    pub(crate) fn sync_note_properties_editor(&mut self, id: Id) {
+        if let Some(note) = self.notes_snap.note(id) {
+            let properties = if note.properties.is_empty() {
+                String::new()
+            } else {
+                serde_yaml::to_string(&note.properties).unwrap_or_default()
+            };
+            self.note_properties_edit.replace_text(properties);
+        }
+    }
+
+    pub(crate) fn toggle_note_task_done(&mut self, id: Id) {
+        let done = self
+            .notes_snap
+            .note(id)
+            .and_then(|note| note.properties.get("status"))
+            .and_then(|value| value.as_str())
+            == Some("done");
+        self.update_note_task_property(id, "status", Some(if done { "todo" } else { "done" }));
+    }
+
+    pub(crate) fn open_note_due_calendar(&mut self, id: Id) {
+        let due = self
+            .notes_snap
+            .note(id)
+            .and_then(|note| note.properties.get("due"))
+            .and_then(|value| value.as_str())
+            .and_then(|value| NaiveDate::parse_from_str(value.trim(), "%Y-%m-%d").ok());
+        let base = due.unwrap_or_else(|| Local::now().date_naive());
+        self.note_due_calendar_month = NaiveDate::from_ymd_opt(base.year(), base.month(), 1);
+        self.note_due_calendar_open = true;
+    }
+
+    pub(crate) fn shift_note_due_calendar_month(&mut self, delta: i32) {
+        let current = self
+            .note_due_calendar_month
+            .unwrap_or_else(|| Local::now().date_naive());
+        let month_index = current.year() * 12 + current.month0() as i32 + delta;
+        let year = month_index.div_euclid(12);
+        let month0 = month_index.rem_euclid(12) as u32;
+        self.set_note_due_calendar_month(year, month0);
+    }
+
+    pub(crate) fn clear_note_due_date(&mut self, id: Id) {
+        self.update_note_task_property(id, "due", None);
+        self.note_due_calendar_open = false;
+    }
+
+    pub(crate) fn convert_note_task(&mut self, id: Id, task: bool) {
+        let Some(note) = self.notes_snap.note(id).cloned() else {
+            return;
+        };
+        let mut properties = note.properties;
+        if task {
+            properties.insert("type".into(), serde_yaml::Value::String("task".into()));
+            properties.insert("status".into(), serde_yaml::Value::String("todo".into()));
+        } else {
+            properties.remove("type");
+            properties.remove("status");
+            properties.remove("priority");
+            properties.remove("due");
+        }
+        if let Err(error) = self.update_note_with_backlinks(
+            id,
+            NotePatch {
+                properties: Some(properties),
+                ..NotePatch::default()
+            },
+        ) {
+            self.status = format!("Convert note failed: {error}");
+            let toast_message = self.status.clone();
+            self.toast(ToastKind::Error, toast_message);
+        } else {
+            self.refresh_note_visible();
+            if self.selected_note == Some(id) {
+                self.load_note_editor();
+            }
+        }
+    }
+
+    pub(crate) fn export_note(&mut self, id: Id, format: &'static str, tx: &mut Tx) {
+        if self.selected_note == Some(id) && self.note_dirty {
+            self.save_note_current();
+            if self.note_dirty {
+                return;
+            }
+        }
+        let Some(note) = self.notes_snap.note(id).cloned() else {
+            return;
+        };
+        let diagrams = note_export_diagram_previews(std::iter::once(note.content.as_str()));
+        let warnings = self
+            .service()
+            .with_notes(|v| {
+                Ok(scripta_core::note_export_warnings(
+                    &note.content,
+                    v,
+                    Some(&self.drawings),
+                    Some(&diagrams),
+                ))
+            })
+            .unwrap_or_default();
+        let html = self
+            .service()
+            .with_notes(|v| {
+                Ok(scripta_core::note_html_document_with_previews(
+                    &note.name,
+                    &note.content,
+                    v,
+                    Some(&self.drawings),
+                    Some(&diagrams),
+                ))
+            })
+            .unwrap_or_default();
+        let safe_name = note
+            .name
+            .chars()
+            .map(|ch| {
+                if ch.is_ascii_alphanumeric() || matches!(ch, ' ' | '-' | '_' | '.') {
+                    ch
+                } else {
+                    '-'
+                }
+            })
+            .collect::<String>()
+            .trim()
+            .to_string();
+        let mut options =
+            FileDialogOptions::default().filter(format.to_uppercase().as_str(), &[format]);
+        options.title = format!("Export note as {}", format.to_uppercase());
+        options.file_name = Some(format!(
+            "{}.{format}",
+            if safe_name.is_empty() {
+                "note"
+            } else {
+                &safe_name
+            }
+        ));
+        tx.save_file(options, move |s: &mut State, result, _| {
+            let Ok(Some(path)) = result else {
+                if let Err(error) = result {
+                    s.status = format!("Note export failed: {error}");
+                    let toast_message = s.status.clone();
+                    s.toast(ToastKind::Error, toast_message);
+                }
+                return;
+            };
+            let write_result = if format == "pdf" {
+                scripta_core::note_pdf_bytes(&html).and_then(|pdf| {
+                    std::fs::write(&path, pdf)
+                        .map_err(|_| scripta_core::CoreError::InvalidInput("PDF write failed"))
+                })
+            } else {
+                std::fs::write(&path, html.as_bytes())
+                    .map_err(|_| scripta_core::CoreError::InvalidInput("HTML write failed"))
+            };
+            match write_result {
+                Ok(()) => {
+                    s.status = format!("Note exported to {}", path.display());
+                    if !warnings.is_empty() {
+                        s.toast(
+                            ToastKind::Warning,
+                            format!("Export saved with limitations: {}", warnings.details()),
+                        );
+                    }
+                }
+                Err(error) => {
+                    s.status = format!("Note export failed: {error}");
+                    let toast_message = s.status.clone();
+                    s.toast(ToastKind::Error, toast_message);
+                }
+            }
+        });
+    }
+
+    pub(crate) fn schedule_note_link_preview_open(&mut self, clock: f64, tx: &mut Tx) {
+        self.note_link_hover_open_deadline = Some(clock + 0.3);
+        tx.wake_after_key(
+            NOTE_LINK_PREVIEW_OPEN_WAKE,
+            std::time::Duration::from_millis(300),
+        );
+    }
+
+    pub(crate) fn schedule_note_link_preview_close(&mut self, clock: f64, tx: &mut Tx) {
+        self.note_link_hover_close_deadline = Some(clock + 0.3);
+        tx.wake_after_key(
+            NOTE_LINK_PREVIEW_CLOSE_WAKE,
+            std::time::Duration::from_millis(300),
+        );
+    }
+
+    pub(crate) fn dismiss_note_link_preview(&mut self, tx: &mut Tx) {
+        self.note_link_hover = None;
+        self.note_link_hover_target = None;
+        self.note_link_hover_open_deadline = None;
+        self.note_link_hover_close_deadline = None;
+        tx.cancel_wake(NOTE_LINK_PREVIEW_OPEN_WAKE);
+        tx.cancel_wake(NOTE_LINK_PREVIEW_CLOSE_WAKE);
+    }
+
+    pub(crate) fn rewrite_planned_internal_link(
+        content: &str,
+        kind: &str,
+        name: &str,
+        replacement: &str,
+    ) -> Option<String> {
+        let planned = format!("masscode:planned:{kind}");
+        let link = find_internal_links(content).into_iter().find(|link| {
+            link.target == planned
+                && if name.is_empty() {
+                    link.alias.is_none()
+                } else {
+                    link.alias.as_deref().unwrap_or(&link.target) == name
+                }
+        })?;
+        let mut next = String::with_capacity(content.len() + replacement.len());
+        next.push_str(&content[..link.from]);
+        next.push_str(replacement);
+        next.push_str(&content[link.to..]);
+        Some(next)
+    }
+
+    pub(crate) fn activate_planned_internal_link(&mut self, kind: &str, encoded_name: &str, tx: &mut Tx) {
+        let Some(source_id) = self.selected_note else {
+            self.status = "Planned link source is no longer selected".into();
+            return;
+        };
+        if self.note_dirty {
+            self.save_note_current();
+        }
+        let Some(source) = self.notes_snap.note(source_id).cloned() else {
+            self.status = "Planned link source is missing".into();
+            return;
+        };
+        let requested_name = decode_note_link_text(encoded_name);
+        let target_kind = match kind {
+            "snippet" => InternalLinkTargetKind::Snippet,
+            "http-request" => InternalLinkTargetKind::HttpRequest,
+            _ => InternalLinkTargetKind::Note,
+        };
+        let kind_name = match target_kind {
+            InternalLinkTargetKind::Note => "note",
+            InternalLinkTargetKind::Snippet => "snippet",
+            InternalLinkTargetKind::HttpRequest => "http-request",
+        };
+        let planned = format!("masscode:planned:{kind_name}");
+        let source_has_link = find_internal_links(&source.content)
+            .into_iter()
+            .any(|link| {
+                link.target == planned
+                    && if requested_name.is_empty() {
+                        link.alias.is_none()
+                    } else {
+                        link.alias.as_deref().unwrap_or(&link.target) == requested_name
+                    }
+            });
+        if !source_has_link {
+            self.status = "Planned link source changed before activation".into();
+            return;
+        }
+        let fallback = match target_kind {
+            InternalLinkTargetKind::Note => "Untitled note",
+            InternalLinkTargetKind::Snippet => "Untitled snippet",
+            InternalLinkTargetKind::HttpRequest => "Untitled request",
+        };
+        let http_folder_id = if target_kind == InternalLinkTargetKind::HttpRequest {
+            match self.ensure_planned_http_collection() {
+                Ok(id) => Some(id),
+                Err(error) => {
+                    self.status = format!("Planned HTTP collection failed: {error}");
+                    let toast_message = self.status.clone();
+                    self.toast(ToastKind::Error, toast_message);
+                    return;
+                }
+            }
+        } else {
+            None
+        };
+        let name = self.unique_inbox_name(&requested_name, fallback, target_kind, http_folder_id);
+        let created = match target_kind {
+            InternalLinkTargetKind::Note => self.create_note_with_backlinks(&name, None, None),
+            InternalLinkTargetKind::Snippet => {
+                self.svc_vault(|v| v.create_snippet(&name, None, None)).and_then(|id| {
+                    self.svc_vault(|v| v.create_fragment(
+                        id,
+                        NewFragment {
+                            label: "Fragment 1".into(),
+                            language: "plain_text".into(),
+                            value: String::new(),
+                        },
+                    ))?;
+                    Ok(id)
+                })
+            }
+            InternalLinkTargetKind::HttpRequest => self.svc_http(|v| v.create_request(&name, http_folder_id)),
+        };
+        let id = match created {
+            Ok(id) => id,
+            Err(error) => {
+                self.status = format!("Planned link creation failed: {error}");
+                let toast_message = self.status.clone();
+                self.toast(ToastKind::Error, toast_message);
+                return;
+            }
+        };
+        let replacement = format!("[[{kind_name}:{id}]]");
+        if let Some(content) = Self::rewrite_planned_internal_link(
+            &source.content,
+            kind_name,
+            &requested_name,
+            &replacement,
+        ) && let Err(error) = self.update_note_with_backlinks(
+            source_id,
+            NotePatch {
+                content: Some(content),
+                ..NotePatch::default()
+            },
+        ) {
+            self.status = format!("Created {name}, but link rewrite failed: {error}");
+            let toast_message = self.status.clone();
+            self.toast(ToastKind::Error, toast_message);
+        }
+        match target_kind {
+            InternalLinkTargetKind::Note => {
+                self.refresh_note_visible();
+                self.select_note(id);
+                tx.focus_when_shown("note-title", false);
+                let len = self.note_name_edit.text.len();
+                self.note_name_edit.set_selection(0, len);
+            }
+            InternalLinkTargetKind::Snippet => {
+                self.refresh_visible();
+                self.active_space = Space::Code;
+                self.select_snippet(id);
+                tx.focus_when_shown("snippet-name", false);
+                let len = self.name_edit.text.len();
+                self.name_edit.set_selection(0, len);
+            }
+            InternalLinkTargetKind::HttpRequest => {
+                self.active_space = Space::Http;
+                self.select_http_request(id);
+                tx.focus_when_shown("http-name-editor", false);
+                let len = self.http_name_edit.text.len();
+                self.http_name_edit.set_selection(0, len);
+            }
+        }
+        self.status = format!("Created planned {kind_name} {name}");
+    }
+
+    pub(crate) fn open_internal_url(&mut self, url: &str, tx: &mut Tx) {
+        if let Some(planned) = url.strip_prefix("masscode-planned:") {
+            if let Some((kind, encoded)) = planned.split_once(':') {
+                self.activate_planned_internal_link(kind, encoded, tx);
+            }
+        } else if url.starts_with("masscode-note:missing:") {
+            self.status = "Internal link target does not exist".into();
+        } else if let Some(id) = url
+            .strip_prefix("masscode-snippet:")
+            .and_then(|id| id.parse::<Id>().ok())
+        {
+            self.active_space = Space::Code;
+            self.select_snippet(id);
+        } else if let Some(id) = url
+            .strip_prefix("masscode-http:")
+            .and_then(|id| id.parse::<Id>().ok())
+        {
+            self.active_space = Space::Http;
+            self.select_http_request(id);
+        } else if let Some(id) = url
+            .strip_prefix("masscode-note:")
+            .and_then(|id| id.parse::<Id>().ok())
+        {
+            self.select_note(id);
+        } else if url.starts_with("https://")
+            || url.starts_with("http://")
+            || url.starts_with("mailto:")
+        {
+            if let Err(error) = tx.open_url(url) {
+                self.status = format!("Could not open link: {error}");
+                let toast_message = self.status.clone();
+                self.toast(ToastKind::Error, toast_message);
+            }
+        }
+    }
+
+    pub(crate) fn sync_note_editor_blocks(&mut self) {
+        if self.note_outline_content != self.note_editor.text {
+            self.note_outline_collapsed = remap_collapsed_note_headings(
+                &self.note_outline_content,
+                &self.note_editor.text,
+                &self.note_outline_collapsed,
+            );
+            self.note_outline_content = self.note_editor.text.clone();
+        }
+        let lines = 1 + self
+            .note_editor
+            .text
+            .bytes()
+            .filter(|byte| *byte == b'\n')
+            .count();
+        let block = if self.note_editor_mode == NotesEditorMode::Raw {
+            Block::Code
+        } else {
+            Block::Paragraph
+        };
+        if self.note_editor.blocks().len() != lines
+            || self
+                .note_editor
+                .blocks()
+                .iter()
+                .any(|existing| *existing != block)
+        {
+            self.note_editor.set_blocks(vec![block; lines]);
+        }
+    }
+
+    pub(crate) fn save_notes_editor_settings(&mut self) {
+        let font_size = self
+            .settings_notes_font_size_edit
+            .text
+            .trim()
+            .parse::<f32>()
+            .ok()
+            .map(|value| value.max(1.0));
+        let indent_size = self
+            .settings_notes_indent_size_edit
+            .text
+            .trim()
+            .parse::<u32>()
+            .ok()
+            .map(|value| value.max(1));
+        let font_family = self.settings_notes_font_family_edit.text.trim().to_string();
+        let code_font_family = self
+            .settings_notes_code_font_family_edit
+            .text
+            .trim()
+            .to_string();
+        self.update_preferences(|preferences| {
+            if let Some(font_size) = font_size {
+                preferences.notes_editor_font_size = font_size;
+            }
+            if let Some(indent_size) = indent_size {
+                preferences.notes_editor_indent_size = indent_size;
+            }
+            if !font_family.is_empty() {
+                preferences.notes_editor_font_family = font_family;
+            }
+            if !code_font_family.is_empty() {
+                preferences.notes_editor_code_font_family = code_font_family;
+            }
+        });
+    }
+
+    pub(crate) fn open_note_import_dialog(&mut self) {
+        self.note_import_dialog = Some(NoteImportDialogState::default());
+        self.status = "Choose an Obsidian Markdown folder".into();
+    }
+
+    pub(crate) fn close_note_import_dialog(&mut self) {
+        self.note_import_dialog = None;
+    }
+
+    pub(crate) fn preview_note_import_data(&mut self, picked: Vec<(String, Vec<u8>)>) {
+        if picked.len() > 1000
+            || picked.iter().map(|(_, bytes)| bytes.len()).sum::<usize>() > 16 * 1024 * 1024
+        {
+            self.status = "Import failed: file count or size limit exceeded".into();
+            return;
+        }
+        let files = picked
+            .into_iter()
+            .map(|(name, bytes)| NoteImportFile {
+                relative_path: name.clone(),
+                name: name.rsplit('/').next().unwrap_or(&name).to_string(),
+                content: String::from_utf8_lossy(&bytes).into_owned(),
+            })
+            .collect::<Vec<_>>();
+        let Some(mut dialog) = self.note_import_dialog.take() else {
+            return;
+        };
+        dialog.files = files;
+        let parsed = scripta_core::parse_obsidian_markdown_files(&dialog.files);
+        dialog.preview = scripta_core::preview_obsidian_import_result(&parsed);
+        dialog.parsed = Some(parsed);
+        self.note_import_dialog = Some(dialog);
+        self.status = "Obsidian import preview ready".into();
+    }
+
+    pub(crate) fn import_note_dropped_files(&mut self, paths: &[PathBuf]) {
+        let mut picked = Vec::new();
+        for path in paths {
+            if let Err(error) = collect_note_import_path(path, &mut picked) {
+                self.status = format!("Import read failed: {error}");
+                let toast_message = self.status.clone();
+                self.toast(ToastKind::Error, toast_message);
+                return;
+            }
+        }
+        self.preview_note_import_data(picked);
+    }
+
+    pub(crate) fn apply_note_import_dialog(&mut self) {
+        let Some(dialog) = self.note_import_dialog.take() else {
+            return;
+        };
+        let parsed = dialog
+            .parsed
+            .clone()
+            .unwrap_or_else(|| scripta_core::parse_obsidian_markdown_files(&dialog.files));
+        match self.svc_notes(|v| scripta_core::apply_obsidian_import_result(v, parsed)) {
+            Ok(summary) => {
+                if let Some(note) = summary.first_note {
+                    self.selected_note_folder =
+                        self.notes_snap.note(note).and_then(|note| note.folder_id);
+                    self.note_library_mode = NoteLibraryMode::All;
+                    self.refresh_note_visible();
+                    self.select_note(note);
+                } else {
+                    self.refresh_note_visible();
+                }
+                self.status = format!(
+                    "Imported {} notes{}{}",
+                    summary.notes,
+                    if summary.tags == 0 {
+                        String::new()
+                    } else {
+                        format!(" and {} tags", summary.tags)
+                    },
+                    if summary.warnings.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" ({} warnings)", summary.warnings.len())
+                    }
+                );
+            }
+            Err(error) => self.status = format!("Obsidian import failed: {error}"),
+        }
+    }
 }
