@@ -290,3 +290,15 @@ duplication.
 - Supply chain: the ONNX Runtime is pinned by sha256 digest, the embedding
   model repository by revision, and update downloads verify against the
   release checksum manifest.
+
+## Known flaky test: space_writes_rebuild_only_their_own_snapshot
+
+Observed failing once in CI (run 50353767513, commit 85e74a5) and passing on
+re-run and locally. Root cause is in the write-attribution timing window:
+when `external_write_since` misfires during the test's mutation window, the
+reload path republishes space epochs and the unrelated-space Arc identity
+assertion fails. The correct fix is directional: reloads should republish
+only spaces whose scanned content actually differs, not every space whose
+tree walk moved. CI timing sensitivity (filesystem mtime granularity,
+flush ordering) is why it reproduces there and not locally. Not caused by
+the GraphQL completion/validation work — pre-existing invalidation edge.
