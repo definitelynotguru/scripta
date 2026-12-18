@@ -95,7 +95,7 @@ impl State {
                 })
             }
             CommandPaletteTarget::Drawing(id) => self
-                .drawing_items
+                .drawing.items
                 .iter()
                 .find(|drawing| drawing.id == *id)
                 .map(|drawing| CommandPaletteResult {
@@ -608,7 +608,7 @@ impl State {
                 &mut scored,
             );
         }
-        for drawing in &self.drawing_items {
+        for drawing in &self.drawing.items {
             if command_mode || scope_space.is_some() {
                 break;
             }

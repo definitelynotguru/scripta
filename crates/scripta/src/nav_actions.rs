@@ -50,7 +50,7 @@ impl State {
                     self.http.selected.map(NavEntry::HttpRequest)
                 }
             }
-            Space::Drawings => self.drawing_selected.clone().map(NavEntry::Drawing),
+            Space::Drawings => self.drawing.selected.clone().map(NavEntry::Drawing),
             _ => None,
         }
     }
@@ -173,9 +173,9 @@ impl State {
                 }
             }
             NavEntry::Drawing(id) => {
-                if self.drawing_items.iter().any(|drawing| drawing.id == *id) {
+                if self.drawing.items.iter().any(|drawing| drawing.id == *id) {
                     self.select_space(Space::Drawings);
-                    self.drawing_selected = Some(id.clone());
+                    self.drawing.selected = Some(id.clone());
                 }
             }
         }

@@ -35,33 +35,33 @@ pub(crate) fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     // upstream's 500ms-debounced drawings.viewport persistence: pan/zoom changes
     // on the active drawing start the debounce, flushed in upstream semantics
     // (scrollX/scrollY scene offsets) so vault-adjacent state interchanges cleanly
-    let current_view = (s.drawing_zoom, s.drawing_pan);
-    if std::env::var_os("SCRIPTA_DEBUG_VIEWPORT").is_some() && s.drawing_zoom != 1.0 {
+    let current_view = (s.drawing.zoom, s.drawing.pan);
+    if std::env::var_os("SCRIPTA_DEBUG_VIEWPORT").is_some() && s.drawing.zoom != 1.0 {
         eprintln!(
             "view check zoom={} flushed={} selected={:?}",
-            s.drawing_zoom, s.drawing_last_flushed_view.0, s.drawing_selected
+            s.drawing.zoom, s.drawing.last_flushed_view.0, s.drawing.selected
         );
     }
-    if current_view != s.drawing_last_flushed_view {
-        s.drawing_last_flushed_view = current_view;
-        if s.drawing_selected.is_some() {
+    if current_view != s.drawing.last_flushed_view {
+        s.drawing.last_flushed_view = current_view;
+        if s.drawing.selected.is_some() {
             if std::env::var_os("SCRIPTA_DEBUG_VIEWPORT").is_some() {
                 eprintln!(
                     "viewport change detected at {clock} zoom={}",
-                    s.drawing_zoom
+                    s.drawing.zoom
                 );
             }
-            s.drawing_viewport_dirty_deadline = Some(clock + 0.5);
+            s.drawing.viewport_dirty_deadline = Some(clock + 0.5);
             tx.wake_at(clock + 0.55);
         }
     }
-    if let Some(deadline) = s.drawing_viewport_dirty_deadline
+    if let Some(deadline) = s.drawing.viewport_dirty_deadline
         && clock >= deadline
     {
         if std::env::var_os("SCRIPTA_DEBUG_VIEWPORT").is_some() {
             eprintln!(
                 "viewport flush at {clock} zoom={} selected={:?}",
-                s.drawing_zoom, s.drawing_selected
+                s.drawing.zoom, s.drawing.selected
             );
         }
         s.flush_drawing_viewport();
@@ -852,8 +852,8 @@ pub(crate) fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         s.save_http_current();
         return true;
     }
-    if s.drawing_dirty
-        && s.drawing_dirty_deadline
+    if s.drawing.dirty
+        && s.drawing.dirty_deadline
             .is_some_and(|deadline| clock >= deadline)
     {
         s.save_drawing_current();

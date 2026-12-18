@@ -229,7 +229,7 @@ fn space_sort(s: &State, space: Space) -> (ContentSortField, ContentSortOrder) {
         Space::Notes => (s.notes.sort, s.notes.order),
         Space::Math => (s.math_sort, s.math_order),
         Space::Http => (s.http.sort, s.http.order),
-        Space::Drawings => (s.drawing_sort, s.drawing_order),
+        Space::Drawings => (s.drawing.sort, s.drawing.order),
         _ => (s.sort, s.order),
     }
 }
@@ -242,7 +242,7 @@ fn menu_set_sort(s: &mut State, field: ContentSortField) {
         }
         Space::Math => s.math_sort = field,
         Space::Http => s.http.sort = field,
-        Space::Drawings => s.drawing_sort = field,
+        Space::Drawings => s.drawing.sort = field,
         _ => {
             s.sort = field;
             s.refresh_visible();
@@ -259,7 +259,7 @@ fn menu_set_order(s: &mut State, order: ContentSortOrder) {
         }
         Space::Math => s.math_order = order,
         Space::Http => s.http.order = order,
-        Space::Drawings => s.drawing_order = order,
+        Space::Drawings => s.drawing.order = order,
         _ => {
             s.order = order;
             s.refresh_visible();

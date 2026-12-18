@@ -2571,11 +2571,11 @@ pub(crate) fn http_cookie_dialog_overlay(s: &State, window_width: f32, window_he
 }
 
 pub(crate) fn drawing_export_dialog_overlay(s: &State, window_width: f32, window_height: f32) -> Option<El> {
-    if !s.drawing_export_open {
+    if !s.drawing.export_open {
         return None;
     }
     let format_tab = |label: &'static str, png: bool, key: &'static str| {
-        let active = s.drawing_export_png == png;
+        let active = s.drawing.export_png == png;
         row()
             .key(key)
             .role("button")
@@ -2587,7 +2587,7 @@ pub(crate) fn drawing_export_dialog_overlay(s: &State, window_width: f32, window
             .radius(4.0)
             .fill(if active { MC.accent } else { MC.hover })
             .hover(if active { MC.accent } else { MC.border })
-            .on_press(move |s: &mut State, _: &mut Tx| s.drawing_export_png = png)
+            .on_press(move |s: &mut State, _: &mut Tx| s.drawing.export_png = png)
             .child(text(label).font(type_::LABEL).color(if active {
                 rgb(255, 255, 255)
             } else {
@@ -2595,7 +2595,7 @@ pub(crate) fn drawing_export_dialog_overlay(s: &State, window_width: f32, window
             }))
     };
     let scale_option = |scale: u32| {
-        let active = s.drawing_export_scale == scale;
+        let active = s.drawing.export_scale == scale;
         row()
             .key(format!("drawing-export-scale-{scale}"))
             .role("button")
@@ -2607,14 +2607,14 @@ pub(crate) fn drawing_export_dialog_overlay(s: &State, window_width: f32, window
             .radius(4.0)
             .fill(if active { MC.hover } else { MC.app_bg })
             .hover(MC.border)
-            .on_press(move |s: &mut State, _: &mut Tx| s.drawing_export_scale = scale)
+            .on_press(move |s: &mut State, _: &mut Tx| s.drawing.export_scale = scale)
             .child(
                 text(format!("{scale}x"))
                     .font(type_::LABEL)
                     .color(if active { MC.text_strong } else { MC.muted }),
             )
     };
-    let background_active = s.drawing_export_background;
+    let background_active = s.drawing.export_background;
     let dialog = col()
         .key("drawing-export-dialog")
         .role("dialog")
@@ -2651,7 +2651,7 @@ pub(crate) fn drawing_export_dialog_overlay(s: &State, window_width: f32, window
                         .radius(4.0)
                         .fill(MC.hover)
                         .hover(MC.border)
-                        .on_press(|s: &mut State, _: &mut Tx| s.drawing_export_open = false)
+                        .on_press(|s: &mut State, _: &mut Tx| s.drawing.export_open = false)
                         .child(text("×").font(type_::BODY).color(MC.text)),
                 ),
         )
@@ -2689,7 +2689,7 @@ pub(crate) fn drawing_export_dialog_overlay(s: &State, window_width: f32, window
                 .center_y()
                 .gap(8.0)
                 .on_press(move |s: &mut State, _: &mut Tx| {
-                    s.drawing_export_background = !s.drawing_export_background;
+                    s.drawing.export_background = !s.drawing.export_background;
                 })
                 .child(
                     text(if background_active { "◉" } else { "○" })
@@ -2736,7 +2736,7 @@ pub(crate) fn drawing_export_dialog_overlay(s: &State, window_width: f32, window
                         .radius(4.0)
                         .fill(MC.hover)
                         .hover(MC.border)
-                        .on_press(|s: &mut State, _: &mut Tx| s.drawing_export_open = false)
+                        .on_press(|s: &mut State, _: &mut Tx| s.drawing.export_open = false)
                         .child(text("Cancel").font(type_::LABEL).color(MC.text)),
                 ),
         );
@@ -2748,7 +2748,7 @@ pub(crate) fn drawing_export_dialog_overlay(s: &State, window_width: f32, window
             .h(window_height)
             .fill(rgb(0, 0, 0).alpha(0.45))
             .center()
-            .on_press(|s: &mut State, _: &mut Tx| s.drawing_export_open = false)
+            .on_press(|s: &mut State, _: &mut Tx| s.drawing.export_open = false)
             .child(dialog),
     )
 }

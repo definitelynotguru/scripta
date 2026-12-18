@@ -19,6 +19,8 @@ mod languages;
 mod lorem_words;
 mod markdown_render;
 mod theme;
+mod drawings_ui_state;
+use drawings_ui_state::DrawingsUiState;
 mod notes_ui_state;
 use notes_ui_state::NotesUiState;
 mod http_ui_state;
@@ -773,6 +775,7 @@ struct GenFieldRow {
 
 struct State {
     api_root: std::sync::Arc<std::sync::RwLock<PathBuf>>,
+    pub(crate) drawing: DrawingsUiState,
     pub(crate) notes: NotesUiState,
     pub(crate) http: HttpUiState,
     root: PathBuf,
@@ -780,7 +783,6 @@ struct State {
     notes_snap: Arc<scripta_core::NotesSnapshot>,
     image_cache: Option<Arc<rune::ImageCache>>,
     visible: Vec<Snippet>,
-    drawing_query: TextEdit,
     update_receiver: Option<std::sync::mpsc::Receiver<UpdateCheckResult>>,
     semantic_sender: Option<std::sync::mpsc::Sender<SemanticJob>>,
     semantic_event_receiver: Option<std::sync::mpsc::Receiver<SemanticEvent>>,
@@ -846,10 +848,6 @@ struct State {
     detached_console_open_count: u64,
     detached_console_filter: TextEdit,
     detached_console_selected: Option<u64>,
-    drawing_export_open: bool,
-    drawing_export_png: bool,
-    drawing_export_scale: u32,
-    drawing_export_background: bool,
     toasts: Vec<Toast>,
     donations: scripta_core::donations::DonationsState,
     next_toast_id: u64,
@@ -891,49 +889,10 @@ struct State {
     math_total_visible: bool,
     math_sort: ContentSortField,
     math_order: ContentSortOrder,
-    drawing_sort: ContentSortField,
-    drawing_order: ContentSortOrder,
     drawings: scripta_core::DrawingsVault,
-    drawing_items: Vec<scripta_core::DrawingRecord>,
-    drawing_selected: Option<String>,
     nav_entries: Vec<NavRecord>,
     nav_cursor: usize,
-    drawing_name_edit: TextEdit,
     editing_drawing: Option<String>,
-    drawing_strokes: Vec<scripta_core::DrawingStroke>,
-    drawing_images: Vec<scripta_core::DrawingImage>,
-    drawing_current: Vec<[f32; 2]>,
-    drawing_tool: scripta_core::DrawingElementKind,
-    drawing_shape_start: Option<[f32; 2]>,
-    drawing_eraser: bool,
-    drawing_text_input: TextEdit,
-    drawing_text_position: Option<[f32; 2]>,
-    drawing_selecting: bool,
-    drawing_selected_stroke: Option<usize>,
-    drawing_stroke_color: String,
-    drawing_fill_color: String,
-    drawing_selected_image: Option<usize>,
-    drawing_resize_corner: Option<usize>,
-    drawing_rotate_grab: Option<([f32; 2], f32, f32)>,
-    drawing_editing_text_stroke: Option<usize>,
-    drawing_text_edit_candidate: Option<usize>,
-    drawing_move_last: Option<[f32; 2]>,
-    drawing_zoom: f32,
-    drawing_pan: [f32; 2],
-    drawing_viewports: std::collections::BTreeMap<String, [f32; 3]>,
-    drawing_viewport_dirty_deadline: Option<f64>,
-    drawing_last_flushed_view: (f32, [f32; 2]),
-    drawing_pan_last: Option<[f32; 2]>,
-    drawing_undo: Vec<(
-        Vec<scripta_core::DrawingStroke>,
-        Vec<scripta_core::DrawingImage>,
-    )>,
-    drawing_redo: Vec<(
-        Vec<scripta_core::DrawingStroke>,
-        Vec<scripta_core::DrawingImage>,
-    )>,
-    drawing_dirty: bool,
-    drawing_dirty_deadline: Option<f64>,
     tool_selected: usize,
     tool_input: TextEdit,
     tool_secret_input: TextEdit,
@@ -1323,6 +1282,48 @@ impl State {
         let persisted = load_persisted_ui(&root);
         let palette_history = load_command_palette_history(&root);
         let mut state = Self {
+            drawing: DrawingsUiState {
+                items: drawing_items,
+            query: TextEdit::new(""),
+            export_open: false,
+            export_png: true,
+            export_scale: 2,
+            export_background: true,
+            sort: persisted
+                .drawing_sort
+                .unwrap_or(ContentSortField::CreatedAt),
+            order: persisted.drawing_order.unwrap_or(ContentSortOrder::Desc),
+            selected: None,
+            name_edit: TextEdit::new(""),
+            strokes: Vec::new(),
+            images: Vec::new(),
+            current: Vec::new(),
+            tool: scripta_core::DrawingElementKind::Freedraw,
+            shape_start: None,
+            eraser: false,
+            text_input: TextEdit::new(""),
+            text_position: None,
+            selecting: false,
+            selected_stroke: None,
+            stroke_color: "#ececf1".into(),
+            fill_color: "transparent".into(),
+            selected_image: None,
+            resize_corner: None,
+            rotate_grab: None,
+            editing_text_stroke: None,
+            text_edit_candidate: None,
+            move_last: None,
+            zoom: 1.0,
+            pan: [0.0, 0.0],
+            viewports: persisted.drawing_viewports.clone(),
+            viewport_dirty_deadline: None,
+            last_flushed_view: (1.0, [0.0, 0.0]),
+            pan_last: None,
+            undo: Vec::new(),
+            redo: Vec::new(),
+            dirty: false,
+            dirty_deadline: None,
+            },
             notes: NotesUiState {
             import_dialog: None,
             visible: Vec::new(),
@@ -1544,7 +1545,6 @@ impl State {
             }),
             image_cache: None,
             visible: Vec::new(),
-            drawing_query: TextEdit::new(""),
             update_receiver: None,
             semantic_sender: None,
             semantic_event_receiver: None,
@@ -1634,10 +1634,6 @@ impl State {
             detached_console_open_count: 0,
             detached_console_filter: TextEdit::new(""),
             detached_console_selected: None,
-            drawing_export_open: false,
-            drawing_export_png: true,
-            drawing_export_scale: 2,
-            drawing_export_background: true,
             toasts: Vec::new(),
             donations: scripta_core::donations::DonationsState::load(),
             next_toast_id: 1,
@@ -1697,45 +1693,10 @@ impl State {
             math_total_visible: true,
             math_sort: persisted.math_sort.unwrap_or(ContentSortField::CreatedAt),
             math_order: persisted.math_order.unwrap_or(ContentSortOrder::Desc),
-            drawing_sort: persisted
-                .drawing_sort
-                .unwrap_or(ContentSortField::CreatedAt),
-            drawing_order: persisted.drawing_order.unwrap_or(ContentSortOrder::Desc),
             drawings,
-            drawing_items,
-            drawing_selected: None,
             nav_entries: Vec::new(),
             nav_cursor: 0,
-            drawing_name_edit: TextEdit::new(""),
             editing_drawing: None,
-            drawing_strokes: Vec::new(),
-            drawing_images: Vec::new(),
-            drawing_current: Vec::new(),
-            drawing_tool: scripta_core::DrawingElementKind::Freedraw,
-            drawing_shape_start: None,
-            drawing_eraser: false,
-            drawing_text_input: TextEdit::new(""),
-            drawing_text_position: None,
-            drawing_selecting: false,
-            drawing_selected_stroke: None,
-            drawing_stroke_color: "#ececf1".into(),
-            drawing_fill_color: "transparent".into(),
-            drawing_selected_image: None,
-            drawing_resize_corner: None,
-            drawing_rotate_grab: None,
-            drawing_editing_text_stroke: None,
-            drawing_text_edit_candidate: None,
-            drawing_move_last: None,
-            drawing_zoom: 1.0,
-            drawing_pan: [0.0, 0.0],
-            drawing_viewports: persisted.drawing_viewports.clone(),
-            drawing_viewport_dirty_deadline: None,
-            drawing_last_flushed_view: (1.0, [0.0, 0.0]),
-            drawing_pan_last: None,
-            drawing_undo: Vec::new(),
-            drawing_redo: Vec::new(),
-            drawing_dirty: false,
-            drawing_dirty_deadline: None,
             tool_selected: 0,
             tool_input: TextEdit::new(""),
             tool_secret_input: TextEdit::new(""),
@@ -1978,12 +1939,12 @@ impl State {
             });
         }
         state.load_math_editor();
-        state.drawing_selected = persisted
+        state.drawing.selected = persisted
             .selected_drawing
-            .filter(|id| state.drawing_items.iter().any(|drawing| drawing.id == *id));
-        if state.drawing_selected.is_none() {
-            state.drawing_selected = state
-                .drawing_items
+            .filter(|id| state.drawing.items.iter().any(|drawing| drawing.id == *id));
+        if state.drawing.selected.is_none() {
+            state.drawing.selected = state
+                .drawing.items
                 .first()
                 .map(|drawing| drawing.id.clone());
         }
@@ -2045,12 +2006,12 @@ impl State {
             math_order: Some(self.math_order),
             http_sort: Some(self.http.sort),
             http_order: Some(self.http.order),
-            drawing_sort: Some(self.drawing_sort),
-            drawing_order: Some(self.drawing_order),
+            drawing_sort: Some(self.drawing.sort),
+            drawing_order: Some(self.drawing.order),
             selected_http_request: self.http.selected,
             selected_http_folder: self.http.selected_folder,
-            selected_drawing: self.drawing_selected.clone(),
-            drawing_viewports: self.drawing_viewports.clone(),
+            selected_drawing: self.drawing.selected.clone(),
+            drawing_viewports: self.drawing.viewports.clone(),
             fragment_index: self.fragment_index,
             sort: Some(self.sort),
             order: Some(self.order),
@@ -2111,7 +2072,7 @@ impl State {
             let drawing = drawing.split('?').next().unwrap_or("");
             if !drawing.is_empty() {
                 self.select_space(Space::Drawings);
-                self.drawing_selected = Some(percent_decode(drawing));
+                self.drawing.selected = Some(percent_decode(drawing));
                 self.persist_ui();
             }
             return;

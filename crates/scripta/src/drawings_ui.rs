@@ -232,17 +232,17 @@ fn drawing_color_swatch(key: String, color: &'static str, active: bool, fill_mod
         .hover(MC.hover)
         .on_press(move |s: &mut State, tx: &mut Tx| {
             if fill_mode {
-                s.drawing_fill_color = color.into();
+                s.drawing.fill_color = color.into();
             } else {
-                s.drawing_stroke_color = color.into();
+                s.drawing.stroke_color = color.into();
             }
             // with a selected stroke the swatch recolors it, as excalidraw's panel does
-            if s.drawing_selecting
-                && let Some(index) = s.drawing_selected_stroke
-                && index < s.drawing_strokes.len()
+            if s.drawing.selecting
+                && let Some(index) = s.drawing.selected_stroke
+                && index < s.drawing.strokes.len()
             {
                 s.drawing_snapshot();
-                if let Some(stroke) = s.drawing_strokes.get_mut(index) {
+                if let Some(stroke) = s.drawing.strokes.get_mut(index) {
                     if fill_mode {
                         stroke.fill = color.into();
                     } else {
@@ -300,9 +300,9 @@ fn drawing_tool_button(
             if tool != scripta_core::DrawingElementKind::Text {
                 s.drawing_commit_text(tx);
             }
-            s.drawing_tool = tool;
-            s.drawing_eraser = false;
-            s.drawing_selecting = false;
+            s.drawing.tool = tool;
+            s.drawing.eraser = false;
+            s.drawing.selecting = false;
         })
         .child(icon(tool_icon, 14.0).color(MC.text))
         .child(
@@ -331,14 +331,14 @@ fn drawing_space_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     if value.as_str() == "0" {
-        s.drawing_eraser = !s.drawing_eraser;
-        s.drawing_selecting = false;
+        s.drawing.eraser = !s.drawing.eraser;
+        s.drawing.selecting = false;
         return true;
     }
     if value.as_str() == "1" {
         s.drawing_commit_text(tx);
-        s.drawing_selecting = true;
-        s.drawing_eraser = false;
+        s.drawing.selecting = true;
+        s.drawing.eraser = false;
         return true;
     }
     let tool = match value.as_str() {
@@ -354,9 +354,9 @@ fn drawing_space_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if tool != scripta_core::DrawingElementKind::Text {
         s.drawing_commit_text(tx);
     }
-    s.drawing_tool = tool;
-    s.drawing_eraser = false;
-    s.drawing_selecting = false;
+    s.drawing.tool = tool;
+    s.drawing.eraser = false;
+    s.drawing.selecting = false;
     true
 }
 
@@ -393,11 +393,11 @@ pub(crate) fn sort_pair_cmp<T>(
 
 pub(crate) fn drawings_space(s: &State) -> El {
     let mut drawing_rows = col().key("drawing-rows").w_full().gap(1.0);
-    let mut sorted_drawings = s.drawing_items.clone();
+    let mut sorted_drawings = s.drawing.items.clone();
     sorted_drawings.sort_by(|left, right| {
         sort_pair_cmp(
-            s.drawing_sort,
-            s.drawing_order,
+            s.drawing.sort,
+            s.drawing.order,
             left,
             right,
             |drawing| drawing.name.as_str(),
@@ -405,7 +405,7 @@ pub(crate) fn drawings_space(s: &State) -> El {
             |drawing| drawing.updated_at,
         )
     });
-    let drawing_needle = s.drawing_query.text.trim().to_lowercase();
+    let drawing_needle = s.drawing.query.text.trim().to_lowercase();
     let mut any_visible = false;
     for drawing in &sorted_drawings {
         if !drawing_needle.is_empty() && !drawing.name.to_lowercase().contains(&drawing_needle) {
@@ -414,7 +414,7 @@ pub(crate) fn drawings_space(s: &State) -> El {
         any_visible = true;
         let id = drawing.id.clone();
         let menu_id = drawing.id.clone();
-        let active = s.drawing_selected.as_deref() == Some(drawing.id.as_str());
+        let active = s.drawing.selected.as_deref() == Some(drawing.id.as_str());
         drawing_rows = drawing_rows.child(
             row()
                 .key(format!("drawing-{id}"))
@@ -454,7 +454,7 @@ pub(crate) fn drawings_space(s: &State) -> El {
                                 // upstream copyLinkForNote: markdown image embed
                                 // through the masscode://drawing deep-link form
                                 let name = s
-                                    .drawing_items
+                                    .drawing.items
                                     .iter()
                                     .find(|drawing| drawing.id == id)
                                     .map(|drawing| drawing.name.clone())
@@ -509,13 +509,13 @@ pub(crate) fn drawings_space(s: &State) -> El {
     }
 
     let active_name = s
-        .drawing_selected
+        .drawing.selected
         .as_deref()
-        .and_then(|id| s.drawing_items.iter().find(|drawing| drawing.id == id))
+        .and_then(|id| s.drawing.items.iter().find(|drawing| drawing.id == id))
         .map(|drawing| drawing.name.clone());
     let drawing_title: El =
-        if s.editing_drawing.is_some() && s.editing_drawing == s.drawing_selected {
-            text_input(&s.drawing_name_edit, type_::TITLE)
+        if s.editing_drawing.is_some() && s.editing_drawing == s.drawing.selected {
+            text_input(&s.drawing.name_edit, type_::TITLE)
                 .key("drawing-rename-input")
                 .label("Rename drawing")
                 .single_line()
@@ -525,7 +525,7 @@ pub(crate) fn drawings_space(s: &State) -> El {
                 .px(6.0)
                 .fill(MC.list)
                 .radius(4.0)
-                .on_edit(|s: &mut State| &mut s.drawing_name_edit)
+                .on_edit(|s: &mut State| &mut s.drawing.name_edit)
                 .on_submit(|s: &mut State, _: &mut Tx| s.submit_rename_drawing())
                 .on_input_key(|s: &mut State, ev: &KeyEvent, _: &mut Tx| {
                     if ev.key == Key::Escape {
@@ -544,12 +544,12 @@ pub(crate) fn drawings_space(s: &State) -> El {
         };
     let canvas_or_empty: El = if active_name.is_some() {
         canvas(drawing_shape(
-            &s.drawing_strokes,
-            &s.drawing_current,
-            s.drawing_tool,
-            s.drawing_selected_stroke.filter(|_| s.drawing_selecting),
-            s.drawing_zoom,
-            s.drawing_pan,
+            &s.drawing.strokes,
+            &s.drawing.current,
+            s.drawing.tool,
+            s.drawing.selected_stroke.filter(|_| s.drawing.selecting),
+            s.drawing.zoom,
+            s.drawing.pan,
         ))
         .key("drawing-canvas")
         .label("Drawing canvas")
@@ -562,15 +562,15 @@ pub(crate) fn drawings_space(s: &State) -> El {
         .on_drag(|s: &mut State, drag: &mut Drag, tx: &mut Tx| s.drawing_drag(drag, tx))
         .on_wheel(|s: &mut State, event, tx: &mut Tx| {
             let factor = if event.dy < 0.0 { 1.12 } else { 1.0 / 1.12 };
-            let old_zoom = s.drawing_zoom;
+            let old_zoom = s.drawing.zoom;
             let new_zoom = (old_zoom * factor).clamp(0.25, 4.0);
             if (new_zoom - old_zoom).abs() > 0.001 {
                 // keep the canvas point under the pointer stationary
-                let canvas_x = (event.x - s.drawing_pan[0]) / old_zoom.max(0.01);
-                let canvas_y = (event.y - s.drawing_pan[1]) / old_zoom.max(0.01);
-                s.drawing_zoom = new_zoom;
-                s.drawing_pan[0] = event.x - canvas_x * new_zoom;
-                s.drawing_pan[1] = event.y - canvas_y * new_zoom;
+                let canvas_x = (event.x - s.drawing.pan[0]) / old_zoom.max(0.01);
+                let canvas_y = (event.y - s.drawing.pan[1]) / old_zoom.max(0.01);
+                s.drawing.zoom = new_zoom;
+                s.drawing.pan[0] = event.x - canvas_x * new_zoom;
+                s.drawing.pan[1] = event.y - canvas_y * new_zoom;
                 tx.instant();
             }
             true
@@ -648,7 +648,7 @@ pub(crate) fn drawings_space(s: &State) -> El {
                         .gap(5.0)
                         .child(icon(&icons::SEARCH, 13.0).color(MC.faint))
                         .child(
-                            text_input(&s.drawing_query, type_::BODY)
+                            text_input(&s.drawing.query, type_::BODY)
                                 .key("drawing-search")
                                 .label("Search drawings")
                                 .placeholder("Search drawings...", MC.faint)
@@ -657,7 +657,7 @@ pub(crate) fn drawings_space(s: &State) -> El {
                                 .grow(1.0)
                                 .h(26.0)
                                 .fill(Color::TRANSPARENT)
-                                .on_edit(|s: &mut State| &mut s.drawing_query),
+                                .on_edit(|s: &mut State| &mut s.drawing.query),
                         ),
                 )
                 .child(
@@ -705,11 +705,11 @@ pub(crate) fn drawings_space(s: &State) -> El {
                                 .fill(MC.hover)
                                 .hover(MC.border)
                                 .on_press(move |s: &mut State, _tx: &mut Tx| {
-                                    if s.drawing_selected.is_none() {
+                                    if s.drawing.selected.is_none() {
                                         return;
                                     }
-                                    s.drawing_export_png = false;
-                                    s.drawing_export_open = true;
+                                    s.drawing.export_png = false;
+                                    s.drawing.export_open = true;
                                 })
                                 .child(text("SVG").font(type_::LABEL).color(MC.text))
                                 .child(icon(&icons::DOWNLOAD, 12.0).color(MC.muted)),
@@ -729,23 +729,23 @@ pub(crate) fn drawings_space(s: &State) -> El {
                                 .fill(MC.hover)
                                 .hover(MC.border)
                                 .on_press(move |s: &mut State, _tx: &mut Tx| {
-                                    if s.drawing_selected.is_none() {
+                                    if s.drawing.selected.is_none() {
                                         return;
                                     }
-                                    s.drawing_export_png = true;
-                                    s.drawing_export_open = true;
+                                    s.drawing.export_png = true;
+                                    s.drawing.export_open = true;
                                 })
                                 .child(text("PNG").font(type_::LABEL).color(MC.text))
                                 .child(icon(&icons::DOWNLOAD, 12.0).color(MC.muted)),
                         )
                         .child(
-                            text(if s.drawing_dirty {
+                            text(if s.drawing.dirty {
                                 "Saving…"
                             } else {
                                 "Saved"
                             })
                             .font(type_::LABEL)
-                            .color(if s.drawing_dirty {
+                            .color(if s.drawing.dirty {
                                 MC.accent
                             } else {
                                 MC.success
@@ -779,7 +779,7 @@ pub(crate) fn drawings_space(s: &State) -> El {
                                         .h(28.0)
                                         .center()
                                         .radius(4.0)
-                                        .fill(if s.drawing_selecting {
+                                        .fill(if s.drawing.selecting {
                                             MC.selected
                                         } else {
                                             Color::TRANSPARENT
@@ -787,11 +787,11 @@ pub(crate) fn drawings_space(s: &State) -> El {
                                         .hover(MC.hover)
                                         .on_press(|s: &mut State, tx: &mut Tx| {
                                             s.drawing_commit_text(tx);
-                                            s.drawing_selecting = true;
-                                            s.drawing_eraser = false;
+                                            s.drawing.selecting = true;
+                                            s.drawing.eraser = false;
                                         })
                                         .child(icon(&icons::MOUSE_POINTER, 14.0).color(
-                                            if s.drawing_selecting {
+                                            if s.drawing.selecting {
                                                 MC.accent
                                             } else {
                                                 MC.text
@@ -806,8 +806,8 @@ pub(crate) fn drawings_space(s: &State) -> El {
                                 )
                                 .child(drawing_tool_button(
                                     scripta_core::DrawingElementKind::Rectangle,
-                                    s.drawing_tool == scripta_core::DrawingElementKind::Rectangle
-                                        && !s.drawing_selecting,
+                                    s.drawing.tool == scripta_core::DrawingElementKind::Rectangle
+                                        && !s.drawing.selecting,
                                     "rectangle",
                                     "Rectangle",
                                     &icons::RECTANGLE,
@@ -815,8 +815,8 @@ pub(crate) fn drawings_space(s: &State) -> El {
                                 ))
                                 .child(drawing_tool_button(
                                     scripta_core::DrawingElementKind::Diamond,
-                                    s.drawing_tool == scripta_core::DrawingElementKind::Diamond
-                                        && !s.drawing_selecting,
+                                    s.drawing.tool == scripta_core::DrawingElementKind::Diamond
+                                        && !s.drawing.selecting,
                                     "diamond",
                                     "Diamond",
                                     &icons::DIAMOND,
@@ -824,8 +824,8 @@ pub(crate) fn drawings_space(s: &State) -> El {
                                 ))
                                 .child(drawing_tool_button(
                                     scripta_core::DrawingElementKind::Ellipse,
-                                    s.drawing_tool == scripta_core::DrawingElementKind::Ellipse
-                                        && !s.drawing_selecting,
+                                    s.drawing.tool == scripta_core::DrawingElementKind::Ellipse
+                                        && !s.drawing.selecting,
                                     "ellipse",
                                     "Ellipse",
                                     &icons::CIRCLE,
@@ -833,8 +833,8 @@ pub(crate) fn drawings_space(s: &State) -> El {
                                 ))
                                 .child(drawing_tool_button(
                                     scripta_core::DrawingElementKind::Arrow,
-                                    s.drawing_tool == scripta_core::DrawingElementKind::Arrow
-                                        && !s.drawing_selecting,
+                                    s.drawing.tool == scripta_core::DrawingElementKind::Arrow
+                                        && !s.drawing.selecting,
                                     "arrow",
                                     "Arrow",
                                     &icons::ARROW_RIGHT,
@@ -842,8 +842,8 @@ pub(crate) fn drawings_space(s: &State) -> El {
                                 ))
                                 .child(drawing_tool_button(
                                     scripta_core::DrawingElementKind::Line,
-                                    s.drawing_tool == scripta_core::DrawingElementKind::Line
-                                        && !s.drawing_selecting,
+                                    s.drawing.tool == scripta_core::DrawingElementKind::Line
+                                        && !s.drawing.selecting,
                                     "line",
                                     "Line",
                                     &icons::MINUS,
@@ -851,8 +851,8 @@ pub(crate) fn drawings_space(s: &State) -> El {
                                 ))
                                 .child(drawing_tool_button(
                                     scripta_core::DrawingElementKind::Freedraw,
-                                    s.drawing_tool == scripta_core::DrawingElementKind::Freedraw
-                                        && !s.drawing_selecting,
+                                    s.drawing.tool == scripta_core::DrawingElementKind::Freedraw
+                                        && !s.drawing.selecting,
                                     "freedraw",
                                     "Draw",
                                     &icons::PEN_TOOL,
@@ -860,8 +860,8 @@ pub(crate) fn drawings_space(s: &State) -> El {
                                 ))
                                 .child(drawing_tool_button(
                                     scripta_core::DrawingElementKind::Text,
-                                    s.drawing_tool == scripta_core::DrawingElementKind::Text
-                                        && !s.drawing_selecting,
+                                    s.drawing.tool == scripta_core::DrawingElementKind::Text
+                                        && !s.drawing.selecting,
                                     "text",
                                     "Text",
                                     &icons::TEXT,
@@ -878,7 +878,7 @@ pub(crate) fn drawings_space(s: &State) -> El {
                                         .w(30.0)
                                         .center()
                                         .radius(4.0)
-                                        .fill(if s.drawing_eraser {
+                                        .fill(if s.drawing.eraser {
                                             MC.selected
                                         } else {
                                             Color::TRANSPARENT
@@ -886,8 +886,8 @@ pub(crate) fn drawings_space(s: &State) -> El {
                                         .hover(MC.hover)
                                         .on_press(|s: &mut State, tx: &mut Tx| {
                                             s.drawing_commit_text(tx);
-                                            s.drawing_eraser = !s.drawing_eraser;
-                                            s.drawing_selecting = false;
+                                            s.drawing.eraser = !s.drawing.eraser;
+                                            s.drawing.selecting = false;
                                         })
                                         .child(icon(&icons::ERASER, 14.0).color(MC.text))
                                         .child(
@@ -911,7 +911,7 @@ pub(crate) fn drawings_space(s: &State) -> El {
                                 .fill(MC.list)
                                 .border(1.0, MC.border);
                             for color in ["#ececf1", "#e03131", "#2f9e44", "#1971c2", "#f08c00"] {
-                                let active = s.drawing_stroke_color == color;
+                                let active = s.drawing.stroke_color == color;
                                 swatches = swatches.child(drawing_color_swatch(
                                     format!("drawing-stroke-{}", color.trim_start_matches('#')),
                                     color,
@@ -929,7 +929,7 @@ pub(crate) fn drawings_space(s: &State) -> El {
                             );
                             for color in ["transparent", "#ffc9c9", "#b2f2bb", "#a5d8ff", "#ffec99"]
                             {
-                                let active = s.drawing_fill_color == color;
+                                let active = s.drawing.fill_color == color;
                                 swatches = swatches.child(drawing_color_swatch(
                                     format!("drawing-fill-{}", color.trim_start_matches('#')),
                                     color,
@@ -950,12 +950,12 @@ pub(crate) fn drawings_space(s: &State) -> El {
                         .min_h(0.0)
                         .child(canvas_or_empty);
                     if active_name.is_some() {
-                        for (image_index, drawing_image) in s.drawing_images.iter().enumerate() {
+                        for (image_index, drawing_image) in s.drawing.images.iter().enumerate() {
                             if drawing_image.width <= 0.0 || drawing_image.height <= 0.0 {
                                 continue;
                             }
-                            let display_width = (drawing_image.width * s.drawing_zoom).max(1.0);
-                            let display_height = (drawing_image.height * s.drawing_zoom).max(1.0);
+                            let display_width = (drawing_image.width * s.drawing.zoom).max(1.0);
+                            let display_height = (drawing_image.height * s.drawing.zoom).max(1.0);
                             let Some(pixels) =
                                 drawing_image_pixels(&s.image_cache, drawing_image, display_width)
                             else {
@@ -966,30 +966,30 @@ pub(crate) fn drawings_space(s: &State) -> El {
                                 .size(display_width, display_height)
                                 .pixels_fit(&pixels, rune::SurfaceFit::Fit)
                                 .absolute(
-                                    drawing_image.x * s.drawing_zoom + s.drawing_pan[0],
-                                    drawing_image.y * s.drawing_zoom + s.drawing_pan[1],
+                                    drawing_image.x * s.drawing.zoom + s.drawing.pan[0],
+                                    drawing_image.y * s.drawing.zoom + s.drawing.pan[1],
                                 );
                             if drawing_image.angle != 0.0 {
                                 image_el = image_el.rotate(drawing_image.angle);
                             }
-                            if s.drawing_selected_image == Some(image_index) && s.drawing_selecting
+                            if s.drawing.selected_image == Some(image_index) && s.drawing.selecting
                             {
                                 image_el = image_el.border(1.0, MC.accent);
                             }
                             canvas_area = canvas_area.child(image_el);
                         }
-                        if s.drawing_selecting
-                            && let Some(selected_image) = s.drawing_selected_image
-                            && let Some(drawing_image) = s.drawing_images.get(selected_image)
+                        if s.drawing.selecting
+                            && let Some(selected_image) = s.drawing.selected_image
+                            && let Some(drawing_image) = s.drawing.images.get(selected_image)
                         {
                             // excalidraw's selection chrome: corner resize handles paint above
                             // the image itself, centered on each corner
                             let handle_size = 8.0_f32;
                             let half = handle_size / 2.0;
-                            let display_width = (drawing_image.width * s.drawing_zoom).max(1.0);
-                            let display_height = (drawing_image.height * s.drawing_zoom).max(1.0);
-                            let base_x = drawing_image.x * s.drawing_zoom + s.drawing_pan[0];
-                            let base_y = drawing_image.y * s.drawing_zoom + s.drawing_pan[1];
+                            let display_width = (drawing_image.width * s.drawing.zoom).max(1.0);
+                            let display_height = (drawing_image.height * s.drawing.zoom).max(1.0);
+                            let base_x = drawing_image.x * s.drawing.zoom + s.drawing.pan[0];
+                            let base_y = drawing_image.y * s.drawing.zoom + s.drawing.pan[1];
                             for (corner_index, (cx, cy)) in [
                                 (base_x, base_y),
                                 (base_x + display_width, base_y),
@@ -1007,8 +1007,8 @@ pub(crate) fn drawings_space(s: &State) -> El {
                                         drawing_image.y + drawing_image.height / 2.0,
                                     ];
                                     let corner_canvas = [
-                                        (cx - s.drawing_pan[0]) / s.drawing_zoom.max(0.01),
-                                        (cy - s.drawing_pan[1]) / s.drawing_zoom.max(0.01),
+                                        (cx - s.drawing.pan[0]) / s.drawing.zoom.max(0.01),
+                                        (cy - s.drawing.pan[1]) / s.drawing.zoom.max(0.01),
                                     ];
                                     let rotated = scripta_core::rotate_point(
                                         corner_canvas,
@@ -1016,8 +1016,8 @@ pub(crate) fn drawings_space(s: &State) -> El {
                                         drawing_image.angle,
                                     );
                                     (
-                                        rotated[0] * s.drawing_zoom + s.drawing_pan[0],
-                                        rotated[1] * s.drawing_zoom + s.drawing_pan[1],
+                                        rotated[0] * s.drawing.zoom + s.drawing.pan[0],
+                                        rotated[1] * s.drawing.zoom + s.drawing.pan[1],
                                     )
                                 } else {
                                     (*cx, *cy)
@@ -1037,12 +1037,12 @@ pub(crate) fn drawings_space(s: &State) -> El {
                         }
                         // excalidraw's rotation handle: the small circle floating above the
                         // selection's top-center along its rotated up direction
-                        if s.drawing_selecting
+                        if s.drawing.selecting
                             && let Some(handle) = s.drawing_rotate_handle_position()
                         {
-                            let zoom = s.drawing_zoom.max(0.01);
-                            let hx = handle[0] * zoom + s.drawing_pan[0];
-                            let hy = handle[1] * zoom + s.drawing_pan[1];
+                            let zoom = s.drawing.zoom.max(0.01);
+                            let hx = handle[0] * zoom + s.drawing.pan[0];
+                            let hy = handle[1] * zoom + s.drawing.pan[1];
                             canvas_area = canvas_area.child(
                                 col()
                                     .key("drawing-rotate-handle")
@@ -1053,10 +1053,10 @@ pub(crate) fn drawings_space(s: &State) -> El {
                                     .absolute(hx - 4.0, hy - 4.0),
                             );
                         }
-                        for (stroke_index, stroke) in s.drawing_strokes.iter().enumerate() {
+                        for (stroke_index, stroke) in s.drawing.strokes.iter().enumerate() {
                             if stroke.kind != scripta_core::DrawingElementKind::Text
                                 || stroke.points.is_empty()
-                                || s.drawing_editing_text_stroke == Some(stroke_index)
+                                || s.drawing.editing_text_stroke == Some(stroke_index)
                             {
                                 continue;
                             }
@@ -1069,17 +1069,17 @@ pub(crate) fn drawings_space(s: &State) -> El {
                                 .font(virgil_font(type_::BODY))
                                 .color(color)
                                 .absolute(
-                                    stroke.points[0][0] * s.drawing_zoom + s.drawing_pan[0],
-                                    stroke.points[0][1] * s.drawing_zoom + s.drawing_pan[1],
+                                    stroke.points[0][0] * s.drawing.zoom + s.drawing.pan[0],
+                                    stroke.points[0][1] * s.drawing.zoom + s.drawing.pan[1],
                                 );
                             if stroke.angle != 0.0 {
                                 text_el = text_el.rotate(stroke.angle);
                             }
                             canvas_area = canvas_area.child(text_el);
                         }
-                        if let Some(position) = s.drawing_text_position {
+                        if let Some(position) = s.drawing.text_position {
                             canvas_area = canvas_area.child(
-                                text_input(&s.drawing_text_input, virgil_font(type_::BODY))
+                                text_input(&s.drawing.text_input, virgil_font(type_::BODY))
                                     .key("drawing-text-input")
                                     .label("Drawing text")
                                     .color(MC.text)
@@ -1090,14 +1090,14 @@ pub(crate) fn drawings_space(s: &State) -> El {
                                     .border(1.0, MC.accent)
                                     .radius(3.0)
                                     .absolute(
-                                        position[0] * s.drawing_zoom + s.drawing_pan[0],
-                                        position[1] * s.drawing_zoom + s.drawing_pan[1],
+                                        position[0] * s.drawing.zoom + s.drawing.pan[0],
+                                        position[1] * s.drawing.zoom + s.drawing.pan[1],
                                     )
-                                    .on_edit(|s: &mut State| &mut s.drawing_text_input)
+                                    .on_edit(|s: &mut State| &mut s.drawing.text_input)
                                     .on_input_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
                                         if ev.key == Key::Escape {
-                                            s.drawing_text_input.replace_text("");
-                                            s.drawing_text_position = None;
+                                            s.drawing.text_input.replace_text("");
+                                            s.drawing.text_position = None;
                                             let _ = tx;
                                             true
                                         } else {
@@ -1140,8 +1140,8 @@ pub(crate) fn drawings_space(s: &State) -> El {
                                         .radius(4.0)
                                         .hover(MC.hover)
                                         .on_press(|s: &mut State, tx: &mut Tx| {
-                                            s.drawing_zoom =
-                                                (s.drawing_zoom / 1.12).clamp(0.25, 4.0);
+                                            s.drawing.zoom =
+                                                (s.drawing.zoom / 1.12).clamp(0.25, 4.0);
                                             tx.instant();
                                         })
                                         .child(icon(&icons::MINUS, 11.0).color(MC.text)),
@@ -1159,11 +1159,11 @@ pub(crate) fn drawings_space(s: &State) -> El {
                                         .radius(4.0)
                                         .hover(MC.hover)
                                         .on_press(|s: &mut State, tx: &mut Tx| {
-                                            s.drawing_zoom = 1.0;
+                                            s.drawing.zoom = 1.0;
                                             tx.instant();
                                         })
                                         .child(
-                                            text(format!("{:.0}%", s.drawing_zoom * 100.0))
+                                            text(format!("{:.0}%", s.drawing.zoom * 100.0))
                                                 .font(type_::LABEL)
                                                 .color(MC.text),
                                         ),
@@ -1181,8 +1181,8 @@ pub(crate) fn drawings_space(s: &State) -> El {
                                         .radius(4.0)
                                         .hover(MC.hover)
                                         .on_press(|s: &mut State, tx: &mut Tx| {
-                                            s.drawing_zoom =
-                                                (s.drawing_zoom * 1.12).clamp(0.25, 4.0);
+                                            s.drawing.zoom =
+                                                (s.drawing.zoom * 1.12).clamp(0.25, 4.0);
                                             tx.instant();
                                         })
                                         .child(icon(&icons::PLUS, 11.0).color(MC.text)),
