@@ -287,13 +287,13 @@ impl State {
     }
 
     pub(crate) fn open_snippet_import_dialog(&mut self) {
-        self.snippet_import_dialog = Some(SnippetImportDialogState::default());
-        self.snippet_import_gist_edit.replace_text("");
+        self.snippet_import.dialog = Some(SnippetImportDialogState::default());
+        self.snippet_import.gist_edit.replace_text("");
         self.status = "Choose snippet import files".into();
     }
 
     pub(crate) fn close_snippet_import_dialog(&mut self) {
-        self.snippet_import_dialog = None;
+        self.snippet_import.dialog = None;
     }
 
     pub(crate) fn preview_snippet_import_data(&mut self, picked: Vec<(String, Vec<u8>)>) {
@@ -314,7 +314,7 @@ impl State {
                 content: String::from_utf8_lossy(&bytes).into_owned(),
             })
             .collect::<Vec<_>>();
-        let Some(mut dialog) = self.snippet_import_dialog.take() else {
+        let Some(mut dialog) = self.snippet_import.dialog.take() else {
             return;
         };
         dialog.files = files;
@@ -327,7 +327,7 @@ impl State {
         dialog.preview = scripta_core::preview_snippet_import_result(&parsed);
         dialog.parsed = Some(parsed);
         self.status = "Snippet import preview ready".into();
-        self.snippet_import_dialog = Some(dialog);
+        self.snippet_import.dialog = Some(dialog);
     }
 
     pub(crate) fn import_snippet_dropped_files(&mut self, paths: &[PathBuf]) {
@@ -382,7 +382,7 @@ impl State {
     }
 
     pub(crate) fn set_snippet_import_source(&mut self, source: SnippetImportSource) {
-        let Some(mut dialog) = self.snippet_import_dialog.take() else {
+        let Some(mut dialog) = self.snippet_import.dialog.take() else {
             return;
         };
         dialog.source = source;
@@ -392,11 +392,11 @@ impl State {
             dialog.preview = scripta_core::preview_snippet_import_result(&parsed);
             dialog.parsed = Some(parsed);
         }
-        self.snippet_import_dialog = Some(dialog);
+        self.snippet_import.dialog = Some(dialog);
     }
 
     pub(crate) fn apply_snippet_import_dialog(&mut self) {
-        let Some(dialog) = self.snippet_import_dialog.take() else {
+        let Some(dialog) = self.snippet_import.dialog.take() else {
             return;
         };
         let parsed = dialog.parsed.clone().unwrap_or_else(|| {
@@ -745,13 +745,13 @@ impl State {
     }
 
     pub(crate) fn preview_github_gist_import(&mut self) {
-        let url = self.snippet_import_gist_edit.text.trim().to_string();
+        let url = self.snippet_import.gist_edit.text.trim().to_string();
         if url.is_empty() {
             return;
         }
         match scripta_core::fetch_github_gist_import(&url) {
             Ok(parsed) => {
-                let Some(mut dialog) = self.snippet_import_dialog.take() else {
+                let Some(mut dialog) = self.snippet_import.dialog.take() else {
                     return;
                 };
                 dialog.source = SnippetImportSource::GitHubGist;
@@ -759,7 +759,7 @@ impl State {
                 dialog.files.clear();
                 dialog.preview = scripta_core::preview_snippet_import_result(&parsed);
                 dialog.parsed = Some(parsed);
-                self.snippet_import_dialog = Some(dialog);
+                self.snippet_import.dialog = Some(dialog);
                 self.status = "GitHub Gist import preview ready".into();
             }
             Err(error) => self.status = format!("GitHub Gist import failed: {error}"),
@@ -826,7 +826,7 @@ impl State {
             let fragment = snippet.fragments.get(fragment_index);
             self.selected_fragment = fragment.map(|fragment| fragment.id);
             self.editing_fragment = None;
-            self.json_visualizer_open = false;
+            self.json.visualizer_open = false;
             self.replace_editor_text(fragment.map_or_default(|fragment| fragment.value.as_str()));
             self.name_edit.replace_text(snippet.name.clone());
             self.fragments.label_edit
@@ -838,9 +838,9 @@ impl State {
             self.description_edit
                 .replace_text(snippet.description.clone().unwrap_or_default());
             self.show_description = false;
-            self.language_picker_open = false;
+            self.language_picker.open = false;
             self.language_query.replace_text("");
-            self.language_picker_index = 0;
+            self.language_picker.index = 0;
             self.dirty = false;
             self.dirty_deadline = None;
         } else {
@@ -1227,7 +1227,7 @@ impl State {
             })
             .unwrap_or(0);
         self.editing_fragment = None;
-        self.json_visualizer_open = false;
+        self.json.visualizer_open = false;
         let fragment_state = self.selected().and_then(|snippet| {
             snippet
                 .fragments

@@ -134,7 +134,7 @@ fn copied_text(entries: &[HttpConsoleEntry]) -> String {
 
 
 pub fn shared_console_view(s: &State, _cx: &mut rune::Cx<State>) -> El {
-    let entries = visible_entries(&s.detached_console_filter.text);
+    let entries = visible_entries(&s.detached_console.filter.text);
     let copied = copied_text(&entries);
     let mut rows = col().key("detached-console-rows").w_full().gap(1.0);
     if entries.is_empty() {
@@ -149,7 +149,7 @@ pub fn shared_console_view(s: &State, _cx: &mut rune::Cx<State>) -> El {
     }
     for entry in &entries {
         let id = entry.id;
-        let expanded = s.detached_console_selected == Some(id);
+        let expanded = s.detached_console.selected == Some(id);
         let level_color = match entry.level.as_str() {
             "error" => MC.danger,
             "warn" => rgb(218, 165, 72),
@@ -168,8 +168,8 @@ pub fn shared_console_view(s: &State, _cx: &mut rune::Cx<State>) -> El {
             .fill(if expanded { MC.selected } else { Color::TRANSPARENT })
             .hover(MC.hover)
             .on_press(move |s: &mut State, _: &mut Tx| {
-                s.detached_console_selected =
-                    if s.detached_console_selected == Some(id) { None } else { Some(id) };
+                s.detached_console.selected =
+                    if s.detached_console.selected == Some(id) { None } else { Some(id) };
             })
             .child(
                 text(entry.level.clone())
@@ -234,7 +234,7 @@ pub fn shared_console_view(s: &State, _cx: &mut rune::Cx<State>) -> El {
                 .center_y()
                 .gap(6.0)
                 .child(
-                    text_input(&s.detached_console_filter, type_::LABEL)
+                    text_input(&s.detached_console.filter, type_::LABEL)
                         .key("detached-console-filter")
                         .label("Filter HTTP console")
                         .placeholder("Filter", MC.faint)
@@ -244,7 +244,7 @@ pub fn shared_console_view(s: &State, _cx: &mut rune::Cx<State>) -> El {
                         .px(6.0)
                         .fill(MC.editor)
                         .color(MC.text)
-                        .on_edit(|s: &mut State| &mut s.detached_console_filter),
+                        .on_edit(|s: &mut State| &mut s.detached_console.filter),
                 )
                 .child(rune::spacer())
                 .child(

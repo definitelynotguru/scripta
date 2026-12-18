@@ -2062,22 +2062,22 @@ impl State {
 
     pub(crate) fn save_notes_editor_settings(&mut self) {
         let font_size = self
-            .settings_notes_font_size_edit
+            .settings.notes_font_size_edit
             .text
             .trim()
             .parse::<f32>()
             .ok()
             .map(|value| value.max(1.0));
         let indent_size = self
-            .settings_notes_indent_size_edit
+            .settings.notes_indent_size_edit
             .text
             .trim()
             .parse::<u32>()
             .ok()
             .map(|value| value.max(1));
-        let font_family = self.settings_notes_font_family_edit.text.trim().to_string();
+        let font_family = self.settings.notes_font_family_edit.text.trim().to_string();
         let code_font_family = self
-            .settings_notes_code_font_family_edit
+            .settings.notes_code_font_family_edit
             .text
             .trim()
             .to_string();

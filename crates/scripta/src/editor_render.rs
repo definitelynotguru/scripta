@@ -586,7 +586,7 @@ fn open_code_preview_in_browser(s: &mut State) {
         &snippet,
         &s.editor.text,
         s.selected_fragment,
-        s.code_preview_dark,
+        s.code_preview.dark,
         false,
     );
     let path = std::env::temp_dir().join(format!("scripta-preview-{}.html", snippet.id));
@@ -617,7 +617,7 @@ fn export_code_preview_html(s: &mut State, tx: &mut Tx) {
         &snippet,
         &s.editor.text,
         s.selected_fragment,
-        s.code_preview_dark,
+        s.code_preview.dark,
         true,
     );
     // upstream parity: the export formats the composed document through
@@ -676,10 +676,10 @@ fn export_code_image(s: &mut State, format: &'static str, tx: &mut Tx) {
     let svg = code_image_svg(
         &s.editor.text,
         &fragment.language,
-        s.code_image_dark,
-        s.code_image_background,
-        s.code_image_gradient,
-        s.code_image_width,
+        s.code_image.dark,
+        s.code_image.background,
+        s.code_image.gradient,
+        s.code_image.width,
         font.size,
         (font.size * 1.43).max(font.size + 1.0),
     );
@@ -747,9 +747,9 @@ pub(crate) fn code_preview_view(s: &State) -> El {
                 .border(1.0, MC.border)
                 .child(small_icon_button(
                     "code-preview-dark".into(),
-                    if s.code_preview_dark { &icons::MOON } else { &icons::SUN },
+                    if s.code_preview.dark { &icons::MOON } else { &icons::SUN },
                     "Toggle dark mode",
-                    |s: &mut State, _: &mut Tx| s.code_preview_dark = !s.code_preview_dark,
+                    |s: &mut State, _: &mut Tx| s.code_preview.dark = !s.code_preview.dark,
                 ))
                 .child(spacer())
                 .child(
@@ -819,19 +819,19 @@ pub(crate) fn code_image_view(s: &State, snippet: &Snippet) -> El {
     let line_height = (font_size * 1.43).max(font_size + 1.0);
     let content_height = lines * line_height + 24.0;
     let frame_height = content_height + 44.0;
-    let width = s.code_image_width.clamp(520.0, 920.0);
-    let (gradient_name, start_hex, end_hex) = code_image_gradient(s.code_image_gradient);
-    let frame_bg = if s.code_image_dark {
+    let width = s.code_image.width.clamp(520.0, 920.0);
+    let (gradient_name, start_hex, end_hex) = code_image_gradient(s.code_image.gradient);
+    let frame_bg = if s.code_image.dark {
         rgb(25, 26, 28)
     } else {
         Color::WHITE
     };
-    let frame_border = if s.code_image_dark {
+    let frame_border = if s.code_image.dark {
         rgb(48, 50, 52)
     } else {
         rgb(221, 221, 221)
     };
-    let text_color = if s.code_image_dark {
+    let text_color = if s.code_image.dark {
         rgb(216, 216, 216)
     } else {
         rgb(48, 48, 48)
@@ -847,19 +847,19 @@ pub(crate) fn code_image_view(s: &State, snippet: &Snippet) -> El {
         .child(code_image_toolbar_button(
             "code-image-dark".into(),
             "Dark mode",
-            s.code_image_dark,
-            |s: &mut State, _: &mut Tx| s.code_image_dark = !s.code_image_dark,
+            s.code_image.dark,
+            |s: &mut State, _: &mut Tx| s.code_image.dark = !s.code_image.dark,
         ))
         .child(code_image_toolbar_button(
             "code-image-background".into(),
             "Background",
-            s.code_image_background,
-            |s: &mut State, _: &mut Tx| s.code_image_background = !s.code_image_background,
+            s.code_image.background,
+            |s: &mut State, _: &mut Tx| s.code_image.background = !s.code_image.background,
         ))
         .child(text(gradient_name).font(type_::LABEL).color(MC.muted));
     for index in 0..5 {
         let (name, start, end) = code_image_gradient(index);
-        let selected = s.code_image_gradient == index;
+        let selected = s.code_image.gradient == index;
         toolbar = toolbar.child(
             row()
                 .key(format!("code-image-gradient-{name}"))
@@ -874,7 +874,7 @@ pub(crate) fn code_image_view(s: &State, snippet: &Snippet) -> El {
                     if selected { 2.0 } else { 1.0 },
                     if selected { MC.accent } else { MC.border },
                 )
-                .on_press(move |s: &mut State, _: &mut Tx| s.code_image_gradient = index),
+                .on_press(move |s: &mut State, _: &mut Tx| s.code_image.gradient = index),
         );
     }
     toolbar = toolbar
@@ -884,7 +884,7 @@ pub(crate) fn code_image_view(s: &State, snippet: &Snippet) -> El {
             "−",
             false,
             |s: &mut State, _: &mut Tx| {
-                s.code_image_width = (s.code_image_width - 40.0).clamp(520.0, 920.0)
+                s.code_image.width = (s.code_image.width - 40.0).clamp(520.0, 920.0)
             },
         ))
         .child(
@@ -897,7 +897,7 @@ pub(crate) fn code_image_view(s: &State, snippet: &Snippet) -> El {
             "+",
             false,
             |s: &mut State, _: &mut Tx| {
-                s.code_image_width = (s.code_image_width + 40.0).clamp(520.0, 920.0)
+                s.code_image.width = (s.code_image.width + 40.0).clamp(520.0, 920.0)
             },
         ))
         .child(code_image_toolbar_button(
@@ -934,7 +934,7 @@ pub(crate) fn code_image_view(s: &State, snippet: &Snippet) -> El {
                 .line_numbers(true)
                 .padding(0.0, 0.0)
                 .spacing(0.0)
-                .line_number_color(if s.code_image_dark {
+                .line_number_color(if s.code_image.dark {
                     rgb(119, 123, 128)
                 } else {
                     rgb(154, 154, 154)
@@ -992,10 +992,10 @@ pub(crate) fn code_image_view(s: &State, snippet: &Snippet) -> El {
             .on_drag(move |s: &mut State, drag: &mut Drag, tx: &mut Tx| {
                 tx.instant();
                 match drag.phase {
-                    Phase::Down => drag.data = s.code_image_width,
+                    Phase::Down => drag.data = s.code_image.width,
                     Phase::Move => {
                         let delta = if right { drag.dx * 2.0 } else { -drag.dx * 2.0 };
-                        s.code_image_width = (drag.data + delta).clamp(520.0, 920.0);
+                        s.code_image.width = (drag.data + delta).clamp(520.0, 920.0);
                     }
                     Phase::Up => {}
                 }
@@ -1013,7 +1013,7 @@ pub(crate) fn code_image_view(s: &State, snippet: &Snippet) -> El {
         .h(frame_height + 18.0)
         .center()
         .radius(10.0);
-    background = if s.code_image_background {
+    background = if s.code_image.background {
         background.linear_gradient(
             0.0,
             [(0.0, Color::srgb(start_hex)), (1.0, Color::srgb(end_hex))],

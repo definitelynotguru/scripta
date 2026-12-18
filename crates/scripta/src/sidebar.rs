@@ -208,13 +208,13 @@ pub(crate) fn space_rail(s: &State) -> El {
                     .radius(10.0)
                     .hover(MC.hover)
                     .on_press(|s: &mut State, _: &mut Tx| {
-                        s.settings_return_space = if s.active_space != Space::Settings {
+                        s.settings.return_space = if s.active_space != Space::Settings {
                             s.active_space
                         } else {
-                            s.settings_return_space
+                            s.settings.return_space
                         };
                         s.select_space(Space::Settings);
-                        s.settings_section = 9;
+                        s.settings.section = 9;
                     })
                     .child(icon(&icons::SEARCH, 15.0).color(if errored {
                         MC.danger
@@ -257,13 +257,13 @@ pub(crate) fn space_rail(s: &State) -> El {
                     .radius(10.0)
                     .hover(MC.hover)
                     .on_press(|s: &mut State, _: &mut Tx| {
-                        s.settings_return_space = if s.active_space != Space::Settings {
+                        s.settings.return_space = if s.active_space != Space::Settings {
                             s.active_space
                         } else {
-                            s.settings_return_space
+                            s.settings.return_space
                         };
                         s.select_space(Space::Settings);
-                        s.settings_section = 2;
+                        s.settings.section = 2;
                     })
                     .child(icon(&icons::CLOUD, 15.0).color(if status.failed > 0 {
                         MC.danger
@@ -653,8 +653,8 @@ fn folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32) -> E
         .focusable(true)
         .w_full()
         .h(
-            if s.payload_hover_folder == Some(id)
-                && s.payload_hover_folder_position != FolderDropPosition::Center
+            if s.payload_hover.folder == Some(id)
+                && s.payload_hover.folder_position != FolderDropPosition::Center
             {
                 22.0
             } else {
@@ -667,8 +667,8 @@ fn folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32) -> E
         .radius(5.0)
         .fill(
             if selected
-                || (s.payload_hover_folder == Some(id)
-                    && s.payload_hover_folder_position == FolderDropPosition::Center)
+                || (s.payload_hover.folder == Some(id)
+                    && s.payload_hover.folder_position == FolderDropPosition::Center)
             {
                 MC.selected
             } else {
@@ -682,10 +682,10 @@ fn folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32) -> E
         .on_payload_hover(
             move |s: &mut State, hover, tx: &mut Tx| match hover.phase() {
                 PayloadHoverPhase::Enter | PayloadHoverPhase::Over => {
-                    s.payload_hover_folder = Some(id);
+                    s.payload_hover.folder = Some(id);
                     // Upstream `getDropPosition`: folder-tree rows are
                     // containers, so the center band is the middle 40%.
-                    s.payload_hover_folder_position =
+                    s.payload_hover.folder_position =
                         if hover.downcast_ref::<FolderDrag>().is_some()
                             && let Some(point) = hover.point()
                         {
@@ -714,8 +714,8 @@ fn folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32) -> E
                     }
                 }
                 PayloadHoverPhase::Leave => {
-                    if s.payload_hover_folder == Some(id) {
-                        s.payload_hover_folder = None;
+                    if s.payload_hover.folder == Some(id) {
+                        s.payload_hover.folder = None;
                     }
                     if s.folder_expand_deadline
                         .is_some_and(|(current, _)| current == id)
@@ -825,13 +825,13 @@ fn folder_rows(s: &State, parent: Option<Id>, depth: f32) -> Vec<El> {
     let mut rows = Vec::new();
     for folder in folders {
         let id = folder.id;
-        let indicator = s.payload_hover_folder == Some(id)
-            && s.payload_hover_folder_position != FolderDropPosition::Center;
-        if indicator && s.payload_hover_folder_position == FolderDropPosition::Before {
+        let indicator = s.payload_hover.folder == Some(id)
+            && s.payload_hover.folder_position != FolderDropPosition::Center;
+        if indicator && s.payload_hover.folder_position == FolderDropPosition::Before {
             rows.push(drop_position_line(depth));
         }
         rows.push(folder_sidebar_row(s, &folder, depth));
-        if indicator && s.payload_hover_folder_position == FolderDropPosition::After {
+        if indicator && s.payload_hover.folder_position == FolderDropPosition::After {
             rows.push(drop_position_line(depth));
         }
         if folder.is_open == 1 {

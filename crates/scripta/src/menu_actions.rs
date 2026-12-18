@@ -34,22 +34,22 @@ fn menu_new_task(s: &mut State, _: &mut Tx) {
 }
 
 fn menu_preferences(s: &mut State, _: &mut Tx) {
-    s.settings_return_space = if s.active_space != Space::Settings {
+    s.settings.return_space = if s.active_space != Space::Settings {
                             s.active_space
                         } else {
-                            s.settings_return_space
+                            s.settings.return_space
                         };
                         s.select_space(Space::Settings);
 }
 
 fn menu_about(s: &mut State, _: &mut Tx) {
-    s.settings_return_space = if s.active_space != Space::Settings {
+    s.settings.return_space = if s.active_space != Space::Settings {
                             s.active_space
                         } else {
-                            s.settings_return_space
+                            s.settings.return_space
                         };
                         s.select_space(Space::Settings);
-    s.settings_section = 3;
+    s.settings.section = 3;
 }
 
 fn menu_quit(_: &mut State, tx: &mut Tx) {
@@ -193,13 +193,13 @@ fn menu_editor_preview(s: &mut State, _: &mut Tx) {
 
 fn menu_toggle_code_preview(s: &mut State, _: &mut Tx) {
     if s.active_space == Space::Code {
-        s.code_preview_open = !s.code_preview_open;
+        s.code_preview.open = !s.code_preview.open;
     }
 }
 
 fn menu_toggle_json_visualizer(s: &mut State, _: &mut Tx) {
     if s.active_space == Space::Code {
-        s.json_visualizer_open = !s.json_visualizer_open;
+        s.json.visualizer_open = !s.json.visualizer_open;
     }
 }
 
@@ -1144,7 +1144,7 @@ pub(crate) fn app_menu_items(s: &State) -> Vec<MenuItem<State>> {
             menu_toggle_code_preview,
             &m_editor,
             None,
-            Some(s.code_preview_open),
+            Some(s.code_preview.open),
         )
         .enabled(s.active_space == Space::Code),
         menu_entry(
@@ -1152,7 +1152,7 @@ pub(crate) fn app_menu_items(s: &State) -> Vec<MenuItem<State>> {
             menu_toggle_json_visualizer,
             &m_editor,
             Some("alt+mod+j"),
-            Some(s.json_visualizer_open),
+            Some(s.json.visualizer_open),
         )
         .enabled(s.active_space == Space::Code),
         MenuItem::separator().menu(&m_editor),

@@ -41,7 +41,7 @@ impl State {
             index: 0,
             tab: IconPickerTab::Icons,
         });
-        self.icon_picker_query.replace_text("");
+        self.icon_picker_state._query.replace_text("");
         tx.focus("icon-picker-search", true);
     }
 
@@ -53,7 +53,7 @@ impl State {
         if self.icon_picker.is_none() {
             return Vec::new();
         }
-        let query = self.icon_picker_query.text.trim().to_lowercase();
+        let query = self.icon_picker_state._query.text.trim().to_lowercase();
         let filter = |name: &&&str| query.is_empty() || name.contains(&query);
         folder_icon_catalog::MATERIAL_ICON_NAMES
             .iter()
@@ -72,7 +72,7 @@ impl State {
         if self.icon_picker.is_none() {
             return Vec::new();
         }
-        let query = self.icon_picker_query.text.trim().to_lowercase();
+        let query = self.icon_picker_state._query.text.trim().to_lowercase();
         emoji_catalog::emojis()
             .iter()
             .filter(|entry| {

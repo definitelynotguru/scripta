@@ -865,13 +865,13 @@ impl State {
                 self.new_http_websocket_request();
             }
             CommandPaletteTarget::OpenHttpSettings => {
-                self.settings_return_space = if self.active_space != Space::Settings {
+                self.settings.return_space = if self.active_space != Space::Settings {
                     self.active_space
                 } else {
-                    self.settings_return_space
+                    self.settings.return_space
                 };
                 self.select_space(Space::Settings);
-                self.settings_section = 1;
+                self.settings.section = 1;
             }
             CommandPaletteTarget::OpenHttpEnvironments => {
                 self.select_space(Space::Http);
@@ -992,10 +992,10 @@ impl State {
                 self.new_drawing();
             }
             CommandPaletteTarget::Preferences => {
-                self.settings_return_space = if self.active_space != Space::Settings {
+                self.settings.return_space = if self.active_space != Space::Settings {
                     self.active_space
                 } else {
-                    self.settings_return_space
+                    self.settings.return_space
                 };
                 self.select_space(Space::Settings);
             }

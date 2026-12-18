@@ -95,7 +95,7 @@ impl State {
     }
 
     pub(crate) fn save_api_settings(&mut self) {
-        if let Ok(port) = self.settings_api_port_edit.text.trim().parse::<u32>()
+        if let Ok(port) = self.settings.api_port_edit.text.trim().parse::<u32>()
             && (1024..=65535).contains(&port)
         {
             self.update_preferences(move |preferences| {
@@ -139,21 +139,21 @@ impl State {
 
     pub(crate) fn save_editor_settings(&mut self) {
         let font_size = self
-            .settings_editor_font_size_edit
+            .settings.editor_font_size_edit
             .text
             .trim()
             .parse::<f32>()
             .ok()
             .map(|value| value.max(1.0));
         let tab_size = self
-            .settings_editor_tab_size_edit
+            .settings.editor_tab_size_edit
             .text
             .trim()
             .parse::<u32>()
             .ok()
             .map(|value| value.clamp(1, 16));
         let font_family = self
-            .settings_editor_font_family_edit
+            .settings.editor_font_family_edit
             .text
             .trim()
             .to_string();
@@ -189,17 +189,17 @@ impl State {
     }
 
     pub(crate) fn license_active(&self) -> bool {
-        self.license_store
+        self.license.store
             .as_ref()
             .is_some_and(|store| store.is_active())
     }
 
     pub(crate) fn license_activate(&mut self) {
-        let key = self.license_input.text.trim().to_string();
+        let key = self.license.input.text.trim().to_string();
         if key.is_empty() {
             return;
         }
-        let mut store = match self.license_store.take() {
+        let mut store = match self.license.store.take() {
             Some(store) => store,
             None => match scripta_core::LicenseStore::open_default() {
                 Ok(store) => store,
@@ -208,13 +208,13 @@ impl State {
         };
         // verify the key offline against massCode's public key, exactly like upstream
         if store.activate(&key) {
-            self.license_input.replace_text_recorded("");
-            self.license_feedback = None;
-            self.license_store = Some(store);
+            self.license.input.replace_text_recorded("");
+            self.license.feedback = None;
+            self.license.store = Some(store);
             self.status = "License activated — thank you for your support".into();
         } else {
-            self.license_feedback = Some("Invalid license key".into());
-            self.license_store = Some(store);
+            self.license.feedback = Some("Invalid license key".into());
+            self.license.store = Some(store);
         }
     }
 
@@ -386,8 +386,8 @@ impl State {
     }
 
     pub(crate) fn save_settings_numbers(&mut self) {
-        let timeout = self.settings_http_timeout_edit.text.trim().parse::<u64>();
-        let redirects = self.settings_http_redirects_edit.text.trim().parse::<u32>();
+        let timeout = self.settings.http_timeout_edit.text.trim().parse::<u64>();
+        let redirects = self.settings.http_redirects_edit.text.trim().parse::<u32>();
         match (timeout, redirects) {
             (Ok(timeout), Ok(redirects)) if timeout <= 300_000 && redirects <= 50 => {
                 self.update_preferences(move |preferences| {

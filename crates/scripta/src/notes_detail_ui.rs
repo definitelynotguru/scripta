@@ -1268,10 +1268,10 @@ fn notes_graph_viewport(
         height,
         NotesGraphViewportPadding::default(),
     );
-    if !interactive || !s.notes_graph_viewport_manipulated {
+    if !interactive || !s.notes_graph.viewport_manipulated {
         (fitted.zoom, [fitted.pan_x, fitted.pan_y], fitted.zoom)
     } else {
-        (s.notes_graph_zoom, s.notes_graph_pan, fitted.zoom)
+        (s.notes_graph.zoom, s.notes_graph.pan, fitted.zoom)
     }
 }
 
@@ -1285,7 +1285,7 @@ fn notes_graph_layout_with_overrides(
     let mut layout = notes_graph_layout(nodes, edges, compact);
     if interactive {
         for node in nodes {
-            if let Some(position) = s.notes_graph_node_positions.get(&node.id) {
+            if let Some(position) = s.notes_graph.node_positions.get(&node.id) {
                 layout.insert(node.id, *position);
             }
         }
@@ -1341,7 +1341,7 @@ fn notes_graph_panel(
         .map(|(id, (x, y))| (*id, (x * zoom + pan[0], y * zoom + pan[1])))
         .collect::<std::collections::HashMap<_, _>>();
     let active_node = if interactive {
-        s.notes_graph_hover
+        s.notes_graph.hover
     } else {
         None
     };
@@ -1357,25 +1357,25 @@ fn notes_graph_panel(
             .on_drag(
                 move |s: &mut State, drag: &mut Drag, tx: &mut Tx| match drag.phase {
                     Phase::Down => {
-                        s.notes_graph_viewport_manipulated = true;
-                        s.notes_graph_zoom = zoom;
-                        s.notes_graph_pan_start = pan;
-                        s.notes_graph_pan = pan;
+                        s.notes_graph.viewport_manipulated = true;
+                        s.notes_graph.zoom = zoom;
+                        s.notes_graph.pan_start = pan;
+                        s.notes_graph.pan = pan;
                     }
                     Phase::Move => {
-                        s.notes_graph_pan = [
-                            s.notes_graph_pan_start[0] + drag.dx,
-                            s.notes_graph_pan_start[1] + drag.dy,
+                        s.notes_graph.pan = [
+                            s.notes_graph.pan_start[0] + drag.dx,
+                            s.notes_graph.pan_start[1] + drag.dy,
                         ];
                         tx.instant();
                     }
                     Phase::Up => {
                         if drag.cancelled() {
-                            s.notes_graph_pan = s.notes_graph_pan_start;
+                            s.notes_graph.pan = s.notes_graph.pan_start;
                         } else {
-                            s.notes_graph_pan = [
-                                s.notes_graph_pan_start[0] + drag.dx,
-                                s.notes_graph_pan_start[1] + drag.dy,
+                            s.notes_graph.pan = [
+                                s.notes_graph.pan_start[0] + drag.dx,
+                                s.notes_graph.pan_start[1] + drag.dy,
                             ];
                         }
                     }
@@ -1392,16 +1392,16 @@ fn notes_graph_panel(
                 let next_zoom = notes_graph_zoom(zoom * factor, fitted_zoom, compact);
                 let graph_x = (event.x - pan[0]) / zoom;
                 let graph_y = (event.y - pan[1]) / zoom;
-                s.notes_graph_zoom = next_zoom;
-                s.notes_graph_pan = [event.x - graph_x * next_zoom, event.y - graph_y * next_zoom];
-                s.notes_graph_viewport_manipulated = true;
+                s.notes_graph.zoom = next_zoom;
+                s.notes_graph.pan = [event.x - graph_x * next_zoom, event.y - graph_y * next_zoom];
+                s.notes_graph.viewport_manipulated = true;
                 tx.instant();
                 true
             })
             .on_pointer_move_local(move |s: &mut State, pointer, tx: &mut Tx| {
                 let next = notes_graph_hover_at(s, width, height, pointer.x, pointer.y);
-                if s.notes_graph_hover != next {
-                    s.notes_graph_hover = next;
+                if s.notes_graph.hover != next {
+                    s.notes_graph.hover = next;
                     tx.instant();
                 }
             });
@@ -1432,40 +1432,40 @@ fn notes_graph_panel(
                     .size(24.0, 24.0)
                     .radius(12.0)
                     .on_hover_change(move |s: &mut State, inside, _| {
-                        s.notes_graph_hover = inside.then_some(id);
+                        s.notes_graph.hover = inside.then_some(id);
                     })
                     .on_drag(
                         move |s: &mut State, drag: &mut Drag, tx: &mut Tx| match drag.phase {
                             Phase::Down => {
                                 let start = s
-                                    .notes_graph_node_positions
+                                    .notes_graph.node_positions
                                     .get(&id)
                                     .copied()
                                     .unwrap_or(node_world_position);
-                                s.notes_graph_node_drag = Some((id, start, false));
-                                s.notes_graph_hover = Some(id);
-                                s.notes_graph_zoom = zoom;
-                                s.notes_graph_pan = pan;
-                                s.notes_graph_viewport_manipulated = true;
+                                s.notes_graph.node_drag = Some((id, start, false));
+                                s.notes_graph.hover = Some(id);
+                                s.notes_graph.zoom = zoom;
+                                s.notes_graph.pan = pan;
+                                s.notes_graph.viewport_manipulated = true;
                             }
                             Phase::Move => {
-                                if let Some((drag_id, start, _)) = s.notes_graph_node_drag
+                                if let Some((drag_id, start, _)) = s.notes_graph.node_drag
                                     && drag_id == id
                                 {
                                     let position =
                                         (start.0 + drag.dx / zoom, start.1 + drag.dy / zoom);
-                                    s.notes_graph_node_positions.insert(id, position);
-                                    s.notes_graph_node_drag = Some((id, start, true));
+                                    s.notes_graph.node_positions.insert(id, position);
+                                    s.notes_graph.node_drag = Some((id, start, true));
                                     tx.instant();
                                 }
                             }
                             Phase::Up => {
                                 let moved = s
-                                    .notes_graph_node_drag
+                                    .notes_graph.node_drag
                                     .is_some_and(|(drag_id, _, moved)| drag_id == id && moved);
-                                s.notes_graph_node_drag = None;
+                                s.notes_graph.node_drag = None;
                                 if !moved {
-                                    s.notes_graph_node_positions.clear();
+                                    s.notes_graph.node_positions.clear();
                                     s.select_note(id);
                                 }
                             }
@@ -1524,12 +1524,12 @@ fn notes_graph_panel(
     if interactive {
         surface = surface.on_pointer_move_local(move |s: &mut State, pointer, tx: &mut Tx| {
             let next = notes_graph_hover_at(s, width, height, pointer.x, pointer.y);
-            if s.notes_graph_hover != next {
-                s.notes_graph_hover = next;
+            if s.notes_graph.hover != next {
+                s.notes_graph.hover = next;
                 tx.instant();
             }
         });
-        let overlay = s.notes_graph_hover.map_or_else(
+        let overlay = s.notes_graph.hover.map_or_else(
             || "Drag to pan, use the mouse wheel to zoom, and click a note to open it.".to_string(),
             |id| {
                 let incoming = edges.iter().filter(|(_, target)| *target == id).count();
@@ -1824,8 +1824,8 @@ pub(crate) fn notes_dashboard(s: &State) -> El {
                         .fill(MC.hover)
                         .hover(MC.selected)
                         .on_press(|s: &mut State, _: &mut Tx| {
-                            s.notes_graph_node_positions.clear();
-                            s.notes_graph_node_drag = None;
+                            s.notes_graph.node_positions.clear();
+                            s.notes_graph.node_drag = None;
                             s.notes_view = NotesView::Graph;
                             s.persist_ui();
                         })
@@ -2104,9 +2104,9 @@ pub(crate) fn notes_graph_view(s: &State) -> El {
                         .fill(MC.hover)
                         .hover(MC.selected)
                         .on_press(|s: &mut State, _: &mut Tx| {
-                            s.notes_graph_zoom = 1.0;
-                            s.notes_graph_pan = [0.0, 0.0];
-                            s.notes_graph_viewport_manipulated = false;
+                            s.notes_graph.zoom = 1.0;
+                            s.notes_graph.pan = [0.0, 0.0];
+                            s.notes_graph.viewport_manipulated = false;
                         })
                         .child(text("Reset").font(type_::LABEL).color(MC.text)),
                 )
@@ -2123,8 +2123,8 @@ pub(crate) fn notes_graph_view(s: &State) -> El {
                         .fill(MC.hover)
                         .hover(MC.selected)
                         .on_press(|s: &mut State, _: &mut Tx| {
-                            s.notes_graph_node_positions.clear();
-                            s.notes_graph_node_drag = None;
+                            s.notes_graph.node_positions.clear();
+                            s.notes_graph.node_drag = None;
                             s.notes_view = NotesView::Dashboard;
                             s.persist_ui();
                         })

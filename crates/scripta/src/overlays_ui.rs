@@ -36,7 +36,7 @@ fn filtered_languages(query: &str) -> Vec<(&'static str, &'static str)> {
 }
 
 pub(crate) fn language_picker_overlay(s: &State, window_height: f32) -> Option<El> {
-    if !s.language_picker_open {
+    if !s.language_picker.open {
         return None;
     }
     let current_language = s.selected().and_then(|snippet| {
@@ -48,7 +48,7 @@ pub(crate) fn language_picker_overlay(s: &State, window_height: f32) -> Option<E
             .map(|fragment| fragment.language.clone())
     })?;
     let matches = filtered_languages(&s.language_query.text);
-    let selected_index = s.language_picker_index.min(matches.len().saturating_sub(1));
+    let selected_index = s.language_picker.index.min(matches.len().saturating_sub(1));
     let mut rows = col().key("language-picker-rows").w_full().gap(1.0);
     for (index, (name, value)) in matches.iter().enumerate() {
         let value = *value;
@@ -70,7 +70,7 @@ pub(crate) fn language_picker_overlay(s: &State, window_height: f32) -> Option<E
                 })
                 .hover(MC.hover)
                 .on_press(move |s: &mut State, _: &mut Tx| {
-                    s.language_picker_open = false;
+                    s.language_picker.open = false;
                     s.set_fragment_language(value);
                 })
                 .child(text(*name).font(type_::BODY).color(MC.text).grow(1.0))
@@ -125,29 +125,29 @@ pub(crate) fn language_picker_overlay(s: &State, window_height: f32) -> Option<E
                     .px(6.0)
                     .fill(MC.hover)
                     .on_edit(|s: &mut State| &mut s.language_query)
-                    .on_input_change(|s: &mut State, _: &mut Tx| s.language_picker_index = 0)
+                    .on_input_change(|s: &mut State, _: &mut Tx| s.language_picker.index = 0)
                     .on_input_key(|s: &mut State, ev: &KeyEvent, _: &mut Tx| {
                         let matches = filtered_languages(&s.language_query.text);
                         match ev.key {
                             Key::Down if !matches.is_empty() => {
-                                s.language_picker_index =
-                                    (s.language_picker_index + 1).min(matches.len() - 1);
+                                s.language_picker.index =
+                                    (s.language_picker.index + 1).min(matches.len() - 1);
                                 true
                             }
                             Key::Up => {
-                                s.language_picker_index = s.language_picker_index.saturating_sub(1);
+                                s.language_picker.index = s.language_picker.index.saturating_sub(1);
                                 true
                             }
                             Key::Enter if !matches.is_empty() => {
                                 let index =
-                                    s.language_picker_index.min(matches.len().saturating_sub(1));
+                                    s.language_picker.index.min(matches.len().saturating_sub(1));
                                 let (_, value) = matches[index];
-                                s.language_picker_open = false;
+                                s.language_picker.open = false;
                                 s.set_fragment_language(value);
                                 true
                             }
                             Key::Escape => {
-                                s.language_picker_open = false;
+                                s.language_picker.open = false;
                                 true
                             }
                             _ => false,
@@ -167,9 +167,9 @@ pub(crate) fn language_picker_overlay(s: &State, window_height: f32) -> Option<E
 }
 
 pub(crate) fn json_node_dialog_overlay(s: &State, window_width: f32, window_height: f32) -> Option<El> {
-    let label = s.json_node_dialog.as_ref()?;
-    let spans = syntax_spans(&s.json_node_dialog_edit.text, "json");
-    let editor = text_input(&s.json_node_dialog_edit, type_::BODY.mono())
+    let label = s.json.node_dialog.as_ref()?;
+    let spans = syntax_spans(&s.json.node_dialog_edit.text, "json");
+    let editor = text_input(&s.json.node_dialog_edit, type_::BODY.mono())
         .key("json-node-dialog-content")
         .label("JSON node content")
         .color(MC.text)
@@ -182,7 +182,7 @@ pub(crate) fn json_node_dialog_overlay(s: &State, window_width: f32, window_heig
         .read_only(true)
         .return_inserts_newline(true)
         .spans(spans)
-        .on_edit(|s: &mut State| &mut s.json_node_dialog_edit);
+        .on_edit(|s: &mut State| &mut s.json.node_dialog_edit);
     let dialog = col()
         .key("json-node-dialog")
         .role("dialog")
@@ -222,7 +222,7 @@ pub(crate) fn json_node_dialog_overlay(s: &State, window_width: f32, window_heig
                         .hover(MC.border)
                         .on_press(|s: &mut State, tx: &mut Tx| {
                             s.toast(ToastKind::Success, "Copied to clipboard");
-                            tx.copy(s.json_node_dialog_edit.text.clone());
+                            tx.copy(s.json.node_dialog_edit.text.clone());
                             s.status = "JSON node content copied".into();
                         })
                         .child(text("Copy").font(type_::LABEL).color(MC.text)),
@@ -239,7 +239,7 @@ pub(crate) fn json_node_dialog_overlay(s: &State, window_width: f32, window_heig
                         .radius(4.0)
                         .fill(MC.hover)
                         .hover(MC.border)
-                        .on_press(|s: &mut State, _: &mut Tx| s.json_node_dialog = None)
+                        .on_press(|s: &mut State, _: &mut Tx| s.json.node_dialog = None)
                         .child(text("×").font(type_::BODY).color(MC.text)),
                 ),
         )
@@ -252,7 +252,7 @@ pub(crate) fn json_node_dialog_overlay(s: &State, window_width: f32, window_heig
             .h(window_height)
             .fill(rgb(0, 0, 0).alpha(0.35))
             .center()
-            .on_press(|s: &mut State, _: &mut Tx| s.json_node_dialog = None)
+            .on_press(|s: &mut State, _: &mut Tx| s.json.node_dialog = None)
             .child(dialog),
     )
 }
@@ -1222,7 +1222,7 @@ pub(crate) fn note_import_dialog_overlay(s: &State, window_width: f32, window_he
 }
 
 pub(crate) fn snippet_import_dialog_overlay(s: &State, window_width: f32, window_height: f32) -> Option<El> {
-    let dialog = s.snippet_import_dialog.as_ref()?;
+    let dialog = s.snippet_import.dialog.as_ref()?;
     let file_names = dialog
         .files
         .iter()
@@ -1331,7 +1331,7 @@ pub(crate) fn snippet_import_dialog_overlay(s: &State, window_width: f32, window
                     .center_y()
                     .gap(7.0)
                     .child(
-                        text_input(&s.snippet_import_gist_edit, type_::LABEL)
+                        text_input(&s.snippet_import.gist_edit, type_::LABEL)
                             .key("snippet-import-gist-url")
                             .label("GitHub Gist URL")
                             .placeholder("https://gist.github.com/user/gist-id", MC.faint)
@@ -1342,10 +1342,10 @@ pub(crate) fn snippet_import_dialog_overlay(s: &State, window_width: f32, window
                             .fill(MC.editor)
                             .radius(5.0)
                             .color(MC.text)
-                            .on_edit(|s: &mut State| &mut s.snippet_import_gist_edit),
+                            .on_edit(|s: &mut State| &mut s.snippet_import.gist_edit),
                     )
                     .child({
-                        let enabled = !s.snippet_import_gist_edit.text.trim().is_empty();
+                        let enabled = !s.snippet_import.gist_edit.text.trim().is_empty();
                         row()
                             .key("snippet-import-gist-preview")
                             .role("button")
@@ -1381,7 +1381,7 @@ pub(crate) fn snippet_import_dialog_overlay(s: &State, window_width: f32, window
                     text(if dialog.source == SnippetImportSource::GitHubGist {
                         format!(
                             "Source: GitHub Gist {}",
-                            s.snippet_import_gist_edit.text.trim()
+                            s.snippet_import.gist_edit.text.trim()
                         )
                     } else {
                         format!(
@@ -2962,7 +2962,7 @@ pub(crate) fn icon_picker_overlay(s: &State, window_width: f32, window_height: f
                 .border(1.0, MC.border)
                 .child(text("⌕").font(type_::TITLE).color(MC.muted))
                 .child(
-                    text_input(&s.icon_picker_query, type_::BODY)
+                    text_input(&s.icon_picker_state._query, type_::BODY)
                         .key("icon-picker-search")
                         .label("Search folder icons")
                         .single_line()
@@ -2974,7 +2974,7 @@ pub(crate) fn icon_picker_overlay(s: &State, window_width: f32, window_height: f
                             if let Some(picker) = s.icon_picker.as_mut() {
                                 picker.index = 0;
                             }
-                            &mut s.icon_picker_query
+                            &mut s.icon_picker_state._query
                         })
                         .on_input_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
                             let emoji_mode = s

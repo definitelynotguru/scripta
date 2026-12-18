@@ -61,10 +61,10 @@ fn editor_header(s: &State, snippet: &Snippet) -> El {
                     &icons::IMAGE,
                     "Screenshot preview",
                     |s: &mut State, _: &mut Tx| {
-                        s.code_image_open = !s.code_image_open;
-                        if s.code_image_open {
-                            s.json_visualizer_open = false;
-                            s.code_preview_open = false;
+                        s.code_image.open = !s.code_image.open;
+                        if s.code_image.open {
+                            s.json.visualizer_open = false;
+                            s.code_preview.open = false;
                         }
                     },
                 ))
@@ -74,10 +74,10 @@ fn editor_header(s: &State, snippet: &Snippet) -> El {
                         &icons::EYE,
                         "Toggle preview",
                         |s: &mut State, _: &mut Tx| {
-                            s.code_preview_open = !s.code_preview_open;
-                            if s.code_preview_open {
-                                s.code_image_open = false;
-                                s.json_visualizer_open = false;
+                            s.code_preview.open = !s.code_preview.open;
+                            if s.code_preview.open {
+                                s.code_image.open = false;
+                                s.json.visualizer_open = false;
                             }
                         },
                     )
@@ -97,14 +97,14 @@ fn editor_header(s: &State, snippet: &Snippet) -> El {
                             &icons::NETWORK,
                             "JSON visualizer",
                             |s: &mut State, _: &mut Tx| {
-                                s.json_visualizer_open = !s.json_visualizer_open;
-                                if s.json_visualizer_open {
-                                    s.code_preview_open = false;
+                                s.json.visualizer_open = !s.json.visualizer_open;
+                                if s.json.visualizer_open {
+                                    s.code_preview.open = false;
                                 }
-                                s.json_visualizer_pan = [0.0, 0.0];
-                                s.json_visualizer_zoom = 1.0;
-                                s.json_node_positions.clear();
-                                s.json_drag_node = None;
+                                s.json.visualizer_pan = [0.0, 0.0];
+                                s.json.visualizer_zoom = 1.0;
+                                s.json.node_positions.clear();
+                                s.json.drag_node = None;
                             },
                         )
                     } else {
@@ -210,10 +210,10 @@ fn editor_footer(s: &State, snippet: &Snippet) -> El {
                         .radius(3.0)
                         .hover(MC.hover)
                         .on_press(move |s: &mut State, tx: &mut Tx| {
-                            s.language_picker_open = !s.language_picker_open;
-                            if s.language_picker_open {
+                            s.language_picker.open = !s.language_picker.open;
+                            if s.language_picker.open {
                                 s.language_query.replace_text("");
-                                s.language_picker_index = 0;
+                                s.language_picker.index = 0;
                                 tx.focus("language-search", false);
                             }
                         })
@@ -555,23 +555,23 @@ fn json_graph_node_card(node: &JsonGraphNode, index: usize, zoom: f32, pan: [f32
             match drag.phase {
                 Phase::Down => {
                     let start = s
-                        .json_node_positions
+                        .json.node_positions
                         .get(&index)
                         .copied()
                         .unwrap_or([node_x, node_y]);
-                    s.json_drag_node = Some((index, start, false));
+                    s.json.drag_node = Some((index, start, false));
                 }
                 Phase::Move => {
                     // upstream parity: any real travel suppresses the inspect click
                     // even while locked (vue-flow's drag threshold) — the lock only
                     // gates whether the position follows.
-                    if let Some((drag_index, start, _)) = s.json_drag_node
+                    if let Some((drag_index, start, _)) = s.json.drag_node
                         && drag_index == index
                     {
-                        s.json_drag_node = Some((index, start, true));
-                        if s.json_visualizer_interactive {
-                            let zoom = s.json_visualizer_zoom;
-                            s.json_node_positions.insert(
+                        s.json.drag_node = Some((index, start, true));
+                        if s.json.visualizer_interactive {
+                            let zoom = s.json.visualizer_zoom;
+                            s.json.node_positions.insert(
                                 index,
                                 [start[0] + drag.dx / zoom, start[1] + drag.dy / zoom],
                             );
@@ -581,14 +581,14 @@ fn json_graph_node_card(node: &JsonGraphNode, index: usize, zoom: f32, pan: [f32
                 }
                 Phase::Up => {
                     let moved = s
-                        .json_drag_node
+                        .json.drag_node
                         .is_some_and(|(drag_index, _, moved)| drag_index == index && moved);
-                    s.json_drag_node = None;
+                    s.json.drag_node = None;
                     if !moved {
                         match serde_json::to_string_pretty(&copy_value) {
                             Ok(json) => {
-                                s.json_node_dialog_edit.replace_text(json);
-                                s.json_node_dialog = Some(copy_label.clone());
+                                s.json.node_dialog_edit.replace_text(json);
+                                s.json.node_dialog = Some(copy_label.clone());
                             }
                             Err(error) => {
                                 s.status = format!("JSON node inspect failed: {error}")
@@ -662,7 +662,7 @@ fn json_visualizer_view(s: &State) -> El {
             let (mut nodes, edges) = json_graph_nodes(&value);
             layout_json_graph(&mut nodes);
             for (index, node) in nodes.iter_mut().enumerate() {
-                if let Some(position) = s.json_node_positions.get(&index) {
+                if let Some(position) = s.json.node_positions.get(&index) {
                     node.x = position[0];
                     node.y = position[1];
                 }
@@ -677,8 +677,8 @@ fn json_visualizer_view(s: &State) -> El {
                 let shape = json_graph_shape(
                     &nodes,
                     &edges,
-                    s.json_visualizer_zoom,
-                    s.json_visualizer_pan,
+                    s.json.visualizer_zoom,
+                    s.json.visualizer_pan,
                 );
                 let mut surface = col()
                     .key("json-visualizer-surface")
@@ -697,22 +697,22 @@ fn json_visualizer_view(s: &State) -> El {
                             .on_drag(|s: &mut State, drag: &mut Drag, tx: &mut Tx| {
                                 match drag.phase {
                                     Phase::Down => {
-                                        s.json_visualizer_pan_start = s.json_visualizer_pan
+                                        s.json.visualizer_pan_start = s.json.visualizer_pan
                                     }
                                     Phase::Move => {
-                                        s.json_visualizer_pan = [
-                                            s.json_visualizer_pan_start[0] + drag.dx,
-                                            s.json_visualizer_pan_start[1] + drag.dy,
+                                        s.json.visualizer_pan = [
+                                            s.json.visualizer_pan_start[0] + drag.dx,
+                                            s.json.visualizer_pan_start[1] + drag.dy,
                                         ];
                                         tx.instant();
                                     }
                                     Phase::Up => {
                                         if drag.cancelled() {
-                                            s.json_visualizer_pan = s.json_visualizer_pan_start;
+                                            s.json.visualizer_pan = s.json.visualizer_pan_start;
                                         } else {
-                                            s.json_visualizer_pan = [
-                                                s.json_visualizer_pan_start[0] + drag.dx,
-                                                s.json_visualizer_pan_start[1] + drag.dy,
+                                            s.json.visualizer_pan = [
+                                                s.json.visualizer_pan_start[0] + drag.dx,
+                                                s.json.visualizer_pan_start[1] + drag.dy,
                                             ];
                                         }
                                     }
@@ -720,8 +720,8 @@ fn json_visualizer_view(s: &State) -> El {
                             })
                             .on_wheel(|s: &mut State, event, tx: &mut Tx| {
                                 let factor = if event.dy < 0.0 { 1.12 } else { 1.0 / 1.12 };
-                                s.json_visualizer_zoom =
-                                    (s.json_visualizer_zoom * factor).clamp(0.35, 3.0);
+                                s.json.visualizer_zoom =
+                                    (s.json.visualizer_zoom * factor).clamp(0.35, 3.0);
                                 tx.instant();
                                 true
                             }),
@@ -730,16 +730,16 @@ fn json_visualizer_view(s: &State) -> El {
                     surface = surface.child(json_graph_node_card(
                         node,
                         index,
-                        s.json_visualizer_zoom,
-                        s.json_visualizer_pan,
+                        s.json.visualizer_zoom,
+                        s.json.visualizer_pan,
                     ));
                 }
-                let lock_icon = if s.json_visualizer_interactive {
+                let lock_icon = if s.json.visualizer_interactive {
                     &icons::LOCK_OPEN
                 } else {
                     &icons::LOCK
                 };
-                let help_text = if s.json_visualizer_interactive {
+                let help_text = if s.json.visualizer_interactive {
                     "Drag nodes to rearrange · drag background to pan · wheel to zoom"
                 } else {
                     "Drag to pan · wheel to zoom · click a node to inspect its JSON"
@@ -757,13 +757,13 @@ fn json_visualizer_view(s: &State) -> El {
                         .child(small_icon_button(
                             "json-visualizer-lock".into(),
                             lock_icon,
-                            if s.json_visualizer_interactive {
+                            if s.json.visualizer_interactive {
                                 "Lock node positions"
                             } else {
                                 "Unlock to drag nodes"
                             },
                             |s: &mut State, _: &mut Tx| {
-                                s.json_visualizer_interactive = !s.json_visualizer_interactive;
+                                s.json.visualizer_interactive = !s.json.visualizer_interactive;
                             },
                         ))
                         .child(
@@ -970,11 +970,11 @@ pub(crate) fn detail(s: &State) -> El {
     if s.search.open {
         detail = detail.child(content_search_panel(s));
     }
-    if s.code_image_open {
+    if s.code_image.open {
         detail.child(code_image_view(s, &snippet))
-    } else if s.json_visualizer_open && language == "json" {
+    } else if s.json.visualizer_open && language == "json" {
         detail.child(json_visualizer_view(s))
-    } else if s.code_preview_open && code_preview_available(s, &snippet) {
+    } else if s.code_preview.open && code_preview_available(s, &snippet) {
         detail
             .child(
                 col()

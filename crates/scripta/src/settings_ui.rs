@@ -1002,7 +1002,7 @@ pub(crate) fn settings_space(s: &State) -> El {
     ];
     let mut section_rows = col().key("settings-sections").w_full().gap(1.0);
     for (index, name) in SECTIONS.iter().enumerate() {
-        let active = s.settings_section == index;
+        let active = s.settings.section == index;
         section_rows = section_rows.child(
             row()
                 .key(format!("settings-section-{index}"))
@@ -1020,12 +1020,12 @@ pub(crate) fn settings_space(s: &State) -> El {
                     Color::TRANSPARENT
                 })
                 .hover(MC.hover)
-                .on_press(move |s: &mut State, _: &mut Tx| s.settings_section = index)
+                .on_press(move |s: &mut State, _: &mut Tx| s.settings.section = index)
                 .child(text(*name).font(type_::BODY).color(MC.text)),
         );
     }
     let preferences = s.preferences.preferences();
-    let content: El = match s.settings_section {
+    let content: El = match s.settings.section {
         0 => col()
             .key("settings-general")
             .w_full()
@@ -1163,7 +1163,7 @@ pub(crate) fn settings_space(s: &State) -> El {
                     .gap(4.0)
                     .child(text("Request timeout (ms)").font(type_::LABEL).color(MC.text))
                     .child(
-                        text_input(&s.settings_http_timeout_edit, type_::BODY.mono())
+                        text_input(&s.settings.http_timeout_edit, type_::BODY.mono())
                             .key("settings-http-timeout")
                             .label("HTTP default timeout milliseconds")
                             .single_line()
@@ -1174,7 +1174,7 @@ pub(crate) fn settings_space(s: &State) -> El {
                             .border(1.0, MC.border)
                             .radius(4.0)
                             .color(MC.text)
-                            .on_edit(|s: &mut State| &mut s.settings_http_timeout_edit)
+                            .on_edit(|s: &mut State| &mut s.settings.http_timeout_edit)
                             .on_input_change(|s: &mut State, _: &mut Tx| s.save_settings_numbers()),
                     ),
             )
@@ -1185,7 +1185,7 @@ pub(crate) fn settings_space(s: &State) -> El {
                     .gap(4.0)
                     .child(text("Maximum redirects").font(type_::LABEL).color(MC.text))
                     .child(
-                        text_input(&s.settings_http_redirects_edit, type_::BODY.mono())
+                        text_input(&s.settings.http_redirects_edit, type_::BODY.mono())
                             .key("settings-http-redirects")
                             .label("HTTP default maximum redirects")
                             .single_line()
@@ -1196,7 +1196,7 @@ pub(crate) fn settings_space(s: &State) -> El {
                             .border(1.0, MC.border)
                             .radius(4.0)
                             .color(MC.text)
-                            .on_edit(|s: &mut State| &mut s.settings_http_redirects_edit)
+                            .on_edit(|s: &mut State| &mut s.settings.http_redirects_edit)
                             .on_input_change(|s: &mut State, _: &mut Tx| s.save_settings_numbers()),
                     ),
             )
@@ -1472,24 +1472,24 @@ pub(crate) fn settings_space(s: &State) -> El {
                 "settings-notes-font-size",
                 "Font size",
                 "Editor text size in points",
-                &s.settings_notes_font_size_edit,
-                |s: &mut State| &mut s.settings_notes_font_size_edit,
+                &s.settings.notes_font_size_edit,
+                |s: &mut State| &mut s.settings.notes_font_size_edit,
                 |s: &mut State| s.save_notes_editor_settings(),
             ))
             .child(settings_input_row(
                 "settings-notes-font-family",
                 "Font family",
                 "CSS-style family list for note text",
-                &s.settings_notes_font_family_edit,
-                |s: &mut State| &mut s.settings_notes_font_family_edit,
+                &s.settings.notes_font_family_edit,
+                |s: &mut State| &mut s.settings.notes_font_family_edit,
                 |s: &mut State| s.save_notes_editor_settings(),
             ))
             .child(settings_input_row(
                 "settings-notes-code-font-family",
                 "Code font family",
                 "CSS-style family list for code blocks",
-                &s.settings_notes_code_font_family_edit,
-                |s: &mut State| &mut s.settings_notes_code_font_family_edit,
+                &s.settings.notes_code_font_family_edit,
+                |s: &mut State| &mut s.settings.notes_code_font_family_edit,
                 |s: &mut State| s.save_notes_editor_settings(),
             ))
             .child(
@@ -1542,8 +1542,8 @@ pub(crate) fn settings_space(s: &State) -> El {
                 "settings-notes-indent-size",
                 "Indent size",
                 "Spaces per indentation level",
-                &s.settings_notes_indent_size_edit,
-                |s: &mut State| &mut s.settings_notes_indent_size_edit,
+                &s.settings.notes_indent_size_edit,
+                |s: &mut State| &mut s.settings.notes_indent_size_edit,
                 |s: &mut State| s.save_notes_editor_settings(),
             ))
             .child(settings_toggle_row(
@@ -1808,24 +1808,24 @@ pub(crate) fn settings_space(s: &State) -> El {
                 "settings-editor-font-size",
                 "Font size",
                 "Code editor font size in points",
-                &s.settings_editor_font_size_edit,
-                |s: &mut State| &mut s.settings_editor_font_size_edit,
+                &s.settings.editor_font_size_edit,
+                |s: &mut State| &mut s.settings.editor_font_size_edit,
                 |s: &mut State| s.save_editor_settings(),
             ))
             .child(settings_input_row(
                 "settings-editor-font-family",
                 "Font family",
                 "Comma-separated font family stack for code editing",
-                &s.settings_editor_font_family_edit,
-                |s: &mut State| &mut s.settings_editor_font_family_edit,
+                &s.settings.editor_font_family_edit,
+                |s: &mut State| &mut s.settings.editor_font_family_edit,
                 |s: &mut State| s.save_editor_settings(),
             ))
             .child(settings_input_row(
                 "settings-editor-tab-size",
                 "Tab size",
                 "Columns used to render tab characters",
-                &s.settings_editor_tab_size_edit,
-                |s: &mut State| &mut s.settings_editor_tab_size_edit,
+                &s.settings.editor_tab_size_edit,
+                |s: &mut State| &mut s.settings.editor_tab_size_edit,
                 |s: &mut State| s.save_editor_settings(),
             ))
             .child(settings_toggle_row(
@@ -1876,8 +1876,8 @@ pub(crate) fn settings_space(s: &State) -> El {
                     "settings-api-port",
                     "Port",
                     "Loopback API port (1024–65535)",
-                    &s.settings_api_port_edit,
-                    |s: &mut State| &mut s.settings_api_port_edit,
+                    &s.settings.api_port_edit,
+                    |s: &mut State| &mut s.settings.api_port_edit,
                     |s: &mut State| s.save_api_settings(),
                 ))
                 .child(settings_toggle_row(
@@ -2260,7 +2260,7 @@ pub(crate) fn settings_space(s: &State) -> El {
         }
         11 => {
             let active = s.license_active();
-            let license = s.license_store.as_ref().map(|store| store.license().clone());
+            let license = s.license.store.as_ref().map(|store| store.license().clone());
             let mut pane = col()
                 .key("settings-supporter")
                 .w_full()
@@ -2287,7 +2287,7 @@ pub(crate) fn settings_space(s: &State) -> El {
                             .w_full()
                             .gap(8.0)
                             .child(
-                                text_input(&s.license_input, type_::BODY.mono())
+                                text_input(&s.license.input, type_::BODY.mono())
                                     .key("settings-license-key")
                                     .label("Supporter license key")
                                     .single_line()
@@ -2298,7 +2298,7 @@ pub(crate) fn settings_space(s: &State) -> El {
                                     .border(1.0, MC.border)
                                     .radius(4.0)
                                     .color(MC.text)
-                                    .on_edit(|s: &mut State| &mut s.license_input),
+                                    .on_edit(|s: &mut State| &mut s.license.input),
                             )
                             .child(
                                 row()
@@ -2335,7 +2335,7 @@ pub(crate) fn settings_space(s: &State) -> El {
                             .child(text("Request key by email").font(type_::LABEL).color(MC.text)),
                     )
                     .child(text("After donating, email the maintainer to receive your key.").font(type_::LABEL).color(MC.faint));
-                if let Some(feedback) = &s.license_feedback {
+                if let Some(feedback) = &s.license.feedback {
                     pane = pane.child(text(feedback.clone()).font(type_::LABEL).color(MC.danger));
                 }
             }
@@ -2717,7 +2717,7 @@ pub(crate) fn settings_space(s: &State) -> El {
                                 .radius(4.0)
                                 .hover(MC.hover)
                                 .on_press(|s: &mut State, tx: &mut Tx| {
-                                    let target = s.settings_return_space;
+                                    let target = s.settings.return_space;
                                     s.select_space(target);
                                     let _ = tx;
                                 })

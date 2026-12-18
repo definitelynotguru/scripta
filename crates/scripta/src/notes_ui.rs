@@ -187,8 +187,8 @@ fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32)
         .focusable(true)
         .w_full()
         .h(
-            if s.payload_hover_note_folder == Some(id)
-                && s.payload_hover_note_folder_position != FolderDropPosition::Center
+            if s.payload_hover.note_folder == Some(id)
+                && s.payload_hover.note_folder_position != FolderDropPosition::Center
             {
                 26.0
             } else {
@@ -202,8 +202,8 @@ fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32)
         .radius(6.0)
         .fill(
             if selected
-                || (s.payload_hover_note_folder == Some(id)
-                    && s.payload_hover_note_folder_position == FolderDropPosition::Center)
+                || (s.payload_hover.note_folder == Some(id)
+                    && s.payload_hover.note_folder_position == FolderDropPosition::Center)
             {
                 MC.selected
             } else {
@@ -218,8 +218,8 @@ fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32)
         .on_payload_hover(
             move |s: &mut State, hover, _: &mut Tx| match hover.phase() {
                 PayloadHoverPhase::Enter | PayloadHoverPhase::Over => {
-                    s.payload_hover_note_folder = Some(id);
-                    s.payload_hover_note_folder_position =
+                    s.payload_hover.note_folder = Some(id);
+                    s.payload_hover.note_folder_position =
                         if hover.downcast_ref::<NoteFolderDrag>().is_some()
                             && let Some(point) = hover.point()
                         {
@@ -235,8 +235,8 @@ fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32)
                         };
                 }
                 PayloadHoverPhase::Leave => {
-                    if s.payload_hover_note_folder == Some(id) {
-                        s.payload_hover_note_folder = None;
+                    if s.payload_hover.note_folder == Some(id) {
+                        s.payload_hover.note_folder = None;
                     }
                 }
             },
@@ -245,7 +245,7 @@ fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32)
             for note_id in &drag.0 {
                 s.move_note_to_folder(*note_id, Some(id));
             }
-            s.payload_hover_note_folder = None;
+            s.payload_hover.note_folder = None;
         })
         .on_payload_drop_as(
             move |s: &mut State, drag: &NoteFolderDrag, point, _: &mut Tx| {
@@ -257,7 +257,7 @@ fn note_folder_sidebar_row(s: &State, folder: &scripta_core::Folder, depth: f32)
                     FolderDropPosition::Center
                 };
                 s.move_note_folders_relative(&drag.0, id, position);
-                s.payload_hover_note_folder = None;
+                s.payload_hover.note_folder = None;
             },
         )
         .on_drag_payload(move |s: &State| {
@@ -486,13 +486,13 @@ fn note_folder_rows(s: &State, parent: Option<Id>, depth: f32) -> Vec<El> {
     let mut rows = Vec::new();
     for folder in folders {
         let id = folder.id;
-        let indicator = s.payload_hover_note_folder == Some(id)
-            && s.payload_hover_note_folder_position != FolderDropPosition::Center;
-        if indicator && s.payload_hover_note_folder_position == FolderDropPosition::Before {
+        let indicator = s.payload_hover.note_folder == Some(id)
+            && s.payload_hover.note_folder_position != FolderDropPosition::Center;
+        if indicator && s.payload_hover.note_folder_position == FolderDropPosition::Before {
             rows.push(drop_position_line(depth));
         }
         rows.push(note_folder_sidebar_row(s, folder, depth));
-        if indicator && s.payload_hover_note_folder_position == FolderDropPosition::After {
+        if indicator && s.payload_hover.note_folder_position == FolderDropPosition::After {
             rows.push(drop_position_line(depth));
         }
         let is_open = folder.is_open == 1;

@@ -98,8 +98,8 @@ pub(crate) fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             }
         }
     }
-    if clock >= s.cloud_next_check {
-        s.cloud_next_check = clock + 1.0;
+    if clock >= s.cloud.next_check {
+        s.cloud.next_check = clock + 1.0;
         let materialized = s.svc_vault(|v| Ok(v.tick_cloud_downloads())).unwrap_or_default();
         if !materialized.is_empty() {
             // hydration produces no filesystem events on some providers, so
@@ -113,8 +113,8 @@ pub(crate) fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         }
         let status = s.svc_vault(|v| Ok(v.cloud_status())).unwrap_or_default();
         let busy = status.downloading + status.queued;
-        if busy != s.cloud_last_busy {
-            s.cloud_last_busy = busy;
+        if busy != s.cloud.last_busy {
+            s.cloud.last_busy = busy;
         }
     }
     if s.preferences.preferences().updates_auto_check && clock >= s.updates.next_check {

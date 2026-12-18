@@ -19,6 +19,30 @@ mod languages;
 mod lorem_words;
 mod markdown_render;
 mod theme;
+mod detached_console_ui_state;
+use detached_console_ui_state::DetachedConsoleUiState;
+mod code_preview_ui_state;
+use code_preview_ui_state::CodePreviewUiState;
+mod payload_hover_ui_state;
+use payload_hover_ui_state::PayloadHoverUiState;
+mod snippet_import_ui_state;
+use snippet_import_ui_state::SnippetImportUiState;
+mod icon_picker_ui_state;
+use icon_picker_ui_state::IconPickerUiState;
+mod language_picker_ui_state;
+use language_picker_ui_state::LanguagePickerUiState;
+mod cloud_ui_state;
+use cloud_ui_state::CloudUiState;
+mod license_ui_state;
+use license_ui_state::LicenseUiState;
+mod notes_graph_state;
+use notes_graph_state::NotesGraphState;
+mod code_image_ui_state;
+use code_image_ui_state::CodeImageUiState;
+mod json_ui_state;
+use json_ui_state::JsonUiState;
+mod settings_ui_state;
+use settings_ui_state::SettingsUiState;
 mod nav_ui_state;
 use nav_ui_state::NavUiState;
 mod fragments_ui_state;
@@ -801,6 +825,18 @@ struct GenFieldRow {
 
 struct State {
     api_root: std::sync::Arc<std::sync::RwLock<PathBuf>>,
+    pub(crate) detached_console: DetachedConsoleUiState,
+    pub(crate) code_preview: CodePreviewUiState,
+    pub(crate) payload_hover: PayloadHoverUiState,
+    pub(crate) snippet_import: SnippetImportUiState,
+    pub(crate) icon_picker_state: IconPickerUiState,
+    pub(crate) language_picker: LanguagePickerUiState,
+    pub(crate) cloud: CloudUiState,
+    pub(crate) license: LicenseUiState,
+    pub(crate) notes_graph: NotesGraphState,
+    pub(crate) code_image: CodeImageUiState,
+    pub(crate) json: JsonUiState,
+    pub(crate) settings: SettingsUiState,
     pub(crate) nav: NavUiState,
     pub(crate) fragments: FragmentsUiState,
     pub(crate) picker: PickerUiState,
@@ -826,40 +862,18 @@ struct State {
     gen_next_id: usize,
     gen_count: TextEdit,
     sponsor_index: usize,
-    cloud_next_check: f64,
-    cloud_last_busy: usize,
-    license_store: Option<scripta_core::LicenseStore>,
-    license_input: TextEdit,
-    license_feedback: Option<String>,
     me: Option<rune::AppHandle<State>>,
-    detached_console_open_count: u64,
-    detached_console_filter: TextEdit,
-    detached_console_selected: Option<u64>,
     toasts: Vec<Toast>,
     donations: scripta_core::donations::DonationsState,
     next_toast_id: u64,
-    snippet_import_dialog: Option<SnippetImportDialogState>,
-    snippet_import_gist_edit: TextEdit,
     icon_picker: Option<IconPickerState>,
-    icon_picker_query: TextEdit,
     preferences: scripta_core::PreferencesStore,
     api_integration: Arc<Mutex<api::ApiIntegrationConfig>>,
     mcp_config: Arc<Mutex<mcp::McpConfig>>,
     api_bound_port: Option<u16>,
     api_error: Option<String>,
     generated_api_token: String,
-    settings_section: usize,
     vault_doctor_report: Option<scripta_core::VaultDoctorReport>,
-    settings_http_timeout_edit: TextEdit,
-    settings_http_redirects_edit: TextEdit,
-    settings_editor_font_size_edit: TextEdit,
-    settings_editor_font_family_edit: TextEdit,
-    settings_editor_tab_size_edit: TextEdit,
-    settings_api_port_edit: TextEdit,
-    settings_notes_font_size_edit: TextEdit,
-    settings_notes_font_family_edit: TextEdit,
-    settings_notes_code_font_family_edit: TextEdit,
-    settings_notes_indent_size_edit: TextEdit,
     math: scripta_core::MathNotebook,
     editing_math_sheet: Option<String>,
     drawings: scripta_core::DrawingsVault,
@@ -876,15 +890,7 @@ struct State {
     task_cleanup_receipt: Vec<TaskCleanupReceiptEntry>,
     next_task_cleanup_check: f64,
     notes_view: NotesView,
-    notes_graph_pan: [f32; 2],
-    notes_graph_pan_start: [f32; 2],
-    notes_graph_zoom: f32,
-    notes_graph_viewport_manipulated: bool,
-    notes_graph_node_positions: BTreeMap<Id, (f32, f32)>,
-    notes_graph_node_drag: Option<(Id, (f32, f32), bool)>,
-    notes_graph_hover: Option<Id>,
     notes_dashboard_settings_open: bool,
-    settings_return_space: Space,
     query: TextEdit,
     editor: TextEdit,
     name_edit: TextEdit,
@@ -917,34 +923,8 @@ struct State {
     menubar_state: MenubarState,
     confirm_action: Option<ConfirmAction>,
     editing_folder: Option<Id>,
-    payload_hover_folder: Option<Id>,
-    payload_hover_folder_position: FolderDropPosition,
-    payload_hover_note_folder_position: FolderDropPosition,
-    payload_hover_note_folder: Option<Id>,
     folder_expand_deadline: Option<(Id, f64)>,
     show_description: bool,
-    language_picker_open: bool,
-    language_picker_index: usize,
-    json_visualizer_open: bool,
-    json_visualizer_zoom: f32,
-    json_visualizer_pan: [f32; 2],
-    json_visualizer_pan_start: [f32; 2],
-    /// upstream parity: vue-flow starts non-interactive (`setInteractive(false)`);
-    /// the lock toggle enables node dragging.
-    json_visualizer_interactive: bool,
-    /// user-dragged node world positions keyed by graph node index; applied over
-    /// the tree layout exactly like vue-flow's freeform node positions.
-    json_node_positions: std::collections::HashMap<usize, [f32; 2]>,
-    json_drag_node: Option<(usize, [f32; 2], bool)>,
-    json_node_dialog: Option<String>,
-    json_node_dialog_edit: TextEdit,
-    code_image_open: bool,
-    code_preview_open: bool,
-    code_preview_dark: bool,
-    code_image_dark: bool,
-    code_image_background: bool,
-    code_image_gradient: usize,
-    code_image_width: f32,
     dirty: bool,
     dirty_deadline: Option<f64>,
     search_deadline: Option<f64>,
@@ -1221,6 +1201,100 @@ impl State {
         let persisted = load_persisted_ui(&root);
         let palette_history = load_command_palette_history(&root);
         let mut state = Self {
+            detached_console: DetachedConsoleUiState {
+            open_count: 0,
+            filter: TextEdit::new(""),
+            selected: None,
+            },
+            code_preview: CodePreviewUiState {
+            open: false,
+            dark: true,
+            },
+            payload_hover: PayloadHoverUiState {
+            folder: None,
+            folder_position: FolderDropPosition::Center,
+            note_folder_position: FolderDropPosition::Center,
+            note_folder: None,
+            },
+            snippet_import: SnippetImportUiState {
+            dialog: None,
+            gist_edit: TextEdit::new(""),
+            },
+            icon_picker_state: IconPickerUiState {
+            _query: TextEdit::new(""),
+            },
+            language_picker: LanguagePickerUiState {
+            open: false,
+            index: 0,
+            },
+            cloud: CloudUiState {
+            next_check: 2.0,
+            last_busy: 0,
+            },
+            license: LicenseUiState {
+            store: scripta_core::LicenseStore::open_default().ok(),
+            input: TextEdit::default(),
+            feedback: None,
+            },
+            notes_graph: NotesGraphState {
+            pan: [0.0, 0.0],
+            pan_start: [0.0, 0.0],
+            zoom: 1.0,
+            viewport_manipulated: false,
+            node_positions: BTreeMap::new(),
+            node_drag: None,
+            hover: None,
+            },
+            code_image: CodeImageUiState {
+            open: false,
+            dark: true,
+            background: true,
+            gradient: 0,
+            width: 620.0,
+            },
+            json: JsonUiState {
+            visualizer_open: false,
+            visualizer_zoom: 1.0,
+            visualizer_pan: [0.0, 0.0],
+            visualizer_pan_start: [0.0, 0.0],
+            visualizer_interactive: false,
+            node_positions: std::collections::HashMap::new(),
+            drag_node: None,
+            node_dialog: None,
+            node_dialog_edit: TextEdit::new(""),
+            },
+            settings: SettingsUiState {
+            section: 0,
+            http_timeout_edit: TextEdit::new(
+                preference_snapshot.http_timeout_ms.to_string(),
+            ),
+            http_redirects_edit: TextEdit::new(
+                preference_snapshot.http_max_redirects.to_string(),
+            ),
+            editor_font_size_edit: TextEdit::new(
+                preference_snapshot.editor_font_size.to_string(),
+            ),
+            editor_font_family_edit: TextEdit::new(
+                preference_snapshot.editor_font_family.clone(),
+            ),
+            editor_tab_size_edit: TextEdit::new(
+                preference_snapshot.editor_tab_size.to_string(),
+            ),
+            api_port_edit: TextEdit::new(preference_snapshot.api_port.to_string()),
+            notes_font_size_edit: TextEdit::new(
+                preference_snapshot.notes_editor_font_size.to_string(),
+            ),
+            notes_font_family_edit: TextEdit::new(
+                preference_snapshot.notes_editor_font_family.clone(),
+            ),
+            notes_code_font_family_edit: TextEdit::new(
+                preference_snapshot.notes_editor_code_font_family.clone(),
+            ),
+            notes_indent_size_edit: TextEdit::new(
+                preference_snapshot.notes_editor_indent_size.to_string(),
+            ),
+            return_space: Space::Code,
+            },
             nav: NavUiState {
             entries: Vec::new(),
             cursor: 0,
@@ -1638,58 +1712,18 @@ impl State {
             gen_next_id: 5,
             gen_count: TextEdit::new("10"),
             sponsor_index: usize::MAX,
-            cloud_next_check: 2.0,
-            cloud_last_busy: 0,
-            license_store: scripta_core::LicenseStore::open_default().ok(),
-            license_input: TextEdit::default(),
-            license_feedback: None,
             me: None,
-            detached_console_open_count: 0,
-            detached_console_filter: TextEdit::new(""),
-            detached_console_selected: None,
             toasts: Vec::new(),
             donations: scripta_core::donations::DonationsState::load(),
             next_toast_id: 1,
-            snippet_import_dialog: None,
-            snippet_import_gist_edit: TextEdit::new(""),
             icon_picker: None,
-            icon_picker_query: TextEdit::new(""),
             preferences,
             api_integration,
             mcp_config: Arc::clone(&mcp_config),
             api_bound_port: api_server.bound_port,
             api_error: api_server.error,
             generated_api_token: String::new(),
-            settings_section: 0,
             vault_doctor_report: None,
-            settings_http_timeout_edit: TextEdit::new(
-                preference_snapshot.http_timeout_ms.to_string(),
-            ),
-            settings_http_redirects_edit: TextEdit::new(
-                preference_snapshot.http_max_redirects.to_string(),
-            ),
-            settings_editor_font_size_edit: TextEdit::new(
-                preference_snapshot.editor_font_size.to_string(),
-            ),
-            settings_editor_font_family_edit: TextEdit::new(
-                preference_snapshot.editor_font_family.clone(),
-            ),
-            settings_editor_tab_size_edit: TextEdit::new(
-                preference_snapshot.editor_tab_size.to_string(),
-            ),
-            settings_api_port_edit: TextEdit::new(preference_snapshot.api_port.to_string()),
-            settings_notes_font_size_edit: TextEdit::new(
-                preference_snapshot.notes_editor_font_size.to_string(),
-            ),
-            settings_notes_font_family_edit: TextEdit::new(
-                preference_snapshot.notes_editor_font_family.clone(),
-            ),
-            settings_notes_code_font_family_edit: TextEdit::new(
-                preference_snapshot.notes_editor_code_font_family.clone(),
-            ),
-            settings_notes_indent_size_edit: TextEdit::new(
-                preference_snapshot.notes_editor_indent_size.to_string(),
-            ),
             math,
             editing_math_sheet: None,
             drawings,
@@ -1706,15 +1740,7 @@ impl State {
             task_cleanup_receipt: Vec::new(),
             next_task_cleanup_check: 0.0,
             notes_view: NotesView::Workspace,
-            notes_graph_pan: [0.0, 0.0],
-            notes_graph_pan_start: [0.0, 0.0],
-            notes_graph_zoom: 1.0,
-            notes_graph_viewport_manipulated: false,
-            notes_graph_node_positions: BTreeMap::new(),
-            notes_graph_node_drag: None,
-            notes_graph_hover: None,
             notes_dashboard_settings_open: false,
-            settings_return_space: Space::Code,
             query: TextEdit::new(""),
             editor: TextEdit::new(""),
             name_edit: TextEdit::new(""),
@@ -1753,30 +1779,8 @@ impl State {
             menubar_state: MenubarState::default(),
             confirm_action: None,
             editing_folder: None,
-            payload_hover_folder: None,
-            payload_hover_folder_position: FolderDropPosition::Center,
-            payload_hover_note_folder_position: FolderDropPosition::Center,
-            payload_hover_note_folder: None,
             folder_expand_deadline: None,
             show_description: preference_snapshot.show_snippet_descriptions,
-            language_picker_open: false,
-            language_picker_index: 0,
-            json_visualizer_open: false,
-            json_visualizer_zoom: 1.0,
-            json_visualizer_pan: [0.0, 0.0],
-            json_visualizer_pan_start: [0.0, 0.0],
-            json_visualizer_interactive: false,
-            json_node_positions: std::collections::HashMap::new(),
-            json_drag_node: None,
-            json_node_dialog: None,
-            json_node_dialog_edit: TextEdit::new(""),
-            code_image_open: false,
-            code_preview_open: false,
-            code_preview_dark: true,
-            code_image_dark: true,
-            code_image_background: true,
-            code_image_gradient: 0,
-            code_image_width: 620.0,
             dirty: false,
             dirty_deadline: None,
             search_deadline: None,
@@ -2735,8 +2739,8 @@ fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 // after close fails with a reused key on X11 — testing unique keys per open.
 fn open_detached_console(s: &mut State) {
     if let Some(me) = &s.me {
-        s.detached_console_open_count += 1;
-        let key = format!("detached-console-{}", s.detached_console_open_count);
+        s.detached_console.open_count += 1;
+        let key = format!("detached-console-{}", s.detached_console.open_count);
         let spec = rune::SharedWindowSpec::new(
             key,
             "Console",
